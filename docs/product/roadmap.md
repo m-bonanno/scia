@@ -2,7 +2,7 @@
 
 ## What "done" means
 
-An item is done only when it was seen working in the real app: the built Electron app on Windows, not a test. Every line says how it was seen — by a script driving the real app, or by the owner's hand. Specs and the E2E suite hold what was seen; they do not replace it, but for the lines of the gate of `v1.0.0` the owner ticked on other proof (the key's exception, below). What the system draws (a notification, the tray, SmartScreen) and what a hand does are seen by a person, or are not seen. A spec in quarantine holds nothing ([ADR 0019](../adr/0019-specs-in-quarantine.md)).
+An item is done only when it was seen working in the real app: the built Electron app on Windows — or, for a line of Linux, on the Linux system it names — not a test. Every line says how it was seen — by a script driving the real app, or by the owner's hand. Specs and the E2E suite hold what was seen; they do not replace it, but for the lines of the gate of `v1.0.0` the owner ticked on other proof (the key's exception, below). What the system draws (a notification, the tray, SmartScreen) and what a hand does are seen by a person, or are not seen. A spec in quarantine holds nothing ([ADR 0019](../adr/0019-specs-in-quarantine.md)).
 
 What was seen of each item, how, and what was not: [evidence.md](./evidence.md). The owner's decisions, by date: [decisions.md](./decisions.md).
 
@@ -53,8 +53,9 @@ One sitting, from one checklist — #334, where each line names the issue it com
 - [ ] A real site's video, one file and an HLS stream (#89), and the title of a video's page copied, on its "Ready" row (#285).
 - [ ] The Ko-fi page opened from the installed app, at "Support Scia" in Settings (#271).
 - [ ] A real public Bunkr album, and a Bunkr file pasted by itself (#266).
+- [ ] Linux beyond the hand run of #412: a default Ubuntu desktop as installed, without libfuse2, where the AppImage is refused its sandbox and the box names the `.deb`; GNOME, where no tray is drawn and a close quits; the notification of the first hide and of a download ended while hidden, and a click on each; the AppImage started from its launcher after an update (review of #425). The sandbox refused by the system is otherwise held in CI alone, which is how far "Qui e in CI" reaches (#412).
 
-Checked after the tag, so not part of the gate: a beta updated to the stable (#82).
+Checked after the tag, so not part of the gate: a beta updated to the stable (#82), and a Linux package updated from a GitHub release (#412).
 
 ### The owner's decisions
 

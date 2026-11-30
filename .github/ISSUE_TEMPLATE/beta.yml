@@ -21,6 +21,7 @@ body:
     id: system
     attributes:
       label: System
+      description: On Linux, name the distribution and the desktop in "What you tried", for example Ubuntu 24.04 with GNOME.
       options:
         - Windows 11
         - Windows 10
