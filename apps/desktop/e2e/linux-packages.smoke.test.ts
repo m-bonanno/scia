@@ -1,6 +1,6 @@
 import { execFile, spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { access, mkdtemp, readdir, readFile, rm, stat, unlink } from 'node:fs/promises';
+import { access, mkdtemp, open, readdir, readFile, rm, stat, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
@@ -172,11 +172,22 @@ describe.skipIf(process.platform !== 'linux')('the Linux packages, run and insta
     }
   });
 
-  // A static runtime: Ubuntu 22.04 and later do not install libfuse2 (electron-builder.yml).
+  // A static runtime: Ubuntu 22.04 and later do not install libfuse2 (electron-builder.yml). The
+  // default runtime loads it with dlopen(), which `readelf -d` does not list: its name is looked for
+  // in the runtime's own bytes, the ones before the squashfs the AppImage holds.
   it('runs the AppImage with no need of libfuse.so.2', async () => {
-    const { stdout } = await run('readelf', ['-d', resolve(APPIMAGE!)]);
+    const { stdout } = await run(resolve(APPIMAGE!), ['--appimage-offset'], { timeout: 30_000 });
+    const runtimeBytes = Number(stdout.trim());
+    expect(runtimeBytes).toBeGreaterThan(0);
+    const file = await open(resolve(APPIMAGE!));
+    try {
+      const runtime = Buffer.alloc(runtimeBytes);
+      await file.read(runtime, 0, runtimeBytes, 0);
 
-    expect(stdout).not.toMatch(/libfuse\.so\.2/);
+      expect(runtime.includes('libfuse.so.2')).toBe(false);
+    } finally {
+      await file.close();
+    }
   });
 
   it('holds yt-dlp as it ships, and a desktop entry that keeps the sandbox', async () => {
