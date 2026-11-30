@@ -65,9 +65,9 @@ ADR: [0024](../adr/0024-a-bunkr-album-read-by-scia.md), and its amendment. Issue
 
 ## What Scia asks of GitHub
 
-| What                                                              | Why                                                               | ADRs                                                                                            |
-| ----------------------------------------------------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| This repository's releases, read by the installed app             | Scia updates itself                                               | [0007](../adr/0007-automatic-updates.md), [0015](../adr/0015-a-restart-to-install-an-update.md) |
-| yt-dlp's releases (`github.com/yt-dlp/yt-dlp`), their signed sums | The shipped yt-dlp is brought up to date, while nothing downloads | [0011](../adr/0011-yt-dlp-kept-up-to-date.md)                                                   |
+| What                                                              | Why                                                               | ADRs                                                                                                                                                 |
+| ----------------------------------------------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| This repository's releases, read by the installed app             | Scia updates itself                                               | [0007](../adr/0007-automatic-updates.md), [0015](../adr/0015-a-restart-to-install-an-update.md), [0029](../adr/0029-scia-updates-itself-on-linux.md) |
+| yt-dlp's releases (`github.com/yt-dlp/yt-dlp`), their signed sums | The shipped yt-dlp is brought up to date, while nothing downloads | [0011](../adr/0011-yt-dlp-kept-up-to-date.md)                                                                                                        |
 
 How often each is asked, and with what: [vision.md](./vision.md), "It collects nothing".

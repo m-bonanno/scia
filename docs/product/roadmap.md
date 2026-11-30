@@ -2,7 +2,7 @@
 
 ## What "done" means
 
-An item is done only when it was seen working in the real app: the built Electron app on Windows, not a test. Every line says how it was seen — by a script driving the real app, or by the owner's hand. Specs and the E2E suite hold what was seen; they do not replace it, but for the lines of the gate of `v1.0.0` the owner ticked on other proof (the key's exception, below). What the system draws (a notification, the tray, SmartScreen) and what a hand does are seen by a person, or are not seen. A spec in quarantine holds nothing ([ADR 0019](../adr/0019-specs-in-quarantine.md)).
+An item is done only when it was seen working in the real app: the built Electron app on Windows — or, for a line of Linux, on the Linux system it names — not a test. Every line says how it was seen — by a script driving the real app, or by the owner's hand. Specs and the E2E suite hold what was seen; they do not replace it, but for the lines of the gate of `v1.0.0` the owner ticked on other proof (the key's exception, below). What the system draws (a notification, the tray, SmartScreen) and what a hand does are seen by a person, or are not seen. A spec in quarantine holds nothing ([ADR 0019](../adr/0019-specs-in-quarantine.md)).
 
 What was seen of each item, how, and what was not: [evidence.md](./evidence.md). The owner's decisions, by date: [decisions.md](./decisions.md).
 
@@ -10,12 +10,13 @@ In the tables, **Proven by** names the strongest proof: _Specs_ (unit, integrati
 
 ## The gate of v1.0.0
 
-The first stable release, `v1.0.0`, ships for Windows only, from a public repository. It is tagged when the three lists below are ticked.
+The first stable release, `v1.0.0`, ships for Windows and Linux, from a public repository (the owner, 30 November 2026: "Sì, anche Linux"). It is tagged when the three lists below are ticked, and not before #412 is done ("Aspetta #412").
 
 ### Build
 
 What a line leaves "to be seen" is a line of #334, the owner's sitting ("The owner's hands", below).
 
+- [x] Linux, first in the queue (the owner, 27 November 2026, #412): the AppImage and the `.deb` built, sandboxed and smoke-tested on every PR and before every release (#415, [ADR 0027](../adr/0027-scia-on-linux-its-packages-and-their-sandbox.md)); a close that quits on a desktop that draws no tray (#417, [ADR 0028](../adr/0028-the-tray-asked-of-the-session-bus.md)); both packages updating themselves (#419, #422, [ADR 0029](../adr/0029-scia-updates-itself-on-linux.md)); tried by the owner's hand on Pop!_OS with COSMIC ([evidence](./evidence.md#linux)). Not seen: a default Ubuntu desktop without libfuse2, a system that refuses the AppImage its sandbox, other desktops, an update from a GitHub release.
 - [ ] The window really in use before Scia stays silent (#62): built ([ADR 0020](../adr/0020-the-window-in-use-asked-of-windows.md)), to be seen by hand (#13).
 - [x] The `--inspect` fuse off in the shipped app, and the installer's smoke test driving it by the page's debugging port (#115).
 - [ ] A video and its sound offered apart, joined into one mp4 (#99), piece 3 of the video of a page (#89), and a join refused falling back, at its retry, to one file or a stream (#241; by itself in the same run is #323, after `v1.0.0`): built ([ADR 0021](../adr/0021-picture-and-sound-joined-into-one-mp4.md)), to be seen on a site by the owner on the beta after the merge.
@@ -52,8 +53,9 @@ One sitting, from one checklist — #334, where each line names the issue it com
 - [ ] A real site's video, one file and an HLS stream (#89), and the title of a video's page copied, on its "Ready" row (#285).
 - [ ] The Ko-fi page opened from the installed app, at "Support Scia" in Settings (#271).
 - [ ] A real public Bunkr album, and a Bunkr file pasted by itself (#266).
+- [ ] Linux beyond the hand run of #412: a default Ubuntu desktop as installed, without libfuse2, where the AppImage is refused its sandbox and the box names the `.deb`; GNOME, where no tray is drawn and a close quits; the notification of the first hide and of a download ended while hidden, and a click on each; the AppImage started from its launcher after an update (review of #425). The sandbox refused by the system is otherwise held in CI alone, which is how far "Qui e in CI" reaches (#412).
 
-Checked after the tag, so not part of the gate: a beta updated to the stable (#82).
+Checked after the tag, so not part of the gate: a beta updated to the stable (#82), and a Linux package updated from a GitHub release (#412).
 
 ### The owner's decisions
 
@@ -61,14 +63,14 @@ Settled on 21, 23, 24 and 25 November 2026 ([decisions.md](./decisions.md#25-nov
 
 ## M0 — Foundations
 
-| Item                                                                                                     | Issue    | Built | Proven by  | Not seen                                                                                                   | In v1.0.0 |
-| -------------------------------------------------------------------------------------------------------- | -------- | ----- | ---------- | ---------------------------------------------------------------------------------------------------------- | --------- |
-| [Monorepo, tooling, hooks, four test layers](./evidence.md#monorepo-and-tooling)                         | —        | yes   | CI         | —                                                                                                          | yes       |
-| [GitFlow, checks on Ubuntu and Windows, semantic-release](./evidence.md#the-repository-and-its-pipeline) | #90, #83 | yes   | CI         | a red merged commit making no tag; the Linux packages (built and smoke-tested in CI, never released, #412) | yes       |
-| [Engine: segments, pause, resume, queue, retries, safe names, state](./evidence.md#the-engine)           | —        | yes   | Specs, E2E | see evidence                                                                                               | yes       |
-| [Electron app: own title bar, supervised engine, orderly quit, resume](./evidence.md#the-electron-app)   | —        | yes   | E2E        | see evidence                                                                                               | yes       |
-| [Interface: paste, list with segment bar, filters, settings](./evidence.md#the-interface)                | —        | yes   | E2E        | see evidence                                                                                               | yes       |
-| [Extension (Chromium): menu, media in the page, browser hand-over](./evidence.md#the-extension)          | —        | yes   | Specs      | a real browser                                                                                             | no        |
+| Item                                                                                                     | Issue    | Built | Proven by  | Not seen                          | In v1.0.0 |
+| -------------------------------------------------------------------------------------------------------- | -------- | ----- | ---------- | --------------------------------- | --------- |
+| [Monorepo, tooling, hooks, four test layers](./evidence.md#monorepo-and-tooling)                         | —        | yes   | CI         | —                                 | yes       |
+| [GitFlow, checks on Ubuntu and Windows, semantic-release](./evidence.md#the-repository-and-its-pipeline) | #90, #83 | yes   | CI         | a red merged commit making no tag | yes       |
+| [Engine: segments, pause, resume, queue, retries, safe names, state](./evidence.md#the-engine)           | —        | yes   | Specs, E2E | see evidence                      | yes       |
+| [Electron app: own title bar, supervised engine, orderly quit, resume](./evidence.md#the-electron-app)   | —        | yes   | E2E        | see evidence                      | yes       |
+| [Interface: paste, list with segment bar, filters, settings](./evidence.md#the-interface)                | —        | yes   | E2E        | see evidence                      | yes       |
+| [Extension (Chromium): menu, media in the page, browser hand-over](./evidence.md#the-extension)          | —        | yes   | Specs      | a real browser                    | no        |
 
 ## M1 — Daily use
 
@@ -158,8 +160,9 @@ In this order ([decisions.md](./decisions.md#21-november-2026)):
 
 1. The browser extension: M2, from the browsers to the stores.
 2. Pages, playlists and channels (#8).
-3. Linux: the packages built and tried on a clean machine, the tray on a desktop that draws one and on one that does not. The Linux job of the Release workflow is off until then (#28; [evidence](./evidence.md#linux)).
-4. The design of Scia's own reader of sites (#102), before any decision to build it.
+3. The design of Scia's own reader of sites (#102), before any decision to build it.
+
+Linux, once third here, was brought before `v1.0.0` by the owner on 27 November 2026 (#412), and is in the gate above.
 
 macOS comes after Linux, a milestone of its own (#299; the owner, 23 and 24 November 2026): how Scia is built, signed or not, and updated there is an ADR's, and the Apple Developer account is decided when its work starts, with that ADR — no cost before. Once it ships, the interface stops naming one platform's keys: the empty list says "press Ctrl+V" (`apps/renderer/src/features/downloads/download-list.tsx`).
 
@@ -167,7 +170,6 @@ After `v1.0.0` too, not ordered: live streams (#121), streams that change partwa
 
 | Item                                                                             | Issue | Built | Proven by | Not seen | In v1.0.0 |
 | -------------------------------------------------------------------------------- | ----- | ----- | --------- | -------- | --------- |
-| [Linux: AppImage and deb, the tray](./evidence.md#linux)                         | #13   | no    | —         | —        | no        |
 | [Other languages (i18n), Italian first, after M4](./evidence.md#other-languages) | —     | no    | —         | —        | no        |
 | macOS, after Linux                                                               | #299  | no    | —         | —        | no        |
 

@@ -77,9 +77,6 @@ jobs:
       contents: write
     strategy:
       fail-fast: false
-      # Linux is off until it is tried (#28, #412). Its entry, then: os ubuntu-latest,
-      # cache ~/.cache/electron-builder, artefacts 'Scia.AppImage Scia-$V.deb latest-linux.yml'; the
-      # Windows smoke test skipped there, and .github/actions/linux-smoke run instead (docs/adr/0027).
       matrix:
         include:
           - name: Windows
@@ -88,6 +85,13 @@ jobs:
             # The installer, the blocks a later update fetches only the changes of, and what the
             # updater reads first: its version, its name and its SHA-512.
             artefacts: 'Scia-Setup-$V.exe Scia-Setup-$V.exe.blockmap latest.yml'
+          # Tried by hand and smoke-tested on every PR before it was turned on (#412).
+          - name: Linux
+            os: ubuntu-latest
+            cache: ~/.cache/electron-builder
+            # The AppImage, which carries its own blockmap and keeps its name across updates; the
+            # .deb; and what both updaters read first, listing both (docs/adr/0027, 0029).
+            artefacts: 'Scia.AppImage Scia-$V.deb latest-linux.yml'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     defaults:
@@ -134,10 +138,21 @@ jobs:
       # scratch profile, used, quit and uninstalled (apps/desktop/e2e/installer.smoke.test.ts). A
       # failure attaches nothing: no updater is offered an installer nobody started.
       - name: Smoke test
+        if: runner.os == 'Windows'
         env:
           SCIA_INSTALLER: apps/desktop/release/Scia-Setup-${{ env.V }}.exe
           SCIA_VERSION: ${{ env.V }}
         run: npm run test:smoke
+      # The Linux packages the release is about to carry, run, installed, used and removed on this
+      # runner (apps/desktop/e2e/linux-packages.smoke.test.ts, docs/adr/0027). A failure attaches
+      # nothing. A tag older than #415 has no Linux smoke spec, and its Linux entry fails closed.
+      - name: Smoke test (Linux)
+        if: runner.os == 'Linux'
+        uses: ./.github/actions/linux-smoke
+        with:
+          appimage: apps/desktop/release/Scia.AppImage
+          deb: apps/desktop/release/Scia-${{ env.V }}.deb
+          version: ${{ env.V }}
       - name: Attach to the release
         working-directory: apps/desktop/release
         env:

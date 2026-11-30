@@ -2,7 +2,7 @@
 
 What was seen of each item of the [roadmap](./roadmap.md), how, and what was not. One section per item; the roadmap's tables link here. A line is moved here as the roadmap had it, so that a claim keeps its words. The owner's decisions behind each item are in [decisions.md](./decisions.md).
 
-"Seen in the real app" means the built Electron app on Windows, driven by a script unless the line says a hand. "Held by specs" means no run of the app has met it. A Beta report — an issue opened with its form — is read into the item it tried, as a line that names the beta, the system and the issue, and what it saw in its own words. One from someone outside the team that answers "Yes, as I expected" to the form's "Did it work?" (`.github/ISSUE_TEMPLATE/beta.yml`) proves the item as _Report_ in the roadmap's **Proven by**, the word linked to its issue: evidence of its own, beside what the owner's hand is to see, never in its place (the owner, 24 November 2026, #327). It does not make an item done alone — an item needs the owner's _Hand_ or a _Script_ to be ticked, but for the lines of the gate the owner ticked on other proof (the roadmap's key, 25 November 2026, #339) — and a _Script_ is the stronger proof of the two, since it runs again on the app built from the repository. One that answers "Partly" or "No" is read in as what it saw, and proves nothing; a "No" for an item the roadmap already ticks opens a bug with the report's evidence, and the item stays ticked until the bug confirms it is broken.
+"Seen in the real app" means the built Electron app on Windows — or, in a line of Linux, on the Linux system it names — driven by a script unless the line says a hand. "Held by specs" means no run of the app has met it. A Beta report — an issue opened with its form — is read into the item it tried, as a line that names the beta, the system and the issue, and what it saw in its own words. One from someone outside the team that answers "Yes, as I expected" to the form's "Did it work?" (`.github/ISSUE_TEMPLATE/beta.yml`) proves the item as _Report_ in the roadmap's **Proven by**, the word linked to its issue: evidence of its own, beside what the owner's hand is to see, never in its place (the owner, 24 November 2026, #327). It does not make an item done alone — an item needs the owner's _Hand_ or a _Script_ to be ticked, but for the lines of the gate the owner ticked on other proof (the roadmap's key, 25 November 2026, #339) — and a _Script_ is the stronger proof of the two, since it runs again on the app built from the repository. One that answers "Partly" or "No" is read in as what it saw, and proves nothing; a "No" for an item the roadmap already ticks opens a bug with the report's evidence, and the item stays ticked until the bug confirms it is broken.
 
 ## M0 — Foundations
 
@@ -18,7 +18,7 @@ The Windows installer came out of CI on request three times (`v1.0.0-beta.10` to
 
 An installer run over an installed Scia was tried twice (#82), neither time by hand from a download: through the updater, from a local build of its branch to `v1.0.0-beta.13`'s installer, with the app run afterwards as `1.0.0-beta.13`; and from the command line, `v1.0.0-beta.13`'s installer with `--updated /S` — the updater's arguments — over `v1.0.0-beta.10`, with the installed entry, the folder and the uninstaller read, and the app not run. What was seen of the folder: a local build run over `v1.0.0-beta.10` stayed in its folder (#79), and so did that second try — an install of `v1.0.0-beta.10` or `.11` stays in `Programs\@sciadesktop` through every later installer, until it is uninstalled.
 
-**The Linux packages have never been released** (`docs/development/release-flow.md`, "Not there yet"); they are built and smoke-tested in CI on every PR ([ADR 0027](../adr/0027-scia-on-linux-its-packages-and-their-sandbox.md)).
+**The Linux packages** (`Scia.AppImage`, `Scia-<v>.deb`, `latest-linux.yml`) are built and smoke-tested in CI on every PR, and released with every beta once their own smoke test has passed on the release's version ([ADR 0027](../adr/0027-scia-on-linux-its-packages-and-their-sandbox.md); [Linux](#linux), below).
 
 ### The engine
 
@@ -40,7 +40,7 @@ Adding by paste, a list with the segment bar, filters, basic settings.
 
 ### The tray icon
 
-Closing the window does not stop the downloads (#6). **Written, covered by specs, and verified by script in the real app on Windows** (the window hides, the download goes on, a second launch brings it back, closing with nothing left quits). **Not done until someone has seen it**: the icon on a taskbar, its click, its menu, its tooltip and the notification have never been looked at or pressed (#13). Linux: no desktop that draws a tray has been seen with Scia, and its tooltip cannot follow the downloads (#13); a desktop that draws none is held on CI's runner (below).
+Closing the window does not stop the downloads (#6). **Written, covered by specs, and verified by script in the real app on Windows** (the window hides, the download goes on, a second launch brings it back, closing with nothing left quits). **Not done until someone has seen it**: the icon on a taskbar, its click, its menu, its tooltip and the notification have never been looked at or pressed (#13). Linux: a tray drawn by COSMIC was seen with Scia, its icon, tooltip and menu ([Linux](#linux)), and its tooltip cannot follow the downloads (#13); a desktop that draws none is held on CI's runner (below).
 
 The four decisions of the owner on #13 (21 November 2026), built in #256:
 
@@ -73,7 +73,7 @@ A notification when a download ends (#45); "Open" and "Show in folder" are alrea
 
 **Written, covered by specs, and verified by script in the real app on Windows.** The script read main's log: how many downloads ended and how, where the window was, the title main handed the system, how many lines its body had and whether the tray's sentence was among them, and that the system answered "shown". By that: nothing is asked of the system while main takes the window for in front; a download that completes is notified with the window shown and not the one in use, and with it minimised; with it minimised five that end together share one notification, and one that fails is notified; so is the last download of a Scia put away in the tray, with the tray's sentence; it goes on after the engine is started again; and a Scia left idle for eleven minutes keeps hearing its engine.
 
-**Held by specs only**: the names in the body, a Scia that was in use and is left by a click into another window, a failure as the last download of a hidden Scia. **Not done until someone has seen it**: nobody has looked at a notification or clicked one (#13). Linux: untried.
+**Held by specs only**: the names in the body, a Scia that was in use and is left by a click into another window, a failure as the last download of a hidden Scia. **Not done until someone has seen it**: nobody has looked at a notification or clicked one (#13). Linux: on COSMIC the first-hide notice was decided (`notices_kept`); no notification was looked at or clicked (#334).
 
 ### The window really in use
 
@@ -471,7 +471,22 @@ A second service, to prove the abstraction holds. Not built.
 
 ### Linux
 
-The packages (AppImage, deb) built and tried on a clean machine, the tray on a desktop that draws one and on one that does not — nothing of the tray has been tried there, and its tooltip cannot follow the downloads (#13). Until then Scia is untried on Linux — its packages are built and smoke-tested in CI on every PR (ADR 0027), never released — and the Linux job of the Release workflow is off (the owner's decision, #28): it is turned on again with this item.
+Brought before `v1.0.0` by the owner (#412, 27 November 2026), built in #415, #417, #419 and #422 ([ADR 0027](../adr/0027-scia-on-linux-its-packages-and-their-sandbox.md), [0028](../adr/0028-the-tray-asked-of-the-session-bus.md), [0029](../adr/0029-scia-updates-itself-on-linux.md)); the Release workflow's Linux job turned on with #412.
+
+**Held in CI** (`Packages smoke (Linux)`, on every PR and before every release's Linux files are attached): the AppImage's runtime needs no `libfuse.so.2`; its yt-dlp and its desktop entry; a start with `--no-sandbox` typed refused, and the restriction on user namespaces put back refused with the cause `system`, each with its box, no engine and the exit code 1; a start on a scratch profile, every renderer under seccomp-bpf; a download; a close during a download quitting where no tray host answers, the download going on at the next start; a quit; the file deleted, the profile kept; then the `.deb` installed with `apt-get`, started, used, quit and removed. Seen failing in CI: the AppImage's holds (#416, runs 1–5 and A–D), the tray hold (#418) and the `.deb`'s start (#416's first run); not seen failing: the `.deb`'s install, download, quit and removal holds.
+
+**Seen by the owner's hand, 30 November 2026** (Pop!_OS 26.04, COSMIC on Wayland; builds of `develop` at `9b12e85`, and of #424's branch for its restart), read from main's logs:
+
+- **The AppImage**: started from the file manager, downloads, a download resumed after a quit, the file deleted with the profile kept.
+- **The `.deb`**: `apt install`, started from the app menu, a download resumed after a quit, `apt remove` with the profile kept; `chrome-sandbox` left 755, the system allowing user namespaces; no AppArmor profile installed although AppArmor is on, with no line saying it was skipped. Its menu entry gives Scia its icon in the dock and the app search.
+- **The tray drawn**: `tray_host { shown: true }`; a close with a download running hid Scia; the first-hide notification decided; the icon, its tooltip and its menu "ok" by the owner. Where a notification's click leads, and the notification of a download ended while hidden, were not recorded.
+- **No tray host** (a session bus of its own): the close quit with a download running, which went on at the next start.
+- **`--no-sandbox` typed**: refused, the box "Scia cannot start without its sandbox" with the switch's words (captured).
+- **Updates**, with 0.9.0 and 0.9.1 and a local update host: the AppImage installed at the quit in place, same file and name; the `.deb` at the quit with one password prompt; the `.deb`'s prompt cancelled at a restart, asked once, Scia started again on 0.9.0 and the update offered again; the AppImage's restart to update started nothing (#422), then, with #424's fix, started 0.9.1 by itself 0.6 s later.
+
+**Not seen**: a default Ubuntu desktop without libfuse2; a system that refuses the AppImage its sandbox (the box naming the `.deb` is held in CI only); other desktops (GNOME, KDE); the AppImage started from a launcher after an update (it was started from the file manager); the notification of a download ended while hidden, and a click on either notification; an update from a GitHub release, which serves ranges (the local host did not, so the AppImage's differential download fell back to the whole file); the start owed after a failed AppImage install; going back to an older package, and the profile after it. The owner's sitting carries the first four ([#334](https://github.com/m-bonanno/scia/issues/334)); the update from a GitHub release is checked after the tag.
+
+**Found, and left to issues of their own**: a YouTube video at a tenth of the speed yt-dlp gets alone (#421); the desktop stuttering while a 62-file album downloaded (#423); an AppImage installs no launcher, so no icon in the dock or the app search until the person makes one; a restart whose install was refused says nothing; polkit's prompt naming `/bin/bash` (#404).
 
 ### Other languages
 

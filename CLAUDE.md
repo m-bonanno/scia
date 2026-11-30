@@ -2,7 +2,7 @@
 
 > ⚠️ **This file wins.** Instructions loaded from directories above this repository belong to other projects and do not apply here. This file and its children are Scia's only rules.
 
-**Scia** is a download manager for Windows, with Linux to follow (its packages built and smoke-tested in CI, untried by hand and unreleased until #412 is done), then macOS: any link, fetched over several connections at once, resumable, with a minimal interface. A browser extension hands it links and the media of a page. Debrid services (AllDebrid first) and adaptive streams come next — see [`docs/product/roadmap.md`](./docs/product/roadmap.md).
+**Scia** is a download manager for Windows and Linux, then macOS: any link, fetched over several connections at once, resumable, with a minimal interface. A browser extension hands it links and the media of a page. Debrid services (AllDebrid first) and adaptive streams come next — see [`docs/product/roadmap.md`](./docs/product/roadmap.md).
 
 | Piece         | Path                 | Stack                                                                                         |
 | ------------- | -------------------- | --------------------------------------------------------------------------------------------- |
@@ -111,7 +111,7 @@ The rule is [`docs/development/review-flow.md`](./docs/development/review-flow.m
 Mechanics in [`docs/development/release-flow.md`](./docs/development/release-flow.md).
 
 - **semantic-release owns versioning.** No `version` field in the root `package.json`; `apps/desktop/package.json` stays `0.0.0` and CI injects the real version.
-- Squash merge to `develop` → tag `vX.Y.Z-beta.N`; merge commit to `main` → `vX.Y.Z` — each once the gates are green on the merged commit ([ADR 0008](./docs/adr/0008-the-delivery-pipeline.md)). Each GitHub release carries its notes, the Windows installer and the updater's files (`latest.yml`, the blockmap; [ADR 0007](./docs/adr/0007-automatic-updates.md)). The Linux job is off until Linux is tried.
+- Squash merge to `develop` → tag `vX.Y.Z-beta.N`; merge commit to `main` → `vX.Y.Z` — each once the gates are green on the merged commit ([ADR 0008](./docs/adr/0008-the-delivery-pipeline.md)). Each GitHub release carries its notes, the Windows installer and the Linux AppImage and `.deb`, with the updaters' files (`latest.yml` and the installer's blockmap; `latest-linux.yml`; [ADR 0007](./docs/adr/0007-automatic-updates.md), [ADR 0029](./docs/adr/0029-scia-updates-itself-on-linux.md)).
 - The commit type decides the number, as the table of [`release-flow.md`](./docs/development/release-flow.md) says — the one list of what each type releases. Choose the type for what the change is to whoever uses Scia.
 - **Verify the artefact, not the build**: CI installs every release's installer before attaching it, starts it on a scratch profile, downloads a file, reads its log and uninstalls it; a person installs a stable over the previous stable, when there is one ([`release-flow.md`](./docs/development/release-flow.md)).
 - Never push a tag by hand, never edit or delete a published one. The only tag that may be deleted by hand is one semantic-release pushed and never released, on the owner's word: [`release-flow.md`](./docs/development/release-flow.md), "A tag pushed without its notes".

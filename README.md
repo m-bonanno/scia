@@ -5,7 +5,7 @@
 <h1 align="center">Scia</h1>
 
 <p align="center">
-  <b>A download manager for Windows.</b><br>
+  <b>A download manager for Windows and Linux.</b><br>
   Paste a link, and Scia fetches it over several connections, resumes it if it breaks, and asks nothing else of you.
 </p>
 
@@ -44,27 +44,27 @@
 - 🖼️ **Bunkr albums**, every file into a folder named after the album.
 - 📋 **Links to files and videos you copy**, once "Take links from the clipboard" is on in Settings, wait in the list as "Ready": a video's page under its title.
 
-### Home on Windows
+### On your desktop
 
-- 🖥️ **The system tray**: close the window, and the downloads go on.
+- 🖥️ **The system tray**: close the window, and the downloads go on. Where the desktop draws no tray, as GNOME as installed, closing the window quits Scia, and the downloads go on at its next start.
 - 🔔 **Notifications** when a download completes or fails while you are in another window.
 - 🎨 **Nine colour themes**, each light and dark, following the system.
-- 🛡️ **Downloads marked as from the network**, and a second press to run a program.
+- 🛡️ **Downloads marked as from the network**, and a second press to run a program (Windows).
 - 🔄 **Updates itself** from this repository's releases, without stopping a download.
 
 > [!NOTE]
-> All of it is built and held by tests, and much of it is still to be seen by a person before the first stable release. That holds for the installed app, and for the real services and sites Scia reaches: a download through AllDebrid to its end, the real Bunkr, and a video read from a real site, whether a stream, a picture and its sound joined, or its title alone. None of it has been tried on Linux, and the browser extension that hands Scia links is neither tried in a browser nor published. What was seen of each feature, and how: [`docs/product/evidence.md`](docs/product/evidence.md). What is left and what comes next: [`docs/product/roadmap.md`](docs/product/roadmap.md).
+> All of it is built and held by tests, and much of it is still to be seen by a person before the first stable release. That holds for the installed app, and for the real services and sites Scia reaches: a download through AllDebrid to its end, the real Bunkr, and a video read from a real site, whether a stream, a picture and its sound joined, or its title alone. On Linux, the AppImage and the `.deb` were tried by hand on one desktop (Pop!_OS, COSMIC) and are smoke-tested in CI on Ubuntu; other Linux desktops have not been seen. The browser extension that hands Scia links is neither tried in a browser nor published. What was seen of each feature, and how: [`docs/product/evidence.md`](docs/product/evidence.md). What is left and what comes next: [`docs/product/roadmap.md`](docs/product/roadmap.md).
 
 ## Get it
 
-**There is no stable release yet.** Scia is in pre-release: take the newest `v1.0.0-beta.N` on the [Releases page](https://github.com/m-bonanno/scia/releases) that carries a Windows installer, `Scia-Setup-<version>.exe`. A release shows its notes first, and its installer a few minutes later, once the installer has been installed and tried on a test machine. If that try fails, the release has no installer until a new one is built and passes it, or a later release brings one.
+**There is no stable release yet.** Scia is in pre-release: take the newest `v1.0.0-beta.N` on the [Releases page](https://github.com/m-bonanno/scia/releases) that carries the package for your system: on Windows the installer, `Scia-Setup-<version>.exe`; on Linux the AppImage, `Scia.AppImage`, or the `.deb`, `Scia-<version>.deb`. A release shows its notes first, and its packages a few minutes later, once each has been installed and tried on a test machine. If that try fails, that system's package is missing from the release until a new one is built and passes it, or a later release brings one.
 
 > [!WARNING]
-> The installer is not signed, so Windows warns before running it. Download it only from this repository's Releases page, and run it only if you trust it.
+> The packages are not signed, so Windows warns before running the installer. Download them only from this repository's Releases page, and run them only if you trust them.
 
 - **Installed a pre-release?** Turn on "Beta versions" in Settings to keep getting updates. It is off by default, and until the first stable release there is nothing else to take.
-- **Windows only, for now.** Linux is to follow, then macOS: Linux is untried, and no release carries a package of it yet: its packages are built and smoke-tested in CI (#412).
-- **Going back.** From `v1.0.0-beta.26` on, an installer older than the Scia installed refuses to run over it; one released before has no such check. Uninstall Scia first: your downloads and settings stay.
+- **Windows and Linux; macOS later.** On Linux (x64), on Ubuntu or Debian install the `.deb` with `sudo apt install ./Scia-<version>.deb`; elsewhere make the AppImage executable, `chmod +x Scia.AppImage`, and run it. Both update themselves, the `.deb` asking your password at each update. Where the system does not let the AppImage use Chromium's sandbox — Ubuntu 24.04 and later, by default — it does not start, says why and points to the `.deb`.
+- **Going back.** On Windows, from `v1.0.0-beta.26` on, an installer older than the Scia installed refuses to run over it; one released before has no such check. Uninstall Scia first: your downloads and settings stay. On Linux, apt names an older `.deb` a downgrade and asks before installing it, and an older AppImage simply replaces the file; going back on Linux has not been tried.
 
 ### Build from source
 
