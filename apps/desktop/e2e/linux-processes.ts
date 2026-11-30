@@ -46,7 +46,10 @@ export async function processesUnder(pid: number): Promise<LinuxProcess[]> {
     if (cmdline === undefined || status === undefined) continue;
     found.push({
       pid: next,
-      cmdline: cmdline.split('\0').filter((arg) => arg !== ''),
+      // Chromium's zygote renames each process it forks, a renderer among them, by writing its
+      // whole command line over argv[0] as one string with spaces (base/process/
+      // set_process_title_linux.cc): its words are split on both.
+      cmdline: cmdline.split(/[\0 ]/).filter((arg) => arg !== ''),
       seccomp: Number(/^Seccomp:\s*(\d+)/m.exec(status)?.[1] ?? -1),
     });
   }

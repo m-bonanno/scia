@@ -60,10 +60,17 @@ function execOf(desktopEntry: string): string[] {
 // --no-sandbox (docs/adr/0027). Read from /proc, under the process the spec started.
 async function expectSandboxed(scia: InstalledScia): Promise<void> {
   const processes = await processesUnder(scia.pid);
+  // Printed when a hold fails: what was read is what the runner alone shows.
+  const seen = processes
+    .map(
+      ({ pid, seccomp, cmdline }) =>
+        `${String(pid)} seccomp=${String(seccomp)} ${cmdline.join(' ')}`,
+    )
+    .join('\n');
   const renderers = processes.filter(isRenderer);
-  expect(renderers.length).toBeGreaterThan(0);
-  for (const renderer of renderers) expect(renderer.seccomp).toBe(2);
-  for (const { cmdline } of processes) expect(cmdline).not.toContain('--no-sandbox');
+  expect(renderers.length, seen).toBeGreaterThan(0);
+  for (const renderer of renderers) expect(renderer.seccomp, seen).toBe(2);
+  for (const { cmdline } of processes) expect(cmdline, seen).not.toContain('--no-sandbox');
 }
 
 async function expectStartedAsPackaged(profile: Profile): Promise<void> {
