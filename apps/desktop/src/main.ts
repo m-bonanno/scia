@@ -54,12 +54,13 @@ import { ShownNotices } from './engine/shown-notices.ts';
 import { supportPageOpener } from './engine/support-page.ts';
 import { trayShown } from './engine/tray-host.ts';
 import { HIDDEN_TO_TRAY_NOTICE, trayTooltip } from './engine/tray-presentation.ts';
-import { relaunchOf } from './engine/relaunch.ts';
+import { RelaunchBy, relaunchOf } from './engine/relaunch.ts';
 import { updaterKind } from './engine/updater-kind.ts';
 import { Updates, updatesApply } from './engine/updates.ts';
 import { themeOfEngine } from './engine/window-theme.ts';
 import { JsonFile } from './json-file.ts';
 import { KeyFolder, systemCipher } from './key-store.ts';
+import { startDetached } from './relaunch.ts';
 import { startServer } from './server-process.ts';
 import { askTrayHost } from './tray-host.ts';
 import { createSystemTray } from './tray.ts';
@@ -446,9 +447,15 @@ async function boot(): Promise<void> {
   // start depends on it.
   // Every start of Scia after this one ends, owed or asked (engine/relaunch.ts).
   const relaunch = () => {
-    app.relaunch(
-      relaunchOf({ appImage, appImageFile: process.env.APPIMAGE, args: process.argv.slice(1) }),
-    );
+    const start = relaunchOf({
+      appImage,
+      appImageFile: process.env.APPIMAGE,
+      args: process.argv.slice(1),
+      pid: process.pid,
+    });
+    log.info('relaunch_asked', { by: start.by });
+    if (start.by === RelaunchBy.Waiter) startDetached(start.command, start.args);
+    else app.relaunch(start.options);
   };
   const makeUpdates = (): Updates | undefined => {
     if (!updatesApply(updating)) {

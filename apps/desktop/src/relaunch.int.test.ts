@@ -1,0 +1,87 @@
+import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { until } from '@scia/server/testing/scratch.ts';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { waiter } from './engine/relaunch.ts';
+import { startDetached } from './relaunch.ts';
+
+const NODE = process.execPath;
+
+// The system's shell, as an AppImage restarts through it: Linux, where an AppImage runs.
+describe.runIf(process.platform === 'linux')(
+  'the waiter that starts an AppImage again (Linux)',
+  () => {
+    let folder: string;
+    const held: { kill(): void }[] = [];
+
+    beforeEach(async () => {
+      folder = await mkdtemp(join(tmpdir(), 'scia-relaunch-'));
+    });
+
+    afterEach(async () => {
+      for (const process of held) process.kill();
+      held.length = 0;
+      await rm(folder, { recursive: true, force: true });
+    });
+
+    // Stands for the Scia that ends: a process that lives `ms`, then ends.
+    const scia = (ms: number) => {
+      const child = spawn(NODE, ['-e', `setTimeout(() => {}, ${String(ms)})`], { stdio: 'ignore' });
+      held.push(child);
+      const ended = new Promise<number>((done) => {
+        child.once('exit', () => {
+          done(performance.now());
+        });
+      });
+      return { pid: child.pid!, ended };
+    };
+
+    // Stands for the AppImage started again: it writes when it started and what it was given.
+    const marker = () => join(folder, 'started.json');
+    const theAppImage = (...args: string[]) => [
+      NODE,
+      '-e',
+      `require('node:fs').writeFileSync(${JSON.stringify(marker())}, JSON.stringify({ args: process.argv.slice(1) }))`,
+      // Node reads what follows `-e` as options of its own until `--`.
+      '--',
+      ...args,
+    ];
+
+    it('starts the AppImage only once Scia has ended, with the switches it was given', async () => {
+      const { pid, ended } = scia(1_500);
+      const { command, args } = waiter({
+        pid,
+        start: theAppImage('--user-data-dir=/tmp/a profile', '--port=0'),
+      });
+
+      startDetached(command, args);
+
+      // Nothing is started while Scia runs: read once it has run for a while, and again at its end.
+      // eslint-disable-next-line scia/no-fixed-sleep -- the case is a time during which nothing happens
+      await new Promise((done) => setTimeout(done, 500));
+      expect(existsSync(marker())).toBe(false);
+      await ended;
+      await until(() => existsSync(marker()), 10_000);
+      const started = JSON.parse(await readFile(marker(), 'utf8')) as { args: string[] };
+      expect(started.args).toEqual(['--user-data-dir=/tmp/a profile', '--port=0']);
+    });
+
+    // A Scia that never ends is not met by a second one.
+    it('starts nothing, and ends, when Scia has not ended within its limit', async () => {
+      const { pid } = scia(30_000);
+      const { command, args } = waiter({ pid, start: theAppImage(), limitS: 0.5 });
+      const shell = spawn(command, args, { stdio: 'ignore' });
+      const exitCode = new Promise<number | null>((done) => {
+        shell.once('exit', (code) => {
+          done(code);
+        });
+      });
+
+      expect(await exitCode).toBe(1);
+      expect(existsSync(marker())).toBe(false);
+    });
+  },
+);
