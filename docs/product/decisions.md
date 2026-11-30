@@ -204,6 +204,10 @@ The owner's decisions on what Scia does and when, by date, each with its issue. 
   - an older package over a newer Scia: "Resta solo Windows" — the refusal of an older version is the Windows installer's alone;
   - electron-builder's AppImage toolset: "Sì, toolset 1.0.3 (consigliato)";
   - the AppImage's name: "Scia.AppImage (consigliato)" — no version in it, so that an update replaces it in place ([ADR 0027](../adr/0027-scia-on-linux-its-packages-and-their-sandbox.md)).
+- #417, the tray on Linux, part of #412; asked by #412's planning session:
+  - where it cannot be told whether a tray is drawn: "Esce (proposto)" — a close quits, as with no tray (#13, 21 November 2026);
+  - how it is asked: "gdbus (consigliato)" — the session bus, through GLib's `gdbus`, at every close ([ADR 0028](../adr/0028-the-tray-asked-of-the-session-bus.md)).
+  - its PR's type, asked by #417's session since no beta carries a Linux package until #412's last PR: "No release: chore (Recommended)" — it releases no beta, and #412's last PR announces Linux as a whole.
 
 ## Undated in the roadmap
 
