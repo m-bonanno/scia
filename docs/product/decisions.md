@@ -207,6 +207,7 @@ The owner's decisions on what Scia does and when, by date, each with its issue. 
 - #417, the tray on Linux, part of #412; asked by #412's planning session:
   - where it cannot be told whether a tray is drawn: "Esce (proposto)" — a close quits, as with no tray (#13, 21 November 2026);
   - how it is asked: "gdbus (consigliato)" — the session bus, through GLib's `gdbus`, at every close ([ADR 0028](../adr/0028-the-tray-asked-of-the-session-bus.md)).
+  - its PR's type, asked by #417's session since no beta carries a Linux package until #412's last PR: "No release: chore (Recommended)" — it releases no beta, and #412's last PR announces Linux as a whole.
 
 ## Undated in the roadmap
 
