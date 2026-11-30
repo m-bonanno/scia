@@ -1,5 +1,6 @@
 import { loadForeground } from './foreground-window.ts';
 import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { BridgeChannel, UpdateRestart } from '@scia/contracts/bridge';
@@ -53,6 +54,8 @@ import { ShownNotices } from './engine/shown-notices.ts';
 import { supportPageOpener } from './engine/support-page.ts';
 import { trayShown } from './engine/tray-host.ts';
 import { HIDDEN_TO_TRAY_NOTICE, trayTooltip } from './engine/tray-presentation.ts';
+import { relaunchOf } from './engine/relaunch.ts';
+import { updaterKind } from './engine/updater-kind.ts';
 import { Updates, updatesApply } from './engine/updates.ts';
 import { themeOfEngine } from './engine/window-theme.ts';
 import { JsonFile } from './json-file.ts';
@@ -79,6 +82,15 @@ const EVENTS_SILENCE_LIMIT_MS = 3 * EVENTS_KEEP_ALIVE_MS;
 // connected — are held so that a click on them still opens the window: the ones on screen and the
 // last ones in the system's list of notifications.
 const HELD_NOTICES = 20;
+
+// What electron-builder wrote into the package to say which it is (`deb`), or nothing.
+function packageType(): string | undefined {
+  try {
+    return readFileSync(join(process.resourcesPath, 'package-type'), 'utf8').trim();
+  } catch {
+    return undefined;
+  }
+}
 
 const launch = parseLaunchOptions(process.argv, process.cwd());
 if (launch.userDataDir !== undefined) {
@@ -432,15 +444,29 @@ async function boot(): Promise<void> {
   };
   // An updater that cannot be made leaves Scia as it is, and a line in the log: nothing in the
   // start depends on it.
+  // Every start of Scia after this one ends, owed or asked (engine/relaunch.ts).
+  const relaunch = () => {
+    app.relaunch(
+      relaunchOf({ appImage, appImageFile: process.env.APPIMAGE, args: process.argv.slice(1) }),
+    );
+  };
   const makeUpdates = (): Updates | undefined => {
     if (!updatesApply(updating)) {
       log.info('updates_off', updating);
       return undefined;
     }
+    // The package Scia was installed from decides its updater (engine/updater-kind.ts, ADR 0029).
+    const kind = updaterKind({ platform: process.platform, appImage, packageType: packageType() });
+    if (kind === undefined) {
+      log.info('updates_off', { ...updating, kind: 'none' });
+      return undefined;
+    }
     try {
       return new Updates({
         betas: () => betasOfEngine(engine(), ENGINE_ANSWER_LIMIT_MS),
-        ...createUpdater(log.scope('updater')),
+        // The AppImage replaced in place is started once this process has ended: started now,
+        // it would meet this Scia's single-instance lock.
+        ...createUpdater(log.scope('updater'), kind, { relaunch }),
         // The page asks what it may offer; main only says that it changed.
         onOffer: () => {
           window.tell(BridgeChannel.UpdateChanged);
@@ -504,9 +530,7 @@ async function boot(): Promise<void> {
     stopEngine: () => supervisor.stop(),
     // A restart the person was granted starts Scia again, by the installer or by itself.
     finish: (install) => updates?.finish(install) === true,
-    relaunch: () => {
-      app.relaunch();
-    },
+    relaunch,
     exit: () => {
       app.exit(0);
     },

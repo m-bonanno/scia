@@ -324,9 +324,18 @@ describe('SettingsDialog', () => {
       expect(screen.queryByRole('switch', { name: 'Beta versions' })).not.toBeInTheDocument();
     });
 
-    it('are not offered on a system whose releases carry no installer', async () => {
+    it('are offered on Linux, whose AppImage and .deb update themselves', async () => {
       aShell(async () => 'kept');
       window.scia = { ...window.scia!, platform: 'linux' };
+      render(
+        <SettingsDialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />,
+      );
+      expect(await screen.findByRole('switch', { name: 'Beta versions' })).toBeInTheDocument();
+    });
+
+    it('are not offered on a system whose releases carry no package', async () => {
+      aShell(async () => 'kept');
+      window.scia = { ...window.scia!, platform: 'darwin' };
       render(
         <SettingsDialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />,
       );
