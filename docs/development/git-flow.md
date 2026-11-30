@@ -3,7 +3,7 @@
 `main` ← `develop` ← `<type>/<issue>-<kebab-description>`.
 
 - `main` is what was released. `develop` is the default branch, where work lands.
-- An issue whose PR will be of the standard or heavy tier is planned before its branch is cut: requirements and a plan, hardened, then tasks grouped by PR, each group closing one issue on a branch of its own ([`review-flow.md`](./review-flow.md), "Before the code: the plan phase"; the owner, 27 November 2026, #413).
+- An issue whose PR will be of the standard or heavy tier (the team's reading of which issues) is planned before its branch is cut: requirements and a plan, hardened, then tasks grouped by PR, each group closing one issue on a branch of its own ([`review-flow.md`](./review-flow.md), "Before the code: the plan phase"; the owner, 27 November 2026, #413).
 - A branch is cut from `develop` for one issue: `feat/12-tray-icon`, `fix/31-resume-after-sleep`. Types are those of `commitlint.config.js`. Related fixes filed together may share one branch, named after one of them, whose PR closes all their issues (the owner, 21 November 2026, #168). A branch that only shows an E2E spec's holds failing in CI is cut from the head under review instead, takes the issue number of the PR's own branch (`test/<issue>-holds-seen-failing`), is never merged or opened as a PR, and is deleted once the last of its runs is read ([`testing.md`](./testing.md), "A hold seen failing in CI").
 - **Nobody commits or pushes to `main` or `develop`.** `.husky/pre-commit` and `.husky/pre-push` refuse it (`protected-branch-guard.sh`). Automation that legitimately must sets `HUSKY=0`.
 - **The plan phase's planning home**, `.claude/plans/`, is ignored by git; nothing of it is committed ([`.claude/skills/README.md`](../../.claude/skills/README.md)).
@@ -33,7 +33,7 @@ Sessions work side by side, each on its own branch, and each sees only `develop`
 
 - **At most two sessions at once**, and a second only for work that touches other files than the first's.
 - **PRs on the same area one after another**, not side by side.
-- **The local gates with `SCIA_TEST_WORKERS=2`, one run at a time** on the machine: `SCIA_TEST_WORKERS=2 npm run gates`, started once no other session's run is going (`pgrep -fl scripts/gates.mjs` lists none).
+- **The local gates with `SCIA_TEST_WORKERS=2`, one run at a time** on the machine: `SCIA_TEST_WORKERS=2 npm run gates`, started once no other session's run is going (`pgrep -f 'scripts/[g]ates[.]mjs'` finds none; never `-l`, which printed a process's environment, tokens included: `.claude/gotchas.md`, #410).
 - **A session stops only its own processes**, by the id it started them under (`kill <pid>`), never with `pkill -f` on a pattern other sessions' processes share — `vitest`, `electron`, `node`.
 
 - **An ADR takes the next number free on `origin/develop` and in every open PR**: `git fetch` and `ls docs/adr`, then `gh pr list --json number,files --jq '.[] | .number as $n | .files[].path | select(startswith("docs/adr/")) | "#\($n) \(.)"'`. Read it again before the merge: a PR merged meanwhile may have taken it. The gates refuse two records of one number (`npm run check:adr`, #183) — on a PR's head, which can be older than another PR's merge (`develop` does not ask a branch to be up to date), and again on the merged commit before it is released: #158 and #177 both took 0016, and git, seeing two file names, merged both.

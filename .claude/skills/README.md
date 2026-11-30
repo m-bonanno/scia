@@ -2,7 +2,7 @@
 
 Vendored from [eai-org/agent-toolkit](https://github.com/eai-org/agent-toolkit) at commit `d0e27a01cb9d9b383f29a65546d1015c038a995c` (27 November 2026), MIT: [`LICENSE`](./LICENSE). `grill-me` is Matt Pocock's, MIT, edited by the toolkit: [`grill-me/LICENSE-grill-me`](./grill-me/LICENSE-grill-me). Why they are here and where the phase sits in the flow: [`review-flow.md`](../../docs/development/review-flow.md), "Before the code: the plan phase" (the owner, 27 November 2026, #413).
 
-Each `SKILL.md` is the toolkit's text, unchanged, under a block `## In Scia` placed right after its title. That block, and the rules below, win over the toolkit's text wherever the two differ, and `CLAUDE.md` and its sub-files win over both. A skill is a prompt that runs with the session's permissions: it is updated only by a PR that names the new commit, reads the new text in full, and keeps each `## In Scia` block.
+Each `SKILL.md` is the toolkit's text, unchanged, under a block `## In Scia` placed right after its title. Prettier leaves the vendored folders alone, so that an update diffs cleanly: the `## In Scia` blocks are kept in Prettier's style by hand. That block, and the rules below, win over the toolkit's text wherever the two differ, and `CLAUDE.md` and its sub-files win over both. A skill is a prompt that runs with the session's permissions: it is updated only by a PR that names the new commit, reads the new text in full, and keeps each `## In Scia` block.
 
 ## In Scia: rules for every skill here
 
@@ -12,7 +12,7 @@ Each `SKILL.md` is the toolkit's text, unchanged, under a block `## In Scia` pla
 - **English** for every artefact. The owner may be answered in their own language in the chat; an answer of theirs that settles a decision is quoted in their own words, in the language they gave it.
 - **A decision that is the owner's is never settled by a session**: what Scia does for whoever uses it, an exception to a rule of a `CLAUDE.md`, anything "Respect the hosts" decides. It is a blocking open question for the owner, drafted ready to ask. Each answer the owner gives on the issue is logged in [`docs/product/decisions.md`](../../docs/product/decisions.md) by the PR that delivers it, in the owner's words.
 - **No AI attribution** in an artefact, a commit, a PR body or a comment.
-- **Validation** is `SCIA_TEST_WORKERS=2 npm run gates`, one run at a time on the machine ([`git-flow.md`](../../docs/development/git-flow.md), "Work in parallel"). The E2E suite and the installer's smoke run in CI only: no run that opens Electron's windows is made on the owner's machine.
+- **Validation** is `SCIA_TEST_WORKERS=2 npm run gates`, one run at a time on the machine ([`git-flow.md`](../../docs/development/git-flow.md), "Work in parallel"). The E2E suite runs in CI only, and the installer's smoke on a Windows CI runner only (#218); a manual run of the real app is made as [`testing.md`](../../docs/development/testing.md), "Proving the real app", says.
 - **Who commits.** The planning skills (`refine-ticket`, `create-implementation-plan`, `harden-artifact`, `ensure-self-contained-doc`, `split-plan-tasks`) write only in the planning home and commit nothing. The session that builds works on the issue's branch and commits, pushes and opens the PR as `git-flow.md` says; the PR goes to `/team-review`.
 - **A lesson** a skill would hand to `self-improve` (not vendored) becomes a gotcha or a line under "Lessons" of a role, as [`review-flow.md`](../../docs/development/review-flow.md), "Every review teaches", says.
 

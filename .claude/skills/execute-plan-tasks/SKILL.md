@@ -14,7 +14,7 @@ metadata:
 
 The rules of [`../README.md`](../README.md), "In Scia: rules for every skill here", and the points below win over this file wherever they differ; `CLAUDE.md` and its sub-files win over both.
 
-- The task is built on its group's branch. *Verify* runs the task's *Done when* and then `SCIA_TEST_WORKERS=2 npm run gates`; no run opens Electron's windows on the owner's machine.
+- The task is built on its group's branch. *Verify* runs the task's *Done when* and then `SCIA_TEST_WORKERS=2 npm run gates`. The E2E suite runs in CI only; a manual run the plan names is made as `testing.md`, "Proving the real app", says, and its evidence goes into the PR body.
 - Once verified, the task is committed on that branch with its *Commit* subject, read back with `git log -1`, instead of left for the person: the "never commit" boundary does not apply. When the task completes its group, the session writes the PR body with `handover`, opens it with `npm run pr:open`, and the PR goes to `/team-review`; the "Review the group first" block names `/team-review <PR>` in place of `/self-review`.
 - A fail-first test is required of every task that changes behaviour, not only of a bug's (`CLAUDE.md`, "Test-Driven Development").
 

@@ -14,7 +14,7 @@ metadata:
 
 The rules of [`../README.md`](../README.md), "In Scia: rules for every skill here", and the points below win over this file wherever they differ; `CLAUDE.md` and its sub-files win over both.
 
-- The reviewer runs no gate while another run of the gates is going, and nothing that opens Electron's windows. It is never a role of `/team-review`, which reviews the PR.
+- The reviewer runs no gate while another run of the gates is going, and no E2E spec: the E2E suite runs in CI only (#218). It is never a role of `/team-review`, which reviews the PR.
 
 A context that produced a change reads its intent, not its text, so same-context review misses what
 a fresh reader would catch. The fix is procedural: a reviewer whose context holds only the

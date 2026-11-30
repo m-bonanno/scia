@@ -20,7 +20,7 @@ issue → requirements, hardened → plan, hardened → tasks, grouped by PR →
 
 Requirements, plans and their decisions logs live in the issue's planning home, `.claude/plans/<N>-<slug>/` in the main checkout, which every worktree shares and git ignores: they can hold a private link, so nothing of them is committed or pasted into an issue, a PR or a comment. What a skill changes for Scia, and the skills left out with their reasons: [`.claude/skills/README.md`](../../.claude/skills/README.md).
 
-The phase runs before the code of an issue whose PR will be of the standard or heavy tier ("The tier of a PR"); a light one goes straight to its branch. Which issues it covers is the team's reading of the owner's word, theirs to change. It is tried first on #412, whose session plans with it: the review rounds and blocking findings of #412's PRs have to be compared with those of the PRs before, in #412.
+The phase runs before the code of an issue whose PR will be of the standard or heavy tier ("The tier of a PR"); a light one goes straight to its branch. Which issues it covers is the team's reading of the owner's word, theirs to change. Its sessions follow one another (a writer, a hardener, one per task) and count toward "at most two sessions at once" ([`git-flow.md`](./git-flow.md), "Work in parallel"). It is tried first on #412, whose session plans with it: the review rounds and blocking findings of #412's PRs have to be compared with those of the PRs before, in #412.
 
 ## The team
 

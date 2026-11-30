@@ -14,7 +14,7 @@ The rules of [`../README.md`](../README.md), "In Scia: rules for every skill her
 
 - The input is an issue number or its URL, read with `gh issue view <N> --comments`: no fetch, no ticket file, no `/attach-to-ticket`. The REQUIREMENTS file goes to the issue's planning home, `.claude/plans/<N>-<slug>/<N>-<slug>.REQUIREMENTS.md` in the main checkout, never under `.agents/plans/`; only the slug is confirmed with the person.
 - A requirement that would work around an access control, solve a challenge or reach what the person cannot already reach is not written: it is a blocking open question for the owner, under "Respect the hosts" in `CLAUDE.md`.
-- A bug is reproduced without starting Electron on the owner's machine, and without a private link written outside the planning home; the E2E suite runs in CI only.
+- A bug is reproduced without a private link written outside the planning home. The E2E suite runs in CI only; a run of the real app is made as `testing.md`, "Proving the real app", says.
 - The "Write the QA manual test" hand-off is not printed: `create-manual-test-instructions` is not vendored.
 
 The **Refine** phase of Refine → Plan → Act: turn a raw ticket — or an idea to brainstorm — into a

@@ -15,6 +15,7 @@ metadata:
 The rules of [`../README.md`](../README.md), "In Scia: rules for every skill here", and the points below win over this file wherever they differ; `CLAUDE.md` and its sub-files win over both.
 
 - `/agentify-project` and `/memory-doctor` are not vendored: a fat entry file goes to `/compact-docs-writer`, a fat memory index is trimmed by hand. Every change to a setting, a plugin or a memory is asked first, and none touches `.claude/settings.json`'s guard (`scripts/claude-guard.mjs`).
+- The probes' `cat` of `.mcp.json` and of the settings files is not run: those files can hold API keys and tokens, under `env` and an MCP server's `env` or `headers`. Only the keys the checklist needs are read, such as `jq '{enabledPlugins, enableAllProjectMcpServers, enabledMcpjsonServers, hooks}'` and `jq '.mcpServers | keys'`, and a value under `env` or `headers` is never printed.
 
 Find what loads **automatically** into the session's context at startup, quantify it, and propose
 **reversible** trims ranked by payoff — shrink the startup context window by cutting what isn't
