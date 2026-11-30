@@ -46,7 +46,7 @@ A spec that holds on one system and not on the other is a bug of the spec or of 
 A new job of the gates becomes a required check of `develop` and `main` only once it has run ten times in a row green on CI (the owner's decision 4, [ADR 0008](../adr/0008-the-delivery-pipeline.md)). The **Burn-in** workflow (`.github/workflows/burn-in.yml`) runs them: **Actions → Burn-in → Run workflow**, or `gh workflow run burn-in.yml --ref develop -f runs=10`, on `develop`'s head.
 
 - It runs the whole of `gates.yml` — every job, both smoke tests included — `runs` times side by side, at most three at a time — fifteen jobs of the twenty a free account runs at once, so that a PR still finds room — each run in its own concurrency group; one that fails stops none of the others.
-- **Ten green runs of one commit are a burn-in.** A run that fails is a failed burn-in: its log goes into an issue, the job is mended, and the burn-in starts again from zero on the mended commit — never a run again until ten pass.
+- **Ten green runs of one commit are a burn-in.** It counts the job under burn-in: a run in which that job fails is a failed burn-in; a run in which another job fails goes into an issue of its own, as a flaky spec does, and does not stop the count (#426, where `Installer smoke (Windows)` failed once, #428). A failed burn-in: its log goes into an issue, the job is mended, and the burn-in starts again from zero on the mended commit — never a run again until ten pass.
 - A burn-in uses free runners shared with every PR: it is started when nothing waits on them, and not again for a job already burned in, unless that job changed how it runs.
 - A run of Burn-in that shows an E2E spec's holds failing is not a burn-in: "A hold seen failing in CI", below.
 
@@ -135,7 +135,7 @@ The E2E suite runs in CI alone, so an E2E spec's holds are seen failing there, o
 
 - **It runs on a Linux CI runner only**, through `.github/actions/linux-smoke`: the spec skips itself off Linux, and refuses to start without `CI=true`, `SCIA_APPIMAGE`, `SCIA_DEB` and `SCIA_VERSION` — it installs a package on the machine. The action makes the runner what a desktop has: it lifts a restriction on unprivileged user namespaces for its own run, saying so in a notice; installs `fuse3` if missing; and runs the spec under `xvfb-run` with `openbox`, so that `wmctrl` closes the window with the system's close message, as its X does. It starts no session bus.
 - **Where it runs**: on every PR and in a burn-in, on packages built from the commit at version `0.0.0` (`gates.yml`, `Packages smoke (Linux)`), a required check of `develop` and `main` since its burn-in, ten runs green out of ten, and the owner's word (30 November 2026, #426). In every release it runs on the release's own packages, at its version, before they are attached (`release.yml`, "Smoke test (Linux)"): a failure attaches nothing for Linux.
-- **What it does not reach**: a default desktop install (the runner is not one), a desktop that draws a tray, the system's password prompt, the update from one release to the next, a person's hand. Those stay with #412's hand run.
+- **What it does not reach**: a default desktop install (the runner is not one), a desktop that draws a tray, the system's password prompt, the update from one release to the next, a person's hand. #412's hand run saw what it could of them; what it left is in #334 or checked after the tag ([the roadmap](../product/roadmap.md), "The owner's hands").
 
 ## Proving the real app
 
