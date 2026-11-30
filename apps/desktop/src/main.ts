@@ -528,8 +528,7 @@ async function boot(): Promise<void> {
     log.info('electron_quit_held');
   });
 
-  // Starting Scia again is how a person whose desktop draws no tray gets the window back — also
-  // while it starts, when the window says so.
+  // Starting Scia again brings the window back, also while it starts, when the window says so.
   app.on('second-instance', () => {
     log.info('second_instance');
     // Not while quitting: the window would show, then vanish with the process.

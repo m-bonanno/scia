@@ -3,7 +3,7 @@
 // every tray it makes.
 export const TRAY_HOST_ASKED_ON: readonly string[] = ['linux'];
 
-// The bus answers in milliseconds where it answers at all; gdbus's own --timeout is in seconds.
+// The bus answers in milliseconds where it answers at all (#417: one second at most).
 export const TRAY_HOST_LIMIT_MS = 1_000;
 
 // `gdbus`'s argv: whether the session bus's StatusNotifierWatcher has a host registered.
@@ -11,7 +11,8 @@ export const TRAY_HOST_QUERY: readonly string[] = [
   'call',
   '--session',
   '--timeout',
-  '1',
+  // gdbus's own limit on the call, in whole seconds; the adapter's limit is the one that ends it.
+  String(Math.ceil(TRAY_HOST_LIMIT_MS / 1_000)),
   '--dest',
   'org.kde.StatusNotifierWatcher',
   '--object-path',

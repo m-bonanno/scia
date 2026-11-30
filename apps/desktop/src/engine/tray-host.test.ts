@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { TRAY_HOST_ASKED_ON, TRAY_HOST_QUERY, trayHostShown, trayShown } from './tray-host.ts';
+import {
+  TRAY_HOST_ASKED_ON,
+  TRAY_HOST_LIMIT_MS,
+  TRAY_HOST_QUERY,
+  trayHostShown,
+  trayShown,
+} from './tray-host.ts';
 
 const answering = (answer: string) => {
   const asked = { count: 0 };
@@ -26,6 +32,13 @@ describe('trayHostShown', () => {
       false,
     );
     expect(trayHostShown('(<true>,) (<true>,)')).toBe(false);
+  });
+});
+
+// #417 and ADR 0028: a close waits one second at most for the bus.
+describe('TRAY_HOST_LIMIT_MS', () => {
+  it('is one second', () => {
+    expect(TRAY_HOST_LIMIT_MS).toBe(1_000);
   });
 });
 

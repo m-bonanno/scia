@@ -24,9 +24,15 @@ export function askTrayHost({
     }),
   );
   return new Promise((answer, fail) => {
-    execFile(command, [...args], { timeout: limitMs, env }, (error, stdout, stderr) => {
-      if (error === null) answer(stdout);
-      else fail(new Error(`${error.message}${stderr === '' ? '' : `: ${stderr.trim()}`}`));
-    });
+    // SIGKILL: the limit is the adapter's, whatever the command does with an ask to end.
+    execFile(
+      command,
+      [...args],
+      { timeout: limitMs, killSignal: 'SIGKILL', env },
+      (error, stdout) => {
+        if (error === null) answer(stdout);
+        else fail(new Error('gdbus did not answer', { cause: error }));
+      },
+    );
   });
 }

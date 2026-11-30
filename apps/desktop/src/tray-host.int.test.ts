@@ -35,6 +35,20 @@ describe('askTrayHost', () => {
     expect(performance.now() - started).toBeLessThan(5_000);
   });
 
+  // The limit is the adapter's, not the command's: one that ignores SIGTERM is ended all the same,
+  // within TRAY_HOST_LIMIT_MS (one second) and its kill.
+  it('rejects within its own limit a command that ignores the ask to end', async () => {
+    const started = performance.now();
+
+    await expect(
+      askTrayHost({
+        command: NODE,
+        args: ['-e', "process.on('SIGTERM', () => {}); setTimeout(() => {}, 10_000)"],
+      }),
+    ).rejects.toThrow();
+    expect(performance.now() - started).toBeLessThan(2_000);
+  });
+
   // What finds the bus reaches gdbus; nothing else of main's does.
   it("gives the command the bus's variables, PATH and HOME, and nothing else of main's", async () => {
     vi.stubEnv('SCIA_SECRET_OF_MAIN', 'not for gdbus');
@@ -81,7 +95,10 @@ describe('askTrayHost', () => {
       try {
         vi.stubEnv('DBUS_SESSION_BUS_ADDRESS', address);
 
-        await expect(askTrayHost()).rejects.toThrow(/ServiceUnknown|not provided/);
+        // gdbus's own words, in the rejection's cause: the bus has no watcher.
+        await expect(askTrayHost()).rejects.toMatchObject({
+          cause: { message: expect.stringMatching(/ServiceUnknown|not provided/) as unknown },
+        });
       } finally {
         process.kill(Number(pid));
       }
