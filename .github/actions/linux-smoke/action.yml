@@ -54,10 +54,35 @@ runs:
         sudo apt-get install -y xvfb openbox wmctrl
         echo "::notice::The smoke test installed openbox and wmctrl, to close Scia's window as a person does."
 
+    # The smoke test deletes the AppImage as a person deletes the file, and installs the .deb. A
+    # release hands it the very files it then attaches: it runs on copies, and those it was handed
+    # are read back after it (#432: beta.60 went out with no Linux files).
+    - name: Copies of the packages
+      id: copies
+      shell: bash
+      env:
+        APPIMAGE: ${{ inputs.appimage }}
+        DEB: ${{ inputs.deb }}
+      run: |
+        into="$(mktemp -d "$RUNNER_TEMP/scia-smoke-XXXXXX")"
+        cp -p "$APPIMAGE" "$DEB" "$into/"
+        echo "appimage=$into/$(basename "$APPIMAGE")" >> "$GITHUB_OUTPUT"
+        echo "deb=$into/$(basename "$DEB")" >> "$GITHUB_OUTPUT"
+
     - name: Smoke test
       shell: bash
       env:
-        SCIA_APPIMAGE: ${{ inputs.appimage }}
-        SCIA_DEB: ${{ inputs.deb }}
+        SCIA_APPIMAGE: ${{ steps.copies.outputs.appimage }}
+        SCIA_DEB: ${{ steps.copies.outputs.deb }}
         SCIA_VERSION: ${{ inputs.version }}
       run: xvfb-run -a bash -c 'openbox & npm run test:smoke -- linux-packages'
+
+    - name: The packages handed in, untouched
+      shell: bash
+      env:
+        APPIMAGE: ${{ inputs.appimage }}
+        DEB: ${{ inputs.deb }}
+      run: |
+        for f in "$APPIMAGE" "$DEB"; do
+          test -s "$f" || { echo "::error::$f is gone or empty after the smoke test: a release would attach nothing for Linux (#432)."; exit 1; }
+        done
