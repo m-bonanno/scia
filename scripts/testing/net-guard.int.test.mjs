@@ -14,7 +14,7 @@ afterEach(() => {
 
 // The probe `npm run mutate` starts with, run as it runs it: by Vitest, through the configuration of
 // a mutation run, which alone loads the guard.
-it("refuses every road to a host outside this computer under a mutation run's configuration", async () => {
+it("refuses every road to a host outside this computer under a mutation run's configuration [flaky #402]", async () => {
   const folder = mkdtempSync(path.join(tmpdir(), 'scia-net-guard-'));
   folders.push(folder);
   const report = path.join(folder, 'probe.json');
