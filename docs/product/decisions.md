@@ -199,7 +199,7 @@ The owner's decisions on what Scia does and when, by date, each with its issue. 
 ## 30 November 2026
 
 - #415, the Linux packages, part of #412; asked by #412's planning session:
-  - the AppImage where the system refuses its sandbox: "(a) Rifiuta e spiega" — it does not start, and says the `.deb` works there; on a CI runner that refuses it: "Togli il limite, dichiarato" — the smoke test lifts the restriction for its own run and says so;
+  - the AppImage where the system refuses its sandbox: "(a) Rifiuta e spiega" — it does not start, says why, and points to the `.deb`; on a CI runner that refuses it: "Togli il limite, dichiarato" — the smoke test lifts the restriction for its own run and says so;
   - the refusal in Scia rather than a patched `AppRun`: "Controllo in Scia (consigliato)";
   - an older package over a newer Scia: "Resta solo Windows" — the refusal of an older version is the Windows installer's alone;
   - electron-builder's AppImage toolset: "Sì, toolset 1.0.3 (consigliato)";
