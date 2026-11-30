@@ -212,25 +212,25 @@ describe.skipIf(process.platform !== 'linux')('the Linux packages, run and insta
     }
   });
 
-  // electron-builder's AppRun adds --no-sandbox where the system refuses the sandbox, and Scia
-  // refuses to start (engine/sandbox-guard.ts). Here the switch is typed, on a runner whose
-  // restriction the action lifted: the box says so, not that the system refused.
-  it('refuses to start with --no-sandbox: logs why, says it in a box, starts no engine, exits 1', async () => {
+  // A refused start: the log says why and with which cause, the box shows, no engine starts, and
+  // Scia exits 1 once the box is closed (engine/sandbox-guard.ts).
+  const expectRefused = async (args: readonly string[], cause: string) => {
     const refused = await scratchProfile();
     profiles.push(refused);
-    const child = spawn(resolve(APPIMAGE!), ['--no-sandbox', `--user-data-dir=${refused.path}`], {
+    const child = spawn(resolve(APPIMAGE!), [...args, `--user-data-dir=${refused.path}`], {
       stdio: 'ignore',
     });
-    const exitCode = new Promise<number | null>((ended) => {
+    const exitCode = new Promise<number | null>((ended, failed) => {
       child.once('exit', (code) => {
         ended(code);
       });
+      child.once('error', failed);
     });
-    const pid = child.pid!;
+    const pid = child.pid;
+    if (pid === undefined) throw new Error(`The AppImage did not start: ${String(await exitCode)}`);
     try {
-      await until(async () =>
-        /sandbox_refused {[^}]*appImage: true, cause: 'switch'/.test(await refused.log()),
-      );
+      const said = new RegExp(`sandbox_refused {[^}]*appImage: true, cause: '${cause}'`);
+      await until(async () => said.test(await refused.log()));
       let box: ManagedWindow[] = [];
       await until(async () => {
         box = await windowsOf(pid);
@@ -252,6 +252,25 @@ describe.skipIf(process.platform !== 'linux')('the Linux packages, run and insta
       expect(await within(exitCode, 30_000, 'Scia did not exit once its box was closed')).toBe(1);
     } finally {
       await endProcess(pid);
+    }
+  };
+
+  // Typed by hand, on a runner whose restriction the action lifted: the box says the switch was
+  // given, not that the system refused.
+  it('refuses to start with --no-sandbox typed: logs why, says it in a box, starts no engine, exits 1', async () => {
+    await expectRefused(['--no-sandbox'], 'switch');
+  });
+
+  // Ubuntu's restriction on unprivileged user namespaces, put back for this spec alone: AppRun
+  // adds --no-sandbox by itself, and the box blames the system and points to the .deb. The
+  // runner is thrown away after the job; the restriction is lifted again for the specs after it.
+  it('refuses to start where the system refuses its sandbox: AppRun adds the switch, the box says why', async () => {
+    const restriction = 'kernel.apparmor_restrict_unprivileged_userns';
+    await run('sudo', ['sysctl', '-w', `${restriction}=1`]);
+    try {
+      await expectRefused([], 'system');
+    } finally {
+      await run('sudo', ['sysctl', '-w', `${restriction}=0`]);
     }
   });
 

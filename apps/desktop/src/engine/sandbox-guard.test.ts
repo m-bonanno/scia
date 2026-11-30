@@ -89,4 +89,9 @@ describe('isAppImage', () => {
     expect(isAppImage({ appDir: undefined, execPath: join(appDir, 'scia') })).toBe(false);
     expect(isAppImage({ appDir, execPath: appDir })).toBe(false);
   });
+
+  // Held on Windows, where `relative` answers a path on another drive whole; CI runs it there.
+  it('is not an AppImage when the executable is on another drive than APPDIR', () => {
+    expect(isAppImage({ appDir: 'C:\\Scia', execPath: 'D:\\Scia\\scia.exe' })).toBe(false);
+  });
 });

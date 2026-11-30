@@ -1,4 +1,4 @@
-import { relative } from 'node:path';
+import { isAbsolute, relative } from 'node:path';
 
 export interface SandboxRun {
   readonly packaged: boolean;
@@ -55,5 +55,6 @@ export function isAppImage({
 }): boolean {
   if (appDir === undefined) return false;
   const inside = relative(appDir, execPath);
-  return inside !== '' && !inside.startsWith('..');
+  // On Windows a folder on another drive is no relative path at all: `relative` answers it whole.
+  return inside !== '' && !inside.startsWith('..') && !isAbsolute(inside);
 }

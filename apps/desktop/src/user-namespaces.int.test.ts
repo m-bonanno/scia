@@ -1,10 +1,31 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { namespacesRefused } from './user-namespaces.ts';
 
 // Node itself stands for a probe that answers: it is on every system the specs run on.
 const NODE = process.execPath;
 
+// A probe that answers "allowed" only when its environment is exactly what it is given.
+const ONLY = (names: string) =>
+  `process.exit(Object.keys(process.env).sort().join(',') === '${names}' ? 0 : 1)`;
+
 describe('namespacesRefused', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  // main's environment holds what no probe needs: nothing of it but PATH reaches the probe.
+  it('gives the probe PATH alone of the environment main has', async () => {
+    vi.stubEnv('SCIA_SECRET_OF_MAIN', 'not for the probe');
+
+    expect(await namespacesRefused({ command: NODE, args: ['-e', ONLY('PATH')] })).toBe(false);
+  });
+
+  it('gives the probe nothing where main has no PATH', async () => {
+    vi.stubEnv('PATH', undefined);
+
+    expect(await namespacesRefused({ command: NODE, args: ['-e', ONLY('')] })).toBe(false);
+  });
+
   it('says allowed when the probe succeeds', async () => {
     expect(await namespacesRefused({ command: NODE, args: ['-e', ''] })).toBe(false);
   });
