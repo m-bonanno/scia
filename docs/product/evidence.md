@@ -18,7 +18,7 @@ The Windows installer came out of CI on request three times (`v1.0.0-beta.10` to
 
 An installer run over an installed Scia was tried twice (#82), neither time by hand from a download: through the updater, from a local build of its branch to `v1.0.0-beta.13`'s installer, with the app run afterwards as `1.0.0-beta.13`; and from the command line, `v1.0.0-beta.13`'s installer with `--updated /S` — the updater's arguments — over `v1.0.0-beta.10`, with the installed entry, the folder and the uninstaller read, and the app not run. What was seen of the folder: a local build run over `v1.0.0-beta.10` stayed in its folder (#79), and so did that second try — an install of `v1.0.0-beta.10` or `.11` stays in `Programs\@sciadesktop` through every later installer, until it is uninstalled.
 
-**The Linux packages** (`Scia.AppImage`, `Scia-<v>.deb`, `latest-linux.yml`) are built and smoke-tested in CI on every PR, and released with every beta once their own smoke test has passed on the release's version ([ADR 0027](../adr/0027-scia-on-linux-its-packages-and-their-sandbox.md); [Linux](#linux), below).
+**The Linux packages** (`Scia.AppImage`, `Scia-<v>.deb`, `latest-linux.yml`) are built and smoke-tested in CI on every PR, and are to be released with every beta once their own smoke test has passed on the release's version, from the first beta after #432 — to be checked on that beta (#407). `v1.0.0-beta.60`, the first after #425, went out with none: the smoke test deleted the AppImage it was then to attach ([ADR 0027](../adr/0027-scia-on-linux-its-packages-and-their-sandbox.md); [Linux](#linux), below).
 
 ### The engine
 
