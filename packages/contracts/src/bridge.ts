@@ -47,7 +47,8 @@ export function isFolderChange(value: unknown): value is FolderChange {
   return Object.values(FolderChange).some((change) => change === value);
 }
 
-// The systems whose releases carry an installer, which is what an installed Scia updates itself
-// from (docs/adr/0007-automatic-updates.md): main updates only there, and Settings offers the
-// betas only there. Electron's names, as `window.scia.platform` says them.
-export const SELF_UPDATING_PLATFORMS = ['win32'] as const;
+// The systems whose releases carry a package an installed Scia updates itself from — Windows'
+// installer, Linux's AppImage and .deb (docs/adr/0007-automatic-updates.md, 0029): main updates only
+// there, and Settings offers the betas only there. Electron's names, as `window.scia.platform`
+// says them.
+export const SELF_UPDATING_PLATFORMS = ['win32', 'linux'] as const;

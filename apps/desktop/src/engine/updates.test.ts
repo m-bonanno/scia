@@ -95,11 +95,12 @@ describe('updatesApply', () => {
     expect(updatesApply({ packaged: true, platform: 'win32', version: '1.0.0-beta.13' })).toBe(
       true,
     );
+    // The AppImage and the .deb update themselves too (the owner, #419: "AppImage e .deb").
+    expect(updatesApply({ packaged: true, platform: 'linux', version: '1.0.0' })).toBe(true);
   });
 
   it('is false for a build that is not packaged, and on a system with no installer', () => {
     expect(updatesApply({ packaged: false, platform: 'win32', version: '1.0.0' })).toBe(false);
-    expect(updatesApply({ packaged: true, platform: 'linux', version: '1.0.0' })).toBe(false);
     expect(updatesApply({ packaged: true, platform: 'darwin', version: '1.0.0' })).toBe(false);
   });
 
