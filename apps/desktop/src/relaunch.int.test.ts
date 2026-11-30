@@ -96,6 +96,32 @@ describe.runIf(process.platform === 'linux')(
       expect(startDetached(join(folder, 'no-such-shell'), [])).toBe(false);
     });
 
+    // Node says the failed start a turn later, as an `error` event: heard by startDetached, it is
+    // never thrown — in main it would be an uncaught exception. Vitest's worker keeps a spec's
+    // listener from hearing it, so a Node process of its own tries, as main runs: it exits 3 on
+    // anything thrown in the turns after.
+    it('throws nothing in the turns after a waiter that could not be started', async () => {
+      const probe = spawn(
+        NODE,
+        [
+          '--input-type=module',
+          '-e',
+          "const { startDetached } = await import(process.argv[1]); process.on('uncaughtException', () => process.exit(3)); startDetached(process.argv[2], []); setTimeout(() => process.exit(0), 300);",
+          '--',
+          join(import.meta.dirname, 'relaunch.ts'),
+          join(folder, 'no-such-shell'),
+        ],
+        { stdio: 'ignore' },
+      );
+      const exitCode = await new Promise<number | null>((done) => {
+        probe.once('exit', (code) => {
+          done(code);
+        });
+      });
+
+      expect(exitCode).toBe(0);
+    });
+
     it('answers that the waiter started', () => {
       const { pid } = scia(100);
       const { command, args } = waiter({ pid, start: theAppImage(), limitS: 5 });
