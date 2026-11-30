@@ -34,9 +34,10 @@ describe('updaterKind', () => {
     expect(updaterKind({ platform: 'linux', appImage: false, packageType: 'rpm' })).toBeUndefined();
   });
 
-  it('gives no updater where no release carries a package', () => {
+  it('gives no updater where no release carries a package, whatever its package says', () => {
     expect(
       updaterKind({ platform: 'darwin', appImage: false, packageType: undefined }),
     ).toBeUndefined();
+    expect(updaterKind({ platform: 'darwin', appImage: true, packageType: 'deb' })).toBeUndefined();
   });
 });

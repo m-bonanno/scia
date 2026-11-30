@@ -74,11 +74,13 @@ describe('the .deb updater', () => {
   });
 
   // apt resolves the package's dependencies before it unpacks anything: a missing one fails with
-  // nothing changed (the owner, #419: "apt-get install"). One command, one prompt.
+  // nothing changed (the owner, #419: "apt-get install"); and it removes none of the person's
+  // packages for it (`--no-remove`: a version that would need one is refused). One command, one
+  // prompt.
   it('installs with apt-get, once, through the prompt, and starts Scia again only when asked', () => {
     const asked = debOf('pkexec', () => '');
     expect(asked.doInstall({ isSilent: true, isForceRunAfter: true })).toBe(true);
-    expect(asked.commands).toEqual([['apt-get', 'install', '-y', deb]]);
+    expect(asked.commands).toEqual([['apt-get', 'install', '-y', '--no-remove', deb]]);
     expect(asked.relaunched).toEqual(['app']);
 
     const atQuit = debOf('pkexec', () => '');
@@ -92,7 +94,7 @@ describe('the .deb updater', () => {
     });
 
     expect(doInstall({ isSilent: true, isForceRunAfter: true })).toBe(false);
-    expect(commands).toEqual([['apt-get', 'install', '-y', deb]]);
+    expect(commands).toEqual([['apt-get', 'install', '-y', '--no-remove', deb]]);
     expect(relaunched).toEqual([]);
     expect(logged(lines)).toContain('updater_error');
   });

@@ -55,19 +55,18 @@ class SciaDebUpdater extends DebUpdater {
   // leaves the package half-installed — it runs `apt-get install -f`, which asks the password a
   // second time. Here the password is asked once, through the system's prompt, for one
   // `apt-get install` of the file, which resolves its dependencies before it unpacks anything (the
-  // owner, #419): a refusal or a failure leaves Scia as it was (ADR 0029).
+  // owner, #419), and removes none of the person's packages for it (`--no-remove`): a refusal, a
+  // missing dependency or a removal it would need leaves Scia as it was. A post-install that fails
+  // after the unpack is the package's, and leaves it half-configured (ADR 0029).
   protected override doInstall(options: InstallAsked): boolean {
-    const installerPath = this.installerPath;
-    if (installerPath === null) {
-      this.dispatchError(new Error("No update filepath provided, can't quit and install"));
-      return false;
-    }
+    // BaseUpdater.install refuses a missing download before it asks for the install.
+    const installerPath = this.installerPath ?? '';
     if (!this.isRunningAsRoot() && this.determineSudoCommand() === 'sudo') {
       this.dispatchError(new Error("No graphical prompt for the administrator's password"));
       return false;
     }
     try {
-      this.runCommandWithSudoIfNeeded(['apt-get', 'install', '-y', installerPath]);
+      this.runCommandWithSudoIfNeeded(['apt-get', 'install', '-y', '--no-remove', installerPath]);
     } catch (error) {
       this.dispatchError(error instanceof Error ? error : new Error(String(error)));
       return false;
@@ -94,12 +93,9 @@ class SciaAppImageUpdater extends AppImageUpdater {
   // version, electron-builder.yml), so its launchers start it and the name is never empty; nothing
   // is touched until the copy is whole. It is started only once this process has ended.
   protected override doInstall(options: InstallAsked): boolean {
-    const installerPath = this.installerPath;
+    // BaseUpdater.install refuses a missing download before it asks for the install.
+    const installerPath = this.installerPath ?? '';
     const appImageFile = process.env.APPIMAGE;
-    if (installerPath === null) {
-      this.dispatchError(new Error("No update filepath provided, can't quit and install"));
-      return false;
-    }
     if (appImageFile === undefined || !isAbsolute(appImageFile)) {
       this.dispatchError(new Error('APPIMAGE is not the absolute path of an AppImage'));
       return false;
