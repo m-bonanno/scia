@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RelaunchBy, relaunchOf, WAITER_LIMIT_S, WAITER_SHELL } from './relaunch.ts';
+import { RelaunchBy, relaunchOf, waiter, WAITER_LIMIT_S, WAITER_SHELL } from './relaunch.ts';
 
 const args = ['--user-data-dir=/tmp/profile'];
 const pid = 4242;
@@ -45,7 +45,12 @@ describe('relaunchOf', () => {
   });
 
   // A Scia that never ends is not met by a second one: the waiter gives up.
-  it('waits a bounded time for this process to end', () => {
+  it('waits a bounded time for this process to end, the limit it gives its waiter', () => {
     expect(WAITER_LIMIT_S).toBe(60);
+    const start = ['/home/m/Apps/Scia.AppImage', ...args];
+    expect(
+      relaunchOf({ appImage: true, appImageFile: '/home/m/Apps/Scia.AppImage', args, pid }),
+    ).toEqual({ by: RelaunchBy.Waiter, ...waiter({ pid, start, limitS: WAITER_LIMIT_S }) });
+    expect(waiter({ pid, start, limitS: 1 })).not.toEqual(waiter({ pid, start }));
   });
 });

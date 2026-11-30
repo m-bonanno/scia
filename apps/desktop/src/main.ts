@@ -454,8 +454,12 @@ async function boot(): Promise<void> {
       pid: process.pid,
     });
     log.info('relaunch_asked', { by: start.by });
-    if (start.by === RelaunchBy.Waiter) startDetached(start.command, start.args);
-    else app.relaunch(start.options);
+    if (start.by === RelaunchBy.Electron) {
+      app.relaunch(start.options);
+    } else if (!startDetached(start.command, start.args)) {
+      // Scia quits all the same: it was asked to, and the person starts it again by hand.
+      log.warn('relaunch_failed', { by: start.by });
+    }
   };
   const makeUpdates = (): Updates | undefined => {
     if (!updatesApply(updating)) {

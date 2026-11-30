@@ -31,9 +31,10 @@ describe.runIf(process.platform === 'linux')(
     const scia = (ms: number) => {
       const child = spawn(NODE, ['-e', `setTimeout(() => {}, ${String(ms)})`], { stdio: 'ignore' });
       held.push(child);
+      // When it ended, on the clock the stand-in for the AppImage writes too.
       const ended = new Promise<number>((done) => {
         child.once('exit', () => {
-          done(performance.now());
+          done(Date.now());
         });
       });
       return { pid: child.pid!, ended };
@@ -43,7 +44,7 @@ describe.runIf(process.platform === 'linux')(
     // it was given. The script is constant: the paths are arguments, as the waiter's are.
     const marker = () => join(folder, 'started.json');
     const WRITE_ARGS =
-      "require('node:fs').writeFileSync(process.argv[1], JSON.stringify({ args: process.argv.slice(2) }))";
+      "require('node:fs').writeFileSync(process.argv[1], JSON.stringify({ at: Date.now(), args: process.argv.slice(2) }))";
     const theAppImage = (...args: string[]) => [
       NODE,
       '-e',
@@ -64,19 +65,49 @@ describe.runIf(process.platform === 'linux')(
       startDetached(command, args);
 
       // Nothing is started while Scia runs: read once it has run for a while, and again at its end.
-      // eslint-disable-next-line scia/no-fixed-sleep -- the case is a time during which nothing happens
+      // eslint-disable-next-line scia/no-fixed-sleep -- the case itself: a stretch over which nothing may start
       await new Promise((done) => setTimeout(done, 500));
       expect(existsSync(marker())).toBe(false);
+      const endedAt = await ended;
+      await until(() => existsSync(marker()), 10_000);
+      const started = JSON.parse(await readFile(marker(), 'utf8')) as {
+        at: number;
+        args: string[];
+      };
+      expect(started.at).toBeGreaterThanOrEqual(endedAt);
+      expect(started.args).toEqual(['--user-data-dir=/tmp/a profile', '--port=0']);
+    });
+
+    // The limit is the one given, in seconds, counted in beats: a Scia that ends after a few beats,
+    // well inside it, is started again.
+    it('waits its whole limit, beat after beat, for a Scia that takes a while to end', async () => {
+      const { pid, ended } = scia(2_500);
+      const { command, args } = waiter({ pid, start: theAppImage(), limitS: 10 });
+
+      startDetached(command, args);
+
       await ended;
       await until(() => existsSync(marker()), 10_000);
-      const started = JSON.parse(await readFile(marker(), 'utf8')) as { args: string[] };
-      expect(started.args).toEqual(['--user-data-dir=/tmp/a profile', '--port=0']);
+    });
+
+    // A waiter that cannot start says so at once: the quit that follows would leave nothing to hear
+    // its failure later.
+    it('answers that nothing started when the waiter cannot be started', () => {
+      expect(startDetached(join(folder, 'no-such-shell'), [])).toBe(false);
+    });
+
+    it('answers that the waiter started', () => {
+      const { pid } = scia(100);
+      const { command, args } = waiter({ pid, start: theAppImage(), limitS: 5 });
+
+      expect(startDetached(command, args)).toBe(true);
     });
 
     // A Scia that never ends is not met by a second one.
     it('starts nothing, and ends, when Scia has not ended within its limit', async () => {
       const { pid } = scia(30_000);
       const { command, args } = waiter({ pid, start: theAppImage(), limitS: 0.5 });
+      const startedAt = performance.now();
       const shell = spawn(command, args, { stdio: 'ignore' });
       const exitCode = new Promise<number | null>((done) => {
         shell.once('exit', (code) => {
@@ -85,6 +116,8 @@ describe.runIf(process.platform === 'linux')(
       });
 
       expect(await exitCode).toBe(1);
+      // It gave up at its limit, not before.
+      expect(performance.now() - startedAt).toBeGreaterThanOrEqual(400);
       expect(existsSync(marker())).toBe(false);
     });
   },

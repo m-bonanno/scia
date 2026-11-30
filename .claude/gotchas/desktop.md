@@ -26,3 +26,4 @@ For a change to `apps/desktop/`, and for a harness that drives the real app (`do
 - → A very long profile path breaks Chromium's GPU cache (`The filename or extension is too long`): harmless in a scratch folder, a sign to shorten the path, not a bug of the app.
 - → Over the DevTools protocol, Enter presses a focused button only when its `keyDown` carries `text: '\r'`: without it nothing is pressed, and the harness proves nothing while looking as if it had.
 - → A real double click over the DevTools protocol is two `mousePressed`/`mouseReleased` pairs at one point, `clickCount` 1 then 2: `element.click()` from the page arrives with `detail` 0 and takes roads a pointer never takes.
+- → A child that cannot be started is said by Node only on a later turn, as an `error` event — after an `app.exit` that follows the `spawn`, nothing hears it (#424). Read `child.pid`, `undefined` at once for a start that failed, and give the `error` event a listener so it is never thrown.
