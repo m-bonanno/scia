@@ -54,6 +54,7 @@ import { ShownNotices } from './engine/shown-notices.ts';
 import { supportPageOpener } from './engine/support-page.ts';
 import { trayShown } from './engine/tray-host.ts';
 import { HIDDEN_TO_TRAY_NOTICE, trayTooltip } from './engine/tray-presentation.ts';
+import { relaunchOf } from './engine/relaunch.ts';
 import { updaterKind } from './engine/updater-kind.ts';
 import { Updates, updatesApply } from './engine/updates.ts';
 import { themeOfEngine } from './engine/window-theme.ts';
@@ -443,6 +444,12 @@ async function boot(): Promise<void> {
   };
   // An updater that cannot be made leaves Scia as it is, and a line in the log: nothing in the
   // start depends on it.
+  // Every start of Scia after this one ends, owed or asked (engine/relaunch.ts).
+  const relaunch = () => {
+    app.relaunch(
+      relaunchOf({ appImage, appImageFile: process.env.APPIMAGE, args: process.argv.slice(1) }),
+    );
+  };
   const makeUpdates = (): Updates | undefined => {
     if (!updatesApply(updating)) {
       log.info('updates_off', updating);
@@ -457,13 +464,9 @@ async function boot(): Promise<void> {
     try {
       return new Updates({
         betas: () => betasOfEngine(engine(), ENGINE_ANSWER_LIMIT_MS),
-        ...createUpdater(log.scope('updater'), kind, {
-          // The AppImage replaced in place is started once this process has ended: started now,
-          // it would meet this Scia's single-instance lock.
-          relaunchFrom: (execPath) => {
-            app.relaunch({ execPath, args: [] });
-          },
-        }),
+        // The AppImage replaced in place is started once this process has ended: started now,
+        // it would meet this Scia's single-instance lock.
+        ...createUpdater(log.scope('updater'), kind, { relaunch }),
         // The page asks what it may offer; main only says that it changed.
         onOffer: () => {
           window.tell(BridgeChannel.UpdateChanged);
@@ -527,9 +530,7 @@ async function boot(): Promise<void> {
     stopEngine: () => supervisor.stop(),
     // A restart the person was granted starts Scia again, by the installer or by itself.
     finish: (install) => updates?.finish(install) === true,
-    relaunch: () => {
-      app.relaunch();
-    },
+    relaunch,
     exit: () => {
       app.exit(0);
     },

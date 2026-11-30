@@ -1,6 +1,13 @@
-import { execFileSync } from 'node:child_process';
-import { accessSync, constants } from 'node:fs';
-import { dirname, isAbsolute } from 'node:path';
+import {
+  chmodSync,
+  closeSync,
+  copyFileSync,
+  fsyncSync,
+  openSync,
+  renameSync,
+  rmSync,
+} from 'node:fs';
+import { basename, dirname, isAbsolute, join } from 'node:path';
 import { CancellationToken } from 'builder-util-runtime';
 import { AppImageUpdater, type AppUpdater, DebUpdater, NsisUpdater } from 'electron-updater';
 import type { AppAdapter } from 'electron-updater/out/AppAdapter';
@@ -44,9 +51,11 @@ class SciaDebUpdater extends DebUpdater {
   }
 
   // Replaces electron-updater's (6.8.11, out/DebUpdater.js:27-62): with no graphical prompt it
-  // runs a `sudo` that waits for a password nobody can type, and after a failed `dpkg -i` it runs
-  // `apt-get install -f`, which asks the password a second time. Here the password is asked once,
-  // through the system's prompt, and a refusal or a failure leaves Scia as it was (ADR 0029).
+  // runs a `sudo` that waits for a password nobody can type, and after a failed `dpkg -i` — which
+  // leaves the package half-installed — it runs `apt-get install -f`, which asks the password a
+  // second time. Here the password is asked once, through the system's prompt, for one
+  // `apt-get install` of the file, which resolves its dependencies before it unpacks anything (the
+  // owner, #419): a refusal or a failure leaves Scia as it was (ADR 0029).
   protected override doInstall(options: InstallAsked): boolean {
     const installerPath = this.installerPath;
     if (installerPath === null) {
@@ -58,7 +67,7 @@ class SciaDebUpdater extends DebUpdater {
       return false;
     }
     try {
-      this.runCommandWithSudoIfNeeded(['dpkg', '-i', installerPath]);
+      this.runCommandWithSudoIfNeeded(['apt-get', 'install', '-y', installerPath]);
     } catch (error) {
       this.dispatchError(error instanceof Error ? error : new Error(String(error)));
       return false;
@@ -69,19 +78,21 @@ class SciaDebUpdater extends DebUpdater {
 }
 
 class SciaAppImageUpdater extends AppImageUpdater {
-  readonly #relaunchFrom: (path: string) => void;
+  readonly #relaunch: () => void;
 
-  constructor(relaunchFrom: (path: string) => void, app?: AppAdapter) {
+  constructor(relaunch: () => void, app?: AppAdapter) {
     super(undefined, app);
     this.stagingUserIdPromise.value = Promise.resolve(NO_STAGING_ID);
-    this.#relaunchFrom = relaunchFrom;
+    this.#relaunch = relaunch;
   }
 
   // Replaces electron-updater's (6.8.11, out/AppImageUpdater.js:71-111): it deletes the running
-  // file before it knows the new one can take its place, and starts the new file at once, while
-  // this Scia still holds the single-instance lock. Here the file and its folder must be writable
-  // first; the new file takes the old one's name (it has no version, electron-builder.yml), so its
-  // launchers start it; and it is started only once this process has ended.
+  // file before it knows the new one can take its place — and its `mv`, across two filesystems,
+  // removes the old file before it copies — and starts the new file at once, while this Scia still
+  // holds the single-instance lock. Here the download is copied beside the old file, made
+  // executable and written to the disk, then renamed onto the old one's name in one step (it has no
+  // version, electron-builder.yml), so its launchers start it and the name is never empty; nothing
+  // is touched until the copy is whole. It is started only once this process has ended.
   protected override doInstall(options: InstallAsked): boolean {
     const installerPath = this.installerPath;
     const appImageFile = process.env.APPIMAGE;
@@ -89,19 +100,27 @@ class SciaAppImageUpdater extends AppImageUpdater {
       this.dispatchError(new Error("No update filepath provided, can't quit and install"));
       return false;
     }
-    if (appImageFile === undefined || !isAbsolute(appImageFile) || appImageFile.includes('\0')) {
+    if (appImageFile === undefined || !isAbsolute(appImageFile)) {
       this.dispatchError(new Error('APPIMAGE is not the absolute path of an AppImage'));
       return false;
     }
+    const beside = join(dirname(appImageFile), `.${basename(appImageFile)}.update`);
     try {
-      accessSync(appImageFile, constants.W_OK);
-      accessSync(dirname(appImageFile), constants.W_OK);
+      copyFileSync(installerPath, beside);
+      chmodSync(beside, 0o755);
+      const written = openSync(beside, 'r');
+      try {
+        fsyncSync(written);
+      } finally {
+        closeSync(written);
+      }
+      renameSync(beside, appImageFile);
     } catch (error) {
+      rmSync(beside, { force: true });
       this.dispatchError(error instanceof Error ? error : new Error(String(error)));
       return false;
     }
-    execFileSync('mv', ['-f', installerPath, appImageFile]);
-    if (options.isForceRunAfter) this.#relaunchFrom(appImageFile);
+    if (options.isForceRunAfter) this.#relaunch();
     return true;
   }
 }
@@ -111,14 +130,15 @@ const UPDATER_OF_KIND: Readonly<
 > = {
   [UpdaterKind.Nsis]: ({ app }) => new SciaNsisUpdater(app),
   [UpdaterKind.Deb]: ({ app }) => new SciaDebUpdater(app),
-  [UpdaterKind.AppImage]: ({ app, relaunchFrom }) => new SciaAppImageUpdater(relaunchFrom, app),
+  [UpdaterKind.AppImage]: ({ app, relaunch }) => new SciaAppImageUpdater(relaunch, app),
 };
 
 export interface UpdaterDeps {
   // Electron's app, when left out (electron-updater's ElectronAppAdapter); a spec's own otherwise.
   readonly app?: AppAdapter;
-  // Starts the given file once this process has ended: Electron's app.relaunch({ execPath }).
-  readonly relaunchFrom: (path: string) => void;
+  // Starts Scia once this process has ended, from the AppImage's own file for an AppImage
+  // (engine/relaunch.ts): Electron's app.relaunch.
+  readonly relaunch: () => void;
 }
 
 // The updater of the package's kind, set up the same for every kind.
