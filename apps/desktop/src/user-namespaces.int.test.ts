@@ -4,26 +4,34 @@ import { namespacesRefused } from './user-namespaces.ts';
 // Node itself stands for a probe that answers: it is on every system the specs run on.
 const NODE = process.execPath;
 
-// A probe that answers "allowed" only when its environment is exactly what it is given.
-const ONLY = (names: string) =>
-  `process.exit(Object.keys(process.env).sort().join(',') === '${names}' ? 0 : 1)`;
+// A variable of main's that no probe needs.
+const SECRET = 'SCIA_SECRET_OF_MAIN';
+
+// A probe that answers "allowed" only when main's variable did not reach it and its PATH is the one
+// given. Not its whole environment: on Windows libuv adds what the system needs (SYSTEMROOT) to any.
+const PROBE_OF = (path: string | undefined) =>
+  `process.exit(process.env.${SECRET} === undefined && process.env.PATH === ${path === undefined ? 'undefined' : JSON.stringify(path)} ? 0 : 1)`;
 
 describe('namespacesRefused', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
   });
 
-  // main's environment holds what no probe needs: nothing of it but PATH reaches the probe.
   it('gives the probe PATH alone of the environment main has', async () => {
-    vi.stubEnv('SCIA_SECRET_OF_MAIN', 'not for the probe');
+    vi.stubEnv(SECRET, 'not for the probe');
 
-    expect(await namespacesRefused({ command: NODE, args: ['-e', ONLY('PATH')] })).toBe(false);
+    expect(
+      await namespacesRefused({ command: NODE, args: ['-e', PROBE_OF(process.env.PATH)] }),
+    ).toBe(false);
   });
 
-  it('gives the probe nothing where main has no PATH', async () => {
+  it('gives the probe no PATH where main has none', async () => {
+    vi.stubEnv(SECRET, 'not for the probe');
     vi.stubEnv('PATH', undefined);
 
-    expect(await namespacesRefused({ command: NODE, args: ['-e', ONLY('')] })).toBe(false);
+    expect(await namespacesRefused({ command: NODE, args: ['-e', PROBE_OF(undefined)] })).toBe(
+      false,
+    );
   });
 
   it('says allowed when the probe succeeds', async () => {
