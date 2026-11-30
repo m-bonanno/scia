@@ -1,6 +1,6 @@
 # ADR 0018 — The installer refuses to install a version older than the one installed
 
-- **Status**: accepted
+- **Status**: accepted; "Linux is untouched … the Linux packages are not built" superseded by [ADR 0027](./0027-scia-on-linux-its-packages-and-their-sandbox.md): they are built, and the refusal stays Windows'
 - **Date**: 2026-11-21
 
 ## Context

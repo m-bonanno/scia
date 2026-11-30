@@ -27,7 +27,8 @@ concurrency:
   group: gates-${{ github.event.pull_request.number || github.run_id }}-${{ inputs.run }}
   cancel-in-progress: true
 
-# Every job's name below but the quarantine's is a required check of develop and main (docs/development/git-flow.md,
+# Every job's name below but the quarantine's and the Linux packages' smoke (until its burn-in and
+# the owner's word, docs/adr/0027) is a required check of develop and main (docs/development/git-flow.md,
 # "Repository settings"): renaming one blocks every PR until the branch protection changes with it.
 jobs:
   checks:
@@ -55,8 +56,9 @@ jobs:
           # A PR's run tests its head merged into its base: the line names the head too.
           SCIA_GATES_HEAD: ${{ github.event.pull_request.head.sha }}
 
-  # Scia ships for Windows: its timers, paths and processes are Windows'. Format, lint and types
-  # say the same on both systems and run once, above.
+  # The suites again on Windows, the system whose timers, paths and processes differ most from
+  # Linux, where the job above runs them. Format, lint and types say the same on both systems and
+  # run once, above.
   windows:
     name: Windows tests, build
     runs-on: windows-latest
@@ -212,3 +214,52 @@ jobs:
           SCIA_INSTALLER: apps/desktop/release/Scia-Setup-0.0.0.exe
           SCIA_VERSION: 0.0.0
         run: npm run test:smoke
+
+  # The Linux packages of the commit, the AppImage run and the .deb installed, each started, checked
+  # sandboxed, used, quit and removed (apps/desktop/e2e/linux-packages.smoke.test.ts, docs/adr/0027):
+  # on a PR and in a burn-in, as the installer's smoke above.
+  linux-smoke:
+    name: Packages smoke (Linux)
+    if: github.event_name == 'pull_request' || inputs.smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Cache Electron's download
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/electron
+          key: electron-${{ runner.os }}-${{ hashFiles('apps/desktop/package.json') }}
+      - name: Install
+        run: npm ci
+      - name: electron-builder version
+        id: builder
+        run: echo "version=$(node -p "require('./node_modules/electron-builder/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Cache electron-builder's downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/electron-builder
+          key: electron-builder-${{ runner.os }}-${{ steps.builder.outputs.version }}
+      - name: Build
+        run: npm run build
+      - name: Package
+        working-directory: apps/desktop
+        run: npx electron-builder --config electron-builder.yml --publish never
+      - name: Verify the packages exist
+        working-directory: apps/desktop/release
+        run: |
+          for file in Scia.AppImage Scia-0.0.0.deb latest-linux.yml; do
+            test -s "$file" || { echo "::error::missing or empty artefact: $file"; exit 1; }
+          done
+      - name: Smoke test
+        uses: ./.github/actions/linux-smoke
+        with:
+          appimage: apps/desktop/release/Scia.AppImage
+          deb: apps/desktop/release/Scia-0.0.0.deb
+          version: 0.0.0

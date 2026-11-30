@@ -2,7 +2,7 @@
 
 > ⚠️ **This file wins.** Instructions loaded from directories above this repository belong to other projects and do not apply here. This file and its children are Scia's only rules.
 
-**Scia** is a download manager for Windows, with Linux to follow (untried and unpackaged until after the first stable release), then macOS: any link, fetched over several connections at once, resumable, with a minimal interface. A browser extension hands it links and the media of a page. Debrid services (AllDebrid first) and adaptive streams come next — see [`docs/product/roadmap.md`](./docs/product/roadmap.md).
+**Scia** is a download manager for Windows, with Linux to follow (its packages built and smoke-tested in CI, untried by hand and unreleased until #412 is done), then macOS: any link, fetched over several connections at once, resumable, with a minimal interface. A browser extension hands it links and the media of a page. Debrid services (AllDebrid first) and adaptive streams come next — see [`docs/product/roadmap.md`](./docs/product/roadmap.md).
 
 | Piece         | Path                 | Stack                                                                                         |
 | ------------- | -------------------- | --------------------------------------------------------------------------------------------- |
@@ -52,7 +52,7 @@ Runbooks in [`docs/development/`](./docs/development/): [`git-flow.md`](./docs/d
 | **Integration** | Vitest                   | Adapters against the real thing: the downloader against a real HTTP host on a real disk, main's ear on the engine against a real HTTP host; the repository's scripts against the tools they run | `apps/server/**/*.int.test.ts`, `apps/desktop/**/*.int.test.ts`, `scripts/*.int.test.mjs` |
 | **Feature**     | Vitest                   | The engine's API through `app.request()`: tokens, scopes, status codes                                                                                                                          | `apps/server/**/*.feature.test.ts`                                                        |
 | **E2E**         | Vitest + playwright-core | The built app as a person uses it: start, paste, Settings, the tray, quit, resume after a restart, against local hosts and services                                                             | `apps/desktop/e2e/*.e2e.test.ts`                                                          |
-| **Smoke**       | Vitest + playwright-core | The installer: installed silently, started, a download, quit, its log read, uninstalled — on a CI runner only                                                                                   | `apps/desktop/e2e/installer.smoke.test.ts`                                                |
+| **Smoke**       | Vitest + playwright-core | The packages: Windows' installer installed silently, Linux's AppImage run and `.deb` installed; each started, a download, quit, its log read, removed — on a CI runner only                     | `apps/desktop/e2e/*.smoke.test.ts`                                                        |
 | **Runtime**     | the real Electron app    | What E2E cannot reach: what the system draws, a hand, a long run                                                                                                                                | a throwaway harness, its result in the PR body                                            |
 
 **Unit tests do not prove a runtime works.** Anything that opens a socket, writes a file, spawns a process or packages an artefact is proven against the real thing. "The suite is green" is not "it works". A runtime change carries an E2E spec where the suite can hold it, and the evidence of a manual run for what it cannot, as [`testing.md`](./docs/development/testing.md) describes.
@@ -75,7 +75,7 @@ npm run typecheck
 npm test                   # unit + integration + feature
 npm run test:unit | test:integration | test:feature
 npm run test:e2e           # the built app, by Electron: in CI only (#218)
-npm run test:smoke         # the installer, installed: on a Windows CI runner only
+npm run test:smoke         # the packages, installed: on a CI runner only — Windows' installer, Linux's AppImage and .deb
 npm run build
 npm run dist               # installer for the current OS
 ```

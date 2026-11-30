@@ -196,6 +196,15 @@ The owner's decisions on what Scia does and when, by date, each with its issue. 
 - #397, the four questions the review of #393 left on the tiers of a review, answered by the owner ("a sì, B2, c sì", then "Sì, solo quelli": the comments of 27 November on #397). They change #377's entry of 26 November on what calls the product manager and what is heavy. **A breaking change** — a `!` of any type — calls the product manager and keeps its tier. **A principle of the root `CLAUDE.md`** ("B2") calls the product manager only when the session adds it (`--add product-manager`): the file itself calls nobody, since about a quarter of the PRs touch it, most for the flow and the tooling. **What the installer packs** — Electron's version in `apps/desktop/package.json`, and `apps/desktop/scripts/fetch-tools.ts`, which fetches the shipped yt-dlp and checks its checksum before it is packed — is heavy. **The product manager owns, in `docs/product/`, the vision, the roadmap and `integrations.md`**, and the evidence and the decisions log are the tech lead's. The team reads "owns" as "is called by", as for the vision and the roadmap, so a change to `integrations.md` calls the product manager. That reading is the team's, not words of the owner ([`review-flow.md`](../development/review-flow.md), "The tier of a PR").
 - #413, a plan phase before the team's flow, from eai-org/agent-toolkit's skills. Asked by the orchestrating session whether the toolkit could be better than the team's flow, and told that its plan phase could go before the flow, with `/team-review` kept on the PR, the owner answered: "Io la userei per bene però... potrebbero essere meglio del nostro flusso? Che ne pensi?", then "Integralo allora. Vai." The skills are vendored at a pinned commit, adapted where they conflict with `CLAUDE.md`, and the review on the PR stays ([`review-flow.md`](../development/review-flow.md), "Before the code: the plan phase"). Which issues the phase covers — those whose PR will be standard or heavy — and its planning home in `.claude/plans/` are the team's reading, not words of the owner.
 
+## 30 November 2026
+
+- #415, the Linux packages, part of #412; asked by #412's planning session:
+  - the AppImage where the system refuses its sandbox: "(a) Rifiuta e spiega" — it does not start, says why, and points to the `.deb`; on a CI runner that refuses it: "Togli il limite, dichiarato" — the smoke test lifts the restriction for its own run and says so;
+  - the refusal in Scia rather than a patched `AppRun`: "Controllo in Scia (consigliato)";
+  - an older package over a newer Scia: "Resta solo Windows" — the refusal of an older version is the Windows installer's alone;
+  - electron-builder's AppImage toolset: "Sì, toolset 1.0.3 (consigliato)";
+  - the AppImage's name: "Scia.AppImage (consigliato)" — no version in it, so that an update replaces it in place ([ADR 0027](../adr/0027-scia-on-linux-its-packages-and-their-sandbox.md)).
+
 ## Undated in the roadmap
 
 The roadmap gave these without a date; the issue holds it.

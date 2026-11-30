@@ -22,6 +22,12 @@ files:
 npmRebuild: false
 nodeGypRebuild: false
 
+# The AppImage's static runtime needs no libfuse.so.2, which Ubuntu 22.04 and later do not install;
+# and with a toolset other than 0.0.0 its desktop entry adds no --no-sandbox
+# (app-builder-lib 26.18.0, out/targets/appimage/AppImageTarget.js:26-28; docs/adr/0027).
+toolsets:
+  appimage: '1.0.3'
+
 # The installed exe never runs as plain Node (the engine is a utilityProcess), ignores
 # NODE_OPTIONS and --inspect, and loads its code from app.asar only. The installer's smoke test
 # drives it by Chromium's debugging port instead (apps/desktop/e2e/installed.ts, #115).
@@ -86,3 +92,8 @@ linux:
   # The .deb needs one; without it electron-builder asks for an e-mail in package.json.
   maintainer: Scia
   artifactName: ${productName}-${version}.${ext}
+
+# electron-updater replaces an AppImage in place only when its file name holds no version
+# (electron-updater 6.8.11, out/AppImageUpdater.js:86-93): a launcher keeps pointing at it.
+appImage:
+  artifactName: ${productName}.${ext}

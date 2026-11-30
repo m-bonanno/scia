@@ -61,14 +61,14 @@ Settled on 21, 23, 24 and 25 November 2026 ([decisions.md](./decisions.md#25-nov
 
 ## M0 — Foundations
 
-| Item                                                                                                     | Issue    | Built | Proven by  | Not seen                                                            | In v1.0.0 |
-| -------------------------------------------------------------------------------------------------------- | -------- | ----- | ---------- | ------------------------------------------------------------------- | --------- |
-| [Monorepo, tooling, hooks, four test layers](./evidence.md#monorepo-and-tooling)                         | —        | yes   | CI         | —                                                                   | yes       |
-| [GitFlow, checks on Ubuntu and Windows, semantic-release](./evidence.md#the-repository-and-its-pipeline) | #90, #83 | yes   | CI         | a red merged commit making no tag; the Linux packages (never built) | yes       |
-| [Engine: segments, pause, resume, queue, retries, safe names, state](./evidence.md#the-engine)           | —        | yes   | Specs, E2E | see evidence                                                        | yes       |
-| [Electron app: own title bar, supervised engine, orderly quit, resume](./evidence.md#the-electron-app)   | —        | yes   | E2E        | see evidence                                                        | yes       |
-| [Interface: paste, list with segment bar, filters, settings](./evidence.md#the-interface)                | —        | yes   | E2E        | see evidence                                                        | yes       |
-| [Extension (Chromium): menu, media in the page, browser hand-over](./evidence.md#the-extension)          | —        | yes   | Specs      | a real browser                                                      | no        |
+| Item                                                                                                     | Issue    | Built | Proven by  | Not seen                                                                                                   | In v1.0.0 |
+| -------------------------------------------------------------------------------------------------------- | -------- | ----- | ---------- | ---------------------------------------------------------------------------------------------------------- | --------- |
+| [Monorepo, tooling, hooks, four test layers](./evidence.md#monorepo-and-tooling)                         | —        | yes   | CI         | —                                                                                                          | yes       |
+| [GitFlow, checks on Ubuntu and Windows, semantic-release](./evidence.md#the-repository-and-its-pipeline) | #90, #83 | yes   | CI         | a red merged commit making no tag; the Linux packages (built and smoke-tested in CI, never released, #412) | yes       |
+| [Engine: segments, pause, resume, queue, retries, safe names, state](./evidence.md#the-engine)           | —        | yes   | Specs, E2E | see evidence                                                                                               | yes       |
+| [Electron app: own title bar, supervised engine, orderly quit, resume](./evidence.md#the-electron-app)   | —        | yes   | E2E        | see evidence                                                                                               | yes       |
+| [Interface: paste, list with segment bar, filters, settings](./evidence.md#the-interface)                | —        | yes   | E2E        | see evidence                                                                                               | yes       |
+| [Extension (Chromium): menu, media in the page, browser hand-over](./evidence.md#the-extension)          | —        | yes   | Specs      | a real browser                                                                                             | no        |
 
 ## M1 — Daily use
 

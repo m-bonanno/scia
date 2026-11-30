@@ -253,7 +253,7 @@ describe('the installer, installed and started', () => {
       ended = true;
     });
 
-    scia!.closeWindow();
+    await scia!.closeWindow();
 
     await until(() => ended);
     // Its hosts and the connection to its port, which outlive it.
