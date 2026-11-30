@@ -21,7 +21,7 @@ export interface SystemTray {
 
 // The icon in the system tray, or undefined when it cannot be made. That is not a way to know
 // whether the desktop draws it: on a Linux desktop without a tray the object exists and shows
-// nowhere, and Electron does not say (apps/desktop/CLAUDE.md, "The tray").
+// nowhere, and Electron does not say. A close asks the session bus (engine/tray-host.ts).
 export function createSystemTray(options: SystemTrayOptions): SystemTray | undefined {
   try {
     const icon = nativeImage.createFromPath(options.iconPath);

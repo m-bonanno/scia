@@ -1,0 +1,90 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { askTrayHost } from './tray-host.ts';
+
+const run = promisify(execFile);
+// Node itself stands for a gdbus that answers: it is on every system the specs run on.
+const NODE = process.execPath;
+
+describe('askTrayHost', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('answers what the command printed', async () => {
+    expect(
+      await askTrayHost({ command: NODE, args: ['-e', "process.stdout.write('(<true>,)')"] }),
+    ).toBe('(<true>,)');
+  });
+
+  it('rejects when the command fails', async () => {
+    await expect(askTrayHost({ command: NODE, args: ['-e', 'process.exit(1)'] })).rejects.toThrow();
+  });
+
+  it('rejects when there is no such command', async () => {
+    await expect(askTrayHost({ command: 'scia-no-such-gdbus' })).rejects.toThrow();
+  });
+
+  it('rejects within its limit when the command does not answer', async () => {
+    const started = performance.now();
+
+    await expect(
+      askTrayHost({ command: NODE, args: ['-e', 'setTimeout(() => {}, 10_000)'], limitMs: 200 }),
+    ).rejects.toThrow();
+    expect(performance.now() - started).toBeLessThan(5_000);
+  });
+
+  // What finds the bus reaches gdbus; nothing else of main's does.
+  it("gives the command the bus's variables, PATH and HOME, and nothing else of main's", async () => {
+    vi.stubEnv('SCIA_SECRET_OF_MAIN', 'not for gdbus');
+    vi.stubEnv('DBUS_SESSION_BUS_ADDRESS', 'unix:path=/run/user/1000/bus');
+    vi.stubEnv('XDG_RUNTIME_DIR', '/run/user/1000');
+    const read = [
+      'SCIA_SECRET_OF_MAIN',
+      'DBUS_SESSION_BUS_ADDRESS',
+      'XDG_RUNTIME_DIR',
+      'PATH',
+      'HOME',
+    ];
+
+    const answer = await askTrayHost({
+      command: NODE,
+      args: [
+        '-e',
+        `process.stdout.write(JSON.stringify(${JSON.stringify(read)}.map((name) => process.env[name] ?? null)))`,
+      ],
+    });
+
+    expect(JSON.parse(answer)).toEqual([
+      null,
+      'unix:path=/run/user/1000/bus',
+      '/run/user/1000',
+      process.env.PATH ?? null,
+      process.env.HOME ?? null,
+    ]);
+  });
+
+  // A session bus of the spec's own with no StatusNotifierWatcher on it, as a desktop that draws
+  // no tray has: gdbus is answered ServiceUnknown, and the ask rejects.
+  it.runIf(process.platform === 'linux')(
+    'rejects on a session bus where no tray host is registered (Linux, which has gdbus and dbus-daemon)',
+    async () => {
+      const { stdout } = await run('dbus-daemon', [
+        '--session',
+        '--print-address=1',
+        '--print-pid=1',
+        '--fork',
+        '--nopidfile',
+      ]);
+      const [address, pid] = stdout.trim().split('\n');
+      try {
+        vi.stubEnv('DBUS_SESSION_BUS_ADDRESS', address);
+
+        await expect(askTrayHost()).rejects.toThrow(/ServiceUnknown|not provided/);
+      } finally {
+        process.kill(Number(pid));
+      }
+    },
+  );
+});

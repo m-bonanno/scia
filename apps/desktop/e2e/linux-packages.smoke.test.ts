@@ -4,6 +4,7 @@ import { access, mkdtemp, open, readdir, readFile, rm, stat, unlink } from 'node
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
+import { DownloadStatus } from '@scia/core';
 import { type RangeServer, startRangeServer } from '@scia/server/testing/range-server.ts';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { YT_DLP_OF_PLATFORM, YT_DLP_VERSION } from '../src/engine/runtime-layout.ts';
@@ -15,7 +16,16 @@ import {
   windowsOf,
 } from './installed.ts';
 import { isRenderer, processesUnder } from './linux-processes.ts';
-import { endProcess, paste, type Profile, rowOf, scratchProfile, until, within } from './scia.ts';
+import {
+  downloadsOf,
+  endProcess,
+  paste,
+  type Profile,
+  rowOf,
+  scratchProfile,
+  until,
+  within,
+} from './scia.ts';
 
 const run = promisify(execFile);
 
@@ -284,6 +294,52 @@ describe.skipIf(process.platform !== 'linux')('the Linux packages, run and insta
 
   it('downloads a pasted link from a local host with the AppImage, byte for byte', async () => {
     await expectDownloads(scia!, profile!, await newHost('appimage.bin'));
+  });
+
+  // The runner starts no session bus: no tray host can answer, so no tray is shown, and a close
+  // with a download running quits rather than hide Scia where nobody can reach it (the owner, #13,
+  // #417; engine/tray-host.ts). The download goes on at the next start.
+  it('quits the AppImage on a close with a download running, where no tray is shown, and goes on at the next start', async () => {
+    const body = randomBytes(8 * 1024 * 1024);
+    // Slow enough that the download is still running at the close: seconds.
+    const slow = await startRangeServer({
+      body,
+      fileName: 'during-close.bin',
+      chunkBytes: 16 * 1024,
+      chunkDelayMs: 100,
+    });
+    hosts.push(slow);
+    await paste(scia!.page, slow.url);
+    await until(async () =>
+      (await downloadsOf(scia!.page)).some((download) => download.downloadedBytes > 0),
+    );
+    let ended = false;
+    void scia!.exited.then(() => {
+      ended = true;
+    });
+
+    await scia!.closeWindow();
+
+    await until(() => ended);
+    await scia!.close();
+    const log = await profile!.log();
+    expect(log).toMatch(/tray_host {[^}]*shown: false/);
+    expect(log).not.toContain('window_hidden_to_tray');
+    // What the engine wrote as it stopped: a download it was stopping is `queued`, with its bytes.
+    const state = JSON.parse(
+      await readFile(join(profile!.path, 'engine', 'state.json'), 'utf8'),
+    ) as { downloads: { fileName: string; status: string; segments: { downloaded: number }[] }[] };
+    const during = state.downloads.find((download) => download.fileName === 'during-close.bin');
+    expect(during?.status).toBe(DownloadStatus.Queued);
+    expect(during?.segments.some((segment) => segment.downloaded > 0)).toBe(true);
+
+    scia = await launchInstalled(profile!, resolve(APPIMAGE!));
+
+    await rowOf(scia.page, 'during-close.bin')
+      .getByRole('button', { name: 'Show in folder' })
+      .waitFor({ timeout: 60_000 });
+    const written = await readFile(join(profile!.downloads, 'during-close.bin'));
+    expect(Buffer.compare(written, body)).toBe(0);
   });
 
   it('quits the AppImage when its window is closed with nothing to download', async () => {

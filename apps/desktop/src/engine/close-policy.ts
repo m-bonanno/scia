@@ -8,8 +8,9 @@ export type CloseResult =
   | { readonly outcome: typeof CloseOutcome.Hidden; readonly activity: DownloadActivity };
 
 export interface CloseRequest {
-  // A tray icon exists to bring the window back.
-  readonly trayAvailable: boolean;
+  // Whether a tray icon is shown to bring the window back, asked at the close (engine/tray-host.ts).
+  // Rejects when that cannot be told.
+  readonly trayAvailable: () => Promise<boolean>;
   // The app is already quitting: a close is part of it, there is nothing to decide.
   readonly quitting: () => boolean;
   // The window is on screen: asked after the engine answered, when the person may have brought
@@ -49,15 +50,19 @@ export class WindowCloser {
 
   async #decide(): Promise<CloseResult> {
     const request = this.#request;
-    if (!request.trayAvailable) {
+    // A tray that cannot be told is no tray.
+    const tray = await request.trayAvailable().catch(() => false);
+    // What happened meanwhile has the last word, after each wait: a quit asked from the tray or by
+    // the system, or the person opening the window again — nobody quits, or is told Scia went to
+    // the tray, in front of an open window.
+    const overtaken = () => request.quitting() || request.visible();
+    if (overtaken()) return { outcome: CloseOutcome.Ignored };
+    if (!tray) {
       request.quit();
       return { outcome: CloseOutcome.Quit };
     }
     const activity = await request.activity().catch(() => undefined);
-    // What happened meanwhile has the last word: a quit asked from the tray or by the system,
-    // or the person opening the window again — nobody quits, or is told Scia went to the tray,
-    // in front of an open window.
-    if (request.quitting() || request.visible()) return { outcome: CloseOutcome.Ignored };
+    if (overtaken()) return { outcome: CloseOutcome.Ignored };
     // An engine that did not say what it is doing is not worth staying for.
     if (activity === undefined || unfinished(activity) === 0) {
       request.quit();

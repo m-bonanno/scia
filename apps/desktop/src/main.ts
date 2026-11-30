@@ -51,12 +51,14 @@ import { buildServerEnv } from './engine/server-env.ts';
 import { ServerSupervisor } from './engine/server-supervisor.ts';
 import { ShownNotices } from './engine/shown-notices.ts';
 import { supportPageOpener } from './engine/support-page.ts';
+import { trayShown } from './engine/tray-host.ts';
 import { HIDDEN_TO_TRAY_NOTICE, trayTooltip } from './engine/tray-presentation.ts';
 import { Updates, updatesApply } from './engine/updates.ts';
 import { themeOfEngine } from './engine/window-theme.ts';
 import { JsonFile } from './json-file.ts';
 import { KeyFolder, systemCipher } from './key-store.ts';
 import { startServer } from './server-process.ts';
+import { askTrayHost } from './tray-host.ts';
 import { createSystemTray } from './tray.ts';
 import { createUpdater } from './updater.ts';
 import { namespacesRefused } from './user-namespaces.ts';
@@ -210,10 +212,18 @@ async function boot(): Promise<void> {
   });
   const notices = new ShownNotices(new JsonFile(layout.noticesPath), log);
 
-  // The window goes at once; then Scia stays in the tray while it has downloads to finish, and
-  // quits otherwise (engine/close-policy.ts).
+  // The window goes at once; then Scia stays in the tray while it has downloads to finish and a
+  // tray is shown, and quits otherwise (engine/close-policy.ts, engine/tray-host.ts).
   const closer = new WindowCloser({
-    trayAvailable: tray !== undefined,
+    trayAvailable: async () => {
+      const shown = await trayShown({
+        trayMade: tray !== undefined,
+        platform: process.platform,
+        askHost: () => askTrayHost(),
+      });
+      log.info('tray_host', shown);
+      return shown.shown;
+    },
     quitting: isQuitting,
     visible: () => window.isVisible(),
     hide: () => {
