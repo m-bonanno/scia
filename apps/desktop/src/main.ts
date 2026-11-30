@@ -45,6 +45,7 @@ import {
 import { Quit } from './engine/quit.ts';
 import { RememberedTheme } from './engine/remembered-theme.ts';
 import { RestartPolicy } from './engine/restart-policy.ts';
+import { sandboxRefusal } from './engine/sandbox-guard.ts';
 import { resolveRuntimeLayout } from './engine/runtime-layout.ts';
 import { buildServerEnv } from './engine/server-env.ts';
 import { ServerSupervisor } from './engine/server-supervisor.ts';
@@ -105,6 +106,19 @@ async function boot(): Promise<void> {
   // presses OK: after a close nobody sees it and the app stays alive. The log is enough.
   log.errorHandler.startCatching({ showDialog: false });
   log.info('boot', { version: app.getVersion(), packaged: app.isPackaged, pid: process.pid });
+  const appImage = process.env.APPIMAGE !== undefined;
+  const refusal = sandboxRefusal({
+    packaged: app.isPackaged,
+    noSandbox: app.commandLine.hasSwitch('no-sandbox'),
+    appImage,
+  });
+  if (refusal !== undefined) {
+    // Logged before the box: on Linux the box is a modal that blocks main until it is pressed.
+    log.error('sandbox_refused', { appImage });
+    dialog.showErrorBox(refusal.title, refusal.body);
+    app.exit(1);
+    return;
+  }
   // Asked only when a notification is decided (ADR 0020); loaded now, in milliseconds.
   void loadForeground().then((load) => {
     if (load === undefined) return;

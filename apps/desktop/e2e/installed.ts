@@ -1,6 +1,7 @@
-import { spawn } from 'node:child_process';
-import { load, out, pointer } from 'koffi';
+import { execFile, spawn } from 'node:child_process';
+import { promisify } from 'node:util';
 import { type Browser, chromium, type Page } from 'playwright-core';
+import { processesUnder } from './linux-processes.ts';
 import {
   alive,
   endProcess,
@@ -14,11 +15,13 @@ import {
 // The installed exe as it ships, with its --inspect fuse off (electron-builder.yml, #115):
 // playwright-core's Electron driver reaches main through --inspect and cannot start it. The page is
 // reached by Chromium's own debugging port, which Electron answers without main, and the window is
-// closed as its X closes it, by the system's WM_CLOSE. Nothing is asked of main.
+// closed as its X closes it, by the system's close message. Nothing is asked of main.
 export interface InstalledScia {
   readonly page: Page;
   // Closes the window as its X does: a close the window prevents and hands to main.
-  closeWindow(): void;
+  closeWindow(): Promise<void>;
+  // The process the spec started: on Linux the AppImage's runtime, whose descendant main is.
+  readonly pid: number;
   // Resolves when the process has ended, however it ended.
   readonly exited: Promise<void>;
   // Ends the process, by force when it has not ended, and what was started with it.
@@ -126,14 +129,17 @@ export async function launchInstalled(
     if (page === undefined) throw new Error('Scia has no page.');
     await page.waitForURL(APP_PAGE, { timeout: START_LIMIT_MS });
     await page.getByRole('textbox', { name: 'Links to download' }).waitFor();
+    const { pid } = child;
+    if (pid === undefined) throw new Error('Scia has no process.');
     return {
       page,
+      pid,
       exited,
       close,
       stderr: () => stderr,
-      closeWindow: () => {
-        if (child.pid === undefined || !alive(child.pid)) throw new Error('Scia is not running.');
-        closeWindowOf(child.pid);
+      closeWindow: async () => {
+        if (!alive(pid)) throw new Error('Scia is not running.');
+        await closeWindowOf(pid);
       },
     };
   } catch (error) {
@@ -160,7 +166,9 @@ const WINDOW_CLASS = 'Chrome_WidgetWin_1';
 type Handle = number | bigint;
 
 // Posts WM_CLOSE to the one window the process shows, as the system does when its X is pressed.
-function closeWindowOf(pid: number): void {
+// koffi is loaded here, not at the top: it is Windows' road alone.
+async function postWmClose(pid: number): Promise<void> {
+  const { load, out, pointer } = await import('koffi');
   const user32 = load('user32.dll');
   const findWindow = user32.func('__stdcall', 'FindWindowExW', 'uintptr_t', [
     'uintptr_t',
@@ -198,4 +206,38 @@ function closeWindowOf(pid: number): void {
     throw new Error(`Scia shows ${String(shown.length)} windows, not one.`);
   }
   if (post(window, WM_CLOSE, 0, 0) === 0) throw new Error('WM_CLOSE could not be posted.');
+}
+
+const run = promisify(execFile);
+
+// Asks the window manager to close the one window Scia shows (`wmctrl -i -c`): it sends the window
+// WM_DELETE_WINDOW, as when its X is pressed. A page's own window.close() destroys the window with
+// no close main can prevent (.claude/gotchas/desktop.md). main is a descendant of the process the
+// spec started when that is the AppImage's runtime, so the window's pid is looked for among them.
+async function askWindowManager(pid: number): Promise<void> {
+  const ours = new Set([pid, ...(await processesUnder(pid)).map((process) => process.pid)]);
+  // One line a window: its id, its desktop, its pid, its host, its title.
+  const { stdout } = await run('wmctrl', ['-l', '-p']);
+  const shown = stdout
+    .split('\n')
+    .map((line) => line.trim().split(/\s+/))
+    .filter(([id, , owner]) => id !== undefined && ours.has(Number(owner)))
+    .map(([id]) => id);
+  const [window] = shown;
+  if (window === undefined || shown.length > 1) {
+    throw new Error(`Scia shows ${String(shown.length)} windows, not one:\n${stdout}`);
+  }
+  await run('wmctrl', ['-i', '-c', window]);
+}
+
+// The system's close message, by the system that sends it.
+const CLOSE_BY_PLATFORM: Partial<Record<NodeJS.Platform, (pid: number) => Promise<void>>> = {
+  win32: postWmClose,
+  linux: askWindowManager,
+};
+
+async function closeWindowOf(pid: number): Promise<void> {
+  const closer = CLOSE_BY_PLATFORM[process.platform];
+  if (closer === undefined) throw new Error(`No close message on ${process.platform}.`);
+  await closer(pid);
 }

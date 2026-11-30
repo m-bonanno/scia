@@ -1,0 +1,63 @@
+name: Linux packages smoke
+description: >-
+  Makes an Ubuntu runner what a desktop has by default for Scia's Linux packages, saying in the
+  output what it changed, and runs apps/desktop/e2e/linux-packages.smoke.test.ts against them
+  (docs/adr/0027).
+
+inputs:
+  appimage:
+    description: The AppImage under test, relative to the repository's root
+    required: true
+  deb:
+    description: The .deb under test, relative to the repository's root
+    required: true
+  version:
+    description: The version both were built with
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # Ubuntu 24.04 and later restrict unprivileged user namespaces, which the AppImage's Chromium
+    # sandbox needs (the .deb brings an AppArmor profile of its own). The runner is thrown away
+    # after this job: the restriction is lifted for this run only, and said (the owner: "Togli il
+    # limite, dichiarato").
+    - name: The sandbox's user namespaces
+      shell: bash
+      run: |
+        restricted="$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || echo 0)"
+        if [ "$restricted" = "1" ]; then
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          echo "::notice::This runner restricts unprivileged user namespaces; the smoke test lifted the restriction for its own run, so that the AppImage runs with Chromium's sandbox (docs/adr/0027)."
+        else
+          echo "This runner does not restrict unprivileged user namespaces."
+        fi
+        unshare -Ur true || { echo "::error::Unprivileged user namespaces still fail: the AppImage would run without its sandbox."; exit 1; }
+
+    # Ubuntu's desktop installs fuse3, which the AppImage's static runtime mounts itself with.
+    - name: FUSE, as a desktop has it
+      shell: bash
+      run: |
+        if ! command -v fusermount3 >/dev/null && ! command -v fusermount >/dev/null; then
+          sudo apt-get update
+          sudo apt-get install -y fuse3
+          echo "::notice::This runner had no fusermount: the smoke test installed fuse3, which Ubuntu's desktop installs."
+        fi
+        test -e /dev/fuse || { echo "::error::/dev/fuse does not exist: the AppImage cannot mount itself."; exit 1; }
+
+    # A window manager closes Scia's window as its X does (apps/desktop/e2e/installed.ts); no
+    # session bus is started, so no tray host answers, as on a desktop that draws no tray.
+    - name: A window manager
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y xvfb openbox wmctrl
+        echo "::notice::The smoke test installed openbox and wmctrl, to close Scia's window as a person does."
+
+    - name: Smoke test
+      shell: bash
+      env:
+        SCIA_APPIMAGE: ${{ inputs.appimage }}
+        SCIA_DEB: ${{ inputs.deb }}
+        SCIA_VERSION: ${{ inputs.version }}
+      run: xvfb-run -a bash -c 'openbox & npm run test:smoke -- linux-packages'

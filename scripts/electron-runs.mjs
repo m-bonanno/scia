@@ -7,6 +7,15 @@ export function mayStartElectron(env) {
   return env.CI === 'true' || env.SCIA_E2E_LOCAL === '1';
 }
 
+// Run through a shell (npx is a script on Windows): a filter is a name or a path, quoted.
+export function vitestCommand(project, extra) {
+  const quoted = extra.map((arg) => {
+    if (!/^[\w./-]+$/.test(arg)) throw new Error(`Not a filter vitest is given: ${arg}`);
+    return `"${arg}"`;
+  });
+  return ['npx vitest run --project', project, ...quoted].join(' ');
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const project = process.argv[2];
   if (!mayStartElectron(process.env)) {
@@ -17,7 +26,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     process.exitCode = 1;
   } else {
     // SCIA_E2E=1 is what makes vitest.config.ts list the project at all.
-    const child = spawn(`npx vitest run --project ${project}`, {
+    const child = spawn(vitestCommand(project, process.argv.slice(3)), {
       stdio: 'inherit',
       shell: true,
       env: { ...process.env, SCIA_E2E: '1' },

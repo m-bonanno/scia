@@ -11,6 +11,7 @@ import { startReleasesServer } from '@scia/server/testing/yt-dlp-releases-server
 import { _electron, type ElectronApplication, type Page } from 'playwright-core';
 import { afterEach } from 'vitest';
 import { YT_DLP_VERSION } from '../src/engine/runtime-layout.ts';
+import { processesUnder } from './linux-processes.ts';
 
 // The built app: `npm run build` first. main.cjs, the engine's bundle and the page's files are
 // what Electron loads from here, as it does under `npm start`.
@@ -105,7 +106,13 @@ export async function endProcess(main: number): Promise<void> {
   if (process.platform === 'win32') {
     spawnSync('taskkill', ['/pid', String(main), '/T', '/F'], { timeout: CLOSE_LIMIT_MS });
   } else {
+    // Read before the kill, while they are still its descendants: the AppImage's runtime is the
+    // process a spec starts, and Scia runs under it (linux-processes.ts). None where there is no /proc.
+    const under = await processesUnder(main);
     process.kill(main, 'SIGKILL');
+    for (const { pid } of under) {
+      if (alive(pid)) process.kill(pid, 'SIGKILL');
+    }
   }
   await until(() => !alive(main), CLOSE_LIMIT_MS);
 }
