@@ -215,6 +215,11 @@ The owner's decisions on what Scia does and when, by date, each with its issue. 
   - whether `v1.0.0` ships with Linux: "Sì, anche Linux" — it changes the #299 entry of 23 November ("`v1.0.0` ships for Windows only");
   - whether `v1.0.0` waits for #412: "Aspetta #412";
   - the tagline: "Sì, Windows e Linux (consigliato)" — "A download manager for Windows and Linux."
+- #426, asked by the orchestrating session once #412 was closed:
+  - a default Ubuntu desktop (without libfuse2, the AppImage refused its sandbox) and GNOME (no tray) tried by hand before `v1.0.0` or after its tag: "Dopo il tag" — CI holds the sandbox refused and the close with no tray until then; the notifications and the AppImage's launcher after an update stay in the owner's sitting (#334);
+  - #412's Q6, whether `Packages smoke (Linux)` becomes a required check: "Sì, dopo il burn-in" — once ten burn-in runs in a row are green, as every required check before it — burn-in run 46450508110 on `develop` at `82900fe`: `Packages smoke (Linux)` green ten times out of ten, made required on both branches by #427 (run 6's `Installer smoke (Windows)` failed once, #428);
+  - #421 (a YouTube video at a tenth of yt-dlp's speed) and #423 (the desktop stuttering during a large album), both found in #412's hand run: "Prima di v1.0.0" — the gate waits for both;
+  - the repository's description and its topics, for Linux: "Sì, fallo tu" — changed by the session.
 
 ## Undated in the roadmap
 

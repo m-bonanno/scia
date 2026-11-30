@@ -35,6 +35,8 @@ What a line leaves "to be seen" is a line of #334, the owner's sitting ("The own
 - [ ] A large download that starts at once: its part file made sparse, its room looked at instead of reserved, the engine given more disk threads (#182; `v1.0.0` waits for it, the owner, 23 November 2026): built, held by specs and by CI's E2E suite in the built app ([ADR 0026](../adr/0026-a-part-file-made-sparse.md)), measured with the engine's own task; a large file in the app, and on a USB hard disk, to be seen (#265).
 - [x] The installer refuses an older version (#172, #177).
 - [ ] A video's page taken from the clipboard named by its title, read by yt-dlp the moment it is taken (#285; `v1.0.0` waits for it, the owner, 23 November 2026): built ([ADR 0012](../adr/0012-links-taken-from-the-clipboard.md), amended), held by specs against a stand-in for yt-dlp and, for the row, by CI's E2E suite in the built app; a real site's title to be seen in the owner's sitting below.
+- [ ] A YouTube video downloaded at a speed close to yt-dlp's own on the same line, where the hand run of #412 saw a tenth of it (#421; `v1.0.0` waits for it, the owner, 30 November 2026, #426): its cause to be found, then fixed and held by specs at the layer the cause lives in.
+- [ ] A large album downloaded without the desktop stuttering, as it did in the hand run of #412 on COSMIC, on Linux and on Windows (#423; `v1.0.0` waits for it, the owner, 30 November 2026, #426): the load to be measured, its cause named and fixed.
 - [ ] Every file of a Bunkr album downloaded into a folder of its own, by a reader of Scia's own (#228): built ([ADR 0024](../adr/0024-a-bunkr-album-read-by-scia.md)) and held by specs, and by CI's E2E suite on the built app, against a local host that answers as Bunkr does; seen against the real Bunkr on a Mac, in the built app, once its download page had changed (#398); to be seen on Windows, in the owner's hands (#266).
 
 ### The owner's hands
@@ -53,9 +55,9 @@ One sitting, from one checklist — #334, where each line names the issue it com
 - [ ] A real site's video, one file and an HLS stream (#89), and the title of a video's page copied, on its "Ready" row (#285).
 - [ ] The Ko-fi page opened from the installed app, at "Support Scia" in Settings (#271).
 - [ ] A real public Bunkr album, and a Bunkr file pasted by itself (#266).
-- [ ] Linux beyond the hand run of #412: a default Ubuntu desktop as installed, without libfuse2, where the AppImage is refused its sandbox and the box names the `.deb`; GNOME, where no tray is drawn and a close quits; the notification of the first hide and of a download ended while hidden, and a click on each; the AppImage started from its launcher after an update (review of #425). The sandbox refused by the system is otherwise held in CI alone, which is how far "Qui e in CI" reaches (#412).
+- [ ] Linux beyond the hand run of #412: the notification of the first hide and of a download ended while hidden, and a click on each; the AppImage started from its launcher after an update (review of #425).
 
-Checked after the tag, so not part of the gate: a beta updated to the stable (#82), and a Linux package updated from a GitHub release (#412).
+Checked after the tag, so not part of the gate: a beta updated to the stable (#82); a Linux package updated from a GitHub release (#412); a default Ubuntu desktop as installed, without libfuse2, where the AppImage is refused its sandbox and the box names the `.deb`, and GNOME, where no tray is drawn and a close quits (the owner, 30 November 2026, #426: "Dopo il tag") — until then the sandbox refused by the system and the close with no tray are held in CI alone, which is how far "Qui e in CI" reaches (#412).
 
 ### The owner's decisions
 
