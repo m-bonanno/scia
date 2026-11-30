@@ -100,6 +100,16 @@ async function end(app: ElectronApplication, main: number): Promise<void> {
   await endProcess(main);
 }
 
+// A process read alive can end before the kill, during a wait or with its parent: it is ended
+// already, and only another refusal is an error.
+function killIfAlive(pid: number): void {
+  try {
+    process.kill(pid, 'SIGKILL');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
+  }
+}
+
 // Ends a process by force, with every process it started, unless it has already ended.
 export async function endProcess(main: number): Promise<void> {
   if (!alive(main)) return;
@@ -109,10 +119,8 @@ export async function endProcess(main: number): Promise<void> {
     // Read before the kill, while they are still its descendants: the AppImage's runtime is the
     // process a spec starts, and Scia runs under it (linux-processes.ts). None where there is no /proc.
     const under = await processesUnder(main);
-    process.kill(main, 'SIGKILL');
-    for (const { pid } of under) {
-      if (alive(pid)) process.kill(pid, 'SIGKILL');
-    }
+    killIfAlive(main);
+    for (const { pid } of under) killIfAlive(pid);
   }
   await until(() => !alive(main), CLOSE_LIMIT_MS);
 }

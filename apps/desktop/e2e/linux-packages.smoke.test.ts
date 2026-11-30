@@ -7,9 +7,15 @@ import { promisify } from 'node:util';
 import { type RangeServer, startRangeServer } from '@scia/server/testing/range-server.ts';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { YT_DLP_OF_PLATFORM, YT_DLP_VERSION } from '../src/engine/runtime-layout.ts';
-import { type InstalledScia, launchInstalled } from './installed.ts';
+import {
+  closeManagedWindow,
+  type InstalledScia,
+  launchInstalled,
+  type ManagedWindow,
+  windowsOf,
+} from './installed.ts';
 import { isRenderer, processesUnder } from './linux-processes.ts';
-import { endProcess, paste, type Profile, rowOf, scratchProfile, until } from './scia.ts';
+import { endProcess, paste, type Profile, rowOf, scratchProfile, until, within } from './scia.ts';
 
 const run = promisify(execFile);
 
@@ -206,20 +212,46 @@ describe.skipIf(process.platform !== 'linux')('the Linux packages, run and insta
     }
   });
 
-  // electron-builder's AppRun adds --no-sandbox where the system refuses the sandbox: Scia refuses
-  // to start, and says so, also for the switch typed by hand (engine/sandbox-guard.ts).
-  it('refuses to start with --no-sandbox, and logs why before its box', async () => {
+  // electron-builder's AppRun adds --no-sandbox where the system refuses the sandbox, and Scia
+  // refuses to start (engine/sandbox-guard.ts). Here the switch is typed, on a runner whose
+  // restriction the action lifted: the box says so, not that the system refused.
+  it('refuses to start with --no-sandbox: logs why, says it in a box, starts no engine, exits 1', async () => {
     const refused = await scratchProfile();
     profiles.push(refused);
     const child = spawn(resolve(APPIMAGE!), ['--no-sandbox', `--user-data-dir=${refused.path}`], {
       stdio: 'ignore',
     });
+    const exitCode = new Promise<number | null>((ended) => {
+      child.once('exit', (code) => {
+        ended(code);
+      });
+    });
+    const pid = child.pid!;
     try {
-      await until(async () => /sandbox_refused {[^}]*appImage: true/.test(await refused.log()));
+      await until(async () =>
+        /sandbox_refused {[^}]*appImage: true, cause: 'switch'/.test(await refused.log()),
+      );
+      let box: ManagedWindow[] = [];
+      await until(async () => {
+        box = await windowsOf(pid);
+        return box.length > 0;
+      });
+      // The box's own words are drawn by GTK, where no spec reads them: its window is held.
+      expect(box, JSON.stringify(box)).toHaveLength(1);
+      // The engine is a utility process of its own (apps/desktop/CLAUDE.md, "Process model").
+      const processes = await processesUnder(pid);
+      expect(
+        processes.filter(({ cmdline }) =>
+          cmdline.includes('--utility-sub-type=node.mojom.NodeService'),
+        ),
+      ).toEqual([]);
       expect(await refused.log()).not.toContain('engine_ready');
+
+      await closeManagedWindow(box[0]!);
+
+      expect(await within(exitCode, 30_000, 'Scia did not exit once its box was closed')).toBe(1);
     } finally {
-      // The box is modal, and nobody presses it.
-      if (child.pid !== undefined) await endProcess(child.pid);
+      await endProcess(pid);
     }
   });
 

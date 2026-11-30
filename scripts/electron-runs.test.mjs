@@ -29,5 +29,6 @@ describe('vitestCommand', () => {
 
   it('refuses a filter the shell would read as more than a word', () => {
     expect(() => vitestCommand('smoke', ['a"; rm -rf ~'])).toThrow(/filter/);
+    expect(() => vitestCommand('smoke', ['x"; touch y'])).toThrow(/filter/);
   });
 });

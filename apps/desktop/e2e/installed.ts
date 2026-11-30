@@ -210,24 +210,43 @@ async function postWmClose(pid: number): Promise<void> {
 
 const run = promisify(execFile);
 
-// Asks the window manager to close the one window Scia shows (`wmctrl -i -c`): it sends the window
-// WM_DELETE_WINDOW, as when its X is pressed. A page's own window.close() destroys the window with
-// no close main can prevent (.claude/gotchas/desktop.md). main is a descendant of the process the
-// spec started when that is the AppImage's runtime, so the window's pid is looked for among them.
-async function askWindowManager(pid: number): Promise<void> {
+export interface ManagedWindow {
+  readonly id: string;
+  readonly title: string;
+}
+
+// The windows the window manager shows for a process and its descendants (`wmctrl -l -p`): main is a
+// descendant of the process the spec started when that is the AppImage's runtime.
+export async function windowsOf(pid: number): Promise<ManagedWindow[]> {
   const ours = new Set([pid, ...(await processesUnder(pid)).map((process) => process.pid)]);
-  // One line a window: its id, its desktop, its pid, its host, its title.
+  // One line a window: its id, its desktop, its pid, its host, then its title, spaces and all.
   const { stdout } = await run('wmctrl', ['-l', '-p']);
-  const shown = stdout
+  return stdout
     .split('\n')
     .map((line) => line.trim().split(/\s+/))
-    .filter(([id, , owner]) => id !== undefined && ours.has(Number(owner)))
-    .map(([id]) => id);
+    .flatMap(([id, , owner, , ...title]) =>
+      id !== undefined && id !== '' && ours.has(Number(owner))
+        ? [{ id, title: title.join(' ') }]
+        : [],
+    );
+}
+
+// Asks the window manager to close a window (`wmctrl -i -c`): it sends the window WM_DELETE_WINDOW,
+// as when its X is pressed. A page's own window.close() destroys the window with no close main can
+// prevent (.claude/gotchas/desktop.md).
+export async function closeManagedWindow(window: ManagedWindow): Promise<void> {
+  await run('wmctrl', ['-i', '-c', window.id]);
+}
+
+async function askWindowManager(pid: number): Promise<void> {
+  const shown = await windowsOf(pid);
   const [window] = shown;
   if (window === undefined || shown.length > 1) {
-    throw new Error(`Scia shows ${String(shown.length)} windows, not one:\n${stdout}`);
+    throw new Error(
+      `Scia shows ${String(shown.length)} windows, not one: ${JSON.stringify(shown)}`,
+    );
   }
-  await run('wmctrl', ['-i', '-c', window]);
+  await closeManagedWindow(window);
 }
 
 // The system's close message, by the system that sends it.

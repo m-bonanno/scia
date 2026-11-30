@@ -45,7 +45,7 @@ import {
 import { Quit } from './engine/quit.ts';
 import { RememberedTheme } from './engine/remembered-theme.ts';
 import { RestartPolicy } from './engine/restart-policy.ts';
-import { sandboxRefusal } from './engine/sandbox-guard.ts';
+import { isAppImage, sandboxRefusal } from './engine/sandbox-guard.ts';
 import { resolveRuntimeLayout } from './engine/runtime-layout.ts';
 import { buildServerEnv } from './engine/server-env.ts';
 import { ServerSupervisor } from './engine/server-supervisor.ts';
@@ -59,6 +59,7 @@ import { KeyFolder, systemCipher } from './key-store.ts';
 import { startServer } from './server-process.ts';
 import { createSystemTray } from './tray.ts';
 import { createUpdater } from './updater.ts';
+import { namespacesRefused } from './user-namespaces.ts';
 import { appOrigin, MainWindow } from './window.ts';
 
 // How long main waits for the engine to answer a question of its own. The engine is on this
@@ -106,15 +107,18 @@ async function boot(): Promise<void> {
   // presses OK: after a close nobody sees it and the app stays alive. The log is enough.
   log.errorHandler.startCatching({ showDialog: false });
   log.info('boot', { version: app.getVersion(), packaged: app.isPackaged, pid: process.pid });
-  const appImage = process.env.APPIMAGE !== undefined;
-  const refusal = sandboxRefusal({
-    packaged: app.isPackaged,
-    noSandbox: app.commandLine.hasSwitch('no-sandbox'),
-    appImage,
-  });
+  const appImage = isAppImage({ appDir: process.env.APPDIR, execPath: process.execPath });
+  const refusal = await sandboxRefusal(
+    {
+      packaged: app.isPackaged,
+      noSandbox: app.commandLine.hasSwitch('no-sandbox'),
+      appImage,
+    },
+    () => namespacesRefused(),
+  );
   if (refusal !== undefined) {
     // Logged before the box: on Linux the box is a modal that blocks main until it is pressed.
-    log.error('sandbox_refused', { appImage });
+    log.error('sandbox_refused', { appImage, cause: refusal.cause });
     dialog.showErrorBox(refusal.title, refusal.body);
     app.exit(1);
     return;
