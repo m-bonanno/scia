@@ -132,8 +132,8 @@ const UPDATER_OF_KIND: Readonly<
 export interface UpdaterDeps {
   // Electron's app, when left out (electron-updater's ElectronAppAdapter); a spec's own otherwise.
   readonly app?: AppAdapter;
-  // Starts Scia once this process has ended, from the AppImage's own file for an AppImage
-  // (engine/relaunch.ts): Electron's app.relaunch.
+  // Starts Scia once this process has ended: an AppImage from its own file, by a waiter outside its
+  // mount (engine/relaunch.ts); anything else by Electron's app.relaunch.
   readonly relaunch: () => void;
 }
 
