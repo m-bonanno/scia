@@ -39,14 +39,18 @@ describe.runIf(process.platform === 'linux')(
       return { pid: child.pid!, ended };
     };
 
-    // Stands for the AppImage started again: it writes when it started and what it was given.
+    // Stands for the AppImage started again: it writes, to the file it is given first, what else
+    // it was given. The script is constant: the paths are arguments, as the waiter's are.
     const marker = () => join(folder, 'started.json');
+    const WRITE_ARGS =
+      "require('node:fs').writeFileSync(process.argv[1], JSON.stringify({ args: process.argv.slice(2) }))";
     const theAppImage = (...args: string[]) => [
       NODE,
       '-e',
-      `require('node:fs').writeFileSync(${JSON.stringify(marker())}, JSON.stringify({ args: process.argv.slice(1) }))`,
+      WRITE_ARGS,
       // Node reads what follows `-e` as options of its own until `--`.
       '--',
+      marker(),
       ...args,
     ];
 
