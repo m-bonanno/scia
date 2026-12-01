@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { access, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { startAllDebridServer } from '@scia/server/testing/alldebrid-server.ts';
-import { startRangeServer } from '@scia/server/testing/range-server.ts';
+import { type RangeServer, startRangeServer } from '@scia/server/testing/range-server.ts';
 import { DownloadStatus } from '@scia/core';
 import type { Page } from 'playwright-core';
 import { describe, expect, it } from 'vitest';
@@ -110,8 +110,8 @@ async function paused(page: Page, fileName: string): Promise<void> {
 }
 
 // Two running downloads above a failed one and a completed one, newest first: `second.bin`,
-// `first.bin`, `photos.zip`, `notes.txt`.
-async function fourRows(run: Run): Promise<Page> {
+// `first.bin`, `photos.zip`, `notes.txt`; and the host that answers `photos.zip` with a 404.
+async function fourRows(run: Run): Promise<{ page: Page; gone: RangeServer }> {
   const profile = await run.profile();
   const done = run.keep(await startRangeServer({ body: randomBytes(256 * KIB) }));
   const gone = run.keep(await startRangeServer({ body: Buffer.alloc(0), status: 404 }));
@@ -124,7 +124,7 @@ async function fourRows(run: Run): Promise<Page> {
   await arrived(page, 'first.bin');
   await paste(page, second.url);
   await arrived(page, 'second.bin');
-  return page;
+  return { page, gone };
 }
 
 // Completed downloads named `file-01.bin` on, every one drawn completed: rows that still change
@@ -181,7 +181,7 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
   const run = useRun();
 
   it('selects by a click, Ctrl, Shift and the tile, and puts the bar in the filters’ place without moving a row', async () => {
-    const page = await fourRows(run);
+    const { page, gone } = await fourRows(run);
     const [second = '', first = '', photos = '', notes = ''] = await keysOf(page);
     expect(await filtersOf(page).count()).toBe(1);
     expect(await page.getByRole('button', { name: 'Clear completed' }).count()).toBe(1);
@@ -218,6 +218,29 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
       notes,
     ]);
     expect(await labelsOf(page)).toEqual(['Pause 2 of 4', 'Retry 1 of 4', 'Remove', 'Select none']);
+
+    // Its host still answers 404: the row fails again at once, and its host was asked again.
+    const askedBefore = gone.asked.length;
+    await barOf(page).getByRole('button', { name: 'Retry 1 of 4', exact: true }).click();
+    await until(async () => (await statusOf(page).textContent()) === 'Retrying 1 download.').catch(
+      async () => {
+        throw new Error(
+          `After the bar's Retry, the region says: ${String(await statusOf(page).textContent())}`,
+        );
+      },
+    );
+    // The engine answers before it asks the host.
+    await until(() => gone.asked.length > askedBefore).catch(() => {
+      throw new Error(
+        `After the bar's Retry, its host was asked ${String(askedBefore)} times still`,
+      );
+    });
+    expect(await selectedOf(page), 'The selection kept after Retry').toEqual([
+      second,
+      first,
+      photos,
+      notes,
+    ]);
   });
 
   it('selects with Space, Shift+↓ and Ctrl+A, and selects none with Escape', async () => {
@@ -528,6 +551,21 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
     expect(overlapping, `No two children overlap: ${printed}`).toEqual([]);
     expect(laid.scrollWidth, `Nothing cut: ${printed}`).toBeLessThanOrEqual(laid.clientWidth);
     expect(laid.page, `The page as wide as the window: ${printed}`).toBe(640);
+
+    // Pressed once the bar is measured, whose labels it changes: the ready row leaves "Ready".
+    const readyNow = async () =>
+      (await downloadsOf(page)).find((download) => download.fileName === 'ready.zip')?.status;
+    await barOf(page).getByRole('button', { name: 'Start 1 of 4', exact: true }).click();
+    await until(async () => (await statusOf(page).textContent()) === 'Started 1 download.').catch(
+      async () => {
+        throw new Error(
+          `After the bar's Start, the region says: ${String(await statusOf(page).textContent())}`,
+        );
+      },
+    );
+    await until(async () => (await readyNow()) !== DownloadStatus.Ready).catch(async () => {
+      throw new Error(`After the bar's Start, ready.zip is ${String(await readyNow())}`);
+    });
   });
 
   // The captures of docs/design/ of the bar over a selection, and of its question (#411).
