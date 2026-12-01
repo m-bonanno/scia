@@ -551,17 +551,45 @@ export class DownloadManager {
     this.#changed();
   }
 
+  // The listed links, in one change (#411), their questions stopped: an id the engine does not
+  // know is passed over.
+  removeBundles(ids: readonly string[]): number {
+    const leaving = new Set(this.#listedBundles(ids));
+    if (leaving.size === 0) return 0;
+    for (const record of leaving) this.#opening.get(record.id)?.abort();
+    this.#bundles = this.#bundles.filter((record) => !leaving.has(record));
+    this.#changed();
+    return leaving.size;
+  }
+
   // A link the service did not open is asked about again.
   retryBundle(id: string): Bundle {
     const record = this.#bundleRecord(id);
     if (record.status !== BundleStatus.Failed) {
       throw new ManagerError(ManagerRefusal.Conflict, 'Only a link that failed is tried again.');
     }
-    record.status = BundleStatus.Opening;
-    record.failure = null;
+    this.#retryBundleRecord(record);
     this.#changed();
     this.#openBundle(record);
     return this.#bundleView(record);
+  }
+
+  // Every listed link that failed is asked about again, in one change (#411), one question after
+  // the other; the others are passed over.
+  retryBundles(ids: readonly string[]): number {
+    const failed = this.#listedBundles(ids).filter(
+      (record) => record.status === BundleStatus.Failed,
+    );
+    if (failed.length === 0) return 0;
+    for (const record of failed) this.#retryBundleRecord(record);
+    this.#changed();
+    for (const record of failed) this.#openBundle(record);
+    return failed.length;
+  }
+
+  #retryBundleRecord(record: BundleRecord): void {
+    record.status = BundleStatus.Opening;
+    record.failure = null;
   }
 
   // The links main read on the clipboard (#128): those that are files or videos Scia knows are
@@ -1247,6 +1275,11 @@ export class DownloadManager {
     this.#changed();
     this.#schedule();
     return added.map((download) => this.#view(download));
+  }
+
+  #listedBundles(ids: readonly string[]): BundleRecord[] {
+    const wanted = new Set(ids);
+    return this.#bundles.filter((record) => wanted.has(record.id));
   }
 
   #bundleRecord(id: string): BundleRecord {

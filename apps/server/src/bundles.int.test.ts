@@ -13,7 +13,7 @@ import type { LinkResolver, OpenedLink } from './link-resolver.ts';
 import type { Logger } from './logger.ts';
 import type { RemoteSource, RequestHeaders } from './remote-source.ts';
 import { ServiceError } from './service-error.ts';
-import { JsonStateStore } from './state-store.ts';
+import { JsonStateStore, type PersistedState, type StateStore } from './state-store.ts';
 import {
   type AllDebridServer,
   type AllDebridServerOptions,
@@ -118,6 +118,7 @@ describe('a link that opens into several files', () => {
   function byHand() {
     const asked: {
       readonly url: string;
+      readonly signal: AbortSignal | undefined;
       readonly answer: (opened: OpenedLink | typeof BundleFailure.Empty) => void;
       readonly refuse: (error: unknown) => void;
     }[] = [];
@@ -125,9 +126,9 @@ describe('a link that opens into several files', () => {
       hasService: () => true,
       serviceFor: () => Promise.resolve(undefined),
       unlock: () => Promise.reject(new Error('not here')),
-      open: (_service, url) =>
+      open: (_service, url, signal) =>
         new Promise((answer, refuse) => {
-          asked.push({ url, answer, refuse });
+          asked.push({ url, signal, answer, refuse });
         }),
     };
     return { resolver, asked };
@@ -144,10 +145,14 @@ describe('a link that opens into several files', () => {
     };
     return { remote, probed };
   }
-  async function openWith(resolver: LinkResolver, from: RemoteSource = silentSource) {
+  async function openWith(
+    resolver: LinkResolver,
+    from: RemoteSource = silentSource,
+    store: StateStore = new JsonStateStore(statePath()),
+  ) {
     manager = await DownloadManager.open({
       source: from,
-      store: new JsonStateStore(statePath()),
+      store,
       defaultDirectory: downloads(),
       logger,
       retryDelayMs: () => 1,
@@ -617,6 +622,103 @@ describe('a link that opens into several files', () => {
     await until(() => bundleOf(scia)?.status === BundleStatus.Choosing, 3000);
     expect(scia.snapshot().bundles).toHaveLength(1);
     expect(scia.snapshot().downloads).toEqual([]);
+  });
+
+  // The selection's Retry and Remove (#411): one request, one change, whatever the list holds.
+  describe('acted on as a list (#411)', () => {
+    const SECOND = 'https://1fichier.com/dir/Second';
+    const THIRD = 'https://1fichier.com/dir/Third';
+
+    // What each save carries: the status of every link, read as the store is handed the state.
+    function watchedStore() {
+      const store = new JsonStateStore(statePath());
+      const saved: Record<string, BundleStatus>[] = [];
+      return {
+        saved,
+        store: {
+          load: () => store.load(),
+          save: (state: PersistedState) => {
+            saved.push(Object.fromEntries(state.bundles.map((each) => [each.id, each.status])));
+            return store.save(state);
+          },
+        },
+      };
+    }
+
+    it('asks again about every listed one that failed, in one change, one after the other, and passes over the rest', async () => {
+      const { resolver, asked } = byHand();
+      const { store, saved } = watchedStore();
+      const scia = await openWith(resolver, silentSource, store);
+      scia.add({ urls: [FOLDER, SECOND, THIRD] });
+      await until(() => asked.length === 1);
+      asked[0]?.refuse(new Error('a socket closed'));
+      await until(() => asked.length === 2);
+      asked[1]?.refuse(new Error('a socket closed'));
+      await until(() => asked.length === 3);
+      asked[2]?.answer(twoFiles);
+      const statusOf = (n: number) => scia.snapshot().bundles[n]?.status;
+      await until(() => statusOf(2) === BundleStatus.Choosing);
+      expect([statusOf(0), statusOf(1)]).toEqual([BundleStatus.Failed, BundleStatus.Failed]);
+      const [first, second, waiting] = scia.snapshot().bundles.map((each) => each.id);
+      const before = saved.length;
+
+      // None listed failed: nothing changes, nothing is saved.
+      expect(scia.retryBundles([waiting ?? '', 'made-up'])).toBe(0);
+      expect(saved.length).toBe(before);
+
+      expect(scia.retryBundles([second ?? '', waiting ?? '', first ?? '', 'made-up'])).toBe(2);
+      // One change: the page never sees one asked again and the other still failed.
+      expect(saved.slice(before)).toEqual([
+        {
+          [first ?? '']: BundleStatus.Opening,
+          [second ?? '']: BundleStatus.Opening,
+          [waiting ?? '']: BundleStatus.Choosing,
+        },
+      ]);
+      expect(scia.snapshot().bundles.map((each) => each.failure)).toEqual([null, null, null]);
+      // One question at a time: the second is asked once the first is answered.
+      await until(() => asked.length === 4);
+      await expect(until(() => asked.length > 4, 200)).rejects.toThrow('never held');
+      asked[3]?.answer(twoFiles);
+      await until(() => asked.length === 5);
+      asked[4]?.answer(twoFiles);
+      await until(() =>
+        scia.snapshot().bundles.every((each) => each.status === BundleStatus.Choosing),
+      );
+      expect(asked.map((each) => each.url)).toEqual([FOLDER, SECOND, THIRD, FOLDER, SECOND]);
+    });
+
+    it('forgets every listed one in one change, stops the question asked, and keeps nothing of its late answer', async () => {
+      const { resolver, asked } = byHand();
+      const { store, saved } = watchedStore();
+      const scia = await openWith(resolver, silentSource, store);
+      scia.add({ urls: [FOLDER, SECOND] });
+      await until(() => asked.length === 1);
+      asked[0]?.answer(twoFiles);
+      await until(() => asked.length === 2);
+      const [waiting, opening] = scia.snapshot().bundles.map((each) => each.id);
+      expect(scia.snapshot().bundles.map((each) => each.status)).toEqual([
+        BundleStatus.Choosing,
+        BundleStatus.Opening,
+      ]);
+      const before = saved.length;
+
+      expect(scia.removeBundles(['made-up'])).toBe(0);
+      expect(saved.length).toBe(before);
+
+      expect(scia.removeBundles([opening ?? '', waiting ?? '', 'made-up'])).toBe(2);
+      expect(scia.snapshot().bundles).toEqual([]);
+      expect(saved.slice(before)).toEqual([{}]);
+      expect(asked[1]?.signal?.aborted).toBe(true);
+      // Its answer lands late, and the next link is asked about after it.
+      asked[1]?.answer(twoFiles);
+      scia.add({ urls: [THIRD] });
+      await until(() => asked.length === 3);
+      asked[2]?.answer(twoFiles);
+      await choosing(scia);
+      expect(scia.snapshot().bundles.map((each) => each.name)).toEqual(['Third']);
+      expect(scia.snapshot().downloads).toEqual([]);
+    });
   });
 
   it('refuses to start nothing, a file it does not list, or a link that is not waiting for a choice', async () => {

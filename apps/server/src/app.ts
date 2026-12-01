@@ -258,6 +258,22 @@ export function createApp(deps: AppDeps): Hono {
     return c.body(null, 204);
   });
 
+  // The links waiting for a choice the selection holds, retried or removed in one request (#411).
+  const actsOnBundles: Readonly<Record<string, (ids: readonly string[]) => number>> = {
+    retry: (ids) => manager.retryBundles(ids),
+    remove: (ids) => manager.removeBundles(ids),
+  };
+  for (const [action, act] of Object.entries(actsOnBundles)) {
+    app.post(`${API_PREFIX}/bundles/${action}`, async (c) => {
+      const parsed = rowIdsSchema.safeParse(await c.req.json().catch(() => null));
+      if (!parsed.success) {
+        return fail(400, ApiErrorCode.InvalidRequest, 'Give one or more link ids.');
+      }
+      const acted: RowsActed = { count: act(parsed.data.ids) };
+      return c.json({ data: acted });
+    });
+  }
+
   // A link that opens into several files (#181; docs/adr/0025): the files the person chose, by
   // their place in its list, become downloads.
   app.post(`${API_PREFIX}/bundles/:id/start`, async (c) => {
