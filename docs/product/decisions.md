@@ -226,6 +226,10 @@ The owner's decisions on what Scia does and when, by date, each with its issue. 
 - #434, what a software centre shows for the `.deb`, asked by the session working on it:
   - the developer it names: "Matteo Bonanno (Consigliato)", over "Scia". The packages' `author`, `maintainer` and `copyright` say the same, so on Windows the installer's publisher and the exe's company become "Matteo Bonanno" too;
   - the name and the icon, which COSMIC's page for a `.deb` builds from the package name: "Issue a parte". #434 closes with the summary, the description, the section and the metainfo, and #436 carries the name and the icon in a software centre.
+- #214, a link that opens into several files as one group, its engine's half built by #437. Settled by the owner's approval of the design of #214 and #411, as the team's comment of 1 December on #214 records it:
+  - deleting files from the disk: no. Every removal, of a row, a group or a selection, takes rows off the list and keeps the files; only unfinished bytes are thrown away, as a row's × did already (the design's question 1, option (a)). The engine's removal loses its `deleteFile`, which nothing on screen sent;
+  - an album pasted twice makes two groups.
+- #214, asked while its requirements were written, a Bunkr album of one file: "Riga semplice (Consigliato)" — a plain row, as a magnet of one file is, its file still in the album's folder, where "Show in folder" finds it.
 
 ## Undated in the roadmap
 
