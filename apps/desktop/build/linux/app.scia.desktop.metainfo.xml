@@ -16,6 +16,9 @@
   <project_license>MIT</project_license>
   <url type="homepage">https://github.com/m-bonanno/scia</url>
   <url type="bugtracker">https://github.com/m-bonanno/scia/issues</url>
+  <!-- Ties the component to the package, so the system's AppStream pool knows which package it
+       is (#434). -->
+  <pkgname>scia</pkgname>
   <launchable type="desktop-id">scia.desktop</launchable>
   <icon type="stock">scia</icon>
   <categories>

@@ -73,11 +73,12 @@ describe('what a software centre shows for Scia on Linux', () => {
     expect(element('category')).toBe(field(linux, 'category'));
   });
 
-  it('launches the desktop entry the .deb installs', () => {
+  it('names the package and launches the desktop entry the .deb installs', () => {
     const executableName = /^extraMetadata:\s*\n\s+name:\s*(\S+)\s*$/m.exec(builderConfig)?.[1];
 
     expect(builderConfig).not.toMatch(/syncDesktopName/);
     expect(element('launchable')).toBe(`${executableName}.desktop`);
+    expect(element('pkgname')).toBe(executableName);
   });
 
   it('names one developer, the one the packages name', () => {
