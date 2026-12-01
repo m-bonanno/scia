@@ -1189,7 +1189,7 @@ describe('a magnet that goes through a service', () => {
       expect(scia.retryMagnets([ids[0] ?? '', 'made-up'])).toBe(0);
       expect(saved.length).toBe(before);
 
-      expect(scia.retryMagnets([...ids, 'made-up'])).toBe(2);
+      expect(scia.retryMagnets([...ids, ids[1] ?? '', 'made-up'])).toBe(2);
       // One change: the page never sees one sent again and the other still failed.
       expect(saved.slice(before)).toEqual([
         {
@@ -1254,7 +1254,9 @@ describe('a magnet that goes through a service', () => {
       expect(scia.removeMagnets(['made-up'])).toBe(0);
       expect(saved.length).toBe(before);
 
-      expect(scia.removeMagnets([...added.map((each) => each.id), 'made-up'])).toBe(2);
+      expect(
+        scia.removeMagnets([...added.map((each) => each.id), added[0]?.id ?? '', 'made-up']),
+      ).toBe(2);
       expect(scia.snapshot().magnets).toEqual([]);
       expect(saved.slice(before)).toEqual([{}]);
       // Nothing waits: the service is asked nothing more about them — but the question that may

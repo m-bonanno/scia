@@ -1524,7 +1524,7 @@ describe('DownloadManager', () => {
       expect(await downloads.nextChange(-1)).toBe(version);
       expect(saved.length).toBe(before);
 
-      expect(downloads.startMany(['first', 'second', 'paused', 'nobody'])).toBe(2);
+      expect(downloads.startMany(['first', 'second', 'paused', 'nobody', 'first'])).toBe(2);
       // One change: the page never sees one started and the other still ready.
       expect(saved[before]).toEqual({
         first: DownloadStatus.Queued,

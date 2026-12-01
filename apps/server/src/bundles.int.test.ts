@@ -666,7 +666,9 @@ describe('a link that opens into several files', () => {
       expect(scia.retryBundles([waiting ?? '', 'made-up'])).toBe(0);
       expect(saved.length).toBe(before);
 
-      expect(scia.retryBundles([second ?? '', waiting ?? '', first ?? '', 'made-up'])).toBe(2);
+      expect(
+        scia.retryBundles([second ?? '', waiting ?? '', first ?? '', second ?? '', 'made-up']),
+      ).toBe(2);
       // One change: the page never sees one asked again and the other still failed.
       expect(saved.slice(before)).toEqual([
         {
@@ -706,7 +708,7 @@ describe('a link that opens into several files', () => {
       expect(scia.removeBundles(['made-up'])).toBe(0);
       expect(saved.length).toBe(before);
 
-      expect(scia.removeBundles([opening ?? '', waiting ?? '', 'made-up'])).toBe(2);
+      expect(scia.removeBundles([opening ?? '', waiting ?? '', opening ?? '', 'made-up'])).toBe(2);
       expect(scia.snapshot().bundles).toEqual([]);
       expect(saved.slice(before)).toEqual([{}]);
       expect(asked[1]?.signal?.aborted).toBe(true);

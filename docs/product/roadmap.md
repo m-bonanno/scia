@@ -37,6 +37,7 @@ What a line leaves "to be seen" is a line of #334, the owner's sitting ("The own
 - [ ] A video's page taken from the clipboard named by its title, read by yt-dlp the moment it is taken (#285; `v1.0.0` waits for it, the owner, 23 November 2026): built ([ADR 0012](../adr/0012-links-taken-from-the-clipboard.md), amended), held by specs against a stand-in for yt-dlp and, for the row, by CI's E2E suite in the built app; a real site's title to be seen in the owner's sitting below.
 - [ ] A YouTube video downloaded at a speed close to yt-dlp's own on the same line, where the hand run of #412 saw a tenth of it (#421; `v1.0.0` waits for it, the owner, 30 November 2026, #426): its cause to be found, then fixed and held by specs at the layer the cause lives in.
 - [ ] A large album downloaded without the desktop stuttering, as it did in the hand run of #412 on COSMIC, on Linux and on Windows (#423; `v1.0.0` waits for it, the owner, 30 November 2026, #426): the load to be measured, its cause named and fixed.
+- [ ] Several rows of the list selected and acted on at once — started, paused, resumed, retried or removed with one press, so that removing a hundred downloads is not two clicks each (#411; `v1.0.0` waits for it, the owner, 1 December 2026): not built; it has to come in three PRs, the engine's requests by lists of rows first (#440), then the list as one Tab stop walked with the arrows, then the selection.
 - [ ] Every file of a Bunkr album downloaded into a folder of its own, by a reader of Scia's own (#228): built ([ADR 0024](../adr/0024-a-bunkr-album-read-by-scia.md)) and held by specs, and by CI's E2E suite on the built app, against a local host that answers as Bunkr does; seen against the real Bunkr on a Mac, in the built app, once its download page had changed (#398); to be seen on Windows, in the owner's hands (#266).
 
 ### The owner's hands
@@ -61,7 +62,7 @@ Checked after the tag, so not part of the gate: a beta updated to the stable (#8
 
 ### The owner's decisions
 
-Settled on 21, 23, 24 and 25 November 2026 ([decisions.md](./decisions.md#25-november-2026)), #228 and #285 joining the gate on 23 November, #63 and #307 on 24 November, #347 on 25 November. On 25 November (#339) the gate otherwise stays as it is: it does not wait for the other decisions of 24 November still to build, which come after the tag ("After the first stable release", below), and its lines ticked on other proof stand, as the key says. Two can come back with what is found: #328, if a cookie that yt-dlp's reader of one site sets passes a legal age verification (`v1.0.0` does not wait for it), and #269, if the paused bar does not read as intended in the light variants at the sitting.
+Settled on 21, 23, 24 and 25 November 2026 ([decisions.md](./decisions.md#25-november-2026)), #228 and #285 joining the gate on 23 November, #63 and #307 on 24 November, #347 on 25 November, #411 on 1 December ([decisions.md](./decisions.md#1-december-2026)). On 25 November (#339) the gate otherwise stays as it is: it does not wait for the other decisions of 24 November still to build, which come after the tag ("After the first stable release", below), and its lines ticked on other proof stand, as the key says. Two can come back with what is found: #328, if a cookie that yt-dlp's reader of one site sets passes a legal age verification (`v1.0.0` does not wait for it), and #269, if the paused bar does not read as intended in the light variants at the sitting.
 
 ## M0 — Foundations
 
@@ -107,6 +108,7 @@ Settled on 21, 23, 24 and 25 November 2026 ([decisions.md](./decisions.md#25-nov
 | [A way to support Scia](./evidence.md#a-way-to-support-scia)                                                              | #271             | yes   | E2E                                  | the page opened from the app by a hand                                                      | yes       |
 | [Clearing completed downloads](./evidence.md#clearing-completed-downloads)                                                | #215             | yes   | E2E                                  | a hand in the app; 169 rows at once                                                         | yes       |
 | [A link of several files, one row that expands](./evidence.md#a-link-of-several-files-one-row-that-expands)               | #214             | yes   | Specs, E2E, Script (Linux)           | the owner's hand; the notification of a group as Windows draws it; a group of 100,000 files | no        |
+| [Several rows selected and acted on at once](./evidence.md#several-rows-selected-and-acted-on-at-once)                    | #411             | no    | —                                    | —                                                                                           | yes       |
 
 ## M2 — The whole extension
 
