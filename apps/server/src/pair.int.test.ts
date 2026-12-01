@@ -548,7 +548,7 @@ describe('DownloadManager and a picture and a sound offered apart (docs/adr/0021
 
     const [added] = downloads.add({ urls: [site.url] });
     await until(() => downloads.find(added!.id).downloadedBytes > 0);
-    await downloads.remove(added!.id, false);
+    await downloads.remove(added!.id);
 
     expect(await readdir(downloadsFolder())).toEqual([]);
   });

@@ -472,7 +472,7 @@ describe('a Bunkr album', () => {
     const [album] = downloads.add({ urls: [`${on.url}/a/AbCd12`] });
     await until(() => on.asked.length > 0);
 
-    await downloads.remove(album!.id, false);
+    await downloads.remove(album!.id);
 
     expect(downloads.snapshot().downloads).toEqual([]);
     expect(existsSync(inDownloads('Holiday 2026'))).toBe(false);

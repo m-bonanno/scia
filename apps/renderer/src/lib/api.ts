@@ -101,10 +101,8 @@ export const api = {
     request(`/downloads/${encodeURIComponent(id)}/pause`, downloadSchema, { method: 'POST' }),
   resume: (id: string): Promise<Download> =>
     request(`/downloads/${encodeURIComponent(id)}/resume`, downloadSchema, { method: 'POST' }),
-  remove: (id: string, deleteFile: boolean): Promise<void> =>
-    request(`/downloads/${encodeURIComponent(id)}?deleteFile=${String(deleteFile)}`, null, {
-      method: 'DELETE',
-    }),
+  remove: (id: string): Promise<void> =>
+    request(`/downloads/${encodeURIComponent(id)}`, null, { method: 'DELETE' }),
   settings: (): Promise<Settings> => request('/settings', settingsSchema),
   updateSettings: (patch: SettingsPatch): Promise<Settings> =>
     request('/settings', settingsSchema, { method: 'PATCH', body: JSON.stringify(patch) }),

@@ -40,6 +40,7 @@ import {
   type Segment,
   SpeedMeter,
   isNameTaken,
+  isUnfinished,
   uniqueFileName,
   UnlockFailure,
 } from '@scia/core';
@@ -367,6 +368,8 @@ export class DownloadManager {
   #checkpoint: ReturnType<typeof setInterval> | undefined;
   #checkpointing = false;
   #closed = false;
+  // Requests under way that stop downloads (#holding): the queue starts nothing meanwhile.
+  #held = 0;
   // Stops listening to the services once closed.
   readonly #unheard: () => void;
   readonly #markDownloaded: MarkDownloaded;
@@ -715,11 +718,55 @@ export class DownloadManager {
     return this.#view(record);
   }
 
+  // Every listed one that can pause is Paused in one change, the running ones too, before they
+  // stop; a download that moved on, or left, is passed over (#214).
+  pauseMany(ids: readonly string[]): Promise<number> {
+    const listed = this.#listed(ids).filter((record) => canPause(record.status));
+    if (listed.length === 0) return Promise.resolve(0);
+    return this.#holding(async () => {
+      for (const record of listed) record.status = DownloadStatus.Paused;
+      const stops = listed.flatMap((record) => {
+        const running = this.#running.get(record.id);
+        return running === undefined ? [] : [this.#stop(running, StopIntent.Pause)];
+      });
+      this.#changed();
+      await Promise.all(stops);
+      return listed.length;
+    });
+  }
+
   resume(id: string): Download {
     const record = this.#record(id);
     if (!canResume(record.status)) {
       throw new ManagerError(ManagerRefusal.Conflict, 'Only a paused or failed download resumes.');
     }
+    this.#requeue(record);
+    this.#changed();
+    this.#schedule();
+    return this.#view(record);
+  }
+
+  resumeMany(ids: readonly string[]): number {
+    return this.#requeueAll(
+      this.#listed(ids).filter((record) => record.status === DownloadStatus.Paused),
+    );
+  }
+
+  retryMany(ids: readonly string[]): number {
+    return this.#requeueAll(
+      this.#listed(ids).filter((record) => record.status === DownloadStatus.Failed),
+    );
+  }
+
+  #requeueAll(records: readonly DownloadRecord[]): number {
+    if (records.length === 0) return 0;
+    for (const record of records) this.#requeue(record);
+    this.#changed();
+    this.#schedule();
+    return records.length;
+  }
+
+  #requeue(record: DownloadRecord): void {
     // A link a service or a site gave does not last: after a failure another is asked for.
     if (record.status === DownloadStatus.Failed) {
       record.unlockedUrl = null;
@@ -728,27 +775,15 @@ export class DownloadManager {
     record.status = DownloadStatus.Queued;
     record.failure = null;
     record.failureStatus = null;
-    this.#changed();
-    this.#schedule();
-    return this.#view(record);
   }
 
-  // The unfinished bytes always go; the finished file only when asked.
-  async remove(id: string, deleteFile: boolean): Promise<void> {
+  // The unfinished bytes go; a finished file never does (the owner, #214).
+  async remove(id: string): Promise<void> {
     const record = this.#record(id);
     this.#forgetTitle(record);
     const running = this.#running.get(id);
     if (running !== undefined) await this.#stop(running, StopIntent.Remove);
-    if (record.named) {
-      if (record.status !== DownloadStatus.Completed) {
-        await rm(partPathOf(record), { force: true });
-        // A stream's pieces, and a pair's picture and sound, kept beside its part file.
-        await rm(piecesOf(partPathOf(record)), { recursive: true, force: true });
-        await this.#removePair(record);
-      } else if (deleteFile) {
-        await rm(join(record.directory, record.fileName), { force: true });
-      }
-    }
+    await this.#throwAway(record);
     // Read after the waits: "Clear completed", or a second removal, may have taken it meanwhile.
     const at = this.#records.indexOf(record);
     if (at === -1) return;
@@ -756,6 +791,65 @@ export class DownloadManager {
     this.#forgetEmptyGroups();
     this.#changed();
     this.#schedule();
+  }
+
+  // Every listed one leaves in one change, its unfinished bytes thrown away; one whose bytes could
+  // not be stays, and the first such error is thrown once the others have left (#214).
+  removeMany(ids: readonly string[]): Promise<{ count: number; unfinished: number }> {
+    const listed = this.#listed(ids);
+    if (listed.length === 0) return Promise.resolve({ count: 0, unfinished: 0 });
+    return this.#holding(async () => {
+      for (const record of listed) this.#forgetTitle(record);
+      await Promise.all(
+        listed.flatMap((record) => {
+          const running = this.#running.get(record.id);
+          return running === undefined ? [] : [this.#stop(running, StopIntent.Remove)];
+        }),
+      );
+      const thrown = await Promise.allSettled(listed.map((record) => this.#throwAway(record)));
+      // Read after the waits: "Clear completed", or another removal, may have taken some meanwhile.
+      const leaving = new Set(
+        listed.filter(
+          (record, at) => thrown[at]?.status === 'fulfilled' && this.#records.includes(record),
+        ),
+      );
+      const unfinished = [...leaving].filter((record) => isUnfinished(record.status)).length;
+      if (leaving.size > 0) {
+        const kept = this.#records.filter((record) => !leaving.has(record));
+        this.#records.splice(0, this.#records.length, ...kept);
+        this.#forgetEmptyGroups();
+        this.#changed();
+      }
+      const refused = thrown.find((result) => result.status === 'rejected');
+      if (refused !== undefined) throw refused.reason;
+      return { count: leaving.size, unfinished };
+    });
+  }
+
+  #listed(ids: readonly string[]): DownloadRecord[] {
+    const wanted = new Set(ids);
+    return this.#records.filter((record) => wanted.has(record.id));
+  }
+
+  // What a removal throws away: a download's unfinished bytes, never a finished file.
+  async #throwAway(record: DownloadRecord): Promise<void> {
+    if (!record.named || record.status === DownloadStatus.Completed) return;
+    await rm(partPathOf(record), { force: true });
+    // A stream's pieces, and a pair's picture and sound, kept beside its part file.
+    await rm(piecesOf(partPathOf(record)), { recursive: true, force: true });
+    await this.#removePair(record);
+  }
+
+  // While a request stops downloads, the queue starts none: each stopped run ends by scheduling,
+  // which would start the next listed one, and ask a service to unlock it, mid-request.
+  async #holding<T>(work: () => Promise<T>): Promise<T> {
+    this.#held += 1;
+    try {
+      return await work();
+    } finally {
+      this.#held -= 1;
+      if (this.#held === 0) this.#schedule();
+    }
   }
 
   // Every finished download leaves the list at once, its file kept, in one change and one save
@@ -1249,7 +1343,7 @@ export class DownloadManager {
   }
 
   #schedule(): void {
-    if (this.#closed) return;
+    if (this.#closed || this.#held > 0) return;
     for (const id of nextToStart(this.#records, this.#settings.maxConcurrentDownloads)) {
       this.#start(this.#record(id));
     }

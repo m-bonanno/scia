@@ -28,6 +28,7 @@ import { markerFor } from './origin-mark.ts';
 import { sparseMarkerFor } from './sparse-file.ts';
 import { type DownloadRecord, JsonStateStore, type PersistedState } from './state-store.ts';
 import type * as Throttles from './throttle.ts';
+import type { LinkResolver } from './link-resolver.ts';
 import { neverAnswers } from './testing/never-answers.ts';
 import {
   type RangeServer,
@@ -653,8 +654,8 @@ describe('DownloadManager', () => {
       const waited = Math.round(limit.waits.reduce((sum, ms) => sum + ms, 0));
       expect(limit.waits.length, `paused after ${String(reads)} reads`).toBeGreaterThan(0);
       expect(waited, `paused after ${String(reads)} reads`).toBeLessThanOrEqual(250);
-      await downloads.remove(paused!.id, true);
-      await downloads.remove(added!.id, false);
+      await downloads.remove(paused!.id);
+      await downloads.remove(added!.id);
     }
     expect(Buffer.compare(await readFile(inDownloads('cover.jpg')), cover)).toBe(0);
   });
@@ -784,9 +785,9 @@ describe('DownloadManager', () => {
     expect(last.downloads.map((record) => record.group)).toEqual(['films', 'films', null, 'tunes']);
 
     // A group leaves with its last file, by a removal or by "Clear completed".
-    await downloads.remove('a', false);
+    await downloads.remove('a');
     expect(downloads.snapshot().groups.map((group) => group.id)).toEqual(['films', 'tunes']);
-    await downloads.remove('b', false);
+    await downloads.remove('b');
     expect(downloads.snapshot().groups.map((group) => group.id)).toEqual(['tunes']);
     downloads.clearCompleted();
     expect(downloads.snapshot().groups).toEqual([]);
@@ -1293,29 +1294,259 @@ describe('DownloadManager', () => {
     const [added] = downloads.add({ urls: [url] });
     await until(() => downloads.find(added!.id).downloadedBytes > 0);
 
-    await downloads.remove(added!.id, false);
+    await downloads.remove(added!.id);
 
     expect(downloads.snapshot().downloads).toEqual([]);
     expect(await readdir(join(folder.path, 'downloads'))).toEqual([]);
   });
 
-  it('keeps a finished file unless asked to delete it', async () => {
+  it('keeps a finished file when it is removed', async () => {
     const { url } = await host();
     const downloads = await open();
-    const [kept, deleted] = downloads.add({ urls: [url, url] });
+    const [one, two] = downloads.add({ urls: [url, url] });
     await until(
       () =>
-        statusOf(downloads, kept!.id) === DownloadStatus.Completed &&
-        statusOf(downloads, deleted!.id) === DownloadStatus.Completed,
+        statusOf(downloads, one!.id) === DownloadStatus.Completed &&
+        statusOf(downloads, two!.id) === DownloadStatus.Completed,
     );
+    const names = [one, two].map((added) => downloads.find(added!.id).fileName).sort();
 
-    // Which of the two took the plain name is the network's choice.
-    const keptName = downloads.find(kept!.id).fileName;
+    await downloads.remove(one!.id);
+    await downloads.remove(two!.id);
 
-    await downloads.remove(kept!.id, false);
-    await downloads.remove(deleted!.id, true);
+    expect(downloads.snapshot().downloads).toEqual([]);
+    expect((await readdir(join(folder.path, 'downloads'))).sort()).toEqual(names);
+    for (const name of names) {
+      expect(Buffer.compare(await readFile(inDownloads(name)), body)).toBe(0);
+    }
+  });
 
-    expect(await readdir(join(folder.path, 'downloads'))).toEqual([keptName]);
+  describe('acts on a list of downloads in one change (#214)', () => {
+    // The files of one group as a link that opened into several leaves them in `state.json`, one
+    // download at a time: what a request does to a group, it does to every file listed.
+    async function openWithGroup(
+      files: readonly Partial<DownloadRecord>[],
+      overrides: Partial<ManagerDeps> = {},
+    ): Promise<DownloadManager> {
+      const downloadsFolder = join(folder.path, 'downloads');
+      const file = (patch: Partial<DownloadRecord>): DownloadRecord => ({
+        id: 'x',
+        url: 'https://files.example/x.bin',
+        referrer: null,
+        directory: downloadsFolder,
+        fileName: `${patch.id ?? 'x'}.bin`,
+        title: null,
+        named: false,
+        status: DownloadStatus.Queued,
+        totalBytes: null,
+        resumable: false,
+        validator: null,
+        segments: [],
+        downloadedBytes: 0,
+        failure: null,
+        failureStatus: null,
+        via: null,
+        unlockedUrl: null,
+        video: null,
+        fromPage: false,
+        joinRefused: false,
+        timeline: null,
+        nameKept: false,
+        group: 'course',
+        createdAt: '2026-11-30T10:00:00.000Z',
+        completedAt: null,
+        ...patch,
+      });
+      await new JsonStateStore(join(folder.path, 'data', 'state.json')).save({
+        version: 1,
+        settings: {
+          maxConcurrentDownloads: 1,
+          connectionsPerDownload: 8,
+          downloadDirectory: downloadsFolder,
+          speedLimitBytesPerSecond: null,
+          theme: 'black-tie',
+          betaUpdates: false,
+          watchClipboard: false,
+        },
+        downloads: files.map(file),
+        magnets: [],
+        bundles: [],
+        groups: [{ id: 'course', name: 'Course', directory: downloadsFolder }],
+      });
+      return open(overrides);
+    }
+
+    const statusesOf = (downloads: DownloadManager) =>
+      Object.fromEntries(
+        downloads.snapshot().downloads.map((download) => [download.id, download.status]),
+      );
+
+    it('pauses every listed one at once, and starts none of them while it stops the running one', async () => {
+      const [running, first, second] = await Promise.all([
+        host(UNFINISHED),
+        host(UNFINISHED),
+        host(UNFINISHED),
+      ]);
+      const downloads = await openWithGroup([
+        { id: 'done', status: DownloadStatus.Completed, completedAt: '2026-11-30T10:01:00.000Z' },
+        { id: 'running', url: running.url },
+        { id: 'first', url: first.url },
+        { id: 'second', url: second.url },
+      ]);
+      await until(() => downloads.find('running').downloadedBytes > 0);
+
+      const asked = downloads.pauseMany(['nobody', 'done', 'running', 'first', 'second']);
+
+      // One change: the page never sees one of them paused and the others still waiting.
+      expect(statusesOf(downloads)).toEqual({
+        done: DownloadStatus.Completed,
+        running: DownloadStatus.Paused,
+        first: DownloadStatus.Paused,
+        second: DownloadStatus.Paused,
+      });
+      expect(await asked).toBe(3);
+      expect(statusesOf(downloads)).toEqual({
+        done: DownloadStatus.Completed,
+        running: DownloadStatus.Paused,
+        first: DownloadStatus.Paused,
+        second: DownloadStatus.Paused,
+      });
+      expect(first.asked).toEqual([]);
+      expect(second.asked).toEqual([]);
+    });
+
+    it('resumes the paused ones and retries the failed ones, each passing over the other', async () => {
+      const [one, two] = await Promise.all([host(UNFINISHED), host(UNFINISHED)]);
+      const gone = await host({ status: 404 });
+      const downloads = await openWithGroup([
+        { id: 'one', url: one.url, status: DownloadStatus.Paused },
+        { id: 'two', url: two.url, status: DownloadStatus.Paused },
+        {
+          id: 'failed',
+          url: gone.url,
+          status: DownloadStatus.Failed,
+          failure: DownloadFailure.HttpStatus,
+          failureStatus: 404,
+        },
+      ]);
+      const version = await downloads.nextChange(-1);
+
+      // None listed moves on: nothing changes, nothing is saved.
+      expect(downloads.resumeMany(['failed', 'nobody'])).toBe(0);
+      expect(downloads.retryMany(['one', 'two'])).toBe(0);
+      expect(await downloads.nextChange(-1)).toBe(version);
+
+      expect(downloads.resumeMany(['one', 'two', 'failed'])).toBe(2);
+      expect(downloads.find('one').status).not.toBe(DownloadStatus.Paused);
+      expect(downloads.find('two').status).not.toBe(DownloadStatus.Paused);
+      expect(downloads.find('failed').status).toBe(DownloadStatus.Failed);
+
+      expect(downloads.retryMany(['one', 'two', 'failed'])).toBe(1);
+      const retried = downloads.find('failed');
+      expect(retried.status).not.toBe(DownloadStatus.Failed);
+      expect(retried.failure).toBeNull();
+      expect(retried.failureStatus).toBeNull();
+    });
+
+    it('removes every listed one in one change, keeps the finished file, and starts none of them meanwhile', async () => {
+      const finished = await host({ fileName: 'lesson-1.mp4' });
+      const [running, waiting] = await Promise.all([host(UNFINISHED), host(UNFINISHED)]);
+      const unlocks: string[] = [];
+      const resolver: LinkResolver = {
+        hasService: () => false,
+        serviceFor: (url) => {
+          unlocks.push(url);
+          return Promise.resolve(undefined);
+        },
+        unlock: () => Promise.reject(new Error('No service here.')),
+        open: () => Promise.reject(new Error('No service here.')),
+      };
+      const downloads = await openWithGroup(
+        [
+          { id: 'done', url: finished.url },
+          { id: 'running', url: running.url },
+          { id: 'waiting', url: waiting.url },
+        ],
+        { resolver },
+      );
+      await until(
+        () =>
+          statusOf(downloads, 'done') === DownloadStatus.Completed &&
+          downloads.find('running').downloadedBytes > 0,
+      );
+      expect(Buffer.compare(await readFile(inDownloads('lesson-1.mp4')), body)).toBe(0);
+
+      let settled = false;
+      const removing = downloads.removeMany(['done', 'running', 'waiting']).finally(() => {
+        settled = true;
+      });
+      const hasSettled = () => settled;
+      const listed: number[] = [];
+      while (!hasSettled()) {
+        listed.push(downloads.snapshot().downloads.length);
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+
+      expect(await removing).toEqual({ count: 3, unfinished: 2 });
+      // All three on the list, or none: never a list that lost some of them.
+      expect(listed.filter((count) => count !== 3 && count !== 0)).toEqual([]);
+      expect(downloads.snapshot().downloads).toEqual([]);
+      expect(downloads.snapshot().groups).toEqual([]);
+      expect(await readdir(join(folder.path, 'downloads'))).toEqual(['lesson-1.mp4']);
+      expect(Buffer.compare(await readFile(inDownloads('lesson-1.mp4')), body)).toBe(0);
+      expect(waiting.asked).toEqual([]);
+      expect(unlocks).not.toContain(waiting.url);
+    });
+
+    it('starts no listed one when another download ends while the removal waits', async () => {
+      const [listed, other, waiting] = await Promise.all([host(), host(), host(UNFINISHED)]);
+      const marks = new Map<string, () => void>();
+      const downloads = await openWithGroup(
+        [
+          { id: 'listed', url: listed.url, fileName: 'listed.bin' },
+          { id: 'other', url: other.url, fileName: 'other.bin', group: null },
+          { id: 'waiting', url: waiting.url },
+        ],
+        {
+          // Each held at its finish, deaf to the removal's stop, until the spec lets it go.
+          markDownloaded: (path) =>
+            new Promise((resolve) => {
+              marks.set(path, resolve);
+            }),
+        },
+      );
+      downloads.updateSettings({ maxConcurrentDownloads: 2 });
+      const markOf = (name: string) => marks.get(inDownloads(`${name}${PART_SUFFIX}`));
+      await until(() => markOf('listed.bin') !== undefined && markOf('other.bin') !== undefined);
+
+      const removing = downloads.removeMany(['listed', 'waiting']);
+      markOf('other.bin')!();
+      await until(() => statusOf(downloads, 'other') === DownloadStatus.Completed);
+      await new Promise((resolve) => setImmediate(resolve));
+      markOf('listed.bin')!();
+
+      // The listed one finished in its stride: its file is kept, and it was not unfinished.
+      expect(await removing).toEqual({ count: 2, unfinished: 1 });
+      expect(downloads.snapshot().downloads.map((download) => download.id)).toEqual(['other']);
+      expect(waiting.asked).toEqual([]);
+    });
+
+    it('keeps on the list one whose unfinished bytes could not be thrown away, and says so', async () => {
+      const downloadsFolder = join(folder.path, 'downloads');
+      await mkdir(join(downloadsFolder, `stuck.bin${PART_SUFFIX}`), { recursive: true });
+      await writeFile(join(downloadsFolder, `stuck.bin${PART_SUFFIX}`, 'inside'), 'x');
+      await writeFile(join(downloadsFolder, `thrown.bin${PART_SUFFIX}`), 'x');
+      const downloads = await openWithGroup([
+        { id: 'thrown', named: true, status: DownloadStatus.Paused },
+        { id: 'stuck', named: true, status: DownloadStatus.Paused },
+      ]);
+
+      await expect(downloads.removeMany(['thrown', 'stuck'])).rejects.toThrow();
+
+      expect(downloads.snapshot().downloads.map((download) => download.id)).toEqual(['stuck']);
+      expect(downloads.snapshot().groups.map((group) => group.id)).toEqual(['course']);
+      expect(existsSync(join(downloadsFolder, `thrown.bin${PART_SUFFIX}`))).toBe(false);
+    });
   });
 
   it('takes every finished download off the list in one change, keeps their files, and touches nothing else (#215)', async () => {
@@ -1388,7 +1619,7 @@ describe('DownloadManager', () => {
     ]);
   });
 
-  it('takes away only its own row when the finished ones were cleared while it deleted its file (#215)', async () => {
+  it('takes away only its own row when the finished ones were cleared while it threw its bytes away (#215)', async () => {
     const finished = await host();
     const slow = await host(UNFINISHED);
     const store = new JsonStateStore(join(folder.path, 'data', 'state.json'));
@@ -1412,15 +1643,17 @@ describe('DownloadManager', () => {
         statusOf(downloads, second!.id) === DownloadStatus.Completed,
     );
 
-    // The removal waits on the disk for its file; the clear lands meanwhile.
-    const removing = downloads.remove(first!.id, true);
+    const names = [first, second].map((added) => downloads.find(added!.id).fileName).sort();
+
+    // The removal waits on the disk for its part file; the clear lands meanwhile.
+    const removing = downloads.remove(paused!.id);
     downloads.clearCompleted();
     await removing;
 
-    expect(downloads.snapshot().downloads.map((download) => download.id)).toEqual([paused!.id]);
+    expect(downloads.snapshot().downloads).toEqual([]);
     await downloads.close();
-    expect(saved.at(-1)).toEqual([paused!.id]);
-    expect(await readdir(join(folder.path, 'downloads'))).toContain('slow.bin.scia');
+    expect(saved.at(-1)).toEqual([]);
+    expect((await readdir(join(folder.path, 'downloads'))).sort()).toEqual(names);
   });
 
   it('changes nothing, and saves nothing, when no download is finished', async () => {

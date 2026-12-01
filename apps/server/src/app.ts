@@ -244,7 +244,7 @@ export function createApp(deps: AppDeps): Hono {
   );
 
   app.delete(`${API_PREFIX}/downloads/:id`, async (c) => {
-    await manager.remove(c.req.param('id'), c.req.query('deleteFile') === 'true');
+    await manager.remove(c.req.param('id'));
     return c.body(null, 204);
   });
 

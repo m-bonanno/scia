@@ -666,7 +666,7 @@ describe('DownloadManager and a link that is a page', () => {
     const [added] = downloads.add({ urls: [`${site.url}?watch=/two-processes`] });
     await until(() => existsSync(`${givenFile}.holder`));
     const startedAt = Date.now();
-    await downloads.remove(added!.id, false);
+    await downloads.remove(added!.id);
 
     expect(Date.now() - startedAt).toBeLessThan(5000);
     expect(downloads.snapshot().downloads).toEqual([]);

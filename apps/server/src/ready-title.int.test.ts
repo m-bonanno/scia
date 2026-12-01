@@ -276,7 +276,7 @@ describe('the title of a video’s page added ready (#285)', () => {
     const downloads = await open({ pageReader: reader });
     const [page] = await downloads.offer([pageOf('f1')]);
 
-    await downloads.remove(page!.id, false);
+    await downloads.remove(page!.id);
     expect(titles[0]?.signal.aborted).toBe(true);
     titles[0]?.answer('Gone');
     await Promise.resolve();
