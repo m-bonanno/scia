@@ -29,6 +29,18 @@ describe('DownloadRow', () => {
     expect(row.pause).toHaveBeenCalledWith('d1');
   });
 
+  it('drops its card ground inside a group, and keeps everything else', async () => {
+    const row = actions();
+    render(<DownloadRow nested download={aDownload()} actions={row} />);
+    const item = screen.getByRole('listitem');
+
+    expect(item.className).not.toMatch(/bg-surface|rounded-xl|animate-row-in/);
+    expect(item).toHaveClass('py-2');
+    expect(screen.getByRole('progressbar')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Pause' }));
+    expect(row.pause).toHaveBeenCalledWith('d1');
+  });
+
   it('offers to resume a paused download and to retry a failed one', async () => {
     const row = actions();
     const { rerender } = render(
