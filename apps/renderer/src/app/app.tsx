@@ -545,7 +545,7 @@ export function App(): ReactNode {
       <div className="relative flex min-h-0 flex-1">
         <main className="flex min-h-0 min-w-0 flex-1 flex-col">
           <p role="status" className="sr-only">
-            {status.text}
+            {status.text === '' ? null : <span key={status.said}>{status.text}</span>}
           </p>
           <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-6 pt-4 pb-4">
             <AddBar

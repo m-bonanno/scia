@@ -2770,6 +2770,28 @@ describe('App', () => {
         expect(status()).toHaveTextContent(/^Copied 2 names\.$/);
       });
 
+      // A region whose text is set to what it already says changes nothing, and says nothing.
+      it('says the same sentence again at a second copy of the same rows', async () => {
+        live.downloads = [
+          aDownload({ id: 'p1', fileName: 'report.pdf' }),
+          aDownload({ id: 'p2', fileName: 'film.mkv' }),
+        ];
+        render(<App />);
+        press(rowOf('download:p1'));
+        press(rowOf('download:p2'), { shiftKey: true });
+        copyOn(rowOf('download:p1'));
+        const changes: MutationRecord[] = [];
+        const watching = new MutationObserver((records) => changes.push(...records));
+        watching.observe(status(), { childList: true, subtree: true, characterData: true });
+
+        copyOn(rowOf('download:p1'));
+        await settled();
+        watching.disconnect();
+
+        expect(changes.length, 'Changes of the region at the second copy').toBeGreaterThan(0);
+        expect(status()).toHaveTextContent(/^Copied 2 names\.$/);
+      });
+
       it("copies the selected rows' names from the bar too, a group selected whole by its name", () => {
         live.groups = [{ id: 'g1', name: 'Python course' }];
         live.downloads = [
