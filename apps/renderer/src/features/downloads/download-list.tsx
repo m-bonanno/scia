@@ -41,6 +41,8 @@ interface DownloadListProps {
   readonly onEmptied: () => void;
   // The items selected, by row key — a group is drawn from its files' — and the gestures on them.
   readonly selection: Selection;
+  // Delete with rows selected: the bar's Remove asks, and the focus goes to it.
+  readonly onAskRemove: () => void;
   // The area the list scrolls in, which a drag by its edge scrolls.
   readonly scroller: RefObject<HTMLElement | null>;
 }
@@ -131,6 +133,7 @@ export function DownloadList({
   bundleActions,
   onEmptied,
   selection,
+  onAskRemove,
   scroller,
 }: DownloadListProps): ReactNode {
   // The row Tab lands on: the one last focused, and whether the focus is on one of its controls,
@@ -305,17 +308,40 @@ export function DownloadList({
       frame: null,
     });
   };
+  // The selection's keys, heard in the list alone: elsewhere each keeps its own meaning.
+  const onSelectionKey = (event: KeyboardEvent<HTMLElement>, target: HTMLElement) => {
+    const row = target.closest<HTMLElement>(ROW);
+    const key = row?.dataset.row;
+    if (event.key === ' ' && target === row && key !== undefined) {
+      event.preventDefault();
+      if (!event.repeat) selection.toggle(key);
+    } else if (event.key === 'Escape') {
+      selection.none();
+    } else if (event.key === 'Delete') {
+      if (!event.repeat && selection.selected.size > 0) onAskRemove();
+    } else if (event.key.toLowerCase() === 'a' && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      selection.all();
+    }
+  };
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     // A press may move the focus: a held Enter presses once.
     swallowHeldEnter(event);
-    if (event.defaultPrevented || !WALKS.has(event.key)) return;
-    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    if (!(event.target instanceof HTMLElement)) return;
+    if (event.defaultPrevented || !(event.target instanceof HTMLElement)) return;
+    if (!WALKS.has(event.key)) {
+      onSelectionKey(event, event.target);
+      return;
+    }
+    const extending = event.shiftKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown');
+    if (event.altKey || event.ctrlKey || event.metaKey || (event.shiftKey && !extending)) return;
     const rows = [...event.currentTarget.querySelectorAll<HTMLElement>(ROW)];
     const to = moveFrom(event.target, event.key, rows);
     // Nothing scrolls by the key itself, at either end too.
     event.preventDefault();
     to?.focus();
+    const from = event.target.closest<HTMLElement>(ROW)?.dataset.row;
+    const reached = to?.dataset.row;
+    if (extending && from !== undefined && reached !== undefined) selection.extend(from, reached);
   };
   return (
     <InGrid value={true}>

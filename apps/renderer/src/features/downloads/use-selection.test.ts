@@ -109,21 +109,26 @@ describe('useSelection (#411)', () => {
     expect(selected()).toEqual(['download:a']);
   });
 
-  it('extends from the anchor, or from the row itself with none, and sets an anchor', () => {
+  it('extends from the anchor, or with none from the row the key left, anchoring there', () => {
     const { result, selected } = selecting();
 
     act(() => {
-      result.current.extend('download:b');
-    });
-    expect(selected()).toEqual(['download:b']);
-
-    act(() => {
-      result.current.setAnchor('download:a');
-    });
-    act(() => {
-      result.current.extend('download:b');
+      result.current.extend('download:a', 'download:b');
     });
     expect(selected()).toEqual(['download:a', 'download:b', 'download:f1', 'download:f2']);
+    expect(result.current.anchor).toBe('download:a');
+
+    act(() => {
+      result.current.extend('download:b', 'download:c');
+    });
+    expect(selected()).toEqual([
+      'download:a',
+      'download:b',
+      'download:c',
+      'download:f1',
+      'download:f2',
+    ]);
+    expect(result.current.anchor).toBe('download:a');
   });
 
   it('drags the range from where the drag began onto what was selected before it, keeping the anchor', () => {

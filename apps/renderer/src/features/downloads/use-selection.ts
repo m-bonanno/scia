@@ -16,11 +16,11 @@ export interface Selection {
   readonly click: (key: string, keys: { readonly ctrl: boolean; readonly shift: boolean }) => void;
   readonly tile: (key: string) => void;
   readonly toggle: (key: string) => void;
-  readonly extend: (key: string) => void;
+  // Shift+↑/↓: the range from the anchor, or with none from the row the key left, to `to`.
+  readonly extend: (from: string, to: string) => void;
   readonly drag: (from: string, to: string, base: ReadonlySet<string>) => void;
   readonly all: () => void;
   readonly none: () => void;
-  readonly setAnchor: (key: string) => void;
 }
 
 const NOTHING: ReadonlySet<string> = new Set();
@@ -69,8 +69,10 @@ export function useSelection(
     click,
     tile: toggle,
     toggle,
-    extend: (key) => {
-      choose(rangeOf(rows, anchor ?? key, key));
+    extend: (from, to) => {
+      const start = anchor ?? from;
+      choose(rangeOf(rows, start, to));
+      setAnchor(start);
     },
     drag: (from, to, base) => {
       choose(new Set([...base, ...rangeOf(rows, from, to)]));
@@ -81,6 +83,5 @@ export function useSelection(
     none: () => {
       choose(NOTHING);
     },
-    setAnchor,
   };
 }

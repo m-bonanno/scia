@@ -36,7 +36,6 @@ const still = (selected: ReadonlySet<string>): Selection => ({
   drag: vi.fn(),
   all: vi.fn(),
   none: vi.fn(),
-  setAnchor: vi.fn(),
 });
 
 function listOf(
@@ -63,12 +62,47 @@ function listOf(
       bundles={[]}
       bundleActions={{ start: vi.fn(), retry: vi.fn(), remove: vi.fn() }}
       onEmptied={vi.fn()}
+      onAskRemove={vi.fn()}
       selection={still(new Set())}
       scroller={{ current: null }}
       {...props}
     />
   );
 }
+
+const doNothing = (): void => undefined;
+
+function Selecting({
+  downloads,
+  groups = [],
+  props = {},
+}: {
+  readonly downloads: readonly Download[];
+  readonly groups?: readonly Group[];
+  readonly props?: Partial<ComponentProps<typeof DownloadList>>;
+}): ReactNode {
+  const selection = useSelection(
+    shownRows({
+      bundles: props.bundles ?? [],
+      magnets: props.magnets ?? [],
+      entries: entriesOf(downloads, groups),
+      expanded: props.expanded ?? new Set(),
+      filter: props.filter ?? Filter.All,
+    }),
+    doNothing,
+  );
+  return listOf(downloads, groups, { ...props, selection });
+}
+
+const rowOf = (key: string) => {
+  const row = document.querySelector<HTMLElement>(`[data-row="${key}"]`);
+  if (row === null) throw new Error(`no row ${key}`);
+  return row;
+};
+const selectedRows = () =>
+  [...document.querySelectorAll<HTMLElement>('[aria-selected="true"]')].map(
+    (row) => row.dataset.row,
+  );
 
 describe('DownloadList', () => {
   it('takes one finished row at each quick press on the same spot, as the rows slide under it', () => {
@@ -265,7 +299,8 @@ describe('DownloadList', () => {
       expect(rowNamed('one')).toHaveFocus();
     });
 
-    it.each(['shiftKey', 'ctrlKey', 'altKey', 'metaKey'])(
+    // Shift+↑/↓ extend the selection (#411).
+    it.each(['ctrlKey', 'altKey', 'metaKey'])(
       'leaves the focus where it is at an arrow pressed with %s',
       (modifier) => {
         render(listOf(['one', 'two'].map(finished), []));
@@ -743,11 +778,6 @@ describe('DownloadList', () => {
       aDownload({ id: 'f2', fileName: 'two.mp4', group: 'g1' }),
     ];
     const plainRows = [aDownload({ id: 'p1', fileName: 'report.pdf' }), finished('p2')];
-    const rowOf = (key: string) => {
-      const row = document.querySelector<HTMLElement>(`[data-row="${key}"]`);
-      if (row === null) throw new Error(`no row ${key}`);
-      return row;
-    };
     const tileOf = (key: string) => rowOf(key).querySelector<HTMLElement>('[data-tile]');
 
     it('is a tree grid where several rows can be selected', () => {
@@ -853,6 +883,177 @@ describe('DownloadList', () => {
     });
   });
 
+  describe('selecting with the keyboard (#411)', () => {
+    const plainRows = ['one', 'two', 'three', 'four'].map((name, index) =>
+      aDownload({ id: `p${String(index + 1)}`, fileName: `${name}.pdf` }),
+    );
+    const course: Group = { id: 'g1', name: 'Python course' };
+    const files = [
+      aDownload({ id: 'f1', fileName: 'lesson-one.mp4', group: 'g1' }),
+      aDownload({ id: 'f2', fileName: 'lesson-two.mp4', group: 'g1' }),
+    ];
+    const rowsInOrder = () =>
+      [...document.querySelectorAll<HTMLElement>('[role="row"]')].map((row) => row.dataset.row);
+    const focus = (key: string) => {
+      act(() => {
+        rowOf(key).focus();
+      });
+    };
+
+    it('toggles the focused row at Space, scrolling nothing', async () => {
+      render(<Selecting downloads={plainRows} />);
+      const [first] = rowsInOrder();
+      focus(first!);
+
+      expect(fireEvent.keyDown(rowOf(first!), { key: ' ' })).toBe(false);
+      expect(selectedRows()).toEqual([first]);
+      await userEvent.keyboard(' ');
+      expect(selectedRows()).toEqual([]);
+    });
+
+    it('toggles a group as all its files at Space', async () => {
+      render(<Selecting downloads={files} groups={[course]} />);
+      focus('group:g1');
+
+      await userEvent.keyboard(' ');
+
+      expect(selectedRows()).toEqual(['group:g1']);
+    });
+
+    it('toggles once while Space is held', async () => {
+      render(<Selecting downloads={plainRows} />);
+      const [first] = rowsInOrder();
+      focus(first!);
+
+      await userEvent.keyboard('[Space>4/]');
+
+      expect(selectedRows()).toEqual([first]);
+    });
+
+    it("leaves Space to a row's control: a box ticks, a button presses, no row is selected", async () => {
+      const bundle: Bundle = {
+        id: 'b1',
+        name: 'Holiday films',
+        status: 'choosing',
+        failure: null,
+        files: [
+          { name: 'Day 1.mkv', size: 1024 },
+          { name: 'Day 2.mkv', size: 2048 },
+        ],
+        unavailable: 0,
+        leftOut: 0,
+        createdAt: '2026-11-23T12:00:00.000Z',
+      };
+      const pause = vi.fn();
+      const running = aDownload({ id: 'r1', status: DownloadStatus.Downloading });
+      render(
+        <Selecting
+          downloads={[running]}
+          props={{ bundles: [bundle], actions: { ...rowActions(), pause } }}
+        />,
+      );
+      const box = within(rowOf('bundle:b1')).getByRole('checkbox', { name: /^Day 1\.mkv/ });
+      act(() => {
+        box.focus();
+      });
+
+      await userEvent.keyboard(' ');
+      expect(box).not.toBeChecked();
+      act(() => {
+        within(rowOf('download:r1')).getByRole('button', { name: 'Pause' }).focus();
+      });
+      await userEvent.keyboard(' ');
+
+      expect(pause).toHaveBeenCalledWith('r1');
+      expect(selectedRows()).toEqual([]);
+    });
+
+    it('extends the selection from the focused row at Shift+↓ and back at Shift+↑, the focus following', async () => {
+      render(<Selecting downloads={plainRows} />);
+      const [first, second, third] = rowsInOrder();
+      focus(first!);
+
+      await userEvent.keyboard('{Shift>}{ArrowDown}{ArrowDown}{/Shift}');
+      expect(selectedRows()).toEqual([first, second, third]);
+      expect(rowOf(third!)).toHaveFocus();
+
+      await userEvent.keyboard('{Shift>}{ArrowUp}{/Shift}');
+      expect(selectedRows()).toEqual([first, second]);
+      expect(rowOf(second!)).toHaveFocus();
+    });
+
+    it('extends from the anchor a click set, not from where the focus is', async () => {
+      render(<Selecting downloads={plainRows} />);
+      const [first, second, third, fourth] = rowsInOrder();
+      fireEvent.pointerDown(rowOf(second!), { button: 0, buttons: 1 });
+      fireEvent.pointerUp(rowOf(second!), { button: 0 });
+      focus(third!);
+
+      await userEvent.keyboard('{Shift>}{ArrowDown}{/Shift}');
+
+      expect(selectedRows()).toEqual([second, third, fourth]);
+      expect(selectedRows()).not.toContain(first);
+    });
+
+    it('selects every row the filter shows at Ctrl+A and Cmd+A, the waiting ones under "All" only', async () => {
+      const magnet: Magnet = {
+        id: 'm1',
+        name: 'Ubuntu',
+        status: 'fetching',
+        totalBytes: null,
+        downloadedBytes: 0,
+        bytesPerSecond: 0,
+        failure: null,
+        createdAt: '2026-11-23T12:00:00.000Z',
+      };
+      const done = finished('c1');
+      const { unmount } = render(
+        <Selecting downloads={[done, ...plainRows]} props={{ magnets: [magnet] }} />,
+      );
+      focus('download:c1');
+
+      expect(fireEvent.keyDown(rowOf('download:c1'), { key: 'a', ctrlKey: true })).toBe(false);
+      expect(selectedRows()).toEqual(rowsInOrder());
+      expect(selectedRows()).toContain('magnet:m1');
+      unmount();
+
+      // The page gives the list the entries its filter shows.
+      render(
+        <Selecting downloads={[done]} props={{ magnets: [magnet], filter: Filter.Completed }} />,
+      );
+      focus('download:c1');
+      await userEvent.keyboard('{Meta>}a{/Meta}');
+      expect(selectedRows()).toEqual(['download:c1']);
+    });
+
+    it('selects none at Escape', async () => {
+      render(<Selecting downloads={plainRows} />);
+      const [first, second] = rowsInOrder();
+      fireEvent.pointerDown(rowOf(first!), { button: 0, buttons: 1 });
+      fireEvent.pointerDown(rowOf(second!), { button: 0, buttons: 1, ctrlKey: true });
+      fireEvent.pointerUp(rowOf(second!), { button: 0 });
+      focus(second!);
+
+      await userEvent.keyboard('{Escape}');
+
+      expect(selectedRows()).toEqual([]);
+    });
+
+    it('asks to remove what is selected once at Delete, however long it is held, and not with none', async () => {
+      const onAskRemove = vi.fn();
+      render(<Selecting downloads={plainRows} props={{ onAskRemove }} />);
+      const [first] = rowsInOrder();
+      focus(first!);
+
+      await userEvent.keyboard('{Delete}');
+      expect(onAskRemove).not.toHaveBeenCalled();
+      await userEvent.keyboard(' ');
+      await userEvent.keyboard('{Delete>5/}');
+
+      expect(onAskRemove).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('selecting with the pointer (#411)', () => {
     const plainRows = ['one', 'two', 'three', 'four'].map((name, index) =>
       aDownload({ id: `p${String(index + 1)}`, fileName: `${name}.pdf` }),
@@ -862,39 +1063,6 @@ describe('DownloadList', () => {
       aDownload({ id: 'f1', fileName: 'lesson-one.mp4', group: 'g1' }),
       aDownload({ id: 'f2', fileName: 'lesson-two.mp4', group: 'g1' }),
     ];
-    const doNothing = (): void => undefined;
-
-    function Selecting({
-      downloads,
-      groups = [],
-      props = {},
-    }: {
-      readonly downloads: readonly Download[];
-      readonly groups?: readonly Group[];
-      readonly props?: Partial<ComponentProps<typeof DownloadList>>;
-    }): ReactNode {
-      const selection = useSelection(
-        shownRows({
-          bundles: props.bundles ?? [],
-          magnets: props.magnets ?? [],
-          entries: entriesOf(downloads, groups),
-          expanded: props.expanded ?? new Set(),
-          filter: props.filter ?? Filter.All,
-        }),
-        doNothing,
-      );
-      return listOf(downloads, groups, { ...props, selection });
-    }
-
-    const rowOf = (key: string) => {
-      const row = document.querySelector<HTMLElement>(`[data-row="${key}"]`);
-      if (row === null) throw new Error(`no row ${key}`);
-      return row;
-    };
-    const selectedRows = () =>
-      [...document.querySelectorAll<HTMLElement>('[aria-selected="true"]')].map(
-        (row) => row.dataset.row,
-      );
     const press = (target: Element, keys: Record<string, boolean | number> = {}) => {
       fireEvent.pointerDown(target, { button: 0, buttons: 1, ...keys });
     };

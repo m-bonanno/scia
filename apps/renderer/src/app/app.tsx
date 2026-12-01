@@ -24,7 +24,7 @@ import { countByFilter, Filter, matchesEntry } from '@/features/downloads/filter
 import type { GroupActions } from '@/features/downloads/group-row.tsx';
 import { entriesOf } from '@/features/downloads/list-entries.ts';
 import { barActions } from '@/features/downloads/bar-actions.ts';
-import { SelectionBar } from '@/features/downloads/selection-bar.tsx';
+import { SelectionBar, type SelectionBarHandle } from '@/features/downloads/selection-bar.tsx';
 import { shownRows } from '@/features/downloads/selection.ts';
 import { useSelection } from '@/features/downloads/use-selection.ts';
 import { Notices } from '@/features/notices/notices.tsx';
@@ -406,6 +406,10 @@ export function App(): ReactNode {
     [live.downloads, live.magnets, live.bundles],
   );
   const selecting = selection.selected.size > 0;
+  const selectionBar = useRef<SelectionBarHandle>(null);
+  const askRemove = useCallback(() => {
+    selectionBar.current?.askRemove();
+  }, []);
   // The bar leaves the page with the focus in it — "Select none", Escape, its Remove: read as it
   // leaves, and the focus goes to the filter in use, drawn again in the same change.
   const barLeftFocused = useRef(false);
@@ -491,6 +495,7 @@ export function App(): ReactNode {
               {selecting ? (
                 <div ref={barHolder} className="contents">
                   <SelectionBar
+                    ref={selectionBar}
                     actions={barActions(selection.selected, liveRows)}
                     onStart={actOnNothing}
                     onPause={actOnNothing}
@@ -560,6 +565,7 @@ export function App(): ReactNode {
                   bundleActions={bundleActions}
                   onEmptied={focusFilter}
                   selection={selection}
+                  onAskRemove={askRemove}
                   scroller={scroller}
                 />
               )}

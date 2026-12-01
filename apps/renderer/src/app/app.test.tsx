@@ -2338,6 +2338,101 @@ describe('App', () => {
       });
     });
 
+    describe('the keys of the selection', () => {
+      const bar = () => screen.queryByRole('toolbar', { name: 'Selected downloads' });
+      const twoSelected = () => {
+        live.downloads = [
+          aDownload({ id: 'p1', fileName: 'report.pdf', status: DownloadStatus.Downloading }),
+          aDownload({ id: 'p2', fileName: 'film.mkv', status: DownloadStatus.Completed }),
+        ];
+        render(<App />);
+        press(rowOf('download:p1'));
+        press(rowOf('download:p2'), { ctrlKey: true });
+        act(() => {
+          rowOf('download:p2').focus();
+        });
+      };
+
+      it("moves the focus to the bar's Remove at Delete in the list, asking once however long it is held", async () => {
+        const removeMany = vi.spyOn(api, 'removeMany');
+        twoSelected();
+
+        await userEvent.keyboard('{Delete>5/}');
+
+        const asking = within(bar()!).getByRole('button', { name: 'Delete 1 unfinished' });
+        expect(asking).toHaveFocus();
+        expect(removeMany).not.toHaveBeenCalled();
+        expect(selectedRows()).toEqual(['download:p2', 'download:p1']);
+      });
+
+      it("makes the bar's Remove ask at Delete in the bar", async () => {
+        live.downloads = [
+          aDownload({ id: 'p1', fileName: 'report.pdf', status: DownloadStatus.Completed }),
+          aDownload({ id: 'p2', fileName: 'film.mkv', status: DownloadStatus.Completed }),
+        ];
+        render(<App />);
+        press(rowOf('download:p1'));
+        press(rowOf('download:p2'), { ctrlKey: true });
+        act(() => {
+          within(bar()!).getByRole('button', { name: 'Select none' }).focus();
+        });
+
+        await userEvent.keyboard('{Delete}');
+
+        expect(within(bar()!).getByRole('button', { name: 'Remove 2' })).toHaveFocus();
+      });
+
+      it('selects none at Escape in the list', async () => {
+        twoSelected();
+
+        await userEvent.keyboard('{Escape}');
+
+        expect(selectedRows()).toEqual([]);
+        expect(bar()).not.toBeInTheDocument();
+      });
+
+      it("selects the field's text at Ctrl+A in the add bar, and no row", async () => {
+        live.downloads = [aDownload({ id: 'p1', fileName: 'report.pdf' })];
+        render(<App />);
+        const field = screen.getByRole<HTMLInputElement>('textbox', { name: 'Links to download' });
+        await userEvent.type(field, 'https://example.com/a.zip');
+
+        await userEvent.keyboard('{Control>}a{/Control}');
+
+        expect(field.selectionStart).toBe(0);
+        expect(field.selectionEnd).toBe(field.value.length);
+        expect(selectedRows()).toEqual([]);
+      });
+
+      it("closes the account's panel at Escape in it, the selection kept", async () => {
+        vi.spyOn(api, 'accountMagnets').mockResolvedValue([]);
+        vi.spyOn(api, 'integrations').mockResolvedValue([alldebrid(true)]);
+        twoSelected();
+        const toggle = await screen.findByRole('button', { name: 'AllDebrid magnets' });
+        await userEvent.click(toggle);
+        expect(
+          screen.getByRole('complementary', { name: 'AllDebrid magnets' }),
+        ).toBeInTheDocument();
+
+        await userEvent.keyboard('{Escape}');
+
+        expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+        expect(selectedRows()).toEqual(['download:p2', 'download:p1']);
+      });
+
+      it('still adds the links pasted with the focus in the list', async () => {
+        const add = vi.spyOn(api, 'addDownloads').mockResolvedValue([]);
+        twoSelected();
+
+        await userEvent.paste('https://example.com/a.zip');
+
+        await vi.waitFor(() => {
+          expect(add).toHaveBeenCalledExactlyOnceWith(['https://example.com/a.zip']);
+        });
+        expect(selectedRows()).toEqual(['download:p2', 'download:p1']);
+      });
+    });
+
     it('sends nothing to the engine for selecting', async () => {
       live.groups = [{ id: 'g1', name: 'Python course' }];
       live.downloads = [
