@@ -37,6 +37,10 @@ const YT_DLP = YT_DLP_OF_PLATFORM.linux!;
 // Where the .deb installs Scia, and what its menu entry starts (electron-builder's deb target).
 const DEB_DIR = '/opt/Scia';
 const DEB_DESKTOP_FILE = '/usr/share/applications/scia.desktop';
+// What a software centre reads for Scia (#434): the metainfo as committed, and its summary as the
+// control file's synopsis (src/engine/linux-metadata.test.ts holds them equal to the yml).
+const METAINFO = join(import.meta.dirname, '..', 'build', 'linux', 'app.scia.desktop.metainfo.xml');
+const DEB_METAINFO = '/usr/share/metainfo/app.scia.desktop.metainfo.xml';
 // apt resolves the .deb's dependencies on a cold runner: tens of seconds, at times more.
 const APT_LIMIT_MS = 300_000;
 const REMOVE_LIMIT_MS = 120_000;
@@ -362,6 +366,17 @@ describe.skipIf(process.platform !== 'linux')('the Linux packages, run and insta
     await expectShippedYtDlp(join(DEB_DIR, 'resources'));
   });
 
+  it('gives a software centre the name, the words and the section of Scia', async () => {
+    const committed = await readFile(METAINFO);
+    const summary = /<summary>([^<]+)<\/summary>/.exec(committed.toString('utf8'))?.[1];
+    const { stdout } = await run('dpkg-query', ['-W', '-f=${Section}\n${Description}', 'scia']);
+    const [section, synopsis] = stdout.split('\n');
+
+    expect(section).toBe('net');
+    expect(synopsis).toBe(summary);
+    expect(Buffer.compare(await readFile(DEB_METAINFO), committed)).toBe(0);
+  });
+
   it('starts the .deb on a new scratch profile, packaged and sandboxed', async () => {
     const [command, ...args] = exe;
     scia = await launchInstalled(await newProfile(), command!, args);
@@ -384,5 +399,6 @@ describe.skipIf(process.platform !== 'linux')('the Linux packages, run and insta
 
     await until(async () => !(await exists(DEB_DIR)), REMOVE_LIMIT_MS);
     expect(await exists(join(profile!.path, 'engine', 'state.json'))).toBe(true);
+    expect(await exists(DEB_METAINFO)).toBe(false);
   });
 });

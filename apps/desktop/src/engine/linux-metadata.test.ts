@@ -1,0 +1,82 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { APP_ID } from './app-identity.ts';
+
+// What a software centre shows for the .deb (#434): electron-builder writes the control file from
+// electron-builder.yml, and the centre reads the AppStream metainfo the .deb installs. Neither can
+// import the other, so the words are written twice and held equal here.
+const desktopDir = join(import.meta.dirname, '..', '..');
+const builderConfig = readFileSync(join(desktopDir, 'electron-builder.yml'), 'utf8');
+const metainfoPath = join(desktopDir, 'build', 'linux', `${APP_ID}.metainfo.xml`);
+const metainfo = readFileSync(metainfoPath, 'utf8');
+const desktopPackage = JSON.parse(readFileSync(join(desktopDir, 'package.json'), 'utf8')) as {
+  readonly author?: string;
+  readonly license?: string;
+};
+
+const section = (name: string): string =>
+  new RegExp(`^${name}:\\n((?:[ #].*\\n|\\n)*)`, 'm').exec(builderConfig)?.[1] ?? '';
+const field = (block: string, name: string): string | undefined =>
+  new RegExp(`^[ \\t]+${name}:[ \\t]*(.+?)[ \\t]*$`, 'm')
+    .exec(block)?.[1]
+    ?.replace(/^'(.*)'$/, '$1');
+const element = (name: string): string | undefined =>
+  new RegExp(`<${name}(?: [^>]*)?>([\\s\\S]*?)</${name}>`).exec(metainfo)?.[1]?.trim();
+
+const linux = section('linux');
+const deb = section('deb');
+const synopsis = field(linux, 'synopsis');
+const description = field(linux, 'description');
+
+// electron-builder's `smarten` turns straight quotes into curly ones, and COSMIC drew an em dash
+// as `??` (#434): printable ASCII only, and no quote.
+const PLAIN = /^[\x20-\x7e]+$/;
+
+describe('what a software centre shows for Scia on Linux', () => {
+  it('gives the .deb a synopsis and a description for a person, in plain characters', () => {
+    expect(synopsis).toBe('A download manager: any link, over several connections, resumable');
+    expect(description).toBeDefined();
+    for (const words of [synopsis, description]) {
+      expect(words).toMatch(PLAIN);
+      expect(words).not.toMatch(/['"]/);
+    }
+  });
+
+  it('files the .deb under a Debian section', () => {
+    expect(field(deb, 'packageCategory')).toBe('net');
+  });
+
+  it('installs the metainfo the software centre reads', () => {
+    expect(field(deb, 'fpm')).toBeUndefined();
+    expect(deb).toContain(
+      `- build/linux/${APP_ID}.metainfo.xml=/usr/share/metainfo/${APP_ID}.metainfo.xml`,
+    );
+  });
+
+  it('says in the metainfo what the control file says', () => {
+    expect(element('id')).toBe(APP_ID);
+    expect(element('name')).toBe('Scia');
+    expect(element('summary')).toBe(synopsis);
+    expect(element('description')).toBe(`<p>${description}</p>`);
+    expect(element('category')).toBe(field(linux, 'category'));
+  });
+
+  it('launches the desktop entry the .deb installs', () => {
+    const executableName = /^extraMetadata:\s*\n\s+name:\s*(\S+)\s*$/m.exec(builderConfig)?.[1];
+
+    expect(builderConfig).not.toMatch(/syncDesktopName/);
+    expect(element('launchable')).toBe(`${executableName}.desktop`);
+  });
+
+  it('names one developer, the one the packages name', () => {
+    const developer = /<developer id="[^"]+">\s*<name>([^<]+)<\/name>/.exec(metainfo)?.[1];
+
+    expect(developer).toBe('Matteo Bonanno');
+    expect(desktopPackage.author).toBe(developer);
+    expect(field(linux, 'maintainer')).toBe(developer);
+    expect(/^copyright:\s*(.+)$/m.exec(builderConfig)?.[1]).toBe(`Copyright © 2026 ${developer}`);
+    expect(desktopPackage.license).toBe('MIT');
+    expect(element('project_license')).toBe('MIT');
+  });
+});

@@ -488,6 +488,8 @@ Brought before `v1.0.0` by the owner (#412, 27 November 2026), built in #415, #4
 
 **Found, and left to issues of their own**: a YouTube video at a tenth of the speed yt-dlp gets alone (#421); the desktop stuttering while a 62-file album downloaded (#423); an AppImage installs no launcher, so no icon in the dock or the app search until the person makes one; a restart whose install was refused says nothing; polkit's prompt naming `/bin/bash` (#404).
 
+**A software centre's page for the `.deb`** (#434): seen by the owner on `v1.0.0-beta.61` in COSMIC's installer — the name "scia", a stock icon, a developer's sentence with `??` for its em dash, "scia Developers". The package had no synopsis, `Section: default` and no AppStream metainfo. Fixed: a synopsis and a description for a person, `Section: net`, and the metainfo in `/usr/share/metainfo/`, held by specs, validated by `appstreamcli` in CI and read installed by the smoke test. Not seen: the page again, which reads the metainfo or only the package's fields, the owner's to look at.
+
 ### Other languages
 
 The interface in other languages (i18n), a feature of its own. Italian will be the first one added.
