@@ -402,6 +402,39 @@ describe('DownloadRow', () => {
     expect(row.open).toHaveBeenCalledTimes(1);
   });
 
+  it('opens a finished file once at Enter on its row, however long it is held (#442)', async () => {
+    const row = actions();
+    render(
+      <DownloadRow
+        place={PLACE}
+        download={aDownload({ status: DownloadStatus.Completed })}
+        actions={row}
+      />,
+    );
+    screen.getByRole('row').focus();
+
+    await userEvent.keyboard('{Enter>5/}');
+
+    expect(row.open).toHaveBeenCalledExactlyOnceWith('d1');
+  });
+
+  it('asks before running a program at Enter on its row, and runs nothing (#442)', async () => {
+    const row = actions();
+    render(
+      <DownloadRow
+        place={PLACE}
+        download={aDownload({ status: DownloadStatus.Completed, kind: FileKind.Program })}
+        actions={row}
+      />,
+    );
+    screen.getByRole('row').focus();
+
+    await userEvent.keyboard('{Enter}');
+
+    expect(screen.getByRole('button', { name: 'Run' })).toHaveFocus();
+    expect(row.open).not.toHaveBeenCalled();
+  });
+
   it('has nothing to open before the file is whole', async () => {
     const row = actions();
     render(<DownloadRow place={PLACE} download={aDownload()} actions={row} />);

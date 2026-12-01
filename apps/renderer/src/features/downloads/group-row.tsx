@@ -123,6 +123,19 @@ export function GroupRow({
         {...rowAttributes(place, `${nameId} ${lineId}`)}
         aria-expanded={expanded}
         className={cn('rounded-lg', FOCUS_RING)}
+        onKeyDown={(event) => {
+          // The row's own keys; its controls' keys are theirs and the list's.
+          if (event.target !== event.currentTarget) return;
+          const opens = event.key === 'ArrowRight' && !expanded;
+          const closes = event.key === 'ArrowLeft' && expanded;
+          if (event.key === 'ArrowRight' && expanded) {
+            event.preventDefault();
+            disclosure.current?.focus();
+          } else if (opens || closes || event.key === 'Enter') {
+            event.preventDefault();
+            if (!event.repeat) toggle();
+          }
+        }}
       >
         <div role="gridcell">
           <div className="flex items-center gap-3">

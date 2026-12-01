@@ -2,8 +2,8 @@ import type { Bundle, Download, Group, Magnet } from '@scia/contracts';
 import { DownloadStatus } from '@scia/core';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ComponentProps } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { type ComponentProps, type ReactNode, useState } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DownloadList } from './download-list.tsx';
 import type { RowActions } from './download-row.tsx';
 import { Filter } from './filters.ts';
@@ -140,6 +140,191 @@ describe('DownloadList', () => {
       screen.getByRole('button', { name: 'Before' }).focus();
       await userEvent.tab();
       expect(rowNamed('one')).toHaveFocus();
+    });
+  });
+
+  describe('walked with the keys (#442)', () => {
+    const rowNamed = (name: string) => screen.getByRole('row', { name: new RegExp(`^${name}`) });
+    const course: Group = { id: 'g1', name: 'Python course' };
+    const lesson = (id: string) =>
+      aDownload({ id, fileName: `${id}.mp4`, group: 'g1', status: DownloadStatus.Completed });
+
+    // The list as the page holds it: a group opens and closes as the list asks.
+    function Opening(props: Partial<ComponentProps<typeof DownloadList>>): ReactNode {
+      const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+      return listOf([lesson('one'), lesson('two'), finished('report')], [course], {
+        expanded,
+        onToggle: (id) => {
+          setExpanded((before) => {
+            const after = new Set(before);
+            if (!after.delete(id)) after.add(id);
+            return after;
+          });
+        },
+        ...props,
+      });
+    }
+
+    it('moves the focus row to row at ↓, ↑, Home and End, and does nothing else', async () => {
+      const actions = rowActions();
+      render(listOf(['one', 'two', 'three'].map(finished), [], { actions }));
+      act(() => {
+        rowNamed('one').focus();
+      });
+
+      await userEvent.keyboard('{ArrowDown}');
+      expect(rowNamed('two')).toHaveFocus();
+      await userEvent.keyboard('{ArrowDown}{ArrowDown}');
+      expect(rowNamed('three')).toHaveFocus();
+      await userEvent.keyboard('{ArrowUp}');
+      expect(rowNamed('two')).toHaveFocus();
+      await userEvent.keyboard('{Home}');
+      expect(rowNamed('one')).toHaveFocus();
+      await userEvent.keyboard('{ArrowUp}');
+      expect(rowNamed('one')).toHaveFocus();
+      await userEvent.keyboard('{End}');
+      expect(rowNamed('three')).toHaveFocus();
+
+      expect(
+        Object.values(actions).filter(
+          (action) => vi.isMockFunction(action) && action.mock.calls.length > 0,
+        ),
+      ).toEqual([]);
+    });
+
+    it('goes into a row at →, control to control, and back to the row at ←', async () => {
+      render(
+        listOf(['one', 'two'].map(finished), [], {
+          actions: { ...rowActions(), open: vi.fn(), reveal: vi.fn() },
+        }),
+      );
+      const row = rowNamed('one');
+      const control = (name: string) => within(row).getByRole('button', { name });
+      act(() => {
+        row.focus();
+      });
+
+      await userEvent.keyboard('{ArrowRight}');
+      expect(control('Open')).toHaveFocus();
+      await userEvent.keyboard('{ArrowRight}');
+      expect(control('Show in folder')).toHaveFocus();
+      await userEvent.keyboard('{ArrowRight}{ArrowRight}');
+      expect(control('Remove from list')).toHaveFocus();
+      await userEvent.keyboard('{ArrowLeft}');
+      expect(control('Show in folder')).toHaveFocus();
+      await userEvent.keyboard('{ArrowLeft}{ArrowLeft}');
+      expect(row).toHaveFocus();
+    });
+
+    it('goes from a control to the row before or after at ↑ and ↓', async () => {
+      render(listOf(['one', 'two', 'three'].map(finished), []));
+      act(() => {
+        within(rowNamed('two')).getByRole('button', { name: 'Remove from list' }).focus();
+      });
+
+      await userEvent.keyboard('{ArrowDown}');
+      expect(rowNamed('three')).toHaveFocus();
+      act(() => {
+        within(rowNamed('two')).getByRole('button', { name: 'Remove from list' }).focus();
+      });
+      await userEvent.keyboard('{ArrowUp}');
+      expect(rowNamed('one')).toHaveFocus();
+    });
+
+    it('presses a control once at Enter held on it', async () => {
+      const reveal = vi.fn();
+      render(listOf(['one'].map(finished), [], { actions: { ...rowActions(), reveal } }));
+      act(() => {
+        within(rowNamed('one')).getByRole('button', { name: 'Show in folder' }).focus();
+      });
+
+      await userEvent.keyboard('{Enter>5/}');
+
+      expect(reveal).toHaveBeenCalledExactlyOnceWith('one');
+    });
+
+    it('opens a group at →, goes into "Files" at →, down to its files at ↓, back at ←, and closes it at ←', async () => {
+      render(<Opening />);
+      const group = () => rowNamed('Python course');
+      act(() => {
+        group().focus();
+      });
+
+      await userEvent.keyboard('{ArrowRight}');
+      expect(group()).toHaveAttribute('aria-expanded', 'true');
+      expect(group()).toHaveFocus();
+      await userEvent.keyboard('{ArrowRight}');
+      expect(within(group()).getByRole('button', { name: 'Files' })).toHaveFocus();
+      await userEvent.keyboard('{ArrowDown}');
+      expect(rowNamed('one.mp4')).toHaveFocus();
+      await userEvent.keyboard('{ArrowDown}');
+      expect(rowNamed('two.mp4')).toHaveFocus();
+      await userEvent.keyboard('{ArrowLeft}');
+      expect(group()).toHaveFocus();
+      await userEvent.keyboard('{ArrowLeft}');
+      expect(group()).toHaveAttribute('aria-expanded', 'false');
+      expect(group()).toHaveFocus();
+      await userEvent.keyboard('{ArrowDown}');
+      expect(rowNamed('report')).toHaveFocus();
+    });
+
+    it('opens and closes a group at Enter on its row', async () => {
+      render(<Opening />);
+      act(() => {
+        rowNamed('Python course').focus();
+      });
+
+      await userEvent.keyboard('{Enter}');
+      expect(rowNamed('Python course')).toHaveAttribute('aria-expanded', 'true');
+      await userEvent.keyboard('{Enter}');
+      expect(rowNamed('Python course')).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    describe('with a link whose files wait for a choice', () => {
+      const bundle: Bundle = {
+        id: 'b1',
+        name: 'Holiday films',
+        status: 'choosing',
+        failure: null,
+        files: [
+          { name: 'Day 1.mkv', size: 1024 },
+          { name: 'Day 2.mkv', size: 2048 },
+        ],
+        unavailable: 0,
+        leftOut: 0,
+        createdAt: '2026-11-23T12:00:00.000Z',
+      };
+      beforeEach(() => {
+        Element.prototype.scrollIntoView = vi.fn();
+      });
+      afterEach(() => {
+        Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+      });
+
+      it('reaches its boxes at →, walks them at ↓, ticks at Space, and leaves the list at Tab', async () => {
+        render(
+          <>
+            {listOf([finished('report')], [], { bundles: [bundle] })}
+            <button type="button">After</button>
+          </>,
+        );
+        const row = rowNamed('Holiday films');
+        act(() => {
+          row.focus();
+        });
+
+        await userEvent.keyboard('{ArrowRight}');
+        expect(within(row).getByRole('button', { name: 'Remove' })).toHaveFocus();
+        await userEvent.keyboard('{ArrowRight}');
+        expect(within(row).getByRole('checkbox', { name: 'All files' })).toHaveFocus();
+        await userEvent.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}');
+        const last = within(row).getByRole('checkbox', { name: /^Day 2\.mkv/ });
+        expect(last).toHaveFocus();
+        await userEvent.keyboard(' ');
+        expect(last).not.toBeChecked();
+        await userEvent.tab();
+        expect(screen.getByRole('button', { name: 'After' })).toHaveFocus();
+      });
     });
   });
 

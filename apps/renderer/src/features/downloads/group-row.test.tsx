@@ -167,6 +167,59 @@ describe('GroupRow (#214)', () => {
     expect(onToggle).toHaveBeenCalledTimes(3);
   });
 
+  describe('walked with the keys (#442)', () => {
+    it('opens at → on its row, keeping the focus there, and goes into "Files" at → once open', async () => {
+      const onToggle = vi.fn();
+      const files = [aFile()];
+      const { rerender } = render(drawn({ files, onToggle }));
+      groupRow().focus();
+
+      await userEvent.keyboard('{ArrowRight}');
+      expect(onToggle).toHaveBeenCalledOnce();
+      expect(groupRow()).toHaveFocus();
+
+      rerender(drawn({ files, onToggle, expanded: true }));
+      await userEvent.keyboard('{ArrowRight}');
+      expect(onToggle).toHaveBeenCalledOnce();
+      expect(disclosure()).toHaveFocus();
+    });
+
+    it('closes at ← on its row once open, and not while closed', async () => {
+      const onToggle = vi.fn();
+      const files = [aFile()];
+      const { rerender } = render(drawn({ files, onToggle }));
+      groupRow().focus();
+
+      await userEvent.keyboard('{ArrowLeft}');
+      expect(onToggle).not.toHaveBeenCalled();
+
+      rerender(drawn({ files, onToggle, expanded: true }));
+      await userEvent.keyboard('{ArrowLeft}');
+      expect(onToggle).toHaveBeenCalledOnce();
+      expect(groupRow()).toHaveFocus();
+    });
+
+    it('opens and closes at Enter on its row, once however long it is held', async () => {
+      const onToggle = vi.fn();
+      render(drawn({ files: [aFile()], onToggle }));
+      groupRow().focus();
+
+      await userEvent.keyboard('{Enter}');
+      expect(onToggle).toHaveBeenCalledOnce();
+      await userEvent.keyboard('{Enter>5/}');
+      expect(onToggle).toHaveBeenCalledTimes(2);
+    });
+
+    it('leaves the keys of its controls to them', async () => {
+      const onToggle = vi.fn();
+      render(drawn({ files: [aFile()], onToggle }));
+      screen.getByRole('button', { name: 'Remove' }).focus();
+
+      await userEvent.keyboard('{ArrowRight}{ArrowLeft}');
+      expect(onToggle).not.toHaveBeenCalled();
+    });
+  });
+
   it('draws its files expanded, in their order, each with its own actions', async () => {
     const rows = rowActions();
     const files = [completed(), aFile(), queued()];

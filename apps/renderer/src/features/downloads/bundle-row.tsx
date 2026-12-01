@@ -138,7 +138,24 @@ function FileChoice({
   const all = ticked.size === bundle.files.length;
   const none = ticked.size === 0;
   return (
-    <fieldset className="mt-3 min-w-0">
+    <fieldset
+      className="mt-3 min-w-0"
+      onKeyDown={(event) => {
+        const { target, currentTarget } = event;
+        if (!(target instanceof HTMLInputElement) || target.type !== 'checkbox') return;
+        if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+        // Past either end the key goes nowhere: kept from the list, it would leave the row.
+        event.preventDefault();
+        const boxes = [
+          ...currentTarget.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
+        ];
+        const to = boxes[boxes.indexOf(target) + (event.key === 'ArrowDown' ? 1 : -1)];
+        if (to === undefined) return;
+        to.focus();
+        // Inside the scroller, the box and its outline, which its line's padding holds, in sight.
+        to.closest('label')?.scrollIntoView({ block: 'nearest' });
+      }}
+    >
       <legend className="sr-only">{`Files of ${bundle.name}`}</legend>
       <CheckBox
         checked={all}

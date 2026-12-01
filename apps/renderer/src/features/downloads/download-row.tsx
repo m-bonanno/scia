@@ -126,6 +126,12 @@ export function DownloadRow({ place, download, actions }: DownloadRowProps): Rea
         // asks before a program. It never answers: a second double click runs nothing.
         openButton.current?.press();
       }}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget || event.key !== 'Enter') return;
+        event.preventDefault();
+        // Enter on a finished file's row is one press of its "Open", as a double click is.
+        if (!event.repeat) openButton.current?.press();
+      }}
     >
       <div role="gridcell">
         <div className="flex items-center gap-3">

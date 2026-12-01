@@ -1,5 +1,6 @@
 import type { Bundle, Magnet } from '@scia/contracts';
-import { type FocusEvent, type ReactNode, useState } from 'react';
+import { type FocusEvent, type KeyboardEvent, type ReactNode, useState } from 'react';
+import { swallowHeldEnter } from '@/components/held-enter.ts';
 import { Logo } from '@/app/logo.tsx';
 import { InGrid } from '@/components/in-grid.ts';
 import { type BundleActions, BundleRow } from './bundle-row.tsx';
@@ -38,6 +39,43 @@ const EMPTY: Readonly<Record<Filter, { readonly title: string; readonly hint: st
 };
 
 const noRowRef = (): undefined => undefined;
+
+const ROW = '[role="row"]';
+
+// A row's own controls, in the order drawn: an open group's files are beside its row, not in it.
+const controlsOf = (row: Element): HTMLElement[] => [
+  ...row.querySelectorAll<HTMLElement>('button, input'),
+];
+
+// Where a key moves the focus from `target`, inside the list's rows: the focus only, nothing pressed.
+function moveFrom(
+  target: HTMLElement,
+  key: string,
+  rows: readonly HTMLElement[],
+): HTMLElement | undefined {
+  const row = target.closest<HTMLElement>(ROW);
+  if (row === null) return undefined;
+  const at = rows.indexOf(row);
+  if (key === 'ArrowUp') return rows[at - 1];
+  if (key === 'ArrowDown') return rows[at + 1];
+  if (target === row) {
+    if (key === 'Home') return rows[0];
+    if (key === 'End') return rows.at(-1);
+    if (key === 'ArrowRight') return controlsOf(row)[0];
+    if (key === 'ArrowLeft' && row.getAttribute('aria-level') === '2') {
+      const group = row.closest(`[role="rowgroup"]`)?.previousElementSibling;
+      return group instanceof HTMLElement ? group : undefined;
+    }
+    return undefined;
+  }
+  const controls = controlsOf(row);
+  const index = controls.indexOf(target);
+  if (key === 'ArrowRight') return controls[index + 1];
+  if (key === 'ArrowLeft') return index > 0 ? controls[index - 1] : row;
+  return undefined;
+}
+
+const WALKS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End']);
 
 export function DownloadList({
   entries,
@@ -113,6 +151,18 @@ export function DownloadList({
     if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)))
       setInControl(false);
   };
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    // A press may move the focus: a held Enter presses once.
+    swallowHeldEnter(event);
+    if (event.defaultPrevented || !WALKS.has(event.key)) return;
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (!(event.target instanceof HTMLElement)) return;
+    const rows = [...event.currentTarget.querySelectorAll<HTMLElement>(ROW)];
+    const to = moveFrom(event.target, event.key, rows);
+    // Nothing scrolls by the key itself, at either end too.
+    event.preventDefault();
+    to?.focus();
+  };
   return (
     <InGrid value={true}>
       <div
@@ -121,6 +171,7 @@ export function DownloadList({
         className="flex flex-col gap-2"
         onFocus={onFocus}
         onBlur={onBlur}
+        onKeyDown={onKeyDown}
       >
         {shownBundles.map((bundle, index) => (
           <BundleRow

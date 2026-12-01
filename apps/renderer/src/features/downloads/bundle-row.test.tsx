@@ -2,7 +2,7 @@ import type { Bundle } from '@scia/contracts';
 import { BundleFailure, BundleStatus } from '@scia/core';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { InGrid } from '@/components/in-grid.ts';
 import { aPlace } from '@/test/a-place.ts';
 import { BundleRow } from './bundle-row.tsx';
@@ -249,6 +249,63 @@ describe('BundleRow', () => {
       expect(actions.remove).toHaveBeenCalledExactlyOnceWith('b1');
       view.unmount();
     }
+  });
+
+  describe('its boxes walked with ↑ and ↓ (#442)', () => {
+    const scrolled = vi.fn<(this: Element, options?: ScrollIntoViewOptions) => void>();
+    beforeEach(() => {
+      scrolled.mockReset();
+      Element.prototype.scrollIntoView = scrolled;
+    });
+    afterEach(() => {
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+    });
+
+    it('goes box to box, "All files" first, and keeps the one reached in sight with its line', async () => {
+      const { item } = row(choosing);
+      const box = (name: RegExp | string) => item.getByRole('checkbox', { name });
+      box('All files').focus();
+
+      await userEvent.keyboard('{ArrowDown}');
+      expect(box(/^Day 1\.mkv/)).toHaveFocus();
+      expect(scrolled.mock.contexts.at(-1)).toBe(box(/^Day 1\.mkv/).closest('label'));
+      expect(scrolled).toHaveBeenLastCalledWith({ block: 'nearest' });
+      await userEvent.keyboard('{ArrowDown}{ArrowDown}');
+      expect(box(/^notes\.nfo/)).toHaveFocus();
+      await userEvent.keyboard('{ArrowUp}');
+      expect(box(/^Day 2\.mkv/)).toHaveFocus();
+    });
+
+    it('goes nowhere past either end, and keeps the key from the list', async () => {
+      const prevented: boolean[] = [];
+      const heard = (event: KeyboardEvent) => {
+        prevented.push(event.defaultPrevented);
+      };
+      const { item } = row(choosing);
+      // Heard past React's own listeners, as the list's would be: prevented, it skips the key.
+      document.addEventListener('keydown', heard);
+      const box = (name: RegExp | string) => item.getByRole('checkbox', { name });
+
+      box('All files').focus();
+      await userEvent.keyboard('{ArrowUp}');
+      expect(box('All files')).toHaveFocus();
+      box(/^notes\.nfo/).focus();
+      await userEvent.keyboard('{ArrowDown}');
+      expect(box(/^notes\.nfo/)).toHaveFocus();
+
+      document.removeEventListener('keydown', heard);
+      expect(prevented).toEqual([true, true]);
+    });
+
+    it('ticks the box it is on at Space', async () => {
+      const { item } = row(choosing);
+      item.getByRole('checkbox', { name: 'All files' }).focus();
+
+      await userEvent.keyboard('{ArrowDown} ');
+
+      expect(item.getByRole('checkbox', { name: /^Day 1\.mkv/ })).not.toBeChecked();
+      expect(item.getByRole('checkbox', { name: 'All files' })).toBePartiallyChecked();
+    });
   });
 
   it('inside a grid, takes its Download, its boxes and Remove out of the Tab order', () => {
