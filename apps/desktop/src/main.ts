@@ -24,7 +24,7 @@ import {
 } from './engine/connected-services.ts';
 import { activityOf, downloadActivity, unfinished } from './engine/download-activity.ts';
 import { chooseDownloadFolder, oneAtATime } from './engine/download-folder.ts';
-import { completedDownloadPath } from './engine/download-location.ts';
+import { completedDownloadPath, groupFolderPath, isFolder } from './engine/download-location.ts';
 import { codePageAddress } from './engine/integration-code.ts';
 import { EndedBatch } from './engine/ended-batch.ts';
 import { type Ended, EndedDownloads, Ending } from './engine/ended-downloads.ts';
@@ -579,6 +579,12 @@ async function boot(): Promise<void> {
     );
     if (failure !== '') throw new Error(failure);
   });
+  window.answer(BridgeChannel.OpenGroupFolder, async (id) => {
+    const failure = await shell.openPath(
+      await groupFolderPath(id, engine(), ENGINE_ANSWER_LIMIT_MS, isFolder),
+    );
+    if (failure !== '') throw new Error(failure);
+  });
 
   window.answer(
     BridgeChannel.ChooseDownloadFolder,
@@ -624,10 +630,10 @@ async function boot(): Promise<void> {
   // listens is taken for what had already ended — never said.
   void followDownloads({
     engine,
-    onSnapshot: ({ downloads, watchClipboard, connectedServices, codeConnectFailed }) => {
+    onSnapshot: ({ downloads, groups, watchClipboard, connectedServices, codeConnectFailed }) => {
       latest = downloads;
       updates?.engineSays({ idle: unfinished(activityOf(downloads)) === 0 });
-      endedBatch.add(ended.seen(downloads));
+      endedBatch.add(ended.seen(downloads, groups));
       for (const id of newlyConnected.seen(connectedServices)) notifyConnected(id);
       const failed = newCodeFailure.seen(codeConnectFailed);
       if (failed !== undefined) notifyCodeFailed(failed);

@@ -10,9 +10,9 @@ interface ClearCompletedProps {
   readonly onLeaveFocused: () => void;
 }
 
-// Every completed download off the list, the files kept (#215). It asks once more, whatever the
-// count: rows a press takes away together are not brought back, and a single row's × is there for
-// one.
+// Every completed download off the list, the files kept (#215); a group only once all its files
+// are (#214). It asks once more, whatever the count: rows a press takes away together are not
+// brought back, and a single row's × is there for one.
 export function ClearCompleted({ count, onClear, onLeaveFocused }: ClearCompletedProps): ReactNode {
   // The last one given, read as it leaves: a ref callback made again for a new one would be a
   // leave and a return, and would move the focus from a button still in the page.

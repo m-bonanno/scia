@@ -1327,6 +1327,7 @@ describe('DownloadManager', () => {
     async function openWithGroup(
       files: readonly Partial<DownloadRecord>[],
       overrides: Partial<ManagerDeps> = {},
+      groups: readonly { id: string; name: string }[] = [{ id: 'course', name: 'Course' }],
     ): Promise<DownloadManager> {
       const downloadsFolder = join(folder.path, 'downloads');
       const file = (patch: Partial<DownloadRecord>): DownloadRecord => ({
@@ -1371,7 +1372,7 @@ describe('DownloadManager', () => {
         downloads: files.map(file),
         magnets: [],
         bundles: [],
-        groups: [{ id: 'course', name: 'Course', directory: downloadsFolder }],
+        groups: groups.map((group) => ({ ...group, directory: downloadsFolder })),
       });
       const downloads = await open(overrides);
       // `open` wakes the magnet watch on a timer of 0 ms, and its first turn is a change and a save
@@ -1529,7 +1530,12 @@ describe('DownloadManager', () => {
       const downloads = await openWithGroup(
         [
           { id: 'running', url: slow.url },
-          { id: 'done', status: DownloadStatus.Completed, completedAt: '2026-11-30T10:01:00.000Z' },
+          {
+            id: 'done',
+            group: null,
+            status: DownloadStatus.Completed,
+            completedAt: '2026-11-30T10:01:00.000Z',
+          },
           { id: 'paused', status: DownloadStatus.Paused },
           { id: 'kept', status: DownloadStatus.Paused, group: null },
         ],
@@ -1546,6 +1552,35 @@ describe('DownloadManager', () => {
       expect(await removing).toEqual({ count: 1, unfinished: 1 });
       expect(downloads.snapshot().downloads.map((download) => download.id)).toEqual(['kept']);
       expect(saved.at(-1)).toEqual({ kept: DownloadStatus.Paused });
+    });
+
+    it('clears a group only whole: the completed files of a group not yet finished stay, with their group', async () => {
+      const finished = await host({ fileName: 'lesson-1.mp4' });
+      const done = { status: DownloadStatus.Completed, completedAt: '2026-11-30T10:01:00.000Z' };
+      const downloads = await openWithGroup(
+        [
+          { id: 'plain', group: null, ...done },
+          { id: 'album-1', group: 'album', ...done },
+          { id: 'album-2', group: 'album', ...done },
+          { id: 'lesson-1', url: finished.url },
+          { id: 'lesson-2', status: DownloadStatus.Paused },
+        ],
+        {},
+        [
+          { id: 'album', name: 'Album' },
+          { id: 'course', name: 'Course' },
+        ],
+      );
+      await until(() => statusOf(downloads, 'lesson-1') === DownloadStatus.Completed);
+
+      downloads.clearCompleted();
+
+      expect(statusesOf(downloads)).toEqual({
+        'lesson-1': DownloadStatus.Completed,
+        'lesson-2': DownloadStatus.Paused,
+      });
+      expect(downloads.snapshot().groups).toEqual([{ id: 'course', name: 'Course' }]);
+      expect(Buffer.compare(await readFile(inDownloads('lesson-1.mp4')), body)).toBe(0);
     });
 
     it('removes every listed one in one change, keeps the finished file, and starts none of them meanwhile', async () => {

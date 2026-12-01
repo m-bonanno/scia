@@ -1,4 +1,4 @@
-import type { Download } from '@scia/contracts';
+import type { Download, Group } from '@scia/contracts';
 import { DownloadStatus } from '@scia/core';
 
 export const Ending = { Completed: 'completed', Failed: 'failed' } as const;
@@ -10,6 +10,8 @@ export interface Ended {
   // The name its row shows: a video's page whose file is not named yet by its title (#285).
   readonly fileName: string;
   readonly ending: Ending;
+  // A group of files is said once, when its last file has ended (#214); null for a download.
+  readonly files: { readonly count: number; readonly failed: number } | null;
 }
 
 function endingOf(status: DownloadStatus): Ending | undefined {
@@ -29,16 +31,46 @@ function endingOf(status: DownloadStatus): Ending | undefined {
 export class EndedDownloads {
   #statuses: ReadonlyMap<string, DownloadStatus> | undefined;
 
-  seen(downloads: readonly Download[]): Ended[] {
+  seen(downloads: readonly Download[], groups: readonly Group[]): Ended[] {
     const before = this.#statuses;
     this.#statuses = new Map(downloads.map((download) => [download.id, download.status]));
     if (before === undefined) return [];
-    return downloads.flatMap((download) => {
+    // A pause, a removal and a wait in the queue are the person's doing, or no end at all.
+    const endedNow = (download: Download) =>
+      endingOf(download.status) !== undefined && before.get(download.id) !== download.status;
+    const grouped = new Set(groups.map((group) => group.id));
+    const alone = downloads.flatMap((download): Ended[] => {
       const ending = endingOf(download.status);
-      // A pause, a removal and a wait in the queue are the person's doing, or no end at all.
-      return ending === undefined || before.get(download.id) === download.status
-        ? []
-        : [{ id: download.id, fileName: download.title ?? download.fileName, ending }];
+      if (ending === undefined || !endedNow(download)) return [];
+      if (download.group !== null && grouped.has(download.group)) return [];
+      return [
+        { id: download.id, fileName: download.title ?? download.fileName, ending, files: null },
+      ];
     });
+    return [...groupsEnded(downloads, groups, endedNow), ...alone];
   }
+}
+
+// A group has ended when every file of it has, and one of them did since the last look: a removal
+// that leaves only ended files ends nothing.
+function groupsEnded(
+  downloads: readonly Download[],
+  groups: readonly Group[],
+  endedNow: (download: Download) => boolean,
+): Ended[] {
+  return groups.flatMap((group): Ended[] => {
+    const files = downloads.filter((download) => download.group === group.id);
+    if (files.length === 0) return [];
+    if (!files.every((file) => endingOf(file.status) !== undefined)) return [];
+    if (!files.some(endedNow)) return [];
+    const failed = files.filter((file) => file.status === DownloadStatus.Failed).length;
+    return [
+      {
+        id: group.id,
+        fileName: group.name,
+        ending: failed > 0 ? Ending.Failed : Ending.Completed,
+        files: { count: files.length, failed },
+      },
+    ];
+  });
 }

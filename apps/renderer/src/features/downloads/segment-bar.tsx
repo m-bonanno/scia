@@ -2,15 +2,7 @@ import type { Download } from '@scia/contracts';
 import { DownloadStatus } from '@scia/core';
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/cn.ts';
-
-const FILL: Readonly<Record<DownloadStatus, string>> = {
-  ready: 'bg-muted-foreground',
-  downloading: 'bg-accent',
-  queued: 'bg-muted-foreground',
-  paused: 'bg-paused',
-  failed: 'bg-destructive',
-  completed: 'bg-accent',
-};
+import { FILL } from './bar-fill.ts';
 
 // The file as a line, each connection filling its own stretch of it where that stretch is: the
 // picture of what "eight connections" means.

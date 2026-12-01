@@ -210,6 +210,26 @@ describe('ConfirmButton', () => {
     expect(button).toHaveAccessibleName('Clear completed');
   });
 
+  it('as an icon, asks a count in figures of one width (#214)', async () => {
+    render(
+      <ConfirmButton
+        label="Remove"
+        confirmLabel="Delete 12 unfinished"
+        destructive
+        onConfirm={vi.fn()}
+      >
+        ×
+      </ConfirmButton>,
+    );
+    const button = screen.getByRole('button', { name: 'Remove' });
+
+    await userEvent.click(button);
+
+    expect(button).toHaveAccessibleName('Delete 12 unfinished');
+    // A group's count changes while it asks: the box it sets does not move when one figure replaces another.
+    expect(button).toHaveClass('tabular-nums');
+  });
+
   it('asks in the colour of what cannot be undone when it throws something away, its tooltip gone while it asks', async () => {
     render(
       <ConfirmButton

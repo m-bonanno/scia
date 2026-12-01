@@ -546,6 +546,27 @@ describe('a Bunkr album', () => {
       expect(groupOfEach(downloads)).toEqual([group?.id, group?.id]);
     });
 
+    it('gives its files the time the album was added, of one file too', async () => {
+      const alone: SimulatedFile[] = [
+        { id: '3', slug: 'c', original: 'c.bin', link: await fileServer(notes) },
+      ];
+      const on = await bunkr({
+        albums: { x: { title: 'Two', files: await twoFiles() }, y: { title: 'One', files: alone } },
+      });
+      let later = 0;
+      const downloads = await open(on, { now: () => Date.now() + later });
+
+      const [two, one] = downloads.add({ urls: [`${on.url}/a/x`, `${on.url}/a/y`] });
+      later = 60_000;
+      await until(() => allDone(downloads, 3));
+
+      expect(downloads.snapshot().downloads.map(({ createdAt }) => createdAt)).toEqual([
+        two?.createdAt,
+        two?.createdAt,
+        one?.createdAt,
+      ]);
+    });
+
     it('makes no group of an album of one file, and still puts its file in the album folder', async () => {
       const files: SimulatedFile[] = [
         { id: '1', slug: 'a', original: 'a.bin', link: await fileServer(notes) },

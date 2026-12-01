@@ -20,6 +20,9 @@ contextBridge.exposeInMainWorld(
       ipcRenderer.invoke(BridgeChannel.RevealDownload, id) as Promise<unknown>,
     openDownload: (id: string) =>
       ipcRenderer.invoke(BridgeChannel.OpenDownload, id) as Promise<unknown>,
+    // The page names a group; main asks the engine where its folder is.
+    openGroupFolder: (id: string) =>
+      ipcRenderer.invoke(BridgeChannel.OpenGroupFolder, id) as Promise<unknown>,
     // The page asks and names nothing: main shows the system's folder dialog.
     chooseDownloadFolder: () =>
       ipcRenderer.invoke(BridgeChannel.ChooseDownloadFolder) as Promise<unknown>,

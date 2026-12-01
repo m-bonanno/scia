@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { completedDownloadPath } from './download-location.ts';
+import { completedDownloadPath, groupFolderPath } from './download-location.ts';
 import type { EngineAccess } from './engine-access.ts';
 
 const download = {
@@ -81,5 +81,65 @@ describe('completedDownloadPath', () => {
     };
 
     await expect(completedDownloadPath('a1b2', silent, 20)).rejects.toThrow('aborted');
+  });
+});
+
+describe('groupFolderPath', () => {
+  const folder = { data: { directory: join('home', 'Downloads', 'Python course') } };
+  const aFolder = async () => true;
+
+  // A file can take the folder's name before the group's first byte makes it: "Open folder" never
+  // runs it.
+  it('refuses what is not a folder on the disk now', async () => {
+    const isFolder = vi.fn(async () => false);
+
+    await expect(groupFolderPath('g-1', engineAnswering(folder), 1000, isFolder)).rejects.toThrow(
+      'The group’s folder is not a folder.',
+    );
+    expect(isFolder).toHaveBeenCalledExactlyOnceWith(join('home', 'Downloads', 'Python course'));
+  });
+
+  it('asks the engine, with main’s token, where a group’s folder is', async () => {
+    const engine = engineAnswering(folder);
+
+    expect(await groupFolderPath('g-1', engine, 1000, aFolder)).toBe(
+      join('home', 'Downloads', 'Python course'),
+    );
+    const [url, init] = engine.fetch.mock.calls[0]!;
+    expect(url).toBe('http://127.0.0.1:47821/api/v1/groups/g-1/folder');
+    expect(init.headers).toEqual({ authorization: 'Bearer token' });
+  });
+
+  it('never puts in a request what is not an id', async () => {
+    const engine = engineAnswering(folder);
+
+    for (const id of ['../settings', 'a/b', '..', '', 'x'.repeat(65), 42, null, { id: 'g-1' }]) {
+      await expect(groupFolderPath(id, engine, 1000, aFolder)).rejects.toThrow('Not a group id.');
+    }
+    expect(engine.fetch).not.toHaveBeenCalled();
+  });
+
+  it('refuses a group the engine does not know, and an answer that is not a folder', async () => {
+    await expect(
+      groupFolderPath('g-1', engineAnswering(folder, 404), 1000, aFolder),
+    ).rejects.toThrow('The engine does not know this group.');
+    await expect(
+      groupFolderPath('g-1', engineAnswering({ data: { directory: '' } }), 1000, aFolder),
+    ).rejects.toThrow();
+  });
+
+  it('stops waiting for an engine that accepts the question and never answers', async () => {
+    const silent: EngineAccess = {
+      origin: 'http://127.0.0.1:47821',
+      apiToken: 'token',
+      fetch: (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () => {
+            reject(new Error('aborted'));
+          });
+        }),
+    };
+
+    await expect(groupFolderPath('g-1', silent, 20, aFolder)).rejects.toThrow('aborted');
   });
 });

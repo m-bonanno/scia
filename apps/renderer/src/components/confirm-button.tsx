@@ -93,7 +93,7 @@ export function ConfirmButton(props: ConfirmButtonProps): ReactNode {
           ? TEXT_BUTTON
           : asking
             ? cn(
-                'h-8 shrink-0 rounded-lg px-2.5 text-sm font-semibold',
+                'h-8 shrink-0 rounded-lg px-2.5 text-sm font-semibold tabular-nums',
                 destructive
                   ? 'bg-destructive text-destructive-foreground'
                   : 'bg-tonal text-foreground',

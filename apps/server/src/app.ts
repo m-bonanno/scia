@@ -167,7 +167,8 @@ export function createApp(deps: AppDeps): Hono {
 
   app.post(`${API_PREFIX}/downloads/start-ready`, (c) => c.json({ data: manager.startReady() }));
 
-  // Every finished download off the list, its file kept (#215).
+  // Every finished download off the list, its file kept (#215); a group's files only once all of
+  // them are finished (#214).
   app.post(`${API_PREFIX}/downloads/clear-completed`, (c) => {
     manager.clearCompleted();
     return c.body(null, 204);

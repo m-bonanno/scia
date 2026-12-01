@@ -35,13 +35,14 @@
 - ⚡ **Several connections at once** for any http or https link.
 - ⏯️ **Pause and resume**, also after Scia was closed and opened again.
 - 🚦 **A queue**: how many downloads at once, how many connections each, and one speed limit for all.
-- 🧹 **Clear completed**: every completed download off the list at once, its file left on the disk.
+- 🧹 **Clear completed**: every completed download off the list at once, its file left on the disk; a link's files only once all of them are completed.
 
 ### Videos, services and albums
 
 - 🎬 **The video a page plays**, read by yt-dlp: one file, an HLS stream, or a picture and its sound joined into one mp4.
 - 🔗 **AllDebrid**, connected with a code or a key: file hosts' links and folders, magnets, and the magnets of your account.
 - 🖼️ **Bunkr albums**, every file into a folder named after the album.
+- 📂 **A link of several files is one row**: a magnet, the files chosen from a host's folder or an album, opened into its files when you want them, and paused, resumed, retried or removed as one.
 - 📋 **Links to files and videos you copy**, once "Take links from the clipboard" is on in Settings, wait in the list as "Ready": a video's page under its title.
 
 ### On your desktop

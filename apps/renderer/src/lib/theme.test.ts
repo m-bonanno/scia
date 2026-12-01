@@ -9,6 +9,7 @@ function aShell() {
     platform: 'win32',
     revealDownload: vi.fn(async () => undefined),
     openDownload: vi.fn(async () => undefined),
+    openGroupFolder: vi.fn(async () => undefined),
     chooseDownloadFolder: vi.fn(async () => 'kept'),
     themeChanged,
     updateOffered: vi.fn(async () => null),

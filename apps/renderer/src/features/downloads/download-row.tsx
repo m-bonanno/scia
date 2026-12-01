@@ -58,7 +58,7 @@ function shownName(download: Download): string {
   return download.url.replace(/^https?:\/\/(www\.)?/i, '');
 }
 
-interface Main {
+export interface Main {
   readonly label: string;
   readonly Icon: LucideIcon;
   readonly press: 'start' | 'pause' | 'resume';
@@ -77,7 +77,7 @@ const MAIN: Readonly<Record<DownloadStatus, Main | undefined>> = {
 
 // One element whatever it says, so that the focus stays on it and the second click of a double
 // click — which may land after the state, and the button, changed — is not a press of its own.
-function MainAction({
+export function MainAction({
   action,
   onPress,
 }: {
@@ -101,9 +101,11 @@ function MainAction({
 interface DownloadRowProps {
   readonly download: Download;
   readonly actions: RowActions;
+  // A file of a group, inside the group's card: the card's ground is the group's.
+  readonly nested?: boolean;
 }
 
-export function DownloadRow({ download, actions }: DownloadRowProps): ReactNode {
+export function DownloadRow({ download, actions, nested = false }: DownloadRowProps): ReactNode {
   const { id, status } = download;
   const Icon = KIND_ICON[download.kind];
   const completed = status === DownloadStatus.Completed;
@@ -116,7 +118,11 @@ export function DownloadRow({ download, actions }: DownloadRowProps): ReactNode 
 
   return (
     <li
-      className="animate-row-in rounded-xl bg-surface px-4 py-3 transition-colors hover:bg-surface-hover"
+      className={
+        nested
+          ? 'py-2'
+          : 'animate-row-in rounded-xl bg-surface px-4 py-3 transition-colors hover:bg-surface-hover'
+      }
       onDoubleClick={(event) => {
         // A double press on one of the row's buttons is that button's, not the row's.
         if (event.target instanceof Element && event.target.closest('button') !== null) return;
