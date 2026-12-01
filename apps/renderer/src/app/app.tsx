@@ -227,15 +227,10 @@ export function App(): ReactNode {
     };
   }, [add]);
 
-  // The rows a press may make leave the list, by the id it named: a copied folder at its Start, a
-  // link of several files at "Download" and at Remove (#181). A row that leaves by itself — an
-  // album read, a link that opens into one file — is not among them, and moves no focus.
-  const pressedRows = useRef(new Set<string>());
   const actions = useMemo((): RowActions => {
     const shell = bridge();
     return {
       start: (id) => {
-        pressedRows.current.add(id);
         api.start(id).catch(report);
       },
       pause: (id) => {
@@ -267,7 +262,6 @@ export function App(): ReactNode {
   const bundleActions = useMemo(
     (): BundleActions => ({
       start: (id, files) => {
-        pressedRows.current.add(id);
         return api.startBundle(id, files).then(
           () => true,
           (error: unknown) => {
@@ -282,7 +276,6 @@ export function App(): ReactNode {
         });
       },
       remove: (id) => {
-        pressedRows.current.add(id);
         api.removeBundle(id).catch((error: unknown) => {
           tell(bundleActionMessage(error, 'remove'));
         });
@@ -304,8 +297,7 @@ export function App(): ReactNode {
       retry: (ids) => {
         api.retryMany(ids).catch(report);
       },
-      remove: (groupId, ids) => {
-        pressedRows.current.add(groupId);
+      remove: (ids) => {
         api.removeMany(ids).catch(report);
       },
       openFolder:
@@ -376,26 +368,12 @@ export function App(): ReactNode {
       filterTabs.current?.focus();
     }
   }, [hasReady]);
-  // And "Clear completed", which says itself whether it held the focus as it left.
+  // And "Clear completed", which says itself whether it held the focus as it left, and the list,
+  // whose last row left under it.
   const focusFilter = useCallback(() => {
     filterTabs.current?.focus();
   }, []);
   const counts = countByFilter(entries, live.magnets.length + live.bundles.length);
-  // So does a row that leaves under its own press (`pressedRows`).
-  const rowIds = [...live.downloads, ...live.bundles, ...live.groups]
-    .map((row) => row.id)
-    .join(' ');
-  const rowsBefore = useRef(rowIds);
-  useEffect(() => {
-    const now = new Set(rowIds.split(' '));
-    const left = rowsBefore.current.split(' ').filter((id) => id !== '' && !now.has(id));
-    rowsBefore.current = rowIds;
-    const pressed = left.filter((id) => pressedRows.current.delete(id));
-    if (pressed.length === 0) return;
-    if (document.activeElement === null || document.activeElement === document.body) {
-      filterTabs.current?.focus();
-    }
-  }, [rowIds]);
 
   // How tall the notices are, for the room every area that scrolls beneath them keeps under its
   // end (`room-under-notices` in styles.css). Settings, inside this element, keeps its own.
@@ -507,6 +485,7 @@ export function App(): ReactNode {
                   onToggle={toggleGroup}
                   magnetActions={magnetActions}
                   bundleActions={bundleActions}
+                  onEmptied={focusFilter}
                 />
               )}
             </div>

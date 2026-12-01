@@ -45,6 +45,7 @@ function listOf(
       magnetActions={{ retry: vi.fn(), remove: vi.fn() }}
       bundles={[]}
       bundleActions={{ start: vi.fn(), retry: vi.fn(), remove: vi.fn() }}
+      onEmptied={vi.fn()}
       {...props}
     />
   );
@@ -130,16 +131,18 @@ describe('DownloadList', () => {
       expect(rowNamed('one')).toHaveFocus();
     });
 
-    it('keeps a Tab stop when the row whose control held the focus left', async () => {
-      const { rerender } = render(between(['one', 'two', 'three']));
+    // The list emptied under a focused control, which blurs nothing, and filled again.
+    it('keeps a Tab stop when the row whose control held the focus left the list empty', async () => {
+      const { rerender } = render(between(['one']));
       act(() => {
-        within(rowNamed('two')).getByRole('button', { name: 'Remove from list' }).focus();
+        within(rowNamed('one')).getByRole('button', { name: 'Remove from list' }).focus();
       });
 
-      rerender(between(['one', 'three']));
+      rerender(between([]));
+      rerender(between(['two']));
       screen.getByRole('button', { name: 'Before' }).focus();
       await userEvent.tab();
-      expect(rowNamed('one')).toHaveFocus();
+      expect(rowNamed('two')).toHaveFocus();
     });
   });
 
@@ -325,6 +328,149 @@ describe('DownloadList', () => {
         await userEvent.tab();
         expect(screen.getByRole('button', { name: 'After' })).toHaveFocus();
       });
+    });
+  });
+
+  describe('when a row leaves under the focus (#335)', () => {
+    const rowNamed = (name: string) => screen.getByRole('row', { name: new RegExp(`^${name}`) });
+    const crossOf = (name: string) =>
+      within(rowNamed(name)).getByRole('button', { name: 'Remove from list' });
+    const course: Group = { id: 'g1', name: 'Python course' };
+    const lesson = (id: string) =>
+      aDownload({ id, fileName: `${id}.mp4`, group: 'g1', status: DownloadStatus.Completed });
+    const list = (ids: string[], onEmptied = vi.fn()) =>
+      listOf(ids.map(finished), [], { onEmptied });
+
+    it('hands it to the row now in its place when a row leaves by its × on the keyboard', async () => {
+      const { rerender } = render(list(['one', 'two', 'three']));
+      act(() => {
+        crossOf('two').focus();
+      });
+
+      await userEvent.keyboard('{Enter}');
+      rerender(list(['one', 'three']));
+
+      expect(rowNamed('three')).toHaveFocus();
+    });
+
+    it('hands it to the row before when the last row leaves', () => {
+      const { rerender } = render(list(['one', 'two']));
+      act(() => {
+        crossOf('two').focus();
+      });
+
+      rerender(list(['one']));
+
+      expect(rowNamed('one')).toHaveFocus();
+    });
+
+    it('hands it to the row now in its place when a row leaves by itself, the focus on the row', () => {
+      const ongoing = (id: string) => aDownload({ id, fileName: `${id}.pdf` });
+      const { rerender } = render(
+        listOf([ongoing('one'), ongoing('two')], [], { filter: Filter.Active }),
+      );
+      act(() => {
+        rowNamed('one').focus();
+      });
+
+      // Its state left "In progress", and so did its row.
+      rerender(listOf([ongoing('two')], [], { filter: Filter.Active }));
+
+      expect(rowNamed('two')).toHaveFocus();
+    });
+
+    it('says the list emptied when its only row leaves', () => {
+      const onEmptied = vi.fn();
+      const { rerender } = render(list(['one'], onEmptied));
+      act(() => {
+        crossOf('one').focus();
+      });
+
+      rerender(list([], onEmptied));
+
+      expect(onEmptied).toHaveBeenCalledOnce();
+    });
+
+    it('hands the focus of a file of an open group to the next file, the one before, then the group', () => {
+      const open = (ids: string[]) =>
+        listOf(ids.map(lesson), [course], { expanded: new Set(['g1']) });
+      const { rerender } = render(open(['a', 'b', 'c']));
+      act(() => {
+        rowNamed('b').focus();
+      });
+
+      rerender(open(['a', 'c']));
+      expect(rowNamed('c')).toHaveFocus();
+      rerender(open(['a']));
+      expect(rowNamed('a')).toHaveFocus();
+      rerender(
+        listOf([lesson('a'), aDownload({ id: 'x', fileName: 'x.mp4', group: 'g1' })], [course], {
+          expanded: new Set(['g1']),
+        }),
+      );
+      act(() => {
+        rowNamed('a').focus();
+      });
+      rerender(listOf([aDownload({ id: 'x', fileName: 'x.mp4', group: 'g1' })], [course]));
+      expect(screen.getByRole('row', { name: /^Python course/ })).toHaveFocus();
+    });
+
+    it('keeps a focus that went outside the list meanwhile', async () => {
+      const outside = (ids: string[]) => (
+        <>
+          <button type="button">Field</button>
+          {list(ids)}
+        </>
+      );
+      const { rerender } = render(outside(['one', 'two']));
+      act(() => {
+        crossOf('one').focus();
+      });
+
+      await userEvent.keyboard('{Enter}');
+      screen.getByRole('button', { name: 'Field' }).focus();
+      rerender(outside(['two']));
+
+      expect(screen.getByRole('button', { name: 'Field' })).toHaveFocus();
+    });
+
+    it('keeps a focus that something drawn in the same change took', () => {
+      const withField = (ids: string[], field: boolean) => (
+        <>
+          {field && <input aria-label="Field" autoFocus />}
+          {list(ids)}
+        </>
+      );
+      const { rerender } = render(withField(['one', 'two'], false));
+      act(() => {
+        crossOf('one').focus();
+      });
+
+      rerender(withField(['two'], true));
+
+      expect(screen.getByRole('textbox', { name: 'Field' })).toHaveFocus();
+    });
+
+    it("keeps a focus on another row's button", () => {
+      const { rerender } = render(list(['one', 'two', 'three']));
+      act(() => {
+        crossOf('three').focus();
+      });
+
+      rerender(list(['one', 'three']));
+
+      expect(crossOf('three')).toHaveFocus();
+    });
+
+    it('leaves a focus that was on nothing on nothing', () => {
+      const onEmptied = vi.fn();
+      const { rerender } = render(list(['one', 'two'], onEmptied));
+
+      rerender(list(['two'], onEmptied));
+      rerender(list([], onEmptied));
+
+      expect(document.body).toHaveFocus();
+      expect(onEmptied).not.toHaveBeenCalled();
     });
   });
 

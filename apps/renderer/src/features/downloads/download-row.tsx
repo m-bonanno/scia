@@ -16,7 +16,7 @@ import {
   RotateCw,
   X,
 } from 'lucide-react';
-import { type ReactNode, useId, useRef } from 'react';
+import { type ReactNode, useCallback, useId, useLayoutEffect, useRef } from 'react';
 import { FOCUS_RING } from '@/components/button-styles.ts';
 import { ConfirmButton, type ConfirmButtonHandle } from '@/components/confirm-button.tsx';
 import { IconButton } from '@/components/icon-button.tsx';
@@ -109,6 +109,22 @@ export function DownloadRow({ place, download, actions }: DownloadRowProps): Rea
   const lineId = useId();
   // A file of a group, inside the group's card: the card's ground is the group's.
   const nested = place.level === 2;
+  // Read as the main action leaves, before it is taken out of the page: its row, which stays,
+  // takes a focus it held once the change is drawn, if the focus went nowhere since.
+  const focusedRowOfMain = useRef<HTMLElement | null>(null);
+  const handOnToRow = useCallback((node: HTMLSpanElement | null) => {
+    if (node === null) return undefined;
+    return () => {
+      if (node.contains(document.activeElement)) {
+        focusedRowOfMain.current = node.closest<HTMLElement>('[role="row"]');
+      }
+    };
+  }, []);
+  useLayoutEffect(() => {
+    const row = focusedRowOfMain.current;
+    focusedRowOfMain.current = null;
+    if (document.activeElement === null || document.activeElement === document.body) row?.focus();
+  });
 
   return (
     <div
@@ -161,12 +177,14 @@ export function DownloadRow({ place, download, actions }: DownloadRowProps): Rea
           </div>
           <div className="flex shrink-0 items-center gap-0.5">
             {main !== undefined && (
-              <MainAction
-                action={main}
-                onPress={() => {
-                  actions[main.press](id);
-                }}
-              />
+              <span className="contents" ref={handOnToRow}>
+                <MainAction
+                  action={main}
+                  onPress={() => {
+                    actions[main.press](id);
+                  }}
+                />
+              </span>
             )}
             {completed && open !== undefined && (
               <ConfirmButton

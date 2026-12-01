@@ -19,7 +19,7 @@ export interface GroupActions {
   readonly resume: (ids: readonly string[]) => void;
   readonly retry: (ids: readonly string[]) => void;
   // Unfinished bytes go with the files; finished files stay in the folder.
-  readonly remove: (groupId: string, ids: readonly string[]) => void;
+  readonly remove: (ids: readonly string[]) => void;
   // Only inside the desktop app: a browser tab cannot open a folder.
   readonly openFolder: ((groupId: string) => void) | undefined;
 }
@@ -235,10 +235,7 @@ export function GroupRow({
                 }
                 destructive={unfinished > 0}
                 onConfirm={() => {
-                  actions.remove(
-                    group.id,
-                    files.map((file) => file.id),
-                  );
+                  actions.remove(files.map((file) => file.id));
                 }}
               >
                 <X size={16} aria-hidden="true" />

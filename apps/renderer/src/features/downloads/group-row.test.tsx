@@ -313,10 +313,7 @@ describe('GroupRow (#214)', () => {
     expect(remove).not.toHaveClass('bg-destructive');
 
     await userEvent.click(remove);
-    expect(actions.remove).toHaveBeenCalledExactlyOnceWith(
-      COURSE.id,
-      files.map((file) => file.id),
-    );
+    expect(actions.remove).toHaveBeenCalledExactlyOnceWith(files.map((file) => file.id));
   });
 
   it('says how many unfinished files a removal deletes, in the colour of what cannot be undone', async () => {
@@ -330,10 +327,7 @@ describe('GroupRow (#214)', () => {
     expect(remove).toHaveClass('bg-destructive');
 
     await userEvent.click(remove);
-    expect(actions.remove).toHaveBeenCalledExactlyOnceWith(
-      COURSE.id,
-      files.map((file) => file.id),
-    );
+    expect(actions.remove).toHaveBeenCalledExactlyOnceWith(files.map((file) => file.id));
   });
 
   it('toggles at a double click on the card, and moves the focus to its disclosure', () => {

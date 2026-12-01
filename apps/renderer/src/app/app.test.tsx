@@ -1117,10 +1117,11 @@ describe('App', () => {
       expect(field).toHaveFocus();
     });
 
-    it('moves no focus when the last completed row leaves by its own ×', async () => {
+    it('hands the focus to the filter in use when the last completed row leaves by its own ×', async () => {
       vi.spyOn(api, 'remove').mockResolvedValue();
       live.downloads = [finished('a')];
       const { rerender } = render(<App />);
+      await userEvent.click(screen.getByRole('button', { name: /^Completed/ }));
       screen.getByRole('button', { name: 'Remove from list' }).focus();
 
       await userEvent.keyboard('{Enter}');
@@ -1128,7 +1129,7 @@ describe('App', () => {
       rerender(<App />);
 
       expect(screen.queryByRole('button', { name: 'Clear completed' })).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /^All/ })).not.toHaveFocus();
+      expect(screen.getByRole('button', { name: /^Completed/ })).toHaveFocus();
     });
   });
 
@@ -1307,7 +1308,7 @@ describe('App', () => {
       expect(screen.getByRole('button', { name: /^All/ })).toHaveFocus();
     });
 
-    it('moves no focus when a group leaves under no press of its own', () => {
+    it('hands the focus to the filter in use when a group leaves under no press of its own', () => {
       live.groups = [course];
       live.downloads = [file('f1', DownloadStatus.Completed)];
       const { rerender } = render(<App />);
@@ -1317,7 +1318,7 @@ describe('App', () => {
       live.downloads = [];
       rerender(<App />);
 
-      expect(screen.getByRole('button', { name: /^All/ })).not.toHaveFocus();
+      expect(screen.getByRole('button', { name: /^All/ })).toHaveFocus();
     });
 
     it("asks main to open the group's folder by the group's id", async () => {
@@ -1346,6 +1347,26 @@ describe('App', () => {
       expect(within(notices).getByRole('alert')).toHaveTextContent(FOLDER_NOT_OPENED);
       expect(notices).not.toHaveTextContent(ENGINE_UNREACHABLE);
     });
+  });
+
+  // #335: a press of Start long before is not a reason to move the focus when the row leaves.
+  it('leaves a focus on nothing where it is when a row started from the keyboard is cleared later', async () => {
+    const ready = aDownload({ status: DownloadStatus.Ready, fileName: 'report.pdf' });
+    vi.spyOn(api, 'start').mockResolvedValue({ ...ready, status: DownloadStatus.Queued });
+    live.downloads = [ready];
+    const { rerender } = render(<App />);
+    screen.getByRole('button', { name: 'Start' }).focus();
+
+    await userEvent.keyboard('{Enter}');
+    live.downloads = [{ ...ready, status: DownloadStatus.Completed }];
+    rerender(<App />);
+    act(() => {
+      (document.activeElement as HTMLElement | null)?.blur();
+    });
+    live.downloads = [];
+    rerender(<App />);
+
+    expect(document.body).toHaveFocus();
   });
 
   it('starts one ready link from its row', async () => {
@@ -1739,7 +1760,7 @@ describe('App', () => {
       });
     });
 
-    it('hands the focus to the filter in use when a copied folder leaves under its Start, another link still ready', async () => {
+    it('hands the focus to the row in its place when a copied folder leaves under its Start, another link still ready', async () => {
       const folder = aDownload({
         id: 'f1',
         url: 'https://1fichier.com/dir/Holiday',
@@ -1758,7 +1779,7 @@ describe('App', () => {
       live.bundles = [{ ...bundle, id: 'b9', name: 'Holiday', status: 'opening', files: [] }];
       rerender(<App />);
 
-      expect(screen.getByRole('button', { name: /^All/ })).toHaveFocus();
+      expect(screen.getByRole('row', { name: /^report\.pdf/ })).toHaveFocus();
     });
 
     it('hands the focus to the filter in use when the row leaves under Download', async () => {
@@ -1802,7 +1823,7 @@ describe('App', () => {
       expect(field).toHaveFocus();
     });
 
-    describe('moves no focus when a row leaves under no press of its own', () => {
+    describe('keeps a focus that was not on the row that leaves', () => {
       // An album read in the background (#259), a link that opens into one file: both leave by
       // themselves, and so do the rows here.
       const album = aDownload({ id: 'a1', fileName: 'Album', status: DownloadStatus.Downloading });

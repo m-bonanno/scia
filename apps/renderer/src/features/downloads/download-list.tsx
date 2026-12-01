@@ -1,5 +1,13 @@
 import type { Bundle, Magnet } from '@scia/contracts';
-import { type FocusEvent, type KeyboardEvent, type ReactNode, useState } from 'react';
+import {
+  type FocusEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { swallowHeldEnter } from '@/components/held-enter.ts';
 import { Logo } from '@/app/logo.tsx';
 import { InGrid } from '@/components/in-grid.ts';
@@ -7,6 +15,7 @@ import { type BundleActions, BundleRow } from './bundle-row.tsx';
 import { DownloadRow, type RowActions } from './download-row.tsx';
 import { Filter } from './filters.ts';
 import { type GroupActions, GroupRow } from './group-row.tsx';
+import { handOnTarget, type PlacedRow } from './hand-on.ts';
 import type { ListEntry } from './list-entries.ts';
 import { type MagnetActions, MagnetRow } from './magnet-row.tsx';
 import { type RowPlace, rowKeyOf } from './row-place.ts';
@@ -23,6 +32,8 @@ interface DownloadListProps {
   readonly onToggle: (groupId: string) => void;
   readonly magnetActions: MagnetActions;
   readonly bundleActions: BundleActions;
+  // The last row left under the focus: the focus goes on from the list.
+  readonly onEmptied: () => void;
 }
 
 const EMPTY: Readonly<Record<Filter, { readonly title: string; readonly hint: string }>> = {
@@ -37,8 +48,6 @@ const EMPTY: Readonly<Record<Filter, { readonly title: string; readonly hint: st
     hint: 'Downloads show up here once they complete.',
   },
 };
-
-const noRowRef = (): undefined => undefined;
 
 const ROW = '[role="row"]';
 
@@ -88,6 +97,7 @@ export function DownloadList({
   onToggle,
   magnetActions,
   bundleActions,
+  onEmptied,
 }: DownloadListProps): ReactNode {
   // The row Tab lands on: the one last focused, and whether the focus is on one of its controls,
   // from which Shift+Tab must leave the list rather than land on the row itself.
@@ -99,6 +109,46 @@ export function DownloadList({
   const waiting = filter !== Filter.Completed;
   const shownBundles = waiting ? [...bundles].reverse() : [];
   const shownMagnets = waiting ? [...magnets].reverse() : [];
+  const drawn: PlacedRow[] = [
+    ...shownBundles.map((bundle) => ({ key: rowKeyOf('bundle', bundle.id), parent: null })),
+    ...shownMagnets.map((magnet) => ({ key: rowKeyOf('magnet', magnet.id), parent: null })),
+    ...entries.flatMap((entry): PlacedRow[] => {
+      if (entry.kind === 'download') {
+        return [{ key: rowKeyOf('download', entry.download.id), parent: null }];
+      }
+      const group = rowKeyOf('group', entry.group.id);
+      const files = expanded.has(entry.group.id) ? entry.files : [];
+      return [
+        { key: group, parent: null },
+        ...files.map((file) => ({ key: rowKeyOf('download', file.id), parent: group })),
+      ];
+    }),
+  ];
+  // The row the focus was in as it left, read before it is taken out of the page.
+  const leaving = useRef<string | null>(null);
+  const rowRef = useCallback((node: HTMLElement | null) => {
+    if (node === null) return undefined;
+    return () => {
+      if (node.contains(document.activeElement)) leaving.current = node.dataset.row ?? null;
+    };
+  }, []);
+  // The rows drawn last, from which the one now in the place of a row that left is found.
+  const previous = useRef<readonly PlacedRow[]>(drawn);
+  useLayoutEffect(() => {
+    const left = leaving.current;
+    leaving.current = null;
+    const before = previous.current;
+    previous.current = drawn;
+    // Only a focus that went nowhere since is handed on.
+    if (
+      left === null ||
+      (document.activeElement !== null && document.activeElement !== document.body)
+    )
+      return;
+    const target = handOnTarget(before, drawn, left);
+    if (target === 'emptied') onEmptied();
+    else document.querySelector<HTMLElement>(`[data-row="${CSS.escape(target)}"]`)?.focus();
+  });
   if (entries.length === 0 && shownMagnets.length === 0 && shownBundles.length === 0) {
     const { title, hint } = EMPTY[filter];
     return (
@@ -115,20 +165,7 @@ export function DownloadList({
   const of = shownBundles.length + shownMagnets.length + entries.length;
   const magnetsFrom = shownBundles.length;
   const entriesFrom = magnetsFrom + shownMagnets.length;
-  const shownKeys = [
-    ...shownBundles.map((bundle) => rowKeyOf('bundle', bundle.id)),
-    ...shownMagnets.map((magnet) => rowKeyOf('magnet', magnet.id)),
-    ...entries.flatMap((entry) =>
-      entry.kind === 'download'
-        ? [rowKeyOf('download', entry.download.id)]
-        : [
-            rowKeyOf('group', entry.group.id),
-            ...(expanded.has(entry.group.id)
-              ? entry.files.map((file) => rowKeyOf('download', file.id))
-              : []),
-          ],
-    ),
-  ];
+  const shownKeys = drawn.map((row) => row.key);
   // A row that leaves under its focused control blurs nothing: the first row then takes the stop
   // whole, or Tab would pass the list by.
   const stopShown = stop !== null && shownKeys.includes(stop);
@@ -139,7 +176,7 @@ export function DownloadList({
     position,
     of,
     tabStop: rowKey === drawnStop && !(stopShown && inControl),
-    rowRef: noRowRef,
+    rowRef,
   });
   const onFocus = (event: FocusEvent<HTMLElement>) => {
     const row = event.target.closest<HTMLElement>('[role="row"]');

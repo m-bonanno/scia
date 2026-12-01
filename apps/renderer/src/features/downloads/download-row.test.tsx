@@ -167,6 +167,61 @@ describe('DownloadRow', () => {
     }
   });
 
+  it('hands the focus to its row when the download completes under its focused "Pause" (#335)', () => {
+    const { rerender } = render(
+      <DownloadRow place={PLACE} download={aDownload()} actions={actions()} />,
+    );
+    screen.getByRole('button', { name: 'Pause' }).focus();
+
+    rerender(
+      <DownloadRow
+        place={PLACE}
+        download={aDownload({ status: DownloadStatus.Completed })}
+        actions={actions()}
+      />,
+    );
+
+    expect(screen.getByRole('row')).toHaveFocus();
+  });
+
+  describe('keeps a focus that was not on its main action as that action leaves', () => {
+    const completing = (focus: () => void, field = false) => {
+      const drawn = (status: DownloadStatus, withField: boolean) => (
+        <>
+          {withField && <input aria-label="Field" autoFocus />}
+          <DownloadRow place={PLACE} download={aDownload({ status })} actions={actions()} />
+        </>
+      );
+      const { rerender } = render(drawn(DownloadStatus.Downloading, false));
+      focus();
+      rerender(drawn(DownloadStatus.Completed, field));
+    };
+
+    it('on another of its buttons', () => {
+      completing(() => {
+        screen.getByRole('button', { name: 'Cancel and delete' }).focus();
+      });
+
+      expect(screen.getByRole('button', { name: 'Remove from list' })).toHaveFocus();
+    });
+
+    it('on nothing', () => {
+      completing(() => {
+        screen.getByRole('button', { name: 'Pause' }).blur();
+      });
+
+      expect(document.body).toHaveFocus();
+    });
+
+    it('on what took it in the same change', () => {
+      completing(() => {
+        screen.getByRole('button', { name: 'Pause' }).focus();
+      }, true);
+
+      expect(screen.getByRole('textbox', { name: 'Field' })).toHaveFocus();
+    });
+  });
+
   it('starts a ready link once at Enter held down', async () => {
     const row = actions();
     render(
