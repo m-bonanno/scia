@@ -642,6 +642,16 @@ export class DownloadManager {
     this.#changed();
   }
 
+  // The listed magnets, in one change (#411): an id the engine does not know is passed over.
+  removeMagnets(ids: readonly string[]): number {
+    const leaving = new Set(this.#listedMagnets(ids));
+    if (leaving.size === 0) return 0;
+    this.#magnets = this.#magnets.filter((record) => !leaving.has(record));
+    for (const record of leaving) this.#magnetWatch.forget(record.id);
+    this.#changed();
+    return leaving.size;
+  }
+
   // The magnets main read on the clipboard (#139; docs/adr/0017): sent at once, as pasted ones
   // are, while a service is connected; with none, left out — a copy is not a request to connect.
   offerMagnets(magnets: readonly string[]): Magnet[] {
@@ -658,6 +668,25 @@ export class DownloadManager {
     if (record.status !== MagnetStatus.Failed) {
       throw new ManagerError(ManagerRefusal.Conflict, 'Only a magnet that failed is tried again.');
     }
+    this.#retryMagnetRecord(record);
+    this.#changed();
+    this.#magnetWatch.wake();
+    return this.#magnetView(record);
+  }
+
+  // Every listed magnet that failed is sent again, in one change (#411); the others are passed over.
+  retryMagnets(ids: readonly string[]): number {
+    const failed = this.#listedMagnets(ids).filter(
+      (record) => record.status === MagnetStatus.Failed,
+    );
+    if (failed.length === 0) return 0;
+    for (const record of failed) this.#retryMagnetRecord(record);
+    this.#changed();
+    this.#magnetWatch.wake();
+    return failed.length;
+  }
+
+  #retryMagnetRecord(record: MagnetRecord): void {
     // One taken from the account has nothing to send: the service is asked about it again.
     if (record.magnet === null) {
       record.status = MagnetStatus.Fetching;
@@ -666,9 +695,6 @@ export class DownloadManager {
       record.serviceId = null;
     }
     record.failure = null;
-    this.#changed();
-    this.#magnetWatch.wake();
-    return this.#magnetView(record);
   }
 
   start(id: string): Download {
@@ -1039,6 +1065,11 @@ export class DownloadManager {
       throw new ServiceError(IntegrationId.AllDebrid, UnlockFailure.NeedsService, 'No service.');
     }
     return this.#deps.magnets;
+  }
+
+  #listedMagnets(ids: readonly string[]): MagnetRecord[] {
+    const wanted = new Set(ids);
+    return this.#magnets.filter((record) => wanted.has(record.id));
   }
 
   #magnetRecord(id: string): MagnetRecord {

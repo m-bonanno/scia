@@ -723,6 +723,68 @@ describe('the engine API', () => {
       );
     });
 
+    // The selection's Retry and Remove on the magnets chosen (#411).
+    describe('many in one request', () => {
+      const ACTIONS = ['retry', 'remove'] as const;
+      const actOn = (action: string, body: unknown, token?: string) =>
+        call(`/magnets/${action}`, {
+          method: 'POST',
+          ...(token === undefined ? {} : { token }),
+          ...(body === undefined
+            ? {}
+            : { body: typeof body === 'string' ? body : JSON.stringify(body) }),
+        });
+
+      it('acts for the app alone', async () => {
+        const spies = [vi.spyOn(manager, 'retryMagnets'), vi.spyOn(manager, 'removeMagnets')];
+
+        for (const action of ACTIONS) {
+          expect((await actOn(action, { ids: ['a'] })).status).toBe(401);
+          const refused = await actOn(action, { ids: ['a'] }, EXTENSION_TOKEN);
+          expect(refused.status).toBe(403);
+          expect(await codeOf(refused)).toBe(ApiErrorCode.Forbidden);
+        }
+        for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+      });
+
+      it('refuses a body that is not a list of ids', async () => {
+        for (const action of ACTIONS) {
+          for (const body of [undefined, {}, { ids: [] }, { ids: [1] }, { ids: [''] }, '{ids:']) {
+            const response = await actOn(action, body, APP_TOKEN);
+            expect(response.status, `${action} ${JSON.stringify(body)}`).toBe(400);
+            expect(await response.json()).toEqual({
+              error: { code: ApiErrorCode.InvalidRequest, message: 'Give one or more magnet ids.' },
+            });
+          }
+        }
+      });
+
+      it('retries and removes the listed magnets, and says how many', async () => {
+        const retryMagnets = vi.spyOn(manager, 'retryMagnets').mockReturnValue(2);
+        const removeMagnets = vi.spyOn(manager, 'removeMagnets').mockReturnValue(3);
+
+        const retried = await actOn('retry', { ids: ['a', 'b', 'nope'] }, APP_TOKEN);
+        expect(retried.status).toBe(200);
+        expect(await retried.json()).toEqual({ data: { count: 2 } });
+        expect(retryMagnets).toHaveBeenCalledWith(['a', 'b', 'nope']);
+
+        const removed = await actOn('remove', { ids: ['a', 'b', 'c'] }, APP_TOKEN);
+        expect(removed.status).toBe(200);
+        expect(await removed.json()).toEqual({ data: { count: 3 } });
+        expect(removeMagnets).toHaveBeenCalledWith(['a', 'b', 'c']);
+      });
+
+      it('takes as many ids as a magnet has files at most', async () => {
+        const ids = Array.from({ length: MAGNET_FILES_AT_MOST }, (_, n) => `made-up-${String(n)}`);
+
+        for (const action of ACTIONS) {
+          const response = await actOn(action, { ids }, APP_TOKEN);
+          expect(response.status).toBe(200);
+          expect(await response.json()).toEqual({ data: { count: 0 } });
+        }
+      });
+    });
+
     describe('of the account (#138)', () => {
       // What a service connected with a key says of its account: the port, in place of AllDebrid.
       const states: MagnetState[] = [

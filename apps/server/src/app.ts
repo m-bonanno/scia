@@ -233,6 +233,22 @@ export function createApp(deps: AppDeps): Hono {
     return c.json({ data: manager.offerMagnets(parsed.data.magnets) });
   });
 
+  // The magnets the selection holds, retried or removed in one request (#411).
+  const actsOnMagnets: Readonly<Record<string, (ids: readonly string[]) => number>> = {
+    retry: (ids) => manager.retryMagnets(ids),
+    remove: (ids) => manager.removeMagnets(ids),
+  };
+  for (const [action, act] of Object.entries(actsOnMagnets)) {
+    app.post(`${API_PREFIX}/magnets/${action}`, async (c) => {
+      const parsed = rowIdsSchema.safeParse(await c.req.json().catch(() => null));
+      if (!parsed.success) {
+        return fail(400, ApiErrorCode.InvalidRequest, 'Give one or more magnet ids.');
+      }
+      const acted: RowsActed = { count: act(parsed.data.ids) };
+      return c.json({ data: acted });
+    });
+  }
+
   app.post(`${API_PREFIX}/magnets/:id/retry`, (c) =>
     c.json({ data: manager.retryMagnet(c.req.param('id')) }),
   );
