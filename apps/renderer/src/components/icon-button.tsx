@@ -1,6 +1,7 @@
 import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react';
 import { cn } from '@/lib/cn.ts';
 import { ICON_BUTTON, ICON_BUTTON_ON_TONAL } from './button-styles.ts';
+import { useGridTabIndex } from './in-grid.ts';
 
 interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   // What the button does, for whoever cannot see its icon and as its tooltip.
@@ -19,6 +20,7 @@ export function IconButton({
   ref,
   ...rest
 }: IconButtonProps): ReactNode {
+  const gridTabIndex = useGridTabIndex();
   return (
     <button
       ref={ref}
@@ -27,6 +29,7 @@ export function IconButton({
       title={label}
       className={cn(onTonal ? ICON_BUTTON_ON_TONAL : ICON_BUTTON, className)}
       {...rest}
+      tabIndex={rest.tabIndex ?? gridTabIndex}
     >
       {children}
     </button>

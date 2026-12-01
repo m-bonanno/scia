@@ -1,6 +1,7 @@
 import { Check, Minus } from 'lucide-react';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { cn } from '@/lib/cn.ts';
+import { useGridTabIndex } from './in-grid.ts';
 
 interface CheckBoxProps {
   readonly checked: boolean;
@@ -26,6 +27,7 @@ export function CheckBox({
   className,
 }: CheckBoxProps): ReactNode {
   const box = useRef<HTMLInputElement>(null);
+  const tabIndex = useGridTabIndex();
   useEffect(() => {
     if (box.current !== null) box.current.indeterminate = mixed;
   }, [mixed]);
@@ -35,6 +37,7 @@ export function CheckBox({
       <input
         ref={box}
         type="checkbox"
+        tabIndex={tabIndex}
         checked={checked}
         aria-disabled={held ? true : undefined}
         onChange={(event) => {

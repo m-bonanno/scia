@@ -5,6 +5,7 @@ import { type ReactNode, useRef, useState } from 'react';
 import { PRIMARY_BUTTON } from '@/components/button-styles.ts';
 import { CheckBox } from '@/components/check-box.tsx';
 import { IconButton } from '@/components/icon-button.tsx';
+import { useGridTabIndex } from '@/components/in-grid.ts';
 import { useOnePress } from '@/components/one-press.ts';
 import { cn } from '@/lib/cn.ts';
 import { formatBytes } from '@/lib/format.ts';
@@ -116,6 +117,7 @@ function FileChoice({
   // the row leaves with the next list.
   const [sent, setSent] = useState(false);
   const downloadPress = useOnePress();
+  const tabIndex = useGridTabIndex();
   const all = ticked.size === bundle.files.length;
   const none = ticked.size === 0;
   return (
@@ -162,6 +164,7 @@ function FileChoice({
       <div className="mt-2 flex justify-end">
         <button
           type="button"
+          tabIndex={tabIndex}
           className={PRIMARY_BUTTON}
           aria-disabled={none || sent ? true : undefined}
           onKeyDown={downloadPress.onKeyDown}

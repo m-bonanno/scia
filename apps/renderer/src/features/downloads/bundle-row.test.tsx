@@ -3,6 +3,7 @@ import { BundleFailure, BundleStatus } from '@scia/core';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { InGrid } from '@/components/in-grid.ts';
 import { BundleRow } from './bundle-row.tsx';
 
 const choosing: Bundle = {
@@ -229,5 +230,26 @@ describe('BundleRow', () => {
       expect(actions.remove).toHaveBeenCalledExactlyOnceWith('b1');
       view.unmount();
     }
+  });
+
+  it('inside a grid, takes its Download, its boxes and Remove out of the Tab order', () => {
+    render(
+      <InGrid value>
+        <ul>
+          <BundleRow
+            bundle={choosing}
+            actions={{ start: vi.fn(), retry: vi.fn(), remove: vi.fn() }}
+          />
+        </ul>
+      </InGrid>,
+    );
+    const item = within(screen.getByRole('listitem'));
+
+    expect(item.getByRole('button', { name: 'Download 3 files' })).toHaveAttribute(
+      'tabindex',
+      '-1',
+    );
+    for (const box of item.getAllByRole('checkbox')) expect(box).toHaveAttribute('tabindex', '-1');
+    expect(item.getByRole('button', { name: 'Remove' })).toHaveAttribute('tabindex', '-1');
   });
 });
