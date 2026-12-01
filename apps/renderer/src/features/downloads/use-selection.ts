@@ -17,6 +17,7 @@ export interface Selection {
   readonly tile: (key: string) => void;
   readonly toggle: (key: string) => void;
   readonly extend: (key: string) => void;
+  readonly drag: (from: string, to: string, base: ReadonlySet<string>) => void;
   readonly all: () => void;
   readonly none: () => void;
   readonly setAnchor: (key: string) => void;
@@ -70,6 +71,9 @@ export function useSelection(
     toggle,
     extend: (key) => {
       choose(rangeOf(rows, anchor ?? key, key));
+    },
+    drag: (from, to, base) => {
+      choose(new Set([...base, ...rangeOf(rows, from, to)]));
     },
     all: () => {
       choose(shown);

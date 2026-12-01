@@ -2,8 +2,11 @@ import type { Bundle, Magnet } from '@scia/contracts';
 import {
   type FocusEvent,
   type KeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
+  type RefObject,
   useCallback,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -20,6 +23,7 @@ import type { ListEntry } from './list-entries.ts';
 import { type MagnetActions, MagnetRow } from './magnet-row.tsx';
 import { type RowPlace, rowKeyOf } from './row-place.ts';
 import { shownRows, stateOf } from './selection.ts';
+import type { Selection } from './use-selection.ts';
 
 interface DownloadListProps {
   readonly entries: readonly ListEntry[];
@@ -35,8 +39,10 @@ interface DownloadListProps {
   readonly bundleActions: BundleActions;
   // The last row left under the focus: the focus goes on from the list.
   readonly onEmptied: () => void;
-  // The items selected, by row key: a group is drawn from its files'.
-  readonly selected: ReadonlySet<string>;
+  // The items selected, by row key — a group is drawn from its files' — and the gestures on them.
+  readonly selection: Selection;
+  // The area the list scrolls in, which a drag by its edge scrolls.
+  readonly scroller: RefObject<HTMLElement | null>;
 }
 
 const EMPTY: Readonly<Record<Filter, { readonly title: string; readonly hint: string }>> = {
@@ -87,6 +93,29 @@ function moveFrom(
   return undefined;
 }
 
+// A drag held this close to the edge of the area the list scrolls in, or beyond it, scrolls it:
+// the deeper, the faster, up to the most a frame.
+const EDGE_PX = 32;
+const MOST_PX_A_FRAME = 16;
+
+function edgeDepth(y: number, area: DOMRect): number {
+  if (y < area.top + EDGE_PX) return -Math.min(1, (area.top + EDGE_PX - y) / EDGE_PX);
+  if (y > area.bottom - EDGE_PX) return Math.min(1, (y - area.bottom + EDGE_PX) / EDGE_PX);
+  return 0;
+}
+
+interface Drag {
+  // Where the range starts, what it is added to, and the row it last reached.
+  readonly from: string;
+  readonly base: ReadonlySet<string>;
+  at: string;
+  x: number;
+  y: number;
+  frame: number | null;
+}
+
+const NOTHING: ReadonlySet<string> = new Set();
+
 const WALKS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End']);
 
 export function DownloadList({
@@ -101,7 +130,8 @@ export function DownloadList({
   magnetActions,
   bundleActions,
   onEmptied,
-  selected,
+  selection,
+  scroller,
 }: DownloadListProps): ReactNode {
   // The row Tab lands on: the one last focused, and whether the focus is on one of its controls,
   // from which Shift+Tab must leave the list rather than land on the row itself.
@@ -141,6 +171,18 @@ export function DownloadList({
     if (target === 'emptied') onEmptied();
     else grid.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(target)}"]`)?.focus();
   });
+  // A drag lasts past the frames of a scroll: it reads the selection of the last drawing.
+  const latest = useRef(selection);
+  useLayoutEffect(() => {
+    latest.current = selection;
+  });
+  const endDrag = useRef<(() => void) | null>(null);
+  useEffect(
+    () => () => {
+      endDrag.current?.();
+    },
+    [],
+  );
   if (entries.length === 0 && shownMagnets.length === 0 && shownBundles.length === 0) {
     const { title, hint } = EMPTY[filter];
     return (
@@ -170,8 +212,8 @@ export function DownloadList({
       position,
       of,
       tabStop: rowKey === drawnStop && !(stopShown && inControl),
-      selected: row === undefined ? 'none' : stateOf(row, selected),
-      anySelected: selected.size > 0,
+      selected: row === undefined ? 'none' : stateOf(row, selection.selected),
+      anySelected: selection.selected.size > 0,
       rowRef,
     };
   };
@@ -184,6 +226,84 @@ export function DownloadList({
   const onBlur = (event: FocusEvent<HTMLElement>) => {
     if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)))
       setInControl(false);
+  };
+  // The row under the pointer, held inside the area the list scrolls in: beyond its edge, the row
+  // at that edge.
+  const reach = (drag: Drag) => {
+    const area = scroller.current?.getBoundingClientRect();
+    const y =
+      area === undefined ? drag.y : Math.min(Math.max(drag.y, area.top + 1), area.bottom - 1);
+    const key = document.elementFromPoint(drag.x, y)?.closest<HTMLElement>(ROW)?.dataset.row;
+    if (key === undefined || key === drag.at) return;
+    drag.at = key;
+    latest.current.drag(drag.from, key, drag.base);
+  };
+  const stepOf = (drag: Drag): number => {
+    const area = scroller.current;
+    if (area === null) return 0;
+    return Math.round(edgeDepth(drag.y, area.getBoundingClientRect()) * MOST_PX_A_FRAME);
+  };
+  const scrollFrame = (drag: Drag) => () => {
+    drag.frame = null;
+    const step = stepOf(drag);
+    const area = scroller.current;
+    if (step === 0 || area === null) return;
+    area.scrollTop += step;
+    reach(drag);
+    drag.frame = requestAnimationFrame(scrollFrame(drag));
+  };
+  // Heard on the window, not captured by the list: a captured pointer's click would land on the
+  // list and no longer on the row, whose double click opens it.
+  const beginDrag = (drag: Drag) => {
+    const move = (event: PointerEvent) => {
+      if (event.buttons === 0) {
+        end();
+        return;
+      }
+      drag.x = event.clientX;
+      drag.y = event.clientY;
+      reach(drag);
+      if (drag.frame === null && stepOf(drag) !== 0)
+        drag.frame = requestAnimationFrame(scrollFrame(drag));
+    };
+    const end = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+      if (drag.frame !== null) cancelAnimationFrame(drag.frame);
+      endDrag.current = null;
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+    endDrag.current = end;
+  };
+  const onPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
+    if (event.button !== 0 || !(event.target instanceof Element)) return;
+    endDrag.current?.();
+    if (event.target === event.currentTarget) {
+      selection.none();
+      return;
+    }
+    // A press of a control is the control's alone.
+    if (event.target.closest('button, input, label') !== null) return;
+    const key = event.target.closest<HTMLElement>(ROW)?.dataset.row;
+    if (key === undefined) return;
+    if (event.target.closest('[data-tile]') !== null) {
+      selection.tile(key);
+      return;
+    }
+    const ctrl = event.ctrlKey || event.metaKey;
+    const shift = event.shiftKey;
+    selection.click(key, { ctrl, shift });
+    beginDrag({
+      from: shift ? (selection.anchor ?? key) : key,
+      base: ctrl ? selection.selected : NOTHING,
+      at: key,
+      x: event.clientX,
+      y: event.clientY,
+      frame: null,
+    });
   };
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     // A press may move the focus: a held Enter presses once.
@@ -204,7 +324,8 @@ export function DownloadList({
         role="treegrid"
         aria-label="Downloads"
         aria-multiselectable="true"
-        className="flex flex-col gap-2"
+        className="flex flex-col gap-2 select-none"
+        onPointerDown={onPointerDown}
         onFocus={onFocus}
         onBlur={onBlur}
         onKeyDown={onKeyDown}

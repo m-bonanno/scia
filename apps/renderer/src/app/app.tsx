@@ -68,6 +68,7 @@ export function App(): ReactNode {
   // Whether a press of the pointer is in this task: the focus it gives is not scrolled.
   const pressing = useRef(false);
   const field = useRef<HTMLInputElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsLayer, setSettingsLayer] = useState<SettingsLayer | null>(null);
   const [speedLimit, setSpeedLimit] = useState<number | null>(null);
@@ -488,7 +489,20 @@ export function App(): ReactNode {
               )}
             </div>
           </div>
-          <div className="room-under-notices min-h-0 flex-1 overflow-y-auto">
+          <div
+            ref={scroller}
+            className="room-under-notices min-h-0 flex-1 overflow-y-auto"
+            // A press on the empty area around the list selects none; one on its scroll bar, which
+            // lies outside the area's client width, scrolls only. The list says itself what a
+            // press inside it does.
+            onPointerDown={(event) => {
+              if (event.button !== 0 || !(event.target instanceof Element)) return;
+              if (event.target.closest('[role="treegrid"]') !== null) return;
+              const area = event.currentTarget;
+              if (event.clientX - area.getBoundingClientRect().left >= area.clientWidth) return;
+              selection.none();
+            }}
+          >
             <div className="mx-auto w-full max-w-3xl px-6 pt-1 pb-8">
               {live.connection !== Connection.Connecting && (
                 <DownloadList
@@ -503,7 +517,8 @@ export function App(): ReactNode {
                   magnetActions={magnetActions}
                   bundleActions={bundleActions}
                   onEmptied={focusFilter}
-                  selected={selection.selected}
+                  selection={selection}
+                  scroller={scroller}
                 />
               )}
             </div>

@@ -126,6 +126,35 @@ describe('useSelection (#411)', () => {
     expect(selected()).toEqual(['download:a', 'download:b', 'download:f1', 'download:f2']);
   });
 
+  it('drags the range from where the drag began onto what was selected before it, keeping the anchor', () => {
+    const { result, selected, onGesture } = selecting();
+    act(() => {
+      result.current.click('download:c', { ctrl: false, shift: false });
+    });
+    const before = result.current.selected;
+    act(() => {
+      result.current.click('download:a', { ctrl: true, shift: false });
+    });
+
+    act(() => {
+      result.current.drag('download:a', 'download:b', before);
+    });
+    expect(selected()).toEqual([
+      'download:a',
+      'download:b',
+      'download:c',
+      'download:f1',
+      'download:f2',
+    ]);
+
+    act(() => {
+      result.current.drag('download:a', 'download:a', new Set());
+    });
+    expect(selected()).toEqual(['download:a']);
+    expect(result.current.anchor).toBe('download:a');
+    expect(onGesture.mock.calls.slice(-2)).toEqual([[5], [1]]);
+  });
+
   it('selects every row shown, and none', () => {
     const { result, selected } = selecting();
 

@@ -2116,6 +2116,124 @@ describe('App', () => {
         ['group:g1', 'false'],
       ]);
     });
+
+    const rowOf = (key: string) => {
+      const row = document.querySelector<HTMLElement>(`[data-row="${key}"]`);
+      if (row === null) throw new Error(`no row ${key}`);
+      return row;
+    };
+    const press = (target: Element, keys: Record<string, boolean | number> = {}) => {
+      fireEvent.pointerDown(target, { button: 0, buttons: 1, ...keys });
+      fireEvent.pointerUp(target, { button: 0 });
+    };
+    const selectedRows = () =>
+      [...document.querySelectorAll<HTMLElement>('[aria-selected="true"]')].map(
+        (row) => row.dataset.row,
+      );
+    // While anything at all is selected, every tile at rest shows its empty box, not its icon.
+    const anythingSelected = () =>
+      [...document.querySelectorAll('[data-tile]')].some(
+        (tile) => tile.querySelector('svg') === null,
+      );
+
+    it('lets go of a selected row that leaves the list, which comes back not selected', () => {
+      const report = aDownload({ id: 'p1', fileName: 'report.pdf' });
+      const film = aDownload({ id: 'p2', fileName: 'film.mkv' });
+      live.downloads = [report, film];
+      const { rerender } = render(<App />);
+      press(rowOf('download:p1'));
+      expect(selectedRows()).toEqual(['download:p1']);
+
+      live.downloads = [film];
+      rerender(<App />);
+      expect(anythingSelected()).toBe(false);
+
+      live.downloads = [report, film];
+      rerender(<App />);
+      expect(selectedRows()).toEqual([]);
+      expect(anythingSelected()).toBe(false);
+    });
+
+    it('lets go of a selected download that completes under "In progress"', async () => {
+      const film = aDownload({
+        id: 'p1',
+        fileName: 'film.mkv',
+        status: DownloadStatus.Downloading,
+      });
+      live.downloads = [film, aDownload({ id: 'p2', fileName: 'other.mkv' })];
+      const { rerender } = render(<App />);
+      await userEvent.click(screen.getByRole('button', { name: /^In progress/ }));
+      press(rowOf('download:p1'));
+      expect(selectedRows()).toEqual(['download:p1']);
+
+      live.downloads = [
+        { ...film, status: DownloadStatus.Completed },
+        aDownload({ id: 'p2', fileName: 'other.mkv' }),
+      ];
+      rerender(<App />);
+      expect(anythingSelected()).toBe(false);
+      await userEvent.click(screen.getByRole('button', { name: /^All/ }));
+
+      expect(selectedRows()).toEqual([]);
+    });
+
+    it('keeps the selected files of a group that closes', async () => {
+      live.groups = [{ id: 'g1', name: 'Python course' }];
+      live.downloads = [
+        aDownload({ id: 'f1', fileName: 'one.mp4', group: 'g1' }),
+        aDownload({ id: 'f2', fileName: 'two.mp4', group: 'g1' }),
+      ];
+      render(<App />);
+      await userEvent.click(screen.getByRole('button', { name: 'Files' }));
+      press(rowOf('download:f1'));
+      press(rowOf('download:f2'), { ctrlKey: true });
+
+      await userEvent.click(screen.getByRole('button', { name: 'Files' }));
+
+      expect(selectedRows()).toEqual(['group:g1']);
+    });
+
+    it('selects none at a press on the area the list scrolls in, but not on its scroll bar', () => {
+      live.downloads = [aDownload({ id: 'p1', fileName: 'report.pdf' })];
+      render(<App />);
+      const area = screen.getByRole('treegrid').closest('.room-under-notices');
+      if (!(area instanceof HTMLElement)) throw new Error('no area the list scrolls in');
+      Object.defineProperty(area, 'clientWidth', { configurable: true, value: 600 });
+      press(rowOf('download:p1'));
+
+      press(area, { clientX: 604 });
+      press(area, { clientX: 300, button: 2, buttons: 2 });
+      expect(selectedRows()).toEqual(['download:p1']);
+      press(area, { clientX: 300 });
+      expect(selectedRows()).toEqual([]);
+    });
+
+    it('sends nothing to the engine for selecting', async () => {
+      live.groups = [{ id: 'g1', name: 'Python course' }];
+      live.downloads = [
+        aDownload({ id: 'f1', fileName: 'one.mp4', group: 'g1' }),
+        aDownload({ id: 'f2', fileName: 'two.mp4', group: 'g1' }),
+        aDownload({ id: 'p1', fileName: 'report.pdf', status: DownloadStatus.Completed }),
+        aDownload({ id: 'p2', fileName: 'film.mkv', status: DownloadStatus.Paused }),
+      ];
+      render(<App />);
+      await vi.waitFor(() => {
+        expect(api.integrations).toHaveBeenCalled();
+        expect(api.settings).toHaveBeenCalled();
+      });
+      const fetching = vi.spyOn(globalThis, 'fetch');
+      const asks = (Object.keys(api) as (keyof typeof api)[]).map((name) => vi.spyOn(api, name));
+      for (const ask of asks) ask.mockClear();
+
+      press(rowOf('download:p1'));
+      press(rowOf('download:p2'), { ctrlKey: true });
+      press(rowOf('group:g1'), { shiftKey: true });
+      press(rowOf('download:p2').querySelector('[data-tile]')!);
+      press(screen.getByRole('treegrid'));
+
+      expect(fetching).not.toHaveBeenCalled();
+      for (const ask of asks) expect(ask).not.toHaveBeenCalled();
+    });
   });
 });
 
