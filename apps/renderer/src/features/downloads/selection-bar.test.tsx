@@ -1,0 +1,199 @@
+import { act, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { createRef } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import type { BarActions } from './bar-actions.ts';
+import { SelectionBar, type SelectionBarHandle } from './selection-bar.tsx';
+
+const NONE = { downloads: [], magnets: [], bundles: [] };
+
+// Five selected: one ready, three running, one paused; a failed magnet among them.
+const mixed: BarActions = {
+  total: 5,
+  start: ['r'],
+  pause: ['a', 'b', 'c'],
+  resume: ['p'],
+  retry: { downloads: [], magnets: ['m'], bundles: [] },
+  remove: { downloads: ['r', 'a', 'b', 'c'], magnets: ['m'], bundles: [] },
+  unfinished: 3,
+};
+
+function handlers() {
+  return {
+    onStart: vi.fn(),
+    onPause: vi.fn(),
+    onResume: vi.fn(),
+    onRetry: vi.fn(),
+    onRemove: vi.fn(),
+    onSelectNone: vi.fn(),
+  };
+}
+
+const bar = () => screen.getByRole('toolbar', { name: 'Selected downloads' });
+
+describe('SelectionBar', () => {
+  it('says how many are selected, then the actions that apply in their order, then "Select none"', () => {
+    render(<SelectionBar actions={mixed} {...handlers()} />);
+
+    expect(within(bar()).getByText('5 selected')).toBeInTheDocument();
+    const inOrder = [
+      'Start 1 of 5',
+      'Pause 3 of 5',
+      'Resume 1 of 5',
+      'Retry 1 of 5',
+      'Remove',
+      'Select none',
+    ].map((name) => within(bar()).getByRole('button', { name }));
+    expect(within(bar()).getAllByRole('button')).toEqual(inOrder);
+  });
+
+  it('draws no action that applies to none of the rows, and no "of" for one that applies to all', () => {
+    render(
+      <SelectionBar
+        actions={{
+          ...mixed,
+          total: 3,
+          start: [],
+          resume: [],
+          retry: NONE,
+          remove: { ...NONE, downloads: ['a', 'b', 'c'] },
+        }}
+        {...handlers()}
+      />,
+    );
+
+    expect(within(bar()).getByText('3 selected')).toBeInTheDocument();
+    expect(within(bar()).getByRole('button', { name: 'Pause' })).toBeInTheDocument();
+    expect(within(bar()).queryByRole('button', { name: /^Start/ })).not.toBeInTheDocument();
+    expect(within(bar()).queryByRole('button', { name: /^Resume/ })).not.toBeInTheDocument();
+    expect(within(bar()).queryByRole('button', { name: /^Retry/ })).not.toBeInTheDocument();
+    expect(within(bar()).getAllByRole('button')).toHaveLength(3);
+  });
+
+  it('hands each action the ids it applies to, by kind for Retry', async () => {
+    const on = handlers();
+    render(<SelectionBar actions={mixed} {...on} />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Start 1 of 5' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Pause 3 of 5' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Resume 1 of 5' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Retry 1 of 5' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Select none' }));
+
+    expect(on.onStart).toHaveBeenCalledExactlyOnceWith(['r']);
+    expect(on.onPause).toHaveBeenCalledExactlyOnceWith(['a', 'b', 'c']);
+    expect(on.onResume).toHaveBeenCalledExactlyOnceWith(['p']);
+    expect(on.onRetry).toHaveBeenCalledExactlyOnceWith(mixed.retry);
+    expect(on.onSelectNone).toHaveBeenCalledOnce();
+  });
+
+  it('asks before it removes, destructive while unfinished bytes would go, and acts at the second press only', async () => {
+    const on = handlers();
+    render(<SelectionBar actions={mixed} {...on} />);
+    const remove = screen.getByRole('button', { name: 'Remove' });
+
+    await userEvent.click(remove);
+    expect(remove).toHaveAccessibleName('Delete 3 unfinished');
+    expect(remove).toHaveClass('bg-destructive');
+    expect(on.onRemove).not.toHaveBeenCalled();
+    await userEvent.click(remove);
+
+    expect(on.onRemove).toHaveBeenCalledExactlyOnceWith(mixed.remove);
+  });
+
+  it('asks "Remove N", on the tonal ground, when nothing unfinished would go', async () => {
+    render(
+      <SelectionBar
+        actions={{ ...mixed, start: [], pause: [], resume: [], retry: NONE, unfinished: 0 }}
+        {...handlers()}
+      />,
+    );
+    const remove = screen.getByRole('button', { name: 'Remove' });
+
+    await userEvent.click(remove);
+
+    expect(remove).toHaveAccessibleName('Remove 5');
+    expect(remove).toHaveClass('bg-tonal');
+    expect(remove).not.toHaveClass('bg-destructive');
+  });
+
+  it('takes a held Enter on an action as one press', async () => {
+    const on = handlers();
+    render(<SelectionBar actions={mixed} {...on} />);
+    screen.getByRole('button', { name: 'Pause 3 of 5' }).focus();
+
+    await userEvent.keyboard('{Enter>5/}');
+
+    expect(on.onPause).toHaveBeenCalledOnce();
+  });
+
+  it('selects none at Escape', async () => {
+    const on = handlers();
+    render(<SelectionBar actions={mixed} {...on} />);
+    screen.getByRole('button', { name: 'Pause 3 of 5' }).focus();
+
+    await userEvent.keyboard('{Escape}');
+
+    expect(on.onSelectNone).toHaveBeenCalledOnce();
+  });
+
+  it('asks from elsewhere with its Remove, which takes the focus and never answers', () => {
+    const on = handlers();
+    const ref = createRef<SelectionBarHandle>();
+    render(<SelectionBar ref={ref} actions={mixed} {...on} />);
+
+    act(() => {
+      ref.current?.askRemove();
+    });
+    act(() => {
+      ref.current?.askRemove();
+    });
+
+    expect(screen.getByRole('button', { name: 'Delete 3 unfinished' })).toHaveFocus();
+    expect(on.onRemove).not.toHaveBeenCalled();
+  });
+
+  describe('when an action leaves under the focus', () => {
+    it('hands the focus to the next action present', () => {
+      const on = handlers();
+      const { rerender } = render(<SelectionBar actions={mixed} {...on} />);
+      screen.getByRole('button', { name: 'Pause 3 of 5' }).focus();
+
+      rerender(<SelectionBar actions={{ ...mixed, pause: [] }} {...on} />);
+
+      expect(screen.getByRole('button', { name: 'Resume 1 of 5' })).toHaveFocus();
+    });
+
+    it('hands it to Remove, at worst, which is always there', () => {
+      const on = handlers();
+      const { rerender } = render(
+        <SelectionBar actions={{ ...mixed, resume: [], retry: NONE }} {...on} />,
+      );
+      screen.getByRole('button', { name: 'Pause 3 of 5' }).focus();
+
+      rerender(<SelectionBar actions={{ ...mixed, pause: [], resume: [], retry: NONE }} {...on} />);
+
+      expect(screen.getByRole('button', { name: 'Remove' })).toHaveFocus();
+    });
+
+    it('keeps a focus that was elsewhere', () => {
+      const on = handlers();
+      const { rerender } = render(
+        <>
+          <SelectionBar actions={mixed} {...on} />
+          <button type="button">Elsewhere</button>
+        </>,
+      );
+      screen.getByRole('button', { name: 'Elsewhere' }).focus();
+
+      rerender(
+        <>
+          <SelectionBar actions={{ ...mixed, pause: [] }} {...on} />
+          <button type="button">Elsewhere</button>
+        </>,
+      );
+
+      expect(screen.getByRole('button', { name: 'Elsewhere' })).toHaveFocus();
+    });
+  });
+});

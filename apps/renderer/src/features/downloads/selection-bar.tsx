@@ -1,0 +1,158 @@
+import {
+  type ReactNode,
+  type Ref,
+  useCallback,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+} from 'react';
+import { QUIET_BUTTON, TEXT_BUTTON } from '@/components/button-styles.ts';
+import { ConfirmButton, type ConfirmButtonHandle } from '@/components/confirm-button.tsx';
+import { useOnePress } from '@/components/one-press.ts';
+import { cn } from '@/lib/cn.ts';
+import { formatCount } from '@/lib/format.ts';
+import { actionLabel, type BarActions, type ByKind, countOfKinds } from './bar-actions.ts';
+
+export interface SelectionBarHandle {
+  // Its Remove takes the focus and asks; it never answers a question already asked.
+  askRemove(): void;
+}
+
+interface SelectionBarProps {
+  readonly actions: BarActions;
+  readonly onStart: (ids: readonly string[]) => void;
+  readonly onPause: (ids: readonly string[]) => void;
+  readonly onResume: (ids: readonly string[]) => void;
+  readonly onRetry: (ids: ByKind) => void;
+  readonly onRemove: (ids: ByKind) => void;
+  readonly onSelectNone: () => void;
+  readonly ref?: Ref<SelectionBarHandle>;
+}
+
+// In the order drawn: an action that leaves under the focus hands it to the next one present.
+const ORDER = ['start', 'pause', 'resume', 'retry', 'remove'] as const;
+type Action = (typeof ORDER)[number];
+
+function Word({
+  word,
+  count,
+  total,
+  onPress,
+}: {
+  readonly word: string;
+  readonly count: number;
+  readonly total: number;
+  readonly onPress: () => void;
+}): ReactNode {
+  const press = useOnePress();
+  return (
+    <button
+      type="button"
+      className={cn(TEXT_BUTTON, 'tabular-nums')}
+      onKeyDown={press.onKeyDown}
+      onClick={(event) => {
+        if (!press.sawTheOneBefore(event)) onPress();
+      }}
+    >
+      {actionLabel(word, count, total)}
+    </button>
+  );
+}
+
+// What can be done to the rows selected, in the filters' place while any is (#411).
+export function SelectionBar({
+  actions,
+  onStart,
+  onPause,
+  onResume,
+  onRetry,
+  onRemove,
+  onSelectNone,
+  ref,
+}: SelectionBarProps): ReactNode {
+  const { total, start, pause, resume, retry, remove, unfinished } = actions;
+  const toolbar = useRef<HTMLDivElement>(null);
+  const removeButton = useRef<ConfirmButtonHandle>(null);
+  useImperativeHandle(
+    ref,
+    () => ({
+      askRemove: () => {
+        removeButton.current?.press();
+      },
+    }),
+    [],
+  );
+
+  // The action the focus was on as it left, read before it is taken out of the page: a focus that
+  // was elsewhere is not moved.
+  const left = useRef<string | null>(null);
+  const holder = useCallback((node: HTMLSpanElement | null) => {
+    if (node === null) return undefined;
+    return () => {
+      if (node.contains(document.activeElement)) left.current = node.dataset.holds ?? null;
+    };
+  }, []);
+  useLayoutEffect(() => {
+    const action = ORDER.find((each) => each === left.current);
+    left.current = null;
+    if (action === undefined) return;
+    // Remove is always there: "else the one before" is never needed.
+    ORDER.slice(ORDER.indexOf(action) + 1)
+      .map((next) => toolbar.current?.querySelector<HTMLElement>(`[data-holds="${next}"] button`))
+      .find((button) => button !== null && button !== undefined)
+      ?.focus();
+  });
+
+  const word = (action: Action, label: string, ids: number, onPress: () => void) =>
+    ids > 0 && (
+      <span className="contents" data-holds={action} ref={holder}>
+        <Word word={label} count={ids} total={total} onPress={onPress} />
+      </span>
+    );
+  return (
+    <div
+      ref={toolbar}
+      role="toolbar"
+      aria-label="Selected downloads"
+      className="flex flex-1 flex-wrap items-center gap-2"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') onSelectNone();
+      }}
+    >
+      <span className="text-sm font-medium tabular-nums">{`${formatCount(total)} selected`}</span>
+      {word('start', 'Start', start.length, () => {
+        onStart(start);
+      })}
+      {word('pause', 'Pause', pause.length, () => {
+        onPause(pause);
+      })}
+      {word('resume', 'Resume', resume.length, () => {
+        onResume(resume);
+      })}
+      {word('retry', 'Retry', countOfKinds(retry), () => {
+        onRetry(retry);
+      })}
+      <span className="contents" data-holds="remove" ref={holder}>
+        {/* Rows a press takes away together are not brought back: it always asks. */}
+        <ConfirmButton
+          ref={removeButton}
+          shape="word"
+          confirmLabel={
+            unfinished > 0
+              ? `Delete ${formatCount(unfinished)} unfinished`
+              : `Remove ${formatCount(total)}`
+          }
+          destructive={unfinished > 0}
+          onConfirm={() => {
+            onRemove(remove);
+          }}
+        >
+          Remove
+        </ConfirmButton>
+      </span>
+      <button type="button" className={cn(QUIET_BUTTON, 'ml-auto')} onClick={onSelectNone}>
+        Select none
+      </button>
+    </div>
+  );
+}

@@ -2208,6 +2208,136 @@ describe('App', () => {
       expect(selectedRows()).toEqual([]);
     });
 
+    describe('the bar of actions', () => {
+      const bar = () => screen.queryByRole('toolbar', { name: 'Selected downloads' });
+      const filters = () => screen.queryByRole('group', { name: 'Filter downloads' });
+
+      it('takes the place of the filters, "Start all" and "Clear completed" while any row is selected', () => {
+        live.downloads = [
+          aDownload({ id: 'r1', fileName: 'ready.zip', status: DownloadStatus.Ready }),
+          aDownload({ id: 'c1', fileName: 'done.zip', status: DownloadStatus.Completed }),
+        ];
+        render(<App />);
+        expect(bar()).not.toBeInTheDocument();
+        const place = filters()?.parentElement;
+
+        press(rowOf('download:c1'));
+
+        expect(bar()).toBeInTheDocument();
+        expect(place).toContainElement(bar());
+        expect(filters()).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Start all' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Clear completed' })).not.toBeInTheDocument();
+        expect(within(bar()!).getByText('1 selected')).toBeInTheDocument();
+      });
+
+      it('counts what Remove would throw away from the list as the engine last said it', async () => {
+        live.downloads = [
+          aDownload({ id: 'p1', fileName: 'one.zip', status: DownloadStatus.Downloading }),
+          aDownload({ id: 'p2', fileName: 'two.zip', status: DownloadStatus.Completed }),
+        ];
+        const { rerender } = render(<App />);
+        press(rowOf('download:p1'));
+        press(rowOf('download:p2'), { ctrlKey: true });
+        expect(within(bar()!).getByRole('button', { name: 'Pause 1 of 2' })).toBeInTheDocument();
+
+        live.downloads = [
+          aDownload({ id: 'p1', fileName: 'one.zip', status: DownloadStatus.Paused }),
+          aDownload({ id: 'p2', fileName: 'two.zip', status: DownloadStatus.Completed }),
+        ];
+        rerender(<App />);
+        expect(within(bar()!).getByRole('button', { name: 'Resume 1 of 2' })).toBeInTheDocument();
+        await userEvent.click(within(bar()!).getByRole('button', { name: 'Remove' }));
+
+        expect(
+          within(bar()!).getByRole('button', { name: 'Delete 1 unfinished' }),
+        ).toBeInTheDocument();
+      });
+
+      it('gives the filters back at "Select none", with the focus on the filter in use', async () => {
+        live.downloads = [
+          aDownload({ id: 'p1', fileName: 'report.pdf', status: DownloadStatus.Downloading }),
+        ];
+        render(<App />);
+        await userEvent.click(screen.getByRole('button', { name: /^In progress/ }));
+        press(rowOf('download:p1'));
+
+        await userEvent.click(within(bar()!).getByRole('button', { name: 'Select none' }));
+
+        expect(bar()).not.toBeInTheDocument();
+        expect(selectedRows()).toEqual([]);
+        expect(screen.getByRole('button', { name: /^In progress/ })).toHaveFocus();
+      });
+
+      it('gives the filters back at Escape in the bar, with the focus on the filter in use', async () => {
+        live.downloads = [
+          aDownload({ id: 'p1', fileName: 'report.pdf', status: DownloadStatus.Downloading }),
+        ];
+        render(<App />);
+        await userEvent.click(screen.getByRole('button', { name: /^In progress/ }));
+        press(rowOf('download:p1'));
+        within(bar()!).getByRole('button', { name: 'Pause' }).focus();
+
+        await userEvent.keyboard('{Escape}');
+
+        expect(bar()).not.toBeInTheDocument();
+        expect(selectedRows()).toEqual([]);
+        expect(screen.getByRole('button', { name: /^In progress/ })).toHaveFocus();
+      });
+
+      it('hands the focus to the filter in use when its Remove empties the selection', async () => {
+        const report = aDownload({ id: 'p1', fileName: 'report.pdf' });
+        const film = aDownload({ id: 'p2', fileName: 'film.mkv' });
+        const other = aDownload({ id: 'p3', fileName: 'other.mkv' });
+        live.downloads = [report, film, other];
+        const { rerender } = render(<App />);
+        press(rowOf('download:p1'));
+        press(rowOf('download:p2'), { ctrlKey: true });
+        const remove = within(bar()!).getByRole('button', { name: 'Remove' });
+        await userEvent.click(remove);
+        await userEvent.click(remove);
+
+        live.downloads = [other];
+        rerender(<App />);
+
+        expect(bar()).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /^All/ })).toHaveFocus();
+      });
+
+      it('keeps a focus that went elsewhere when the bar leaves', async () => {
+        live.downloads = [aDownload({ id: 'p1', fileName: 'report.pdf' })];
+        const { rerender } = render(<App />);
+        press(rowOf('download:p1'));
+        within(bar()!).getByRole('button', { name: 'Pause' }).focus();
+        const field = screen.getByRole('textbox', { name: 'Links to download' });
+        await userEvent.click(field);
+
+        live.downloads = [];
+        rerender(<App />);
+
+        expect(bar()).not.toBeInTheDocument();
+        expect(field).toHaveFocus();
+      });
+
+      it('hands the focus of a selected row that leaves to the row in its place, while the bar stays', () => {
+        const report = aDownload({ id: 'p1', fileName: 'report.pdf' });
+        const film = aDownload({ id: 'p2', fileName: 'film.mkv' });
+        const other = aDownload({ id: 'p3', fileName: 'other.mkv' });
+        live.downloads = [report, film, other];
+        const { rerender } = render(<App />);
+        press(rowOf('download:p1'));
+        press(rowOf('download:p2'), { ctrlKey: true });
+        rowOf('download:p2').focus();
+
+        live.downloads = [report, other];
+        rerender(<App />);
+
+        expect(within(bar()!).getByText('1 selected')).toBeInTheDocument();
+        // Newest first: p3, then p1 slid up into the place p2 left.
+        expect(rowOf('download:p1')).toHaveFocus();
+      });
+    });
+
     it('sends nothing to the engine for selecting', async () => {
       live.groups = [{ id: 'g1', name: 'Python course' }];
       live.downloads = [

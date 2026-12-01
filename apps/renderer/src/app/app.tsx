@@ -5,6 +5,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -22,6 +23,8 @@ import { FilterTabs, type FilterTabsHandle } from '@/features/downloads/filter-t
 import { countByFilter, Filter, matchesEntry } from '@/features/downloads/filters.ts';
 import type { GroupActions } from '@/features/downloads/group-row.tsx';
 import { entriesOf } from '@/features/downloads/list-entries.ts';
+import { barActions } from '@/features/downloads/bar-actions.ts';
+import { SelectionBar } from '@/features/downloads/selection-bar.tsx';
 import { shownRows } from '@/features/downloads/selection.ts';
 import { useSelection } from '@/features/downloads/use-selection.ts';
 import { Notices } from '@/features/notices/notices.tsx';
@@ -47,6 +50,7 @@ import { TitleBar } from './title-bar.tsx';
 const PANEL_ID = 'account-magnets';
 
 const sayNothing = (): void => undefined;
+const actOnNothing = (): void => undefined;
 
 function isTextField(target: EventTarget | null): boolean {
   return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
@@ -393,6 +397,30 @@ export function App(): ReactNode {
   }, []);
   const counts = countByFilter(entries, live.magnets.length + live.bundles.length);
 
+  const liveRows = useMemo(
+    () => ({
+      downloads: new Map(live.downloads.map((download) => [download.id, download])),
+      magnets: new Map(live.magnets.map((magnet) => [magnet.id, magnet])),
+      bundles: new Map(live.bundles.map((bundle) => [bundle.id, bundle])),
+    }),
+    [live.downloads, live.magnets, live.bundles],
+  );
+  const selecting = selection.selected.size > 0;
+  // The bar leaves the page with the focus in it — "Select none", Escape, its Remove: read as it
+  // leaves, and the focus goes to the filter in use, drawn again in the same change.
+  const barLeftFocused = useRef(false);
+  const barHolder = useCallback((node: HTMLDivElement | null) => {
+    if (node === null) return undefined;
+    return () => {
+      if (node.contains(document.activeElement)) barLeftFocused.current = true;
+    };
+  }, []);
+  useLayoutEffect(() => {
+    if (!barLeftFocused.current) return;
+    barLeftFocused.current = false;
+    filterTabs.current?.focus();
+  });
+
   // How tall the notices are, for the room every area that scrolls beneath them keeps under its
   // end (`room-under-notices` in styles.css). Settings, inside this element, keeps its own.
   const noticesRoom = { '--notices-height': `${String(noticesHeight)}px` } as CSSProperties;
@@ -460,8 +488,22 @@ export function App(): ReactNode {
               takesMagnets={connected}
             />
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <FilterTabs ref={filterTabs} filter={filter} counts={counts} onChange={setFilter} />
-              {(hasReady || counts.completed > 0) && (
+              {selecting ? (
+                <div ref={barHolder} className="contents">
+                  <SelectionBar
+                    actions={barActions(selection.selected, liveRows)}
+                    onStart={actOnNothing}
+                    onPause={actOnNothing}
+                    onResume={actOnNothing}
+                    onRetry={actOnNothing}
+                    onRemove={actOnNothing}
+                    onSelectNone={selection.none}
+                  />
+                </div>
+              ) : (
+                <FilterTabs ref={filterTabs} filter={filter} counts={counts} onChange={setFilter} />
+              )}
+              {!selecting && (hasReady || counts.completed > 0) && (
                 <div className="flex gap-2">
                   {hasReady && (
                     <button

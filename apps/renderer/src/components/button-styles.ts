@@ -3,12 +3,23 @@ import { cn } from '@/lib/cn.ts';
 export const FOCUS_RING =
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
 
+const TEXT_BUTTON_SHAPE = cn(
+  'inline-flex h-8 shrink-0 items-center rounded-lg px-3 text-sm font-medium transition-colors',
+  FOCUS_RING,
+);
+
 // A button that says what it does in a word, where the action is not the page's main one.
 export const TEXT_BUTTON = cn(
-  'inline-flex h-8 shrink-0 items-center rounded-lg bg-tonal px-3 text-sm font-medium text-foreground transition-colors',
+  TEXT_BUTTON_SHAPE,
+  'bg-tonal text-foreground',
   'hover:bg-border disabled:opacity-40 disabled:hover:bg-tonal',
   'aria-disabled:opacity-40 aria-disabled:hover:bg-tonal',
-  FOCUS_RING,
+);
+
+// The same word while it asks to throw something away: the colour of what cannot be undone.
+export const DESTRUCTIVE_TEXT_BUTTON = cn(
+  TEXT_BUTTON_SHAPE,
+  'bg-destructive text-destructive-foreground',
 );
 
 const QUIET_BUTTON_SHAPE = cn(
