@@ -8,7 +8,7 @@ import {
   type Magnet,
 } from '@scia/contracts';
 import { DownloadStatus } from '@scia/core';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, createEvent, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './app.tsx';
@@ -2749,6 +2749,47 @@ describe('App', () => {
         await settled();
         expect(status()).toHaveTextContent(`Paused ${formatCount(100_000)} downloads.`);
       }, 60_000);
+
+      const copyOn = (target: Element) => {
+        const setData = vi.fn();
+        fireEvent(target, createEvent.copy(target, { clipboardData: { setData } }));
+        return setData;
+      };
+
+      it('says how many names a copy in the list put on the clipboard', () => {
+        live.downloads = [
+          aDownload({ id: 'p1', fileName: 'report.pdf' }),
+          aDownload({ id: 'p2', fileName: 'film.mkv' }),
+        ];
+        render(<App />);
+        press(rowOf('download:p1'));
+        press(rowOf('download:p2'), { shiftKey: true });
+
+        copyOn(rowOf('download:p1'));
+
+        expect(status()).toHaveTextContent(/^Copied 2 names\.$/);
+      });
+
+      it("copies the selected rows' names from the bar too, a group selected whole by its name", () => {
+        live.groups = [{ id: 'g1', name: 'Python course' }];
+        live.downloads = [
+          aDownload({ id: 'f1', fileName: 'one.mp4', group: 'g1' }),
+          aDownload({ id: 'f2', fileName: 'two.mp4', group: 'g1' }),
+          aDownload({ id: 'p1', fileName: 'report.pdf' }),
+        ];
+        render(<App />);
+        press(rowOf('download:p1'));
+        press(rowOf('group:g1'), { shiftKey: true });
+        const selectNone = within(bar()).getByRole('button', { name: 'Select none' });
+        const beforeCopy = new Event('beforecopy', { bubbles: true, cancelable: true });
+
+        selectNone.dispatchEvent(beforeCopy);
+        const setData = copyOn(selectNone);
+
+        expect(beforeCopy.defaultPrevented).toBe(true);
+        expect(setData).toHaveBeenCalledExactlyOnceWith('text/plain', 'report.pdf\nPython course');
+        expect(status()).toHaveTextContent(/^Copied 2 names\.$/);
+      });
     });
   });
 });

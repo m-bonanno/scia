@@ -1,6 +1,6 @@
 import type { Bundle, Download, Group, Magnet } from '@scia/contracts';
 import { DownloadStatus } from '@scia/core';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, createEvent, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type ComponentProps, type ReactNode, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -63,6 +63,7 @@ function listOf(
       bundleActions={{ start: vi.fn(), retry: vi.fn(), remove: vi.fn() }}
       onEmptied={vi.fn()}
       onAskRemove={vi.fn()}
+      onCopied={vi.fn()}
       selection={still(new Set())}
       scroller={{ current: null }}
       {...props}
@@ -1319,6 +1320,56 @@ describe('DownloadList', () => {
       expect(open).toHaveBeenCalledWith('c1');
       expect(onToggle).toHaveBeenCalledTimes(1);
       expect(selectedRows()).toEqual(['group:g1']);
+    });
+  });
+
+  describe('copying the names of the selected rows (#411)', () => {
+    const rows = [
+      aDownload({ id: 'p1', fileName: 'report.pdf' }),
+      aDownload({ id: 'p2', fileName: 'film.mkv' }),
+      aDownload({ id: 'p3', fileName: 'notes.txt' }),
+    ];
+    const copyOn = (target: Element) => {
+      const setData = vi.fn();
+      const event = createEvent.copy(target, { clipboardData: { setData } });
+      fireEvent(target, event);
+      return { setData, cancelled: event.defaultPrevented };
+    };
+    const beforeCopyOn = (target: Element) => {
+      const event = new Event('beforecopy', { bubbles: true, cancelable: true });
+      target.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+
+    it('puts the names of the selected rows on the clipboard, one a line, in place of the copy', () => {
+      const onCopied = vi.fn();
+      render(
+        listOf(rows, [], { selection: still(new Set(['download:p1', 'download:p3'])), onCopied }),
+      );
+
+      const { setData, cancelled } = copyOn(rowOf('download:p2'));
+
+      expect(setData).toHaveBeenCalledExactlyOnceWith('text/plain', 'report.pdf\nnotes.txt');
+      expect(cancelled).toBe(true);
+      expect(onCopied).toHaveBeenCalledExactlyOnceWith(2);
+    });
+
+    it('lets Chromium run its Copy with no text selected while rows are', () => {
+      render(listOf(rows, [], { selection: still(new Set(['download:p1'])) }));
+
+      expect(beforeCopyOn(rowOf('download:p2'))).toBe(true);
+    });
+
+    it('does nothing of a copy while no row is selected', () => {
+      const onCopied = vi.fn();
+      render(listOf(rows, [], { onCopied }));
+
+      const { setData, cancelled } = copyOn(rowOf('download:p2'));
+
+      expect(setData).not.toHaveBeenCalled();
+      expect(cancelled).toBe(false);
+      expect(onCopied).not.toHaveBeenCalled();
+      expect(beforeCopyOn(rowOf('download:p2'))).toBe(false);
     });
   });
 });

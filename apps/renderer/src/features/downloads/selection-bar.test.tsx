@@ -26,6 +26,8 @@ function handlers() {
     onRetry: vi.fn(),
     onRemove: vi.fn(),
     onSelectNone: vi.fn(),
+    names: () => [],
+    onCopied: vi.fn(),
   };
 }
 

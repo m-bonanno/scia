@@ -15,6 +15,7 @@ import { swallowHeldEnter } from '@/components/held-enter.ts';
 import { Logo } from '@/app/logo.tsx';
 import { InGrid } from '@/components/in-grid.ts';
 import { type BundleActions, BundleRow } from './bundle-row.tsx';
+import { copyNames, namesByRow, namesOf, useBeforeCopy } from './copied-names.ts';
 import { DownloadRow, type RowActions } from './download-row.tsx';
 import { Filter } from './filters.ts';
 import { type GroupActions, GroupRow } from './group-row.tsx';
@@ -43,6 +44,8 @@ interface DownloadListProps {
   readonly selection: Selection;
   // Delete with rows selected: the bar's Remove asks, and the focus goes to it.
   readonly onAskRemove: () => void;
+  // Ctrl/Cmd+C with rows selected put this many names on the clipboard.
+  readonly onCopied: (lines: number) => void;
   // The area the list scrolls in, which a drag by its edge scrolls.
   readonly scroller: RefObject<HTMLElement | null>;
 }
@@ -134,6 +137,7 @@ export function DownloadList({
   onEmptied,
   selection,
   onAskRemove,
+  onCopied,
   scroller,
 }: DownloadListProps): ReactNode {
   // The row Tab lands on: the one last focused, and whether the focus is on one of its controls,
@@ -179,6 +183,7 @@ export function DownloadList({
   useLayoutEffect(() => {
     latest.current = selection;
   });
+  useBeforeCopy(grid, selection.selected.size > 0);
   const endDrag = useRef<(() => void) | null>(null);
   useEffect(
     () => () => {
@@ -355,6 +360,13 @@ export function DownloadList({
         onFocus={onFocus}
         onBlur={onBlur}
         onKeyDown={onKeyDown}
+        onCopy={(event) => {
+          copyNames(
+            event,
+            namesOf(drawn, selection.selected, namesByRow({ entries, magnets, bundles })),
+            onCopied,
+          );
+        }}
       >
         {shownBundles.map((bundle, index) => (
           <BundleRow

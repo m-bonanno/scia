@@ -12,6 +12,7 @@ import { useOnePress } from '@/components/one-press.ts';
 import { cn } from '@/lib/cn.ts';
 import { formatCount } from '@/lib/format.ts';
 import { actionLabel, type BarActions, type ByKind, countOfKinds } from './bar-actions.ts';
+import { copyNames, useBeforeCopy } from './copied-names.ts';
 
 export interface SelectionBarHandle {
   // Its Remove takes the focus and asks; it never answers a question already asked.
@@ -26,6 +27,9 @@ interface SelectionBarProps {
   readonly onRetry: (ids: ByKind) => void;
   readonly onRemove: (ids: ByKind) => void;
   readonly onSelectNone: () => void;
+  // The selected rows' names, one a line, for Ctrl/Cmd+C in the bar.
+  readonly names: () => readonly string[];
+  readonly onCopied: (lines: number) => void;
   readonly ref?: Ref<SelectionBarHandle>;
 }
 
@@ -68,11 +72,14 @@ export function SelectionBar({
   onRetry,
   onRemove,
   onSelectNone,
+  names,
+  onCopied,
   ref,
 }: SelectionBarProps): ReactNode {
   const { total, start, pause, resume, retry, remove, unfinished } = actions;
   const toolbar = useRef<HTMLDivElement>(null);
   const removeButton = useRef<ConfirmButtonHandle>(null);
+  useBeforeCopy(toolbar, true);
   useImperativeHandle(
     ref,
     () => ({
@@ -118,6 +125,9 @@ export function SelectionBar({
       onKeyDown={(event) => {
         if (event.key === 'Escape') onSelectNone();
         else if (event.key === 'Delete') removeButton.current?.press();
+      }}
+      onCopy={(event) => {
+        copyNames(event, names(), onCopied);
       }}
     >
       <span className="text-sm font-medium tabular-nums">{`${formatCount(total)} selected`}</span>

@@ -15,6 +15,7 @@ import { AccountMagnets } from '@/features/account/account-magnets.tsx';
 import { type Added, AddBar } from '@/features/downloads/add-bar.tsx';
 import { type Pasted, pastedIn } from '@/features/downloads/pasted.ts';
 import { ClearCompleted } from '@/features/downloads/clear-completed.tsx';
+import { namesByRow, namesOf } from '@/features/downloads/copied-names.ts';
 import { DownloadList } from '@/features/downloads/download-list.tsx';
 import type { RowActions } from '@/features/downloads/download-row.tsx';
 import type { BundleActions } from '@/features/downloads/bundle-row.tsx';
@@ -29,6 +30,7 @@ import { shownRows } from '@/features/downloads/selection.ts';
 import {
   actionSentence,
   type BarAction,
+  copiedSentence,
   selectedSentence,
 } from '@/features/downloads/selection-status.ts';
 import { useSelection } from '@/features/downloads/use-selection.ts';
@@ -407,6 +409,12 @@ export function App(): ReactNode {
     [sayLater],
   );
   const selection = useSelection(rows, onGesture);
+  const copied = useCallback(
+    (lines: number) => {
+      say(copiedSentence(lines));
+    },
+    [say],
+  );
   // One press sends a request for each kind of row it acts on, and says one sentence once every
   // answer is in, counted from all of them; each refusal is a notice.
   const actOnSelected = useCallback(
@@ -581,6 +589,18 @@ export function App(): ReactNode {
                       );
                     }}
                     onSelectNone={selection.none}
+                    names={() =>
+                      namesOf(
+                        rows,
+                        selection.selected,
+                        namesByRow({
+                          entries: visible,
+                          magnets: live.magnets,
+                          bundles: live.bundles,
+                        }),
+                      )
+                    }
+                    onCopied={copied}
                   />
                 </div>
               ) : (
@@ -644,6 +664,7 @@ export function App(): ReactNode {
                   onEmptied={focusFilter}
                   selection={selection}
                   onAskRemove={askRemove}
+                  onCopied={copied}
                   scroller={scroller}
                 />
               )}
