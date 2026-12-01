@@ -472,7 +472,7 @@ export function App(): ReactNode {
             </div>
           </div>
           <div className="room-under-notices min-h-0 flex-1 overflow-y-auto">
-            <div className="mx-auto w-full max-w-3xl px-6 pb-8">
+            <div className="mx-auto w-full max-w-3xl px-6 pt-1 pb-8">
               {live.connection !== Connection.Connecting && (
                 <DownloadList
                   entries={visible}

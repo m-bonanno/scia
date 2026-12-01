@@ -68,6 +68,30 @@ async function tabIntoList(page: Page): Promise<{ tabs: number; seen: Focused[] 
   throw new Error(`No row after ${String(MOST_TABS)} Tabs: ${JSON.stringify(seen)}`);
 }
 
+// The focused element's box, with the 4 px its outline reaches beyond it (2 px wide, 2 px away),
+// against what the area that scrolls it shows of itself: an outline it clips is not whole.
+async function outlineOfFocus(page: Page): Promise<{ scrollTop: number; inside: boolean } | null> {
+  return page.evaluate(() => {
+    const element = document.activeElement;
+    let area = element?.parentElement ?? null;
+    while (area !== null && getComputedStyle(area).overflowY !== 'auto') {
+      area = area.parentElement;
+    }
+    if (element === null || area === null) return null;
+    const box = element.getBoundingClientRect();
+    const shown = area.getBoundingClientRect();
+    const reach = 4;
+    return {
+      scrollTop: area.scrollTop,
+      inside:
+        box.left - reach >= shown.left &&
+        box.top - reach >= shown.top &&
+        box.right + reach <= shown.left + area.clientWidth &&
+        box.bottom + reach <= shown.top + area.clientHeight,
+    };
+  });
+}
+
 // Twelve completed downloads, every one drawn completed: rows that still change under the keys
 // would move them.
 async function twelveCompleted(run: Run): Promise<Page> {
@@ -89,6 +113,7 @@ describe('the real app, its list of downloads walked with the keyboard (#442)', 
 
     const { tabs, seen } = await tabIntoList(page);
     const landed = seen.at(-1);
+    const outline = await outlineOfFocus(page);
     await page.keyboard.press('Tab');
     const after = await focusedOf(page);
 
@@ -97,6 +122,7 @@ describe('the real app, its list of downloads walked with the keyboard (#442)', 
       after.inList,
       `One Tab past the row reached in ${String(tabs)} Tabs, the focus is on ${JSON.stringify(after)}`,
     ).toBe(false);
+    expect(outline).toEqual({ scrollTop: 0, inside: true });
   });
 
   it("walks the rows with ↓ and a row's controls with →, and hands the focus to the row in its place when the row leaves under it", async () => {
