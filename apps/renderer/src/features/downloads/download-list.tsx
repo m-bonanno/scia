@@ -124,6 +124,7 @@ export function DownloadList({
       ];
     }),
   ];
+  const grid = useRef<HTMLDivElement>(null);
   // The row the focus was in as it left, read before it is taken out of the page.
   const leaving = useRef<string | null>(null);
   const rowRef = useCallback((node: HTMLElement | null) => {
@@ -147,7 +148,7 @@ export function DownloadList({
       return;
     const target = handOnTarget(before, drawn, left);
     if (target === 'emptied') onEmptied();
-    else document.querySelector<HTMLElement>(`[data-row="${CSS.escape(target)}"]`)?.focus();
+    else grid.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(target)}"]`)?.focus();
   });
   if (entries.length === 0 && shownMagnets.length === 0 && shownBundles.length === 0) {
     const { title, hint } = EMPTY[filter];
@@ -203,6 +204,7 @@ export function DownloadList({
   return (
     <InGrid value={true}>
       <div
+        ref={grid}
         role="treegrid"
         aria-label="Downloads"
         className="flex flex-col gap-2"
