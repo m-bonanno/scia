@@ -121,7 +121,7 @@ const INFOS_AT_ONCE = 100;
 
 // A torrent's folders are not this deep, nor its files this many: an answer that is, is not one.
 const MAGNET_TREE_DEPTH = 32;
-const MAGNET_FILES_AT_MOST = 100_000;
+export const MAGNET_FILES_AT_MOST = 100_000;
 
 // A code whose time ran out, and a check the service no longer knows — which is what an expired
 // code's check becomes: either way a new code is asked for. An answer to a code alone.

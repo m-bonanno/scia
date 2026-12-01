@@ -110,6 +110,21 @@ export const addDownloadsSchema = z.object({
 });
 export type AddDownloads = z.infer<typeof addDownloadsSchema>;
 
+// Downloads acted on in one request (#214). No upper bound: the same requests act on the whole
+// list (#411), which has none, and a bound would split one request into several.
+export const downloadIdsSchema = z.object({ ids: z.array(z.string().min(1)).min(1) });
+export type DownloadIds = z.infer<typeof downloadIdsSchema>;
+
+// How many of the listed downloads were acted on: one that moved on, or left, is passed over.
+export const downloadsActedSchema = z.object({ count: z.number().int().nonnegative() });
+export type DownloadsActed = z.infer<typeof downloadsActedSchema>;
+
+// And how many of those that left were unfinished, their bytes thrown away.
+export const downloadsRemovedSchema = downloadsActedSchema.extend({
+  unfinished: z.number().int().nonnegative(),
+});
+export type DownloadsRemoved = z.infer<typeof downloadsRemovedSchema>;
+
 // Magnets pasted into the page, for the connected service to fetch (#137).
 export const addMagnetsSchema = z.object({
   magnets: z.array(magnetUri).min(1).max(MAX_URLS_PER_REQUEST),

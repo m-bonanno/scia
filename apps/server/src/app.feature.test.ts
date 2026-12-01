@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   API_PREFIX,
@@ -12,7 +12,7 @@ import { BundleFailure, UnlockFailure } from '@scia/core';
 import { DEFAULT_THEME } from '@scia/contracts/theme';
 import type { Hono } from 'hono';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AllDebrid } from './alldebrid.ts';
+import { AllDebrid, MAGNET_FILES_AT_MOST } from './alldebrid.ts';
 import { createApp } from './app.ts';
 import { DownloadManager } from './download-manager.ts';
 import { Integrations } from './integrations.ts';
@@ -48,8 +48,17 @@ describe('the engine API', () => {
       alldebrid: new AllDebrid({ api: 'http://127.0.0.1:9', userAgent: 'Scia/spec' }),
       logger: silentLogger,
     });
-    app = createApp({
-      manager,
+    app = appOf(manager);
+  });
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await manager.close();
+    await folder.remove();
+  });
+
+  function appOf(engine: DownloadManager): Hono {
+    return createApp({
+      manager: engine,
       integrations,
       apiToken: APP_TOKEN,
       extensionToken: EXTENSION_TOKEN,
@@ -58,12 +67,7 @@ describe('the engine API', () => {
       staticDir: undefined,
       logger: silentLogger,
     });
-  });
-  afterEach(async () => {
-    vi.restoreAllMocks();
-    await manager.close();
-    await folder.remove();
-  });
+  }
 
   function call(path: string, init: RequestInit & { token?: string; origin?: string } = {}) {
     const { token, origin, ...request } = init;
@@ -78,6 +82,19 @@ describe('the engine API', () => {
 
   async function codeOf(response: Response): Promise<string> {
     return ((await response.json()) as { error: { code: string } }).error.code;
+  }
+
+  async function addedIds(count: number): Promise<string[]> {
+    const added = (await (
+      await call('/downloads', {
+        method: 'POST',
+        token: APP_TOKEN,
+        body: JSON.stringify({
+          urls: Array.from({ length: count }, (_, n) => `https://example.com/${String(n)}.zip`),
+        }),
+      })
+    ).json()) as { data: { id: string }[] };
+    return added.data.map((download) => download.id);
   }
 
   it('says it is Scia without a token, so the extension can look for it', async () => {
@@ -282,6 +299,144 @@ describe('the engine API', () => {
       data: { fileName: string }[];
     };
     expect(listed.data.map((download) => download.fileName)).toEqual(['a.zip']);
+  });
+
+  // The page's group actions, and #411's on the rows chosen (#214).
+  describe('many downloads in one request', () => {
+    const ACTIONS = ['pause', 'resume', 'retry', 'remove'] as const;
+
+    function act(action: string, body: unknown, token?: string) {
+      return call(`/downloads/${action}`, {
+        method: 'POST',
+        ...(token === undefined ? {} : { token }),
+        body: typeof body === 'string' ? body : JSON.stringify(body),
+      });
+    }
+
+    it('acts for the app alone', async () => {
+      const spies = [
+        vi.spyOn(manager, 'pauseMany'),
+        vi.spyOn(manager, 'resumeMany'),
+        vi.spyOn(manager, 'retryMany'),
+        vi.spyOn(manager, 'removeMany'),
+      ];
+
+      for (const action of ACTIONS) {
+        expect((await act(action, { ids: ['a'] })).status).toBe(401);
+        const refused = await act(action, { ids: ['a'] }, EXTENSION_TOKEN);
+        expect(refused.status).toBe(403);
+        expect(await codeOf(refused)).toBe(ApiErrorCode.Forbidden);
+      }
+      for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+    });
+
+    it('refuses a body that is not a list of ids', async () => {
+      for (const action of ACTIONS) {
+        for (const body of [undefined, {}, { ids: [] }, { ids: [1] }, { ids: [''] }, '{ids:']) {
+          const response = await call(`/downloads/${action}`, {
+            method: 'POST',
+            token: APP_TOKEN,
+            ...(body === undefined
+              ? {}
+              : { body: typeof body === 'string' ? body : JSON.stringify(body) }),
+          });
+          expect(response.status, `${action} ${JSON.stringify(body)}`).toBe(400);
+          expect(await codeOf(response)).toBe(ApiErrorCode.InvalidRequest);
+        }
+      }
+    });
+
+    it('pauses, resumes and removes the listed downloads, and says how many', async () => {
+      const ids = await addedIds(2);
+
+      const paused = await act('pause', { ids: [...ids, 'nope'] }, APP_TOKEN);
+      expect(paused.status).toBe(200);
+      expect(await paused.json()).toEqual({ data: { count: 2 } });
+      expect(manager.snapshot().downloads.map((download) => download.status)).toEqual([
+        'paused',
+        'paused',
+      ]);
+
+      const retried = await act('retry', { ids }, APP_TOKEN);
+      expect(await retried.json()).toEqual({ data: { count: 0 } });
+
+      const resumed = await act('resume', { ids: [ids[0]] }, APP_TOKEN);
+      expect(await resumed.json()).toEqual({ data: { count: 1 } });
+
+      const removed = await act('remove', { ids }, APP_TOKEN);
+      expect(removed.status).toBe(200);
+      expect(await removed.json()).toEqual({ data: { count: 2, unfinished: 2 } });
+      expect(manager.snapshot().downloads).toEqual([]);
+    });
+
+    // The same requests act on the whole list for #411: no bound, or the page would split one.
+    it('takes as many ids as a magnet has files at most', async () => {
+      const ids = Array.from({ length: MAGNET_FILES_AT_MOST }, (_, n) => `made-up-${String(n)}`);
+
+      for (const action of ['pause', 'resume', 'retry'] as const) {
+        const response = await act(action, { ids }, APP_TOKEN);
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual({ data: { count: 0 } });
+      }
+      const removed = await act('remove', { ids }, APP_TOKEN);
+      expect(await removed.json()).toEqual({ data: { count: 0, unfinished: 0 } });
+    });
+  });
+
+  // Main opens a group's folder by its id: the page never sends a path (#214).
+  describe("a group's folder", () => {
+    it('is given to the app alone, and is not found for a group the engine does not have', async () => {
+      expect((await call('/groups/nope/folder')).status).toBe(401);
+      expect((await call('/groups/nope/folder', { token: EXTENSION_TOKEN })).status).toBe(403);
+      const unknown = await call('/groups/nope/folder', { token: APP_TOKEN });
+      expect(unknown.status).toBe(404);
+      expect(await codeOf(unknown)).toBe(ApiErrorCode.NotFound);
+    });
+
+    it('is the folder the engine keeps for the group', async () => {
+      await call('/downloads', {
+        method: 'POST',
+        token: APP_TOKEN,
+        body: JSON.stringify({ urls: ['https://example.com/a.zip'] }),
+      });
+      await manager.close();
+      const statePath = join(folder.path, 'state.json');
+      const directory = join(folder.path, 'downloads', 'Course');
+      const state = JSON.parse(await readFile(statePath, 'utf8')) as {
+        downloads: { group: string | null }[];
+        groups: unknown[];
+      };
+      state.downloads[0]!.group = 'g1';
+      state.groups = [{ id: 'g1', name: 'Course', directory }];
+      await writeFile(statePath, JSON.stringify(state));
+      manager = await DownloadManager.open({
+        source: silentSource,
+        store: new JsonStateStore(statePath),
+        defaultDirectory: join(folder.path, 'downloads'),
+        logger: silentLogger,
+      });
+      app = appOf(manager);
+
+      const response = await call('/groups/g1/folder', { token: APP_TOKEN });
+
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ data: { directory } });
+    });
+  });
+
+  // The page could once ask a removal to delete a finished file: no removal does now (#214).
+  it('removes a download by its id alone, whatever the query asks', async () => {
+    const remove = vi.spyOn(manager, 'remove');
+    const [id] = await addedIds(1);
+
+    const response = await call(`/downloads/${id!}?deleteFile=true`, {
+      method: 'DELETE',
+      token: APP_TOKEN,
+    });
+
+    expect(response.status).toBe(204);
+    expect(remove).toHaveBeenCalledWith(id);
+    expect(remove.mock.calls[0]).toHaveLength(1);
   });
 
   it('gives the pairing of the extension to the app only', async () => {

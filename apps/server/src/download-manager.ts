@@ -870,6 +870,13 @@ export class DownloadManager {
     for (const file of files) file.group = group.id;
   }
 
+  // Where a group's files are, for main to open (#214).
+  groupFolder(id: string): string {
+    const group = this.#groups.find((candidate) => candidate.id === id);
+    if (group === undefined) throw new ManagerError(ManagerRefusal.NotFound, 'No such group.');
+    return group.directory;
+  }
+
   // A group leaves the list with its last file.
   #forgetEmptyGroups(): void {
     const named = new Set(this.#records.map((record) => record.group));
