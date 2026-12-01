@@ -1,0 +1,181 @@
+import type { Download } from '@scia/contracts';
+import { DownloadFailure, DownloadStatus } from '@scia/core';
+import { describe, expect, it } from 'vitest';
+import { SEPARATOR } from '@/lib/format.ts';
+import { aDownload } from '@/test/a-download.ts';
+import { groupLine, partText } from './group-line.ts';
+
+const MIB = 1024 * 1024;
+
+let next = 0;
+const aFile = (overrides: Partial<Download>): Download => {
+  next += 1;
+  return aDownload({ id: `f${String(next)}`, group: 'g1', totalBytes: 100 * MIB, ...overrides });
+};
+
+const completed = (overrides: Partial<Download> = {}) =>
+  aFile({
+    status: DownloadStatus.Completed,
+    downloadedBytes: 100 * MIB,
+    bytesPerSecond: 0,
+    ...overrides,
+  });
+const running = (overrides: Partial<Download> = {}) =>
+  aFile({
+    status: DownloadStatus.Downloading,
+    downloadedBytes: 50 * MIB,
+    bytesPerSecond: MIB,
+    ...overrides,
+  });
+const queued = (overrides: Partial<Download> = {}) =>
+  aFile({ status: DownloadStatus.Queued, downloadedBytes: 0, bytesPerSecond: 0, ...overrides });
+const paused = (overrides: Partial<Download> = {}) =>
+  aFile({ status: DownloadStatus.Paused, downloadedBytes: 0, bytesPerSecond: 0, ...overrides });
+const failed = (overrides: Partial<Download> = {}) =>
+  aFile({
+    status: DownloadStatus.Failed,
+    downloadedBytes: 0,
+    bytesPerSecond: 0,
+    failure: DownloadFailure.HttpStatus,
+    failureStatus: 404,
+    ...overrides,
+  });
+
+const lineOf = (files: readonly Download[]) => groupLine(files).parts.map(partText).join(SEPARATOR);
+
+describe('groupLine', () => {
+  it('says how many of all are done, and that the rest wait', () => {
+    expect(lineOf(Array.from({ length: 80 }, () => queued()))).toBe('0/80 · Queued');
+  });
+
+  it('says a file connects before its first byte', () => {
+    expect(lineOf([running({ downloadedBytes: 0, totalBytes: null }), queued(), queued()])).toBe(
+      '0/3 · Connecting…',
+    );
+  });
+
+  it('says the service unlocks the files of a group that goes through it', () => {
+    const via = 'alldebrid' as const;
+    expect(lineOf([running({ downloadedBytes: 0, totalBytes: null, via }), queued({ via })])).toBe(
+      '0/2 · Unlocking through AllDebrid…',
+    );
+  });
+
+  it('counts the paused and the failed beside a file that connects', () => {
+    const line = groupLine([running({ downloadedBytes: 0, totalBytes: null }), paused(), failed()]);
+    expect(line.parts.map(partText).join(SEPARATOR)).toBe(
+      '0/3 · 1 paused · 1 failed · Connecting…',
+    );
+    expect(line.parts.map((part) => part.kind)).toEqual(['count', 'text', 'failed', 'text']);
+  });
+
+  it('says how far, how fast and how long the whole group is, and the service last', () => {
+    const via = 'alldebrid' as const;
+    const line = groupLine([completed({ via }), running({ via }), queued({ via })]);
+    expect(line.parts.map(partText).join(SEPARATOR)).toMatch(
+      /^1\/3 · 50% · 150\sMB of 300\sMB · 1\.0\sMB\/s · 2\smin left · via AllDebrid$/,
+    );
+    expect(line.parts[0]).toEqual({ kind: 'count', done: 1, of: 3 });
+    expect(line.wraps).toBe(false);
+  });
+
+  it('counts the paused files of a group that runs', () => {
+    expect(lineOf([completed(), running(), paused()])).toMatch(
+      /^1\/3 · 1 paused · 50% · 150\sMB of 300\sMB · 1\.0\sMB\/s · 2\smin left$/,
+    );
+  });
+
+  it('counts the failed files of a group that runs, as a failure', () => {
+    const line = groupLine([completed(), running(), failed(), failed()]);
+    expect(line.parts.map(partText).join(SEPARATOR)).toMatch(
+      /^1\/4 · 2 failed · 37% · 150\sMB of 400\sMB · 1\.0\sMB\/s · 4\smin left$/,
+    );
+    expect(line.parts[1]).toEqual({ kind: 'failed', text: '2 failed' });
+  });
+
+  it('says no time left while nothing is fetched', () => {
+    expect(lineOf([running({ bytesPerSecond: 0 }), queued()])).toMatch(
+      /^0\/2 · 25% · 50\.0\sMB of 200\sMB · 0\sB\/s$/,
+    );
+  });
+
+  it('says only what it knows when a size is not known', () => {
+    expect(
+      lineOf([
+        running({
+          totalBytes: null,
+          downloadedBytes: 10 * MIB,
+          timeline: { totalMs: 1000, segments: [] },
+        }),
+        running({ downloadedBytes: 100 * MIB }),
+      ]),
+    ).toMatch(/^0\/2 · 110\sMB · 2\.0\sMB\/s$/);
+  });
+
+  it('says a group waits when nothing runs and some files are queued', () => {
+    expect(lineOf([completed(), queued(), paused(), failed()])).toBe(
+      '1/4 · Queued · 1 paused · 1 failed',
+    );
+  });
+
+  it('says a group is paused when nothing runs or waits, its failures left to Retry', () => {
+    expect(
+      lineOf([completed(), paused({ downloadedBytes: 50 * MIB }), paused(), failed()]),
+    ).toMatch(/^Paused · 1\/4 · 150\sMB of 400\sMB$/);
+  });
+
+  it('says a paused group only the bytes it has when a size is not known', () => {
+    expect(lineOf([completed(), paused({ totalBytes: null, downloadedBytes: 50 * MIB })])).toMatch(
+      /^Paused · 1\/2 · 150\sMB$/,
+    );
+  });
+
+  it('says the service of a paused group', () => {
+    const via = 'alldebrid' as const;
+    expect(lineOf([paused({ via }), completed({ via })])).toMatch(
+      /^Paused · 1\/2 · 100\sMB of 200\sMB · via AllDebrid$/,
+    );
+  });
+
+  it('says the failure every failed file shares, on a line that wraps', () => {
+    const line = groupLine([completed(), failed(), failed()]);
+    expect(line.parts).toEqual([
+      { kind: 'count', done: 1, of: 3 },
+      { kind: 'failed', text: '2 failed. The file is no longer at this address.' },
+    ]);
+    expect(line.wraps).toBe(true);
+  });
+
+  it('counts the failed files alone when their failures differ', () => {
+    const line = groupLine([completed(), failed(), failed({ failureStatus: 403 })]);
+    expect(line.parts.map(partText).join(SEPARATOR)).toBe('1/3 · 2 failed.');
+    expect(line.wraps).toBe(true);
+  });
+
+  it('says every file failed, and why when they share it', () => {
+    expect(lineOf([failed(), failed()])).toBe('2 failed. The file is no longer at this address.');
+    expect(lineOf([failed(), failed({ failureStatus: 403 })])).toBe('2 failed.');
+  });
+
+  it('says how many files a completed group holds, how much, and through which service', () => {
+    const via = 'alldebrid' as const;
+    const line = groupLine(Array.from({ length: 3 }, () => completed({ via })));
+    expect(line.parts.map(partText).join(SEPARATOR)).toMatch(
+      /^3 files · 300\sMB · Completed · via AllDebrid$/,
+    );
+    expect(line.wraps).toBe(false);
+  });
+
+  it('names no service the files do not all share, and weighs a stream by its bytes', () => {
+    expect(
+      lineOf([
+        completed({ via: 'alldebrid' }),
+        completed({ totalBytes: null, downloadedBytes: 50 * MIB }),
+      ]),
+    ).toMatch(/^2 files · 150\sMB · Completed$/);
+  });
+
+  it('writes its counts with the locale', () => {
+    expect(partText({ kind: 'count', done: 1200, of: 3400 })).toBe('1,200/3,400');
+  });
+});
