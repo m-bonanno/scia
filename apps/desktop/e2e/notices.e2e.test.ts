@@ -444,7 +444,7 @@ describe('the real app says what went wrong in a notice', () => {
       // Drawn completed, every one: a row the page draws completed after the button was measured
       // loses its bar, and the rows under it move up from under the press (#268).
       await until(async () => (await drawnCompleted(page)) === 12);
-      const rows = page.getByRole('main').getByRole('listitem');
+      const rows = page.getByRole('main').getByRole('row');
       const lastRow = rows.last();
       await page.route(`**${API_PREFIX}/downloads`, async (route) => {
         if (route.request().method() !== 'POST') return route.fallback();
@@ -483,7 +483,7 @@ describe('the real app says what went wrong in a notice', () => {
     await paste(page, links.join(' '));
     await until(() => allCompleted(page));
     await until(async () => (await drawnCompleted(page)) === 12);
-    const rows = page.getByRole('main').getByRole('listitem');
+    const rows = page.getByRole('main').getByRole('row');
     const lastRow = rows.last();
     expect(await scrollsAround(lastRow)).toBe(true);
     await page.route(`**${API_PREFIX}/downloads`, async (route) => {

@@ -206,7 +206,7 @@ describe('the real app, with links copied to the clipboard', () => {
     await copy(app, magnet);
     await logged(profile, 'clipboard_magnets_left_out', 0);
     expect(uploads()).toBe(0);
-    expect(await page.getByRole('listitem').count()).toBe(0);
+    expect(await page.getByRole('row').count()).toBe(0);
 
     await page.getByRole('button', { name: 'Settings' }).click();
     await page.getByRole('button', { name: 'Use an API key' }).click();
@@ -218,7 +218,7 @@ describe('the real app, with links copied to the clipboard', () => {
     // Connected: copied again — another text, the same magnet — it is sent at once, not left
     // ready, and its tracker is no link of its own.
     await copy(app, `${magnet} `);
-    await page.getByRole('listitem').filter({ hasText: 'Concert' }).waitFor();
+    await page.getByRole('row').filter({ hasText: 'Concert' }).waitFor();
     await until(() => uploads() === 1);
     expect((await downloadsOf(page)).map((download) => download.url)).toEqual([]);
     const log = await profile.log();

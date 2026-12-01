@@ -1,64 +1,17 @@
-import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { DownloadStatus } from '@scia/core';
-import { isSigned, startBunkrServer } from '@scia/server/testing/bunkr-server.ts';
-import { startRangeServer } from '@scia/server/testing/range-server.ts';
 import type { Page } from 'playwright-core';
 import { describe, expect, it } from 'vitest';
-import {
-  allCompleted,
-  downloadsOf,
-  paste,
-  rowOf,
-  type Run,
-  type Scia,
-  until,
-  useRun,
-} from './scia.ts';
+import { allCompleted, downloadsOf, paste, rowOf, type Scia, until, useRun } from './scia.ts';
 import { captureTo, viewportOf } from './under-notices.ts';
+import { ALBUM, FILES, slowAlbum } from './album.ts';
 
-const KIB = 1024;
-const MIB = 1024 * KIB;
-const ALBUM = 'Holiday 2026';
-const FILES = ['Day 1.mp4', 'Day 2.mp4', 'Day 3.mp4'] as const;
+const MIB = 1024 * 1024;
 
-// An album of three files on Bunkr's stand-in (`--bunkr=`, docs/adr/0024), each served slowly by a
-// file server that refuses a link not signed (#398): never Bunkr itself.
-async function slowAlbum(run: Run, bytes: number, chunkDelayMs: number) {
-  const hosts = await Promise.all(
-    FILES.map(async () =>
-      run.keep(
-        await startRangeServer({
-          body: randomBytes(bytes),
-          accepts: isSigned,
-          chunkBytes: 32 * KIB,
-          chunkDelayMs,
-        }),
-      ),
-    ),
-  );
-  const site = run.keep(
-    await startBunkrServer({
-      albums: {
-        AbCd12: {
-          title: ALBUM,
-          files: FILES.map((original, n) => ({
-            id: String(101 + n),
-            slug: `day-${String(n + 1)}`,
-            original,
-            link: hosts[n]?.url ?? '',
-          })),
-        },
-      },
-    }),
-  );
-  return { site, link: `${site.url}/a/AbCd12` };
-}
-
-// The group's own row: the card that holds the disclosure and the album's name.
+// The group's own row: the one that holds the disclosure and the album's name.
 function groupOf(page: Page) {
   return page
-    .getByRole('listitem')
+    .getByRole('row')
     .filter({ has: page.getByRole('button', { name: 'Files', exact: true }) })
     .filter({ has: page.getByTitle(ALBUM, { exact: true }) });
 }
@@ -102,12 +55,15 @@ describe('the real app, with a link that opens into several files (#214)', () =>
     await group.getByText(/^\d of 3 done$/).waitFor({ state: 'attached' });
     for (const name of FILES) expect(await rowOf(page, name).count()).toBe(0);
 
-    // (2) Opened, its three files' rows inside its card; closed again, they are gone.
+    // (2) Opened, its three files' rows under its own; closed again, they are gone.
     await disclosure.click();
-    const files = group.getByRole('list', { name: `Files of ${ALBUM}` }).getByRole('listitem');
+    const filesOf = page.getByRole('rowgroup', { name: `Files of ${ALBUM}` });
+    const files = filesOf.getByRole('row');
     await until(async () => (await files.count()) === FILES.length);
     expect(await disclosure.getAttribute('aria-expanded')).toBe('true');
-    for (const name of FILES) expect(await group.getByTitle(name, { exact: true }).count()).toBe(1);
+    for (const name of FILES) {
+      expect(await filesOf.getByTitle(name, { exact: true }).count()).toBe(1);
+    }
     await disclosure.click();
     await until(async () => (await files.count()) === 0);
     expect(await disclosure.getAttribute('aria-expanded')).toBe('false');
@@ -206,9 +162,9 @@ describe('the real app, with a link that opens into several files (#214)', () =>
       await group.getByRole('button', { name: 'Files', exact: true }).click();
       await until(
         async () =>
-          (await group
-            .getByRole('list', { name: `Files of ${ALBUM}` })
-            .getByRole('listitem')
+          (await page
+            .getByRole('rowgroup', { name: `Files of ${ALBUM}` })
+            .getByRole('row')
             .count()) === FILES.length,
       );
       await capture(scia, 'dark', 'a-group-open.png');

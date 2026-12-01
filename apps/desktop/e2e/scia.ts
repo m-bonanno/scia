@@ -308,13 +308,13 @@ export async function downloadsOf(page: Page): Promise<Download[]> {
   }, API_PREFIX);
 }
 
-// The row of a download, by the file name it shows: the innermost, since a group's card holds its
-// files' rows (#214).
+// The row of a download, by the file name it shows. A group's files are rows beside its own, not
+// inside it.
 export function rowOf(page: Page, fileName: string) {
   return page
-    .getByRole('listitem')
-    .filter({ has: page.getByTitle(fileName, { exact: true }) })
-    .filter({ hasNot: page.getByRole('listitem') });
+    .getByRole('treegrid', { name: 'Downloads' })
+    .getByRole('row')
+    .filter({ has: page.getByTitle(fileName, { exact: true }) });
 }
 
 // Every download of the list has completed — and there is one: an empty list is not a finished one.
