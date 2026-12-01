@@ -13,7 +13,7 @@ import {
   until,
   useRun,
   type Run,
-  type Scia,
+  windowOf,
 } from './scia.ts';
 import { captureTo, scrollsAround } from './under-notices.ts';
 
@@ -116,23 +116,6 @@ function paced(shots: readonly Shot[]): Frame[] {
     const shown = next === undefined ? CLOSING_MS : next.at - shot.at;
     return { picture: decodePng(shot.png), ms: index === 0 ? Math.max(shown, OPENING_MS) : shown };
   });
-}
-
-// The window itself sized, not the page's viewport: the title bar is laid out by the window's own
-// width, and a viewport narrower than the window left Settings and the speed outside the loop.
-async function windowOf(scia: Scia, width: number, height: number): Promise<void> {
-  await scia.app.evaluate(
-    ({ BrowserWindow }, [w, h]) => {
-      BrowserWindow.getAllWindows()[0]?.setContentSize(w, h);
-    },
-    [width, height] as const,
-  );
-  await until(() =>
-    scia.page.evaluate(([w, h]) => window.innerWidth === w && window.innerHeight === h, [
-      width,
-      height,
-    ] as const),
-  );
 }
 
 // Nothing under the pointer, the variant asked for drawn, and nothing moving but bars filling.
