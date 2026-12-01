@@ -51,3 +51,9 @@ export function canResume(status: DownloadStatus): boolean {
 export function isUnderWay(status: DownloadStatus): boolean {
   return status === DownloadStatus.Downloading || status === DownloadStatus.Queued;
 }
+
+// Neither completed nor ready: removing it throws its bytes away. What a row's × asks "Delete"
+// for, and what a group's Remove counts.
+export function isUnfinished(status: DownloadStatus): boolean {
+  return status !== DownloadStatus.Completed && status !== DownloadStatus.Ready;
+}

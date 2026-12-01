@@ -276,12 +276,26 @@ describe('the title of a video’s page added ready (#285)', () => {
     const downloads = await open({ pageReader: reader });
     const [page] = await downloads.offer([pageOf('f1')]);
 
-    await downloads.remove(page!.id, false);
+    await downloads.remove(page!.id);
     expect(titles[0]?.signal.aborted).toBe(true);
     titles[0]?.answer('Gone');
     await Promise.resolve();
 
     expect(downloads.snapshot().downloads).toEqual([]);
+    expect(await closed(downloads)).not.toContain('Gone');
+  });
+
+  it('stops the title of a row removed with others in one request (#214)', async () => {
+    const { reader, titles } = aReader();
+    const downloads = await open({ pageReader: reader });
+    const [page] = await downloads.offer([pageOf('g1')]);
+    expect(titles).toHaveLength(1);
+
+    expect(await downloads.removeMany([page!.id])).toEqual({ count: 1, unfinished: 0 });
+
+    expect(titles[0]?.signal.aborted).toBe(true);
+    titles[0]?.answer('Gone');
+    await Promise.resolve();
     expect(await closed(downloads)).not.toContain('Gone');
   });
 

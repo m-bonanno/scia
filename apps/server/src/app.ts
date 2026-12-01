@@ -8,7 +8,11 @@ import {
   ApiErrorCode,
   connectIntegrationSchema,
   downloadFolderSchema,
+  downloadIdsSchema,
+  type DownloadsActed,
+  type DownloadsRemoved,
   EVENTS_KEEP_ALIVE_MS,
+  type GroupFolder,
   type Health,
   isIntegrationId,
   offerLinksSchema,
@@ -169,6 +173,31 @@ export function createApp(deps: AppDeps): Hono {
     return c.body(null, 204);
   });
 
+  // A list of downloads acted on in one request, one change (#214).
+  const actsOnMany: Readonly<
+    Record<string, (ids: readonly string[]) => Promise<DownloadsActed | DownloadsRemoved>>
+  > = {
+    pause: async (ids) => ({ count: await manager.pauseMany(ids) }),
+    resume: (ids) => Promise.resolve({ count: manager.resumeMany(ids) }),
+    retry: (ids) => Promise.resolve({ count: manager.retryMany(ids) }),
+    remove: (ids) => manager.removeMany(ids),
+  };
+  for (const [action, act] of Object.entries(actsOnMany)) {
+    app.post(`${API_PREFIX}/downloads/${action}`, async (c) => {
+      const parsed = downloadIdsSchema.safeParse(await c.req.json().catch(() => null));
+      if (!parsed.success) {
+        return fail(400, ApiErrorCode.InvalidRequest, 'Give one or more download ids.');
+      }
+      return c.json({ data: await act(parsed.data.ids) });
+    });
+  }
+
+  // Main opens a group's folder by its id: the page never names a path (#214).
+  app.get(`${API_PREFIX}/groups/:id/folder`, (c) => {
+    const folder: GroupFolder = { directory: manager.groupFolder(c.req.param('id')) };
+    return c.json({ data: folder });
+  });
+
   // Magnets pasted into the page, for the connected service to fetch (#137; docs/adr/0014).
   app.post(`${API_PREFIX}/magnets`, async (c) => {
     const parsed = addMagnetsSchema.safeParse(await c.req.json().catch(() => null));
@@ -244,7 +273,7 @@ export function createApp(deps: AppDeps): Hono {
   );
 
   app.delete(`${API_PREFIX}/downloads/:id`, async (c) => {
-    await manager.remove(c.req.param('id'), c.req.query('deleteFile') === 'true');
+    await manager.remove(c.req.param('id'));
     return c.body(null, 204);
   });
 

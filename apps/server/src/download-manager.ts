@@ -40,6 +40,7 @@ import {
   type Segment,
   SpeedMeter,
   isNameTaken,
+  isUnfinished,
   uniqueFileName,
   UnlockFailure,
 } from '@scia/core';
@@ -70,6 +71,7 @@ import type {
   BundleFile,
   BundleRecord,
   DownloadRecord,
+  GroupRecord,
   MagnetRecord,
   StateStore,
 } from './state-store.ts';
@@ -340,6 +342,8 @@ export class DownloadManager {
   readonly #magnetWatch: MagnetWatch;
   // The links that open into several files, until the person starts the ones they chose (#181).
   #bundles: BundleRecord[];
+  // The groups of files a link opened into (#214), each while a file of it is in the list.
+  #groups: GroupRecord[];
   // Those the service is being asked about, each with what stops the question.
   readonly #opening = new Map<string, AbortController>();
   // The ready rows of videos' pages whose title is wanted (#285), in the order they were copied,
@@ -364,6 +368,8 @@ export class DownloadManager {
   #checkpoint: ReturnType<typeof setInterval> | undefined;
   #checkpointing = false;
   #closed = false;
+  // Requests under way that stop downloads (#holding): the queue starts nothing meanwhile.
+  #held = 0;
   // Stops listening to the services once closed.
   readonly #unheard: () => void;
   readonly #markDownloaded: MarkDownloaded;
@@ -377,6 +383,7 @@ export class DownloadManager {
     settings: Settings,
     magnets: MagnetRecord[] = [],
     bundles: BundleRecord[] = [],
+    groups: GroupRecord[] = [],
   ) {
     this.#deps = deps;
     this.#markDownloaded = deps.markDownloaded ?? markerFor(process.platform);
@@ -384,6 +391,7 @@ export class DownloadManager {
     this.#records = records;
     this.#magnets = magnets;
     this.#bundles = bundles;
+    this.#groups = groups;
     this.#magnetWatch = new MagnetWatch({
       service: deps.magnets,
       logger: deps.logger,
@@ -409,12 +417,16 @@ export class DownloadManager {
 
   static async open(deps: ManagerDeps): Promise<DownloadManager> {
     const state = await deps.store.load();
-    const records = (state?.downloads ?? []).map((record) =>
+    // A download is never shown in a group the engine does not know, nor a group with no file.
+    const known = new Set((state?.groups ?? []).map((group) => group.id));
+    const records = (state?.downloads ?? []).map((record) => ({
+      ...record,
       // Running when the engine last stopped, whatever stopped it: it goes on by itself.
-      record.status === DownloadStatus.Downloading
-        ? { ...record, status: DownloadStatus.Queued }
-        : record,
-    );
+      status: record.status === DownloadStatus.Downloading ? DownloadStatus.Queued : record.status,
+      group: record.group !== null && known.has(record.group) ? record.group : null,
+    }));
+    const named = new Set(records.map((record) => record.group));
+    const groups = (state?.groups ?? []).filter((group) => named.has(group.id));
     const settings = state?.settings ?? {
       ...DEFAULT_SETTINGS,
       downloadDirectory: deps.defaultDirectory,
@@ -425,6 +437,7 @@ export class DownloadManager {
       settings,
       state?.magnets ?? [],
       state?.bundles ?? [],
+      groups,
     );
     manager.#schedule();
     // A magnet waited for when the engine stopped is waited for again, never sent again.
@@ -441,6 +454,7 @@ export class DownloadManager {
       downloads: this.#records.map((record) => this.#view(record)),
       magnets: this.#magnets.map((record) => this.#magnetView(record)),
       bundles: this.#bundles.map((record) => this.#bundleView(record)),
+      groups: this.#groups.map(({ id, name }) => ({ id, name })),
       watchClipboard: this.#settings.watchClipboard,
       connectedServices: [...(this.#deps.services?.connected() ?? [])],
       codeConnectFailed: this.#deps.services?.codeConnectFailed() ?? null,
@@ -704,11 +718,55 @@ export class DownloadManager {
     return this.#view(record);
   }
 
+  // Every listed one that can pause is Paused in one change, the running ones too, before they
+  // stop; a download that moved on, or left, is passed over (#214).
+  pauseMany(ids: readonly string[]): Promise<number> {
+    const listed = this.#listed(ids).filter((record) => canPause(record.status));
+    if (listed.length === 0) return Promise.resolve(0);
+    return this.#holding(async () => {
+      for (const record of listed) record.status = DownloadStatus.Paused;
+      const stops = listed.flatMap((record) => {
+        const running = this.#running.get(record.id);
+        return running === undefined ? [] : [this.#stop(running, StopIntent.Pause)];
+      });
+      this.#changed();
+      await Promise.all(stops);
+      return listed.length;
+    });
+  }
+
   resume(id: string): Download {
     const record = this.#record(id);
     if (!canResume(record.status)) {
       throw new ManagerError(ManagerRefusal.Conflict, 'Only a paused or failed download resumes.');
     }
+    this.#requeue(record);
+    this.#changed();
+    this.#schedule();
+    return this.#view(record);
+  }
+
+  resumeMany(ids: readonly string[]): number {
+    return this.#requeueAll(
+      this.#listed(ids).filter((record) => record.status === DownloadStatus.Paused),
+    );
+  }
+
+  retryMany(ids: readonly string[]): number {
+    return this.#requeueAll(
+      this.#listed(ids).filter((record) => record.status === DownloadStatus.Failed),
+    );
+  }
+
+  #requeueAll(records: readonly DownloadRecord[]): number {
+    if (records.length === 0) return 0;
+    for (const record of records) this.#requeue(record);
+    this.#changed();
+    this.#schedule();
+    return records.length;
+  }
+
+  #requeue(record: DownloadRecord): void {
     // A link a service or a site gave does not last: after a failure another is asked for.
     if (record.status === DownloadStatus.Failed) {
       record.unlockedUrl = null;
@@ -717,33 +775,80 @@ export class DownloadManager {
     record.status = DownloadStatus.Queued;
     record.failure = null;
     record.failureStatus = null;
-    this.#changed();
-    this.#schedule();
-    return this.#view(record);
   }
 
-  // The unfinished bytes always go; the finished file only when asked.
-  async remove(id: string, deleteFile: boolean): Promise<void> {
+  // The unfinished bytes go; a finished file never does (the owner, #214).
+  async remove(id: string): Promise<void> {
     const record = this.#record(id);
     this.#forgetTitle(record);
     const running = this.#running.get(id);
     if (running !== undefined) await this.#stop(running, StopIntent.Remove);
-    if (record.named) {
-      if (record.status !== DownloadStatus.Completed) {
-        await rm(partPathOf(record), { force: true });
-        // A stream's pieces, and a pair's picture and sound, kept beside its part file.
-        await rm(piecesOf(partPathOf(record)), { recursive: true, force: true });
-        await this.#removePair(record);
-      } else if (deleteFile) {
-        await rm(join(record.directory, record.fileName), { force: true });
-      }
-    }
+    await this.#throwAway(record);
     // Read after the waits: "Clear completed", or a second removal, may have taken it meanwhile.
     const at = this.#records.indexOf(record);
     if (at === -1) return;
     this.#records.splice(at, 1);
+    this.#forgetEmptyGroups();
     this.#changed();
     this.#schedule();
+  }
+
+  // Every listed one leaves in one change, its unfinished bytes thrown away; one whose bytes could
+  // not be stays, and the first such error is thrown once the others have left (#214).
+  removeMany(ids: readonly string[]): Promise<{ count: number; unfinished: number }> {
+    const listed = this.#listed(ids);
+    if (listed.length === 0) return Promise.resolve({ count: 0, unfinished: 0 });
+    return this.#holding(async () => {
+      for (const record of listed) this.#forgetTitle(record);
+      await Promise.all(
+        listed.flatMap((record) => {
+          const running = this.#running.get(record.id);
+          return running === undefined ? [] : [this.#stop(running, StopIntent.Remove)];
+        }),
+      );
+      const thrown = await Promise.allSettled(listed.map((record) => this.#throwAway(record)));
+      // Read after the waits: "Clear completed", or another removal, may have taken some meanwhile.
+      const present = new Set(this.#records);
+      const leaving = new Set(
+        listed.filter((record, at) => thrown[at]?.status === 'fulfilled' && present.has(record)),
+      );
+      const unfinished = [...leaving].filter((record) => isUnfinished(record.status)).length;
+      if (leaving.size > 0) {
+        const kept = this.#records.filter((record) => !leaving.has(record));
+        this.#records.splice(0, this.#records.length, ...kept);
+        this.#forgetEmptyGroups();
+        this.#changed();
+      }
+      const refused = thrown.find((result) => result.status === 'rejected');
+      if (refused !== undefined) throw refused.reason;
+      return { count: leaving.size, unfinished };
+    });
+  }
+
+  #listed(ids: readonly string[]): DownloadRecord[] {
+    const wanted = new Set(ids);
+    return this.#records.filter((record) => wanted.has(record.id));
+  }
+
+  // What a removal throws away: a download's unfinished bytes, never a finished file.
+  async #throwAway(record: DownloadRecord): Promise<void> {
+    if (!record.named || record.status === DownloadStatus.Completed) return;
+    await rm(partPathOf(record), { force: true });
+    // A stream's pieces, and a pair's picture and sound, kept beside its part file.
+    await rm(piecesOf(partPathOf(record)), { recursive: true, force: true });
+    await this.#removePair(record);
+  }
+
+  // While a request stops downloads, the queue starts none: each stopped run ends by scheduling,
+  // which would start the next listed one, and ask a service to unlock it, mid-request.
+  async #holding<T>(work: () => Promise<T>): Promise<T> {
+    this.#held += 1;
+    try {
+      return await work();
+    } finally {
+      this.#held -= 1;
+      if (this.#held === 0) this.#schedule();
+    }
   }
 
   // Every finished download leaves the list at once, its file kept, in one change and one save
@@ -752,7 +857,29 @@ export class DownloadManager {
     const kept = this.#records.filter((record) => record.status !== DownloadStatus.Completed);
     if (kept.length === this.#records.length) return;
     this.#records.splice(0, this.#records.length, ...kept);
+    this.#forgetEmptyGroups();
     this.#changed();
+  }
+
+  // The files of one link that opened into several, in the folder made for them (#214). Made once
+  // the files are, so that their ids come first; each paste its own, though two may share a folder.
+  #newGroup(name: string, directory: string, files: readonly DownloadRecord[]): void {
+    const group = { id: (this.#deps.newId ?? randomUUID)(), name, directory };
+    this.#groups.push(group);
+    for (const file of files) file.group = group.id;
+  }
+
+  // Where a group's files are, for main to open (#214).
+  groupFolder(id: string): string {
+    const group = this.#groups.find((candidate) => candidate.id === id);
+    if (group === undefined) throw new ManagerError(ManagerRefusal.NotFound, 'No such group.');
+    return group.directory;
+  }
+
+  // A group leaves the list with its last file.
+  #forgetEmptyGroups(): void {
+    const named = new Set(this.#records.map((record) => record.group));
+    this.#groups = this.#groups.filter((group) => named.has(group.id));
   }
 
   settings(): Settings {
@@ -906,12 +1033,10 @@ export class DownloadManager {
     // Its folder, or the first free one beside it when a file of its name stands there: a folder of
     // that name is the magnet's to share, as its files take free names inside it.
     const [own = FALLBACK_FILE_NAME] = magnetFolders(record.name, []);
-    const root = alone
-      ? record.directory
-      : join(
-          record.directory,
-          uniqueFileName(own, (candidate) => isFileThere(join(record.directory, candidate))),
-        );
+    const folder = alone
+      ? null
+      : uniqueFileName(own, (candidate) => isFileThere(join(record.directory, candidate)));
+    const root = folder === null ? record.directory : join(record.directory, folder);
     const added = files.map((file) => {
       const download = this.#newRecord(file.link, null, DownloadStatus.Queued);
       download.via = IntegrationId.AllDebrid;
@@ -921,6 +1046,7 @@ export class DownloadManager {
       download.nameKept = true;
       return download;
     });
+    if (folder !== null) this.#newGroup(folder, root, added);
     this.#records.push(...added);
     this.#deps.logger.info('magnet_ready', { files: added.length });
     this.#changed();
@@ -1036,14 +1162,10 @@ export class DownloadManager {
     this.#bundles = this.#bundles.filter((other) => other !== record);
     // Its folder, or the first free one beside it when a file of its name stands there: a folder
     // of that name is shared, as the files take free names inside it.
-    const root = inFolder
-      ? join(
-          record.directory,
-          uniqueFileName(record.name, (candidate) =>
-            isFileThere(join(record.directory, candidate)),
-          ),
-        )
-      : record.directory;
+    const folder = inFolder
+      ? uniqueFileName(record.name, (candidate) => isFileThere(join(record.directory, candidate)))
+      : null;
+    const root = folder === null ? record.directory : join(record.directory, folder);
     const added = files.map((file) => {
       const download = this.#newRecord(file.link, null, DownloadStatus.Queued);
       download.via = IntegrationId.AllDebrid;
@@ -1054,6 +1176,7 @@ export class DownloadManager {
       }
       return download;
     });
+    if (folder !== null) this.#newGroup(folder, root, added);
     this.#records.push(...added);
     this.#changed();
     this.#schedule();
@@ -1129,6 +1252,7 @@ export class DownloadManager {
       joinRefused: false,
       timeline: null,
       nameKept: false,
+      group: null,
       createdAt: new Date(this.#now()).toISOString(),
       completedAt: null,
     };
@@ -1190,6 +1314,7 @@ export class DownloadManager {
       via: record.via,
       media: record.video?.media ?? null,
       timeline: progress.timeline,
+      group: record.group,
       createdAt: record.createdAt,
       completedAt: record.completedAt,
     };
@@ -1216,6 +1341,7 @@ export class DownloadManager {
         downloads: this.#records,
         magnets: this.#magnets,
         bundles: this.#bundles,
+        groups: this.#groups,
       });
     } catch (error) {
       this.#deps.logger.error('state_not_saved', { error: describeFailure(error) });
@@ -1223,7 +1349,7 @@ export class DownloadManager {
   }
 
   #schedule(): void {
-    if (this.#closed) return;
+    if (this.#closed || this.#held > 0) return;
     for (const id of nextToStart(this.#records, this.#settings.maxConcurrentDownloads)) {
       this.#start(this.#record(id));
     }
@@ -1428,9 +1554,10 @@ export class DownloadManager {
     const folder = uniqueFileName(sanitizeFileName(album.name), (candidate) =>
       isFileThere(join(record.directory, candidate)),
     );
+    const root = join(record.directory, folder);
     const files = album.files.map((file) => {
       const download = this.#newRecord(file.url, null, DownloadStatus.Queued);
-      download.directory = join(record.directory, folder);
+      download.directory = root;
       const named = file.name === undefined ? undefined : fileNameFromHost(file.name);
       if (named !== undefined) {
         download.fileName = named;
@@ -1438,6 +1565,8 @@ export class DownloadManager {
       }
       return download;
     });
+    // An album of one file is a plain row, its file still in the album's folder (the owner, #214).
+    if (files.length >= 2) this.#newGroup(folder, root, files);
     this.#records.splice(this.#records.indexOf(record), 1, ...files);
     // How many, never which: an album is a person's.
     this.#deps.logger.info('album_read', { files: files.length });

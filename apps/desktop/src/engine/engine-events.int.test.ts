@@ -24,13 +24,14 @@ function aDownload(id: string, status: string) {
     via: null,
     media: null,
     timeline: null,
+    group: null,
     createdAt: '2026-11-20T10:00:00.000Z',
     completedAt: null,
   };
 }
 
 const snapshot = (...downloads: unknown[]) =>
-  `event: snapshot\ndata: ${JSON.stringify({ downloads, magnets: [], bundles: [], watchClipboard: false, connectedServices: [], codeConnectFailed: null })}\n\n`;
+  `event: snapshot\ndata: ${JSON.stringify({ downloads, magnets: [], bundles: [], groups: [], watchClipboard: false, connectedServices: [], codeConnectFailed: null })}\n\n`;
 
 // What the follower logged, with the reason it gave.
 function aLog() {

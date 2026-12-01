@@ -9,12 +9,14 @@ import {
 import { z } from 'zod';
 import { codeConnectFailedSchema, IntegrationCodeFailure, IntegrationId } from './integrations.ts';
 import { bundleSchema } from './bundles.ts';
+import { groupSchema } from './groups.ts';
 import { httpUrl, magnetUri } from './links.ts';
 import { magnetSchema } from './magnets.ts';
 import { Theme } from './theme.ts';
 
 export { API_PREFIX, DEFAULT_API_PORT } from './endpoint.ts';
 export * from './bundles.ts';
+export * from './groups.ts';
 export * from './integrations.ts';
 export * from './magnets.ts';
 
@@ -90,6 +92,8 @@ export const downloadSchema = z.object({
   // A video fetched as the pieces of a stream: how long it lasts and how far it is, in
   // milliseconds, each piece a segment of that line — its size in bytes is not known before.
   timeline: timelineSchema.nullable(),
+  // The id of the group of files its link opened into (#214); null for a download added alone.
+  group: z.string().nullable(),
   createdAt: z.string(),
   completedAt: z.string().nullable(),
 });
@@ -105,6 +109,21 @@ export const addDownloadsSchema = z.object({
   referrer: httpUrl.optional(),
 });
 export type AddDownloads = z.infer<typeof addDownloadsSchema>;
+
+// Downloads acted on in one request (#214). No upper bound: the same requests act on the whole
+// list (#411), which has none, and a bound would split one request into several.
+export const downloadIdsSchema = z.object({ ids: z.array(z.string().min(1)).min(1) });
+export type DownloadIds = z.infer<typeof downloadIdsSchema>;
+
+// How many of the listed downloads were acted on: one that moved on, or left, is passed over.
+export const downloadsActedSchema = z.object({ count: z.number().int().nonnegative() });
+export type DownloadsActed = z.infer<typeof downloadsActedSchema>;
+
+// And how many of those that left were unfinished, their bytes thrown away.
+export const downloadsRemovedSchema = downloadsActedSchema.extend({
+  unfinished: z.number().int().nonnegative(),
+});
+export type DownloadsRemoved = z.infer<typeof downloadsRemovedSchema>;
 
 // Magnets pasted into the page, for the connected service to fetch (#137).
 export const addMagnetsSchema = z.object({
@@ -125,6 +144,9 @@ export const snapshotSchema = z.object({
   magnets: z.array(magnetSchema),
   // The links that open into several files, until the person starts the ones they chose (#181).
   bundles: z.array(bundleSchema),
+  // One for each group with a file in the list, named after its folder (#214). No path: main asks
+  // the engine for a group's folder.
+  groups: z.array(groupSchema),
   // Whether main reads the clipboard: main follows the engine's events, and hears the switch
   // there the moment it changes, whoever changed it.
   watchClipboard: z.boolean(),

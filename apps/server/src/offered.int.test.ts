@@ -246,7 +246,7 @@ describe('links offered from the clipboard', () => {
     const downloads = await open();
     const [ready] = await downloads.offer([at('a.zip')]);
 
-    await downloads.remove(ready!.id, false);
+    await downloads.remove(ready!.id);
 
     expect(downloads.snapshot().downloads).toEqual([]);
   });

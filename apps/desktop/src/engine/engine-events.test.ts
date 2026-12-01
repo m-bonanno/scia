@@ -24,13 +24,14 @@ function aDownload(id: string, status: string) {
     via: null,
     media: null,
     timeline: null,
+    group: null,
     createdAt: '2026-11-20T10:00:00.000Z',
     completedAt: null,
   };
 }
 
 const snapshot = (...downloads: unknown[]) =>
-  `event: snapshot\ndata: ${JSON.stringify({ downloads, magnets: [], bundles: [], watchClipboard: false, connectedServices: [], codeConnectFailed: null })}\n\n`;
+  `event: snapshot\ndata: ${JSON.stringify({ downloads, magnets: [], bundles: [], groups: [], watchClipboard: false, connectedServices: [], codeConnectFailed: null })}\n\n`;
 
 // An answer of the engine whose body the spec writes piece by piece, and ends when it likes.
 function aStream() {
@@ -201,7 +202,7 @@ describe('followDownloads', () => {
 
     stream.say(snapshot(aDownload('a', 'ready')));
     stream.say(
-      `event: snapshot\ndata: ${JSON.stringify({ downloads: [], magnets: [], bundles: [], watchClipboard: true, connectedServices: [], codeConnectFailed: null })}\n\n`,
+      `event: snapshot\ndata: ${JSON.stringify({ downloads: [], magnets: [], bundles: [], groups: [], watchClipboard: true, connectedServices: [], codeConnectFailed: null })}\n\n`,
     );
     await vi.waitFor(() => {
       expect(follow.watching).toEqual([false, true]);
@@ -217,7 +218,7 @@ describe('followDownloads', () => {
 
     stream.say(snapshot(aDownload('a', 'ready')));
     stream.say(
-      `event: snapshot\ndata: ${JSON.stringify({ downloads: [], magnets: [], bundles: [], watchClipboard: false, connectedServices: ['alldebrid'], codeConnectFailed: null })}\n\n`,
+      `event: snapshot\ndata: ${JSON.stringify({ downloads: [], magnets: [], bundles: [], groups: [], watchClipboard: false, connectedServices: ['alldebrid'], codeConnectFailed: null })}\n\n`,
     );
     await vi.waitFor(() => {
       expect(follow.connected).toEqual([[], ['alldebrid']]);

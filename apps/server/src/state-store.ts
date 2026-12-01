@@ -84,6 +84,8 @@ export const recordSchema = z.object({
   timeline: timelineSchema.nullable().catch(null),
   // A file of a magnet (#137): its name is the magnet's, not the one its link's host gives.
   nameKept: z.boolean().catch(false),
+  // The group of files its link opened into (#214). A state written before groups has none.
+  group: z.string().nullable().catch(null),
   createdAt: z.string(),
   completedAt: z.string().nullable(),
 });
@@ -142,6 +144,15 @@ export const bundleRecordSchema = z.object({
 });
 export type BundleRecord = z.infer<typeof bundleRecordSchema>;
 
+// The files one link opened into (#214). Its folder is kept because a magnet's files can sit in
+// sub-folders of it, so no download's `directory` is the group's.
+export const groupRecordSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  directory: z.string(),
+});
+export type GroupRecord = z.infer<typeof groupRecordSchema>;
+
 // A setting added after a state was written is read with its default, and so is one whose
 // stored value the bounds of today refuse: the file loads with its downloads, it is not set
 // aside as unreadable for one setting.
@@ -161,6 +172,9 @@ export const stateSchema = z.object({
   magnets: z.array(magnetRecordSchema).catch([]),
   // Likewise of the links that open into several files (#181).
   bundles: z.array(bundleRecordSchema).catch([]),
+  // Likewise of the groups of files (#214): one a later version cannot read loses its groups,
+  // never its downloads.
+  groups: z.array(groupRecordSchema).catch([]),
 });
 export type PersistedState = z.infer<typeof stateSchema>;
 

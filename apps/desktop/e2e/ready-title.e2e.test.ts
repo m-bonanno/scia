@@ -52,6 +52,7 @@ async function readyRows(
         fromPage: false,
         timeline: null,
         nameKept: false,
+        group: null,
         createdAt: `2026-11-23T10:00:0${String(index)}.000Z`,
         completedAt: null,
       })),

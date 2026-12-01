@@ -242,7 +242,7 @@ export function App(): ReactNode {
         api.resume(id).catch(report);
       },
       remove: (id) => {
-        api.remove(id, false).catch(report);
+        api.remove(id).catch(report);
       },
       reveal:
         shell === undefined
