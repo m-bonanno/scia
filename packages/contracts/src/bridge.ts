@@ -3,6 +3,7 @@
 export const BridgeChannel = {
   RevealDownload: 'downloads.reveal',
   OpenDownload: 'downloads.open',
+  OpenGroupFolder: 'groups.openFolder',
   ChooseDownloadFolder: 'settings.chooseDownloadFolder',
   ThemeChanged: 'settings.themeChanged',
   // The version of an update the next quit would install, or none.

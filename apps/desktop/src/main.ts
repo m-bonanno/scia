@@ -24,7 +24,7 @@ import {
 } from './engine/connected-services.ts';
 import { activityOf, downloadActivity, unfinished } from './engine/download-activity.ts';
 import { chooseDownloadFolder, oneAtATime } from './engine/download-folder.ts';
-import { completedDownloadPath } from './engine/download-location.ts';
+import { completedDownloadPath, groupFolderPath } from './engine/download-location.ts';
 import { codePageAddress } from './engine/integration-code.ts';
 import { EndedBatch } from './engine/ended-batch.ts';
 import { type Ended, EndedDownloads, Ending } from './engine/ended-downloads.ts';
@@ -576,6 +576,12 @@ async function boot(): Promise<void> {
   window.answer(BridgeChannel.OpenDownload, async (id) => {
     const failure = await shell.openPath(
       await completedDownloadPath(id, engine(), ENGINE_ANSWER_LIMIT_MS),
+    );
+    if (failure !== '') throw new Error(failure);
+  });
+  window.answer(BridgeChannel.OpenGroupFolder, async (id) => {
+    const failure = await shell.openPath(
+      await groupFolderPath(id, engine(), ENGINE_ANSWER_LIMIT_MS),
     );
     if (failure !== '') throw new Error(failure);
   });

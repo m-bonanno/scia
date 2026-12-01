@@ -104,6 +104,7 @@ describe('App', () => {
       platform: 'win32',
       revealDownload: vi.fn(async () => undefined),
       openDownload,
+      openGroupFolder: vi.fn(async () => undefined),
       chooseDownloadFolder: vi.fn(async () => 'kept'),
       themeChanged: vi.fn(async () => undefined),
       updateOffered: vi.fn(async () => null),
@@ -455,6 +456,7 @@ describe('App', () => {
       openDownload: vi.fn(async () => {
         throw new Error('not there');
       }),
+      openGroupFolder: vi.fn(async () => undefined),
       chooseDownloadFolder: vi.fn(async () => 'kept'),
       themeChanged: vi.fn(async () => undefined),
       updateOffered: vi.fn(async () => null),
@@ -1865,6 +1867,7 @@ describe('App, its version and an update', () => {
       platform: 'win32',
       revealDownload: vi.fn(async () => undefined),
       openDownload: vi.fn(async () => undefined),
+      openGroupFolder: vi.fn(async () => undefined),
       chooseDownloadFolder: vi.fn(async () => 'kept'),
       themeChanged: vi.fn(async () => undefined),
       updateOffered: vi.fn(async (): Promise<unknown> => null),

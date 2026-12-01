@@ -676,6 +676,7 @@ describe('IntegrationsSection', () => {
         platform: 'win32',
         revealDownload: vi.fn(async () => undefined),
         openDownload: vi.fn(async () => undefined),
+        openGroupFolder: vi.fn(async () => undefined),
         chooseDownloadFolder: vi.fn(async () => undefined),
         themeChanged: vi.fn(async () => undefined),
         openCodePage,
