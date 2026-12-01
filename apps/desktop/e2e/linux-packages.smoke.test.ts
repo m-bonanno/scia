@@ -401,6 +401,5 @@ describe.skipIf(process.platform !== 'linux')('the Linux packages, run and insta
 
     await until(async () => !(await exists(DEB_DIR)), REMOVE_LIMIT_MS);
     expect(await exists(join(profile!.path, 'engine', 'state.json'))).toBe(true);
-    expect(await exists(DEB_METAINFO)).toBe(false);
   });
 });

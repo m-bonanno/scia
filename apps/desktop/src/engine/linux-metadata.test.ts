@@ -79,6 +79,9 @@ describe('what a software centre shows for Scia on Linux', () => {
     expect(builderConfig).not.toMatch(/syncDesktopName/);
     expect(element('launchable')).toBe(`${executableName}.desktop`);
     expect(element('pkgname')).toBe(executableName);
+    // The icon the .deb installs in hicolor, by the desktop entry's name; and an app, not a library.
+    expect(element('icon')).toBe(executableName);
+    expect(/<component type="([^"]+)">/.exec(metainfo)?.[1]).toBe('desktop-application');
   });
 
   it('names one developer, the one the packages name', () => {
