@@ -112,9 +112,9 @@ describe('groupLine', () => {
     ).toMatch(/^0\/2 · 110\sMB · 2\.0\sMB\/s$/);
   });
 
-  it('says a group waits when nothing runs and some files are queued', () => {
+  it('says a group waits when nothing runs and some files are queued, after its exceptions', () => {
     expect(lineOf([completed(), queued(), paused(), failed()])).toBe(
-      '1/4 · Queued · 1 paused · 1 failed',
+      '1/4 · 1 paused · 1 failed · Queued',
     );
   });
 
@@ -137,12 +137,19 @@ describe('groupLine', () => {
     );
   });
 
-  it('says the failure every failed file shares, on a line that wraps', () => {
-    const line = groupLine([completed(), failed(), failed()]);
+  it('says why the one failed file failed, on a line that wraps', () => {
+    const line = groupLine([completed(), completed(), failed()]);
     expect(line.parts).toEqual([
-      { kind: 'count', done: 1, of: 3 },
-      { kind: 'failed', text: '2 failed. The file is no longer at this address.' },
+      { kind: 'count', done: 2, of: 3 },
+      { kind: 'failed', text: '1 failed. The file is no longer at this address.' },
     ]);
+    expect(line.wraps).toBe(true);
+  });
+
+  // A file's sentence speaks of one file: said of two, it is false.
+  it('counts the failed files alone when two or more failed, even for one cause', () => {
+    const line = groupLine([completed(), failed(), failed()]);
+    expect(line.parts.map(partText).join(SEPARATOR)).toBe('1/3 · 2 failed.');
     expect(line.wraps).toBe(true);
   });
 
@@ -152,8 +159,9 @@ describe('groupLine', () => {
     expect(line.wraps).toBe(true);
   });
 
-  it('says every file failed, and why when they share it', () => {
-    expect(lineOf([failed(), failed()])).toBe('2 failed. The file is no longer at this address.');
+  it('says every file failed, and why only when one did', () => {
+    expect(lineOf([failed()])).toBe('1 failed. The file is no longer at this address.');
+    expect(lineOf([failed(), failed()])).toBe('2 failed.');
     expect(lineOf([failed(), failed({ failureStatus: 403 })])).toBe('2 failed.');
   });
 

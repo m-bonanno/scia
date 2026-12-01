@@ -40,12 +40,6 @@ function serviceOf(files: readonly Download[]): string | undefined {
   return SERVICE_NAME[via];
 }
 
-// What a failed file's row would say, when every failed file would say the same.
-function sharedFailure(failed: readonly Download[]): string | undefined {
-  const sentences = new Set(failed.map(statusLine));
-  return sentences.size === 1 ? [...sentences][0] : undefined;
-}
-
 // The state of a link's files in one line: how many are done, then what the rest are doing.
 // Nothing is guessed: with a size not known, no percent, no total and no time left.
 export function groupLine(files: readonly Download[]): GroupLine {
@@ -98,12 +92,14 @@ export function groupLine(files: readonly Download[]): GroupLine {
     return { parts: [count, ...others, ...measured, ...via], wraps: false };
   }
 
-  if (queued > 0) return { parts: [count, text('Queued'), ...others], wraps: false };
+  if (queued > 0) return { parts: [count, ...others, text('Queued')], wraps: false };
 
   // The failed files of a paused group are told by its "Retry N failed".
   if (paused > 0) return { parts: [text('Paused'), count, text(progress), ...via], wraps: false };
 
-  const sentence = sharedFailure(failedFiles);
+  // A file's row speaks of one file, so it is said for the group only when one file failed.
+  const [only] = failedFiles;
+  const sentence = failed === 1 && only !== undefined ? statusLine(only) : undefined;
   const failure: LinePart = {
     kind: 'failed',
     text: [`${formatCount(failed)} failed.`, ...(sentence === undefined ? [] : [sentence])].join(
