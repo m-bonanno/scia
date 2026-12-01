@@ -108,4 +108,8 @@ deb:
   # The AppStream metainfo a software centre reads for the name, icon and developer (#434). The
   # path is relative to apps/desktop, where every packaging run starts (fpm's own directory).
   fpm:
+    # electron-builder hands fpm the synopsis and the description joined by a newline and a
+    # space, and fpm indents every line after the first once more: the description began with a
+    # space in COSMIC's installer (#434). The last --description fpm is given wins.
+    - "--description=A download manager: any link, over several connections, resumable\nPaste a link, and Scia fetches it over several connections, resumes it if it breaks, and asks nothing else of you."
     - build/linux/app.scia.desktop.metainfo.xml=/usr/share/metainfo/app.scia.desktop.metainfo.xml

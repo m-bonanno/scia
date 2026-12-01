@@ -369,11 +369,13 @@ describe.skipIf(process.platform !== 'linux')('the Linux packages, run and insta
   it('gives a software centre the name, the words and the section of Scia', async () => {
     const committed = await readFile(METAINFO);
     const summary = /<summary>([^<]+)<\/summary>/.exec(committed.toString('utf8'))?.[1];
+    const words = /<p>([^<]+)<\/p>/.exec(committed.toString('utf8'))?.[1];
     const { stdout } = await run('dpkg-query', ['-W', '-f=${Section}\n${Description}', 'scia']);
-    const [section, synopsis] = stdout.split('\n');
+    const [section, synopsis, description] = stdout.split('\n');
 
     expect(section).toBe('net');
     expect(synopsis).toBe(summary);
+    expect(description).toBe(` ${words}`);
     expect(Buffer.compare(await readFile(DEB_METAINFO), committed)).toBe(0);
   });
 

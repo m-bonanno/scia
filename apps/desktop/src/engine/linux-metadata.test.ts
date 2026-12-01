@@ -43,6 +43,17 @@ describe('what a software centre shows for Scia on Linux', () => {
     }
   });
 
+  // fpm indents every line after the first, and electron-builder's own join adds a space more:
+  // the .deb is given the description again, joined by a plain newline (#434).
+  it('hands fpm the description with no space before its second line', () => {
+    const given = /^\s+- "--description=(.+)"$/m.exec(deb)?.[1];
+
+    // YAML's escape for a newline, which fpm reads as one.
+    const newline = String.raw`\n`;
+
+    expect(given).toBe([synopsis, description].join(newline));
+  });
+
   it('files the .deb under a Debian section', () => {
     expect(field(deb, 'packageCategory')).toBe('net');
   });
