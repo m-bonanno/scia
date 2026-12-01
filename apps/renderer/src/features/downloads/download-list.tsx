@@ -109,6 +109,11 @@ function edgeDepth(y: number, area: DOMRect): number {
   return 0;
 }
 
+// A point held a pixel inside the edges given.
+function held(at: number, low: number, high: number): number {
+  return Math.min(Math.max(at, low + 1), high - 1);
+}
+
 interface Drag {
   // Where the range starts, what it is added to, and the row it last reached.
   readonly from: string;
@@ -234,13 +239,14 @@ export function DownloadList({
     if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)))
       setInControl(false);
   };
-  // The row under the pointer, held inside the area the list scrolls in: beyond its edge, the row
-  // at that edge.
+  // The row under the pointer, held inside the area the list scrolls in and beside the list's
+  // cards: beyond an edge, the row at that edge.
   const reach = (drag: Drag) => {
     const area = scroller.current?.getBoundingClientRect();
-    const y =
-      area === undefined ? drag.y : Math.min(Math.max(drag.y, area.top + 1), area.bottom - 1);
-    const key = document.elementFromPoint(drag.x, y)?.closest<HTMLElement>(ROW)?.dataset.row;
+    const list = grid.current?.getBoundingClientRect();
+    const y = area === undefined ? drag.y : held(drag.y, area.top, area.bottom);
+    const x = list === undefined ? drag.x : held(drag.x, list.left, list.right);
+    const key = document.elementFromPoint(x, y)?.closest<HTMLElement>(ROW)?.dataset.row;
     if (key === undefined || key === drag.at) return;
     drag.at = key;
     latest.current.drag(drag.from, key, drag.base);

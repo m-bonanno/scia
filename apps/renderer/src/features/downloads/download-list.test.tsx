@@ -1093,7 +1093,7 @@ describe('DownloadList', () => {
       // Nothing beyond the area the list scrolls in, where a spec puts one, is a row.
       Object.defineProperty(document, 'elementFromPoint', {
         configurable: true,
-        value: (_x: number, y: number) => (y < 0 || y > 300 ? null : under),
+        value: (x: number, y: number) => (x > 400 || y < 0 || y > 300 ? null : under),
       });
     });
     afterEach(() => {
@@ -1276,6 +1276,21 @@ describe('DownloadList', () => {
         'pointermove',
         'pointerup',
       ]);
+    });
+
+    it('reaches the row beside the pointer when a drag leaves the list at its side', () => {
+      render(<Selecting downloads={plainRows} />);
+      vi.spyOn(
+        screen.getByRole('treegrid', { name: 'Downloads' }),
+        'getBoundingClientRect',
+      ).mockReturnValue(DOMRect.fromRect({ x: 0, y: 0, width: 400, height: 300 }));
+
+      press(rowOf('download:p1'), { clientX: 200, clientY: 50 });
+      pointerOver('download:p3');
+      // Over the account's panel, beside the list.
+      fireEvent.pointerMove(rowOf('download:p3'), { buttons: 1, clientX: 600, clientY: 150 });
+
+      expect(selectedRows()).toEqual(['download:p1', 'download:p2', 'download:p3']);
     });
 
     it('scrolls the list while a drag holds the pointer by its edge, selecting the rows it reaches', () => {
