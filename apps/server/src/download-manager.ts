@@ -808,10 +808,9 @@ export class DownloadManager {
       );
       const thrown = await Promise.allSettled(listed.map((record) => this.#throwAway(record)));
       // Read after the waits: "Clear completed", or another removal, may have taken some meanwhile.
+      const present = new Set(this.#records);
       const leaving = new Set(
-        listed.filter(
-          (record, at) => thrown[at]?.status === 'fulfilled' && this.#records.includes(record),
-        ),
+        listed.filter((record, at) => thrown[at]?.status === 'fulfilled' && present.has(record)),
       );
       const unfinished = [...leaving].filter((record) => isUnfinished(record.status)).length;
       if (leaving.size > 0) {

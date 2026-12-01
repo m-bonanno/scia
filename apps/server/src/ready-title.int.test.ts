@@ -285,6 +285,20 @@ describe('the title of a video’s page added ready (#285)', () => {
     expect(await closed(downloads)).not.toContain('Gone');
   });
 
+  it('stops the title of a row removed with others in one request (#214)', async () => {
+    const { reader, titles } = aReader();
+    const downloads = await open({ pageReader: reader });
+    const [page] = await downloads.offer([pageOf('g1')]);
+    expect(titles).toHaveLength(1);
+
+    expect(await downloads.removeMany([page!.id])).toEqual({ count: 1, unfinished: 0 });
+
+    expect(titles[0]?.signal.aborted).toBe(true);
+    titles[0]?.answer('Gone');
+    await Promise.resolve();
+    expect(await closed(downloads)).not.toContain('Gone');
+  });
+
   it('stops every title being read when the engine stops, and asks none of those waiting', async () => {
     // A reader that ends its read at the stop, which hands the turn on at once.
     const { reader, titles } = aReader(never, { hearsStop: true });

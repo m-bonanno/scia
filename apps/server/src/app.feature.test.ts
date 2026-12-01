@@ -397,7 +397,7 @@ describe('the engine API', () => {
       await call('/downloads', {
         method: 'POST',
         token: APP_TOKEN,
-        body: JSON.stringify({ urls: ['https://example.com/a.zip'] }),
+        body: JSON.stringify({ urls: ['https://example.com/a.zip', 'https://example.com/b.zip'] }),
       });
       await manager.close();
       const statePath = join(folder.path, 'state.json');
@@ -407,7 +407,11 @@ describe('the engine API', () => {
         groups: unknown[];
       };
       state.downloads[0]!.group = 'g1';
-      state.groups = [{ id: 'g1', name: 'Course', directory }];
+      state.downloads[1]!.group = 'g2';
+      state.groups = [
+        { id: 'g1', name: 'Holidays', directory: join(folder.path, 'downloads', 'Holidays') },
+        { id: 'g2', name: 'Course', directory },
+      ];
       await writeFile(statePath, JSON.stringify(state));
       manager = await DownloadManager.open({
         source: silentSource,
@@ -417,7 +421,7 @@ describe('the engine API', () => {
       });
       app = appOf(manager);
 
-      const response = await call('/groups/g1/folder', { token: APP_TOKEN });
+      const response = await call('/groups/g2/folder', { token: APP_TOKEN });
 
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({ data: { directory } });

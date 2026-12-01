@@ -12,6 +12,7 @@ import {
   type DownloadsActed,
   type DownloadsRemoved,
   EVENTS_KEEP_ALIVE_MS,
+  type GroupFolder,
   type Health,
   isIntegrationId,
   offerLinksSchema,
@@ -192,9 +193,10 @@ export function createApp(deps: AppDeps): Hono {
   }
 
   // Main opens a group's folder by its id: the page never names a path (#214).
-  app.get(`${API_PREFIX}/groups/:id/folder`, (c) =>
-    c.json({ data: { directory: manager.groupFolder(c.req.param('id')) } }),
-  );
+  app.get(`${API_PREFIX}/groups/:id/folder`, (c) => {
+    const folder: GroupFolder = { directory: manager.groupFolder(c.req.param('id')) };
+    return c.json({ data: folder });
+  });
 
   // Magnets pasted into the page, for the connected service to fetch (#137; docs/adr/0014).
   app.post(`${API_PREFIX}/magnets`, async (c) => {

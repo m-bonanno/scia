@@ -1381,30 +1381,67 @@ describe('DownloadManager', () => {
         downloads.snapshot().downloads.map((download) => [download.id, download.status]),
       );
 
+    // Each save of `state.json`, as the statuses it held when it was asked for.
+    function watchedStore() {
+      const store = new JsonStateStore(join(folder.path, 'data', 'state.json'));
+      const saved: Record<string, DownloadStatus>[] = [];
+      return {
+        saved,
+        store: {
+          load: () => store.load(),
+          save: (state: PersistedState) => {
+            saved.push(
+              Object.fromEntries(state.downloads.map((download) => [download.id, download.status])),
+            );
+            return store.save(state);
+          },
+        },
+      };
+    }
+
+    // `nextChange` answers at once while a download runs, and waits for a change otherwise.
+    async function runsNothing(downloads: DownloadManager): Promise<boolean> {
+      const now = await downloads.nextChange(-1);
+      return (await Promise.race([downloads.nextChange(now), Promise.resolve(null)])) === null;
+    }
+
     it('pauses every listed one at once, and starts none of them while it stops the running one', async () => {
       const [running, first, second] = await Promise.all([
         host(UNFINISHED),
         host(UNFINISHED),
         host(UNFINISHED),
       ]);
-      const downloads = await openWithGroup([
-        { id: 'done', status: DownloadStatus.Completed, completedAt: '2026-11-30T10:01:00.000Z' },
-        { id: 'running', url: running.url },
-        { id: 'first', url: first.url },
-        { id: 'second', url: second.url },
-      ]);
+      const { store, saved } = watchedStore();
+      const downloads = await openWithGroup(
+        [
+          { id: 'done', status: DownloadStatus.Completed, completedAt: '2026-11-30T10:01:00.000Z' },
+          { id: 'running', url: running.url },
+          { id: 'first', url: first.url },
+          { id: 'second', url: second.url },
+        ],
+        { store },
+      );
       await until(() => downloads.find('running').downloadedBytes > 0);
+      const before = saved.length;
+
+      // None listed can pause: nothing changes, nothing is saved.
+      expect(await downloads.pauseMany(['nobody', 'done'])).toBe(0);
+      expect(saved.length).toBe(before);
 
       const asked = downloads.pauseMany(['nobody', 'done', 'running', 'first', 'second']);
 
       // One change: the page never sees one of them paused and the others still waiting.
-      expect(statusesOf(downloads)).toEqual({
+      const allPaused = {
         done: DownloadStatus.Completed,
         running: DownloadStatus.Paused,
         first: DownloadStatus.Paused,
         second: DownloadStatus.Paused,
-      });
+      };
+      expect(statusesOf(downloads)).toEqual(allPaused);
+      expect(saved.slice(before)).toEqual([allPaused]);
       expect(await asked).toBe(3);
+      // The running one has stopped, not only been said Paused.
+      expect(await runsNothing(downloads)).toBe(true);
       expect(statusesOf(downloads)).toEqual({
         done: DownloadStatus.Completed,
         running: DownloadStatus.Paused,
@@ -1418,17 +1455,21 @@ describe('DownloadManager', () => {
     it('resumes the paused ones and retries the failed ones, each passing over the other', async () => {
       const [one, two] = await Promise.all([host(UNFINISHED), host(UNFINISHED)]);
       const gone = await host({ status: 404 });
-      const downloads = await openWithGroup([
-        { id: 'one', url: one.url, status: DownloadStatus.Paused },
-        { id: 'two', url: two.url, status: DownloadStatus.Paused },
-        {
-          id: 'failed',
-          url: gone.url,
-          status: DownloadStatus.Failed,
-          failure: DownloadFailure.HttpStatus,
-          failureStatus: 404,
-        },
-      ]);
+      const { store, saved } = watchedStore();
+      const downloads = await openWithGroup(
+        [
+          { id: 'one', url: one.url, status: DownloadStatus.Paused },
+          { id: 'two', url: two.url, status: DownloadStatus.Paused },
+          {
+            id: 'failed',
+            url: gone.url,
+            status: DownloadStatus.Failed,
+            failure: DownloadFailure.HttpStatus,
+            failureStatus: 404,
+          },
+        ],
+        { store },
+      );
       const version = await downloads.nextChange(-1);
 
       // None listed moves on: nothing changes, nothing is saved.
@@ -1436,7 +1477,13 @@ describe('DownloadManager', () => {
       expect(downloads.retryMany(['one', 'two'])).toBe(0);
       expect(await downloads.nextChange(-1)).toBe(version);
 
+      const before = saved.length;
       expect(downloads.resumeMany(['one', 'two', 'failed'])).toBe(2);
+      expect(saved[before]).toEqual({
+        one: DownloadStatus.Queued,
+        two: DownloadStatus.Queued,
+        failed: DownloadStatus.Failed,
+      });
       expect(downloads.find('one').status).not.toBe(DownloadStatus.Paused);
       expect(downloads.find('two').status).not.toBe(DownloadStatus.Paused);
       expect(downloads.find('failed').status).toBe(DownloadStatus.Failed);
@@ -1446,6 +1493,53 @@ describe('DownloadManager', () => {
       expect(retried.status).not.toBe(DownloadStatus.Failed);
       expect(retried.failure).toBeNull();
       expect(retried.failureStatus).toBeNull();
+      // Requeued, they run: the first in line takes the queue's one turn.
+      await until(() => one.asked.length > 0);
+    });
+
+    it('lets the queue move once a pause or a removal has ended', async () => {
+      const [running, next, last] = await Promise.all([
+        host(UNFINISHED),
+        host(UNFINISHED),
+        host(UNFINISHED),
+      ]);
+      const downloads = await openWithGroup([
+        { id: 'running', url: running.url },
+        { id: 'next', url: next.url, group: null },
+        { id: 'last', url: last.url, group: null },
+      ]);
+      await until(() => downloads.find('running').downloadedBytes > 0);
+
+      await downloads.pauseMany(['running']);
+      await until(() => statusOf(downloads, 'next') === DownloadStatus.Downloading);
+
+      await downloads.removeMany(['next']);
+      await until(() => statusOf(downloads, 'last') === DownloadStatus.Downloading);
+    });
+
+    it('takes off the list, and counts, only what is still there after its waits, in one change saved', async () => {
+      const slow = await host(UNFINISHED);
+      const { store, saved } = watchedStore();
+      const downloads = await openWithGroup(
+        [
+          { id: 'running', url: slow.url },
+          { id: 'done', status: DownloadStatus.Completed, completedAt: '2026-11-30T10:01:00.000Z' },
+          { id: 'paused', status: DownloadStatus.Paused },
+          { id: 'kept', status: DownloadStatus.Paused, group: null },
+        ],
+        { store },
+      );
+      await until(() => downloads.find('running').downloadedBytes > 0);
+
+      const removing = downloads.removeMany(['running', 'done', 'paused']);
+      // While it stops the running one, "Clear completed" takes the finished one, and the paused
+      // one's own × takes it.
+      downloads.clearCompleted();
+      await downloads.remove('paused');
+
+      expect(await removing).toEqual({ count: 1, unfinished: 1 });
+      expect(downloads.snapshot().downloads.map((download) => download.id)).toEqual(['kept']);
+      expect(saved.at(-1)).toEqual({ kept: DownloadStatus.Paused });
     });
 
     it('removes every listed one in one change, keeps the finished file, and starts none of them meanwhile', async () => {
@@ -1546,6 +1640,11 @@ describe('DownloadManager', () => {
       expect(downloads.snapshot().downloads.map((download) => download.id)).toEqual(['stuck']);
       expect(downloads.snapshot().groups.map((group) => group.id)).toEqual(['course']);
       expect(existsSync(join(downloadsFolder, `thrown.bin${PART_SUFFIX}`))).toBe(false);
+
+      // None of them could leave: nothing changes.
+      const version = await downloads.nextChange(-1);
+      await expect(downloads.removeMany(['stuck'])).rejects.toThrow();
+      expect(await downloads.nextChange(-1)).toBe(version);
     });
   });
 

@@ -108,7 +108,6 @@ export function DownloadRow({ download, actions }: DownloadRowProps): ReactNode 
   const Icon = KIND_ICON[download.kind];
   const completed = status === DownloadStatus.Completed;
   const failed = status === DownloadStatus.Failed;
-  const ready = status === DownloadStatus.Ready;
   const main = MAIN[status];
   const program = download.kind === FileKind.Program;
   const { open, reveal } = actions;
@@ -182,9 +181,9 @@ export function DownloadRow({ download, actions }: DownloadRowProps): ReactNode 
             </IconButton>
           )}
           <ConfirmButton
-            label={completed ? 'Remove from list' : ready ? 'Remove' : 'Cancel and delete'}
-            // A finished download only leaves the list, and a ready one has nothing on the disk;
-            // an unfinished one loses its bytes.
+            label={
+              isUnfinished(status) ? 'Cancel and delete' : completed ? 'Remove from list' : 'Remove'
+            }
             confirmLabel={isUnfinished(status) ? 'Delete' : undefined}
             destructive
             onConfirm={() => {

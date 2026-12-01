@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 // The files one link opened into (#214) — a magnet of two files or more, the files chosen from a
-// file host's folder, a Bunkr album of two files or more — shown as one row.
+// file host's folder, a Bunkr album of two files or more — to be shown as one row (#214).
 export const groupSchema = z.object({
   id: z.string(),
   // Its folder's name.
