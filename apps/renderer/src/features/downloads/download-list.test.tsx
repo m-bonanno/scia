@@ -1,6 +1,6 @@
 import type { Bundle, Download, Group, Magnet } from '@scia/contracts';
 import { DownloadStatus } from '@scia/core';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -68,6 +68,79 @@ describe('DownloadList', () => {
     fireEvent.click(topCross(), { detail: 3 });
 
     expect(remove.mock.calls).toEqual([['one'], ['two'], ['three']]);
+  });
+
+  describe('as one tree grid, one Tab stop (#442)', () => {
+    const between = (ids: string[]) => (
+      <>
+        <button type="button">Before</button>
+        {listOf(ids.map(finished), [])}
+        <button type="button">After</button>
+      </>
+    );
+    const rowNamed = (name: string) => screen.getByRole('row', { name: new RegExp(`^${name}`) });
+
+    it('is a tree grid named Downloads', () => {
+      render(between(['one', 'two', 'three']));
+
+      expect(screen.getByRole('treegrid', { name: 'Downloads' })).toBeInTheDocument();
+    });
+
+    it('takes one Tab, on its first row', async () => {
+      render(between(['one', 'two', 'three']));
+      screen.getByRole('button', { name: 'Before' }).focus();
+
+      await userEvent.tab();
+      expect(rowNamed('one')).toHaveFocus();
+      await userEvent.tab();
+      expect(screen.getByRole('button', { name: 'After' })).toHaveFocus();
+    });
+
+    it('comes back with Shift+Tab to the row last focused', async () => {
+      render(between(['one', 'two', 'three']));
+      act(() => {
+        rowNamed('two').focus();
+      });
+
+      await userEvent.tab();
+      expect(screen.getByRole('button', { name: 'After' })).toHaveFocus();
+      await userEvent.tab({ shift: true });
+      expect(rowNamed('two')).toHaveFocus();
+    });
+
+    it('is left by Shift+Tab from a control of a row, not landing on that row', async () => {
+      render(between(['one', 'two', 'three']));
+      act(() => {
+        within(rowNamed('two')).getByRole('button', { name: 'Remove from list' }).focus();
+      });
+
+      await userEvent.tab({ shift: true });
+      expect(screen.getByRole('button', { name: 'Before' })).toHaveFocus();
+    });
+
+    it('gives the Tab stop to its first row when the row that held it left', async () => {
+      const { rerender } = render(between(['one', 'two', 'three']));
+      act(() => {
+        rowNamed('two').focus();
+      });
+      await userEvent.tab();
+
+      rerender(between(['one', 'three']));
+      await userEvent.tab({ shift: true });
+      expect(rowNamed('one')).toHaveFocus();
+    });
+
+    it('keeps a Tab stop when the row whose control held the focus left', async () => {
+      const { rerender } = render(between(['one', 'two', 'three']));
+      act(() => {
+        within(rowNamed('two')).getByRole('button', { name: 'Remove from list' }).focus();
+      });
+
+      rerender(between(['one', 'three']));
+      screen.getByRole('button', { name: 'Before' }).focus();
+      await userEvent.tab();
+      expect(rowNamed('one')).toHaveFocus();
+    });
   });
 
   describe('with a group of files (#214)', () => {

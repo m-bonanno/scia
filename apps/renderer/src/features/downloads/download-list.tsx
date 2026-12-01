@@ -1,6 +1,7 @@
 import type { Bundle, Magnet } from '@scia/contracts';
-import type { ReactNode } from 'react';
+import { type FocusEvent, type ReactNode, useState } from 'react';
 import { Logo } from '@/app/logo.tsx';
+import { InGrid } from '@/components/in-grid.ts';
 import { type BundleActions, BundleRow } from './bundle-row.tsx';
 import { DownloadRow, type RowActions } from './download-row.tsx';
 import { Filter } from './filters.ts';
@@ -38,10 +39,6 @@ const EMPTY: Readonly<Record<Filter, { readonly title: string; readonly hint: st
 
 const noRowRef = (): undefined => undefined;
 
-function placed(rowKey: string, level: 1 | 2, position: number, of: number): RowPlace {
-  return { rowKey, level, position, of, tabStop: false, rowRef: noRowRef };
-}
-
 export function DownloadList({
   entries,
   magnets,
@@ -54,6 +51,10 @@ export function DownloadList({
   magnetActions,
   bundleActions,
 }: DownloadListProps): ReactNode {
+  // The row Tab lands on: the one last focused, and whether the focus is on one of its controls,
+  // from which Shift+Tab must leave the list rather than land on the row itself.
+  const [stop, setStop] = useState<string | null>(null);
+  const [inControl, setInControl] = useState(false);
   // A magnet, and a link whose files wait for a choice, are not finished: they are in "All" and
   // "In progress", above the downloads — newest first, as they are. A link waits for the person,
   // so it comes first.
@@ -76,50 +77,99 @@ export function DownloadList({
   const of = shownBundles.length + shownMagnets.length + entries.length;
   const magnetsFrom = shownBundles.length;
   const entriesFrom = magnetsFrom + shownMagnets.length;
+  const shownKeys = [
+    ...shownBundles.map((bundle) => rowKeyOf('bundle', bundle.id)),
+    ...shownMagnets.map((magnet) => rowKeyOf('magnet', magnet.id)),
+    ...entries.flatMap((entry) =>
+      entry.kind === 'download'
+        ? [rowKeyOf('download', entry.download.id)]
+        : [
+            rowKeyOf('group', entry.group.id),
+            ...(expanded.has(entry.group.id)
+              ? entry.files.map((file) => rowKeyOf('download', file.id))
+              : []),
+          ],
+    ),
+  ];
+  // A row that leaves under its focused control blurs nothing: the first row then takes the stop
+  // whole, or Tab would pass the list by.
+  const stopShown = stop !== null && shownKeys.includes(stop);
+  const drawnStop = stopShown ? stop : shownKeys[0];
+  const placed = (rowKey: string, level: 1 | 2, position: number, of: number): RowPlace => ({
+    rowKey,
+    level,
+    position,
+    of,
+    tabStop: rowKey === drawnStop && !(stopShown && inControl),
+    rowRef: noRowRef,
+  });
+  const onFocus = (event: FocusEvent<HTMLElement>) => {
+    const row = event.target.closest<HTMLElement>('[role="row"]');
+    if (row === null) return;
+    setStop(row.dataset.row ?? null);
+    setInControl(event.target !== row);
+  };
+  const onBlur = (event: FocusEvent<HTMLElement>) => {
+    if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)))
+      setInControl(false);
+  };
   return (
-    <div className="flex flex-col gap-2">
-      {shownBundles.map((bundle, index) => (
-        <BundleRow
-          key={bundle.id}
-          place={placed(rowKeyOf('bundle', bundle.id), 1, index + 1, of)}
-          bundle={bundle}
-          actions={bundleActions}
-        />
-      ))}
-      {shownMagnets.map((magnet, index) => (
-        <MagnetRow
-          key={magnet.id}
-          place={placed(rowKeyOf('magnet', magnet.id), 1, magnetsFrom + index + 1, of)}
-          magnet={magnet}
-          actions={magnetActions}
-        />
-      ))}
-      {entries.map((entry, index) =>
-        entry.kind === 'download' ? (
-          <DownloadRow
-            key={entry.download.id}
-            place={placed(rowKeyOf('download', entry.download.id), 1, entriesFrom + index + 1, of)}
-            download={entry.download}
-            actions={actions}
+    <InGrid value={true}>
+      <div
+        role="treegrid"
+        aria-label="Downloads"
+        className="flex flex-col gap-2"
+        onFocus={onFocus}
+        onBlur={onBlur}
+      >
+        {shownBundles.map((bundle, index) => (
+          <BundleRow
+            key={bundle.id}
+            place={placed(rowKeyOf('bundle', bundle.id), 1, index + 1, of)}
+            bundle={bundle}
+            actions={bundleActions}
           />
-        ) : (
-          <GroupRow
-            key={entry.group.id}
-            place={placed(rowKeyOf('group', entry.group.id), 1, entriesFrom + index + 1, of)}
-            placeOfFile={(file, position) =>
-              placed(rowKeyOf('download', file.id), 2, position, entry.files.length)
-            }
-            group={entry.group}
-            files={entry.files}
-            expanded={expanded.has(entry.group.id)}
-            onToggle={() => {
-              onToggle(entry.group.id);
-            }}
-            actions={groupActions}
-            rowActions={actions}
+        ))}
+        {shownMagnets.map((magnet, index) => (
+          <MagnetRow
+            key={magnet.id}
+            place={placed(rowKeyOf('magnet', magnet.id), 1, magnetsFrom + index + 1, of)}
+            magnet={magnet}
+            actions={magnetActions}
           />
-        ),
-      )}
-    </div>
+        ))}
+        {entries.map((entry, index) =>
+          entry.kind === 'download' ? (
+            <DownloadRow
+              key={entry.download.id}
+              place={placed(
+                rowKeyOf('download', entry.download.id),
+                1,
+                entriesFrom + index + 1,
+                of,
+              )}
+              download={entry.download}
+              actions={actions}
+            />
+          ) : (
+            <GroupRow
+              key={entry.group.id}
+              place={placed(rowKeyOf('group', entry.group.id), 1, entriesFrom + index + 1, of)}
+              placeOfFile={(file, position) =>
+                placed(rowKeyOf('download', file.id), 2, position, entry.files.length)
+              }
+              group={entry.group}
+              files={entry.files}
+              expanded={expanded.has(entry.group.id)}
+              onToggle={() => {
+                onToggle(entry.group.id);
+              }}
+              actions={groupActions}
+              rowActions={actions}
+            />
+          ),
+        )}
+      </div>
+    </InGrid>
   );
 }
