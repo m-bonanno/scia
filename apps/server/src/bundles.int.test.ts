@@ -734,6 +734,27 @@ describe('a link that opens into several files', () => {
       expect(groupOfEach(scia)).toEqual([group?.id, group?.id]);
     });
 
+    it('puts the files chosen where the link was pasted, before a link pasted while they were chosen', async () => {
+      const [, , , lone] = hosts;
+      const scia = await open(await connected(await serviceWith()));
+      scia.add({ urls: [FOLDER] });
+      const addedAt = bundleOf(scia)?.createdAt ?? '';
+      await until(() => Date.now() > Date.parse(addedAt));
+      const [link] = scia.add({ urls: [`${lone?.url ?? ''}/plain.bin`] });
+      await choosing(scia);
+
+      scia.startBundle(bundleOf(scia)?.id ?? '', [0, 2]);
+
+      // Older first: the page draws the newest on top, so the group stands below the link.
+      const [group] = groupsOf(scia);
+      expect(groupOfEach(scia)).toEqual([group?.id, group?.id, null]);
+      expect(scia.snapshot().downloads.map((download) => download.createdAt)).toEqual([
+        addedAt,
+        addedAt,
+        link?.createdAt,
+      ]);
+    });
+
     it('makes one file chosen of several a group of one', async () => {
       const scia = await open(await connected(await serviceWith()));
       scia.add({ urls: [FOLDER] });

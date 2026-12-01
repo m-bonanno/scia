@@ -1082,6 +1082,29 @@ describe('a magnet that goes through a service', () => {
       ).toEqual(groups.map((group) => group.id));
     });
 
+    it('puts its files where it was pasted, before a link pasted while the service fetched it', async () => {
+      const [, , plain] = hosts;
+      const scia = await open(
+        await connected(await serviceWith({ magnets: { [HASH]: holiday({ fetchingPolls: 20 }) } })),
+      );
+      const [magnet] = scia.addMagnets([MAGNET]);
+      await until(() => Date.now() > Date.parse(magnet?.createdAt ?? ''));
+
+      const [link] = scia.add({ urls: [`${plain?.url ?? ''}/plain.bin`] });
+      expect(scia.snapshot().magnets).toHaveLength(1);
+      await until(() => scia.snapshot().downloads.length === 4);
+
+      // Older first: the page draws the newest on top, so the group stands below the link.
+      const [group] = groupsOf(scia);
+      expect(groupOfEach(scia)).toEqual([group?.id, group?.id, group?.id, null]);
+      expect(scia.snapshot().downloads.map((download) => download.createdAt)).toEqual([
+        magnet?.createdAt,
+        magnet?.createdAt,
+        magnet?.createdAt,
+        link?.createdAt,
+      ]);
+    });
+
     it('keeps its group, its name and its folder across a restart', async () => {
       const integrations = await connected(await serviceWith());
       const first = await open(integrations);

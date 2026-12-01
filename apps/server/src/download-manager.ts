@@ -852,9 +852,19 @@ export class DownloadManager {
   }
 
   // Every finished download leaves the list at once, its file kept, in one change and one save
-  // (#215): a remove of each would save the list once per row.
+  // (#215): a remove of each would save the list once per row. A group leaves only whole, once
+  // every file of it is finished (#214).
   clearCompleted(): void {
-    const kept = this.#records.filter((record) => record.status !== DownloadStatus.Completed);
+    const unfinished = new Set(
+      this.#records
+        .filter((record) => record.status !== DownloadStatus.Completed)
+        .map((record) => record.group),
+    );
+    const kept = this.#records.filter(
+      (record) =>
+        record.status !== DownloadStatus.Completed ||
+        (record.group !== null && unfinished.has(record.group)),
+    );
     if (kept.length === this.#records.length) return;
     this.#records.splice(0, this.#records.length, ...kept);
     this.#forgetEmptyGroups();
@@ -867,6 +877,24 @@ export class DownloadManager {
     const group = { id: (this.#deps.newId ?? randomUUID)(), name, directory };
     this.#groups.push(group);
     for (const file of files) file.group = group.id;
+  }
+
+  // A group's files stand where its link was added, in the list and so in the queue (the owner,
+  // #214), with its time; a link that opened into one file is added now, at the end.
+  #place(added: DownloadRecord[], folder: string | null, root: string, addedAt: string): void {
+    if (folder === null) {
+      this.#records.push(...added);
+      return;
+    }
+    this.#newGroup(folder, root, added);
+    for (const file of added) file.createdAt = addedAt;
+    this.#records.splice(this.#placeOf(addedAt), 0, ...added);
+  }
+
+  // The list is kept in the order of adding: the first record added later than this time.
+  #placeOf(addedAt: string): number {
+    const at = this.#records.findIndex((record) => record.createdAt > addedAt);
+    return at === -1 ? this.#records.length : at;
   }
 
   // Where a group's files are, for main to open (#214).
@@ -1046,8 +1074,7 @@ export class DownloadManager {
       download.nameKept = true;
       return download;
     });
-    if (folder !== null) this.#newGroup(folder, root, added);
-    this.#records.push(...added);
+    this.#place(added, folder, root, record.createdAt);
     this.#deps.logger.info('magnet_ready', { files: added.length });
     this.#changed();
     this.#schedule();
@@ -1176,8 +1203,7 @@ export class DownloadManager {
       }
       return download;
     });
-    if (folder !== null) this.#newGroup(folder, root, added);
-    this.#records.push(...added);
+    this.#place(added, folder, root, record.createdAt);
     this.#changed();
     this.#schedule();
     return added.map((download) => this.#view(download));
@@ -1563,6 +1589,7 @@ export class DownloadManager {
         download.fileName = named;
         download.nameKept = true;
       }
+      download.createdAt = record.createdAt;
       return download;
     });
     // An album of one file is a plain row, its file still in the album's folder (the owner, #214).
