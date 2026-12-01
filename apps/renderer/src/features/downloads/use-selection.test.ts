@@ -196,6 +196,16 @@ describe('useSelection (#411)', () => {
     expect(onGesture.mock.calls).toEqual([[5], [4], [0]]);
   });
 
+  it('tells nothing at none while nothing is selected: a press on the empty area changed nothing', () => {
+    const { result, onGesture } = selecting();
+
+    act(() => {
+      result.current.none();
+    });
+
+    expect(onGesture).not.toHaveBeenCalled();
+  });
+
   describe('as the rows shown change', () => {
     it('lets go of a row that left the list or the filter, telling nothing', () => {
       const { result, rerender, onGesture, selected } = selecting();

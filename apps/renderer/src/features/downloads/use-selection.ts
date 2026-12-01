@@ -26,7 +26,8 @@ export interface Selection {
 const NOTHING: ReadonlySet<string> = new Set();
 
 // What is selected, in memory only: a reload starts with nothing. `onGesture` is told the count
-// after each gesture of the person, never when rows that left the list or the filter are let go.
+// after each gesture of the person — but none with nothing selected, a press on the empty area —
+// and never when rows that left the list or the filter are let go.
 export function useSelection(
   rows: readonly ShownRow[],
   onGesture: (count: number) => void,
@@ -81,7 +82,7 @@ export function useSelection(
       choose(shown);
     },
     none: () => {
-      choose(NOTHING);
+      if (kept.size > 0) choose(NOTHING);
     },
   };
 }

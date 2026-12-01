@@ -23,10 +23,16 @@ import { FilterTabs, type FilterTabsHandle } from '@/features/downloads/filter-t
 import { countByFilter, Filter, matchesEntry } from '@/features/downloads/filters.ts';
 import type { GroupActions } from '@/features/downloads/group-row.tsx';
 import { entriesOf } from '@/features/downloads/list-entries.ts';
-import { barActions } from '@/features/downloads/bar-actions.ts';
+import { barActions, type ByKind } from '@/features/downloads/bar-actions.ts';
 import { SelectionBar, type SelectionBarHandle } from '@/features/downloads/selection-bar.tsx';
 import { shownRows } from '@/features/downloads/selection.ts';
+import {
+  actionSentence,
+  type BarAction,
+  selectedSentence,
+} from '@/features/downloads/selection-status.ts';
 import { useSelection } from '@/features/downloads/use-selection.ts';
+import { useStatus } from '@/features/downloads/use-status.ts';
 import { Notices } from '@/features/notices/notices.tsx';
 import { useNotices } from '@/features/notices/use-notices.ts';
 import { SettingsDialog, type SettingsLayer } from '@/features/settings/settings-dialog.tsx';
@@ -49,8 +55,22 @@ import { TitleBar } from './title-bar.tsx';
 
 const PANEL_ID = 'account-magnets';
 
-const sayNothing = (): void => undefined;
-const actOnNothing = (): void => undefined;
+// What the engine answers a press of the bar: how many it acted on, and of a removal how many
+// unfinished downloads it deleted.
+interface Answer {
+  readonly count: number;
+  readonly unfinished?: number;
+}
+
+// One request for each kind of row the bar acts on, for the kinds it holds.
+function askByKind(
+  ids: ByKind,
+  ask: { readonly [Kind in keyof ByKind]: (ids: readonly string[]) => Promise<Answer> },
+): Promise<Answer>[] {
+  return (['downloads', 'magnets', 'bundles'] as const)
+    .filter((kind) => ids[kind].length > 0)
+    .map((kind) => ask[kind](ids[kind]));
+}
 
 function isTextField(target: EventTarget | null): boolean {
   return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
@@ -376,7 +396,38 @@ export function App(): ReactNode {
       }),
     [live.bundles, live.magnets, visible, expanded, filter],
   );
-  const selection = useSelection(rows, sayNothing);
+  // Said for the person's own gestures only: rows that leave by themselves say nothing, or "None
+  // selected" would follow "Removed 5 from the list." as the removed rows leave.
+  const status = useStatus();
+  const { say, sayLater } = status;
+  const onGesture = useCallback(
+    (count: number) => {
+      sayLater(selectedSentence(count));
+    },
+    [sayLater],
+  );
+  const selection = useSelection(rows, onGesture);
+  // One press sends a request for each kind of row it acts on, and says one sentence once every
+  // answer is in, counted from all of them; each refusal is a notice.
+  const actOnSelected = useCallback(
+    (action: BarAction, asks: readonly Promise<Answer>[]) => {
+      void Promise.allSettled(asks).then((answers) => {
+        let count = 0;
+        let unfinished = 0;
+        for (const answer of answers) {
+          if (answer.status === 'rejected') {
+            report(answer.reason);
+            continue;
+          }
+          count += answer.value.count;
+          unfinished += answer.value.unfinished ?? 0;
+        }
+        const sentence = actionSentence(action, { count, unfinished });
+        if (sentence !== null) say(sentence);
+      });
+    },
+    [report, say],
+  );
   const shell = bridge();
   const bytesPerSecond = live.downloads.reduce((sum, download) => sum + download.bytesPerSecond, 0);
   const hasReady = live.downloads.some((download) => download.status === DownloadStatus.Ready);
@@ -485,6 +536,9 @@ export function App(): ReactNode {
       />
       <div className="relative flex min-h-0 flex-1">
         <main className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <p role="status" className="sr-only">
+            {status.text}
+          </p>
           <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-6 pt-4 pb-4">
             <AddBar
               onAdd={(pasted) => add(pasted, true)}
@@ -497,11 +551,35 @@ export function App(): ReactNode {
                   <SelectionBar
                     ref={selectionBar}
                     actions={barActions(selection.selected, liveRows)}
-                    onStart={actOnNothing}
-                    onPause={actOnNothing}
-                    onResume={actOnNothing}
-                    onRetry={actOnNothing}
-                    onRemove={actOnNothing}
+                    onStart={(ids) => {
+                      actOnSelected('start', [api.startMany(ids)]);
+                    }}
+                    onPause={(ids) => {
+                      actOnSelected('pause', [api.pauseMany(ids)]);
+                    }}
+                    onResume={(ids) => {
+                      actOnSelected('resume', [api.resumeMany(ids)]);
+                    }}
+                    onRetry={(ids) => {
+                      actOnSelected(
+                        'retry',
+                        askByKind(ids, {
+                          downloads: api.retryMany,
+                          magnets: api.retryMagnets,
+                          bundles: api.retryBundles,
+                        }),
+                      );
+                    }}
+                    onRemove={(ids) => {
+                      actOnSelected(
+                        'remove',
+                        askByKind(ids, {
+                          downloads: api.removeMany,
+                          magnets: api.removeMagnets,
+                          bundles: api.removeBundles,
+                        }),
+                      );
+                    }}
                     onSelectNone={selection.none}
                   />
                 </div>

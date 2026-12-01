@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest';
+import { formatCount } from '@/lib/format.ts';
+import { actionSentence, copiedSentence, countOf, selectedSentence } from './selection-status.ts';
+
+// Grouped as the locale groups it: `1,000` in en-US.
+const thousand = formatCount(1000);
+
+describe('countOf (#411)', () => {
+  it('says one thing in the singular and any other count in the plural, grouped', () => {
+    expect(countOf(1, 'download')).toBe('1 download');
+    expect(countOf(0, 'download')).toBe('0 downloads');
+    expect(countOf(2, 'file')).toBe('2 files');
+    expect(countOf(1000, 'file')).toBe(`${thousand} files`);
+  });
+});
+
+describe('selectedSentence (#411)', () => {
+  it('says how many are selected, or that none is', () => {
+    expect(selectedSentence(0)).toBe('None selected');
+    expect(selectedSentence(1)).toBe('1 selected');
+    expect(selectedSentence(1000)).toBe(`${thousand} selected`);
+  });
+});
+
+describe('actionSentence (#411)', () => {
+  it.each([
+    ['pause', 1, 'Paused 1 download.'],
+    ['pause', 3, 'Paused 3 downloads.'],
+    ['resume', 1, 'Resumed 1 download.'],
+    ['resume', 2, 'Resumed 2 downloads.'],
+    ['start', 1, 'Started 1 download.'],
+    ['start', 2, 'Started 2 downloads.'],
+    ['retry', 1, 'Retrying 1 download.'],
+    ['retry', 1000, `Retrying ${thousand} downloads.`],
+    ['remove', 1, 'Removed 1 from the list.'],
+    ['remove', 1000, `Removed ${thousand} from the list.`],
+  ] as const)('says what %s did to %d', (action, count, sentence) => {
+    expect(actionSentence(action, { count, unfinished: 0 })).toBe(sentence);
+  });
+
+  it('says how many unfinished downloads a removal deleted', () => {
+    expect(actionSentence('remove', { count: 5, unfinished: 3 })).toBe(
+      'Removed 5 from the list, 3 unfinished deleted.',
+    );
+    expect(actionSentence('remove', { count: 1000, unfinished: 1000 })).toBe(
+      `Removed ${thousand} from the list, ${thousand} unfinished deleted.`,
+    );
+  });
+
+  it.each(['pause', 'resume', 'start', 'retry', 'remove'] as const)(
+    'says nothing when %s acted on none',
+    (action) => {
+      expect(actionSentence(action, { count: 0, unfinished: 0 })).toBeNull();
+    },
+  );
+});
+
+describe('copiedSentence (#411)', () => {
+  it('says how many names were copied', () => {
+    expect(copiedSentence(1)).toBe('Copied 1 name.');
+    expect(copiedSentence(3)).toBe('Copied 3 names.');
+  });
+});

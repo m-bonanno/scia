@@ -10,7 +10,8 @@ import { useOnePress } from '@/components/one-press.ts';
 import { cn } from '@/lib/cn.ts';
 import { formatBytes } from '@/lib/format.ts';
 import { SERVICE_NAME } from '@/lib/messages.ts';
-import { bundleLine, filesCount } from './bundle-line.ts';
+import { bundleLine } from './bundle-line.ts';
+import { countOf } from './selection-status.ts';
 import { cardGround, type RowPlace, rowAttributes } from './row-place.ts';
 import { RowTile } from './row-tile.tsx';
 
@@ -213,7 +214,7 @@ function FileChoice({
             });
           }}
         >
-          {none ? 'Download' : `Download ${filesCount(ticked.size)}`}
+          {none ? 'Download' : `Download ${countOf(ticked.size, 'file')}`}
         </button>
       </div>
     </fieldset>

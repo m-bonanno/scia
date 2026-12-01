@@ -14,6 +14,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { App } from './app.tsx';
 import { api, ApiError } from '@/lib/api.ts';
 import type * as Live from '@/lib/live.ts';
+import { formatCount } from '@/lib/format.ts';
 import { ENGINE_UNREACHABLE, FOLDER_NOT_OPENED } from '@/lib/messages.ts';
 import { aDownload } from '@/test/a-download.ts';
 
@@ -2458,6 +2459,296 @@ describe('App', () => {
 
       expect(fetching).not.toHaveBeenCalled();
       for (const ask of asks) expect(ask).not.toHaveBeenCalled();
+    });
+
+    describe('what the bar does, and what the status region says', () => {
+      // A debounce is read on a clock the spec alone moves; a press of userEvent waits on one that
+      // moves by itself too (Testing Library's own wait is on a timer Vitest's clock holds).
+      const exactClock = () => {
+        vi.useFakeTimers();
+      };
+      const user = () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        return userEvent;
+      };
+      afterEach(() => {
+        vi.useRealTimers();
+      });
+      const status = () => screen.getByRole('status');
+      const bar = () => screen.getByRole('toolbar', { name: 'Selected downloads' });
+      const later = (ms: number) => {
+        act(() => {
+          vi.advanceTimersByTime(ms);
+        });
+      };
+      // Every answer given is taken in: the presses' promises settle in a few turns.
+      const settled = () =>
+        act(async () => {
+          for (let turn = 0; turn < 10; turn += 1) await Promise.resolve();
+        });
+      const deferred = <T,>() => {
+        let resolve: (value: T) => void = () => undefined;
+        const promise = new Promise<T>((done) => {
+          resolve = done;
+        });
+        return { promise, resolve };
+      };
+      const shiftDown = () => {
+        fireEvent.keyDown(document.activeElement ?? document.body, {
+          key: 'ArrowDown',
+          shiftKey: true,
+        });
+      };
+
+      it('keeps the region in the page before it says anything', () => {
+        render(<App />);
+
+        expect(status()).toBeEmptyDOMElement();
+        expect(status()).toHaveClass('sr-only');
+      });
+
+      it('says the count once, half a second after the last of a run of Shift+↓', () => {
+        exactClock();
+        live.downloads = ['p1', 'p2', 'p3', 'p4'].map((id) =>
+          aDownload({ id, fileName: `${id}.zip` }),
+        );
+        render(<App />);
+        // Newest first: p4 is drawn at the top.
+        act(() => {
+          rowOf('download:p4').focus();
+        });
+
+        shiftDown();
+        later(400);
+        shiftDown();
+        later(400);
+        shiftDown();
+        later(499);
+        expect(status()).toBeEmptyDOMElement();
+
+        later(1);
+        expect(status()).toHaveTextContent(/^4 selected$/);
+      });
+
+      it('says "None selected" at Escape, and nothing at a press that selected none of nothing', () => {
+        exactClock();
+        live.downloads = [aDownload({ id: 'p1', fileName: 'report.pdf' })];
+        render(<App />);
+        press(screen.getByRole('treegrid'));
+        later(1000);
+        expect(status()).toBeEmptyDOMElement();
+
+        press(rowOf('download:p1'));
+        later(500);
+        expect(status()).toHaveTextContent(/^1 selected$/);
+        fireEvent.keyDown(rowOf('download:p1'), { key: 'Escape' });
+        later(500);
+
+        expect(status()).toHaveTextContent(/^None selected$/);
+      });
+
+      it('pauses in one request what can be paused, keeps the selection and says what the engine paused', async () => {
+        const typing = user();
+        const pauseMany = vi.spyOn(api, 'pauseMany').mockResolvedValue({ count: 2 });
+        live.downloads = [
+          aDownload({ id: 'p1', fileName: 'one.zip', status: DownloadStatus.Downloading }),
+          aDownload({ id: 'p2', fileName: 'two.zip', status: DownloadStatus.Queued }),
+          aDownload({ id: 'p3', fileName: 'three.zip', status: DownloadStatus.Downloading }),
+          aDownload({ id: 'p4', fileName: 'four.zip', status: DownloadStatus.Completed }),
+        ];
+        render(<App />);
+        press(rowOf('download:p4'));
+        press(rowOf('download:p1'), { shiftKey: true });
+
+        await typing.click(within(bar()).getByRole('button', { name: 'Pause 3 of 4' }));
+
+        expect(pauseMany).toHaveBeenCalledOnce();
+        expect([...(pauseMany.mock.calls[0]?.[0] ?? [])].sort()).toEqual(['p1', 'p2', 'p3']);
+        // From the answer: one moved on meanwhile.
+        await settled();
+        expect(status()).toHaveTextContent(/^Paused 2 downloads\.$/);
+        expect(selectedRows()).toHaveLength(4);
+        // "4 selected", still waiting as the answer came, is not said after it.
+        later(1000);
+        expect(status()).toHaveTextContent(/^Paused 2 downloads\.$/);
+      });
+
+      it('starts the ready rows in one request, and says so', async () => {
+        const typing = user();
+        const startMany = vi.spyOn(api, 'startMany').mockResolvedValue({ count: 2 });
+        live.downloads = [
+          aDownload({ id: 'r1', fileName: 'one.zip', status: DownloadStatus.Ready }),
+          aDownload({ id: 'r2', fileName: 'two.zip', status: DownloadStatus.Ready }),
+        ];
+        render(<App />);
+        press(rowOf('download:r2'));
+        press(rowOf('download:r1'), { shiftKey: true });
+
+        await typing.click(within(bar()).getByRole('button', { name: 'Start' }));
+
+        expect(startMany).toHaveBeenCalledOnce();
+        expect([...(startMany.mock.calls[0]?.[0] ?? [])].sort()).toEqual(['r1', 'r2']);
+        await settled();
+        expect(status()).toHaveTextContent(/^Started 2 downloads\.$/);
+      });
+
+      it('retries each kind in one request of its own, and says one sentence of them all', async () => {
+        const typing = user();
+        const retryMany = vi.spyOn(api, 'retryMany').mockResolvedValue({ count: 2 });
+        const retryMagnets = vi.spyOn(api, 'retryMagnets').mockResolvedValue({ count: 1 });
+        const retryBundles = vi.spyOn(api, 'retryBundles');
+        live.magnets = [
+          {
+            id: 'm1',
+            name: 'Holiday films',
+            status: 'failed',
+            totalBytes: 400,
+            downloadedBytes: 100,
+            bytesPerSecond: 0,
+            failure: 'MAGNET_FAILED',
+            createdAt: '2026-11-21T12:00:00.000Z',
+          },
+        ];
+        live.downloads = [
+          aDownload({ id: 'p1', fileName: 'one.zip', status: DownloadStatus.Failed }),
+          aDownload({ id: 'p2', fileName: 'two.zip', status: DownloadStatus.Failed }),
+        ];
+        render(<App />);
+        press(rowOf('magnet:m1'));
+        press(rowOf('download:p1'), { shiftKey: true });
+
+        await typing.click(within(bar()).getByRole('button', { name: 'Retry' }));
+
+        expect(retryMany).toHaveBeenCalledOnce();
+        expect([...(retryMany.mock.calls[0]?.[0] ?? [])].sort()).toEqual(['p1', 'p2']);
+        expect(retryMagnets).toHaveBeenCalledExactlyOnceWith(['m1']);
+        expect(retryBundles).not.toHaveBeenCalled();
+        await settled();
+        expect(status()).toHaveTextContent(/^Retrying 3 downloads\.$/);
+      });
+
+      it('says a removal of several kinds once every answer is in, and nothing as the rows leave', async () => {
+        const downloadsRemoved = deferred<{ count: number; unfinished: number }>();
+        const magnetsRemoved = deferred<{ count: number }>();
+        vi.spyOn(api, 'removeMany').mockReturnValue(downloadsRemoved.promise);
+        vi.spyOn(api, 'removeMagnets').mockReturnValue(magnetsRemoved.promise);
+        live.magnets = [
+          {
+            id: 'm1',
+            name: 'Holiday films',
+            status: 'fetching',
+            totalBytes: 400,
+            downloadedBytes: 100,
+            bytesPerSecond: 0,
+            failure: null,
+            createdAt: '2026-11-21T12:00:00.000Z',
+          },
+        ];
+        live.downloads = [
+          aDownload({ id: 'p1', fileName: 'one.zip', status: DownloadStatus.Downloading }),
+          aDownload({ id: 'p2', fileName: 'two.zip', status: DownloadStatus.Completed }),
+        ];
+        const typing = user();
+        const { rerender } = render(<App />);
+        press(rowOf('magnet:m1'));
+        press(rowOf('download:p1'), { shiftKey: true });
+        later(500);
+        expect(status()).toHaveTextContent(/^3 selected$/);
+        const remove = within(bar()).getByRole('button', { name: 'Remove' });
+        await typing.click(remove);
+        await typing.click(remove);
+
+        downloadsRemoved.resolve({ count: 2, unfinished: 1 });
+        await settled();
+        expect(status()).toHaveTextContent(/^3 selected$/);
+        magnetsRemoved.resolve({ count: 1 });
+        await settled();
+        expect(status()).toHaveTextContent(/^Removed 3 from the list, 1 unfinished deleted\.$/);
+
+        live.magnets = [];
+        live.downloads = [];
+        rerender(<App />);
+        later(1000);
+
+        expect(screen.queryByRole('toolbar')).not.toBeInTheDocument();
+        expect(status()).toHaveTextContent(/^Removed 3 from the list, 1 unfinished deleted\.$/);
+      });
+
+      it('says nothing new when the engine acted on none', async () => {
+        const typing = user();
+        vi.spyOn(api, 'pauseMany').mockResolvedValue({ count: 1 });
+        vi.spyOn(api, 'resumeMany').mockResolvedValue({ count: 0 });
+        live.downloads = [
+          aDownload({ id: 'p1', fileName: 'one.zip', status: DownloadStatus.Downloading }),
+          aDownload({ id: 'p2', fileName: 'two.zip', status: DownloadStatus.Paused }),
+        ];
+        render(<App />);
+        press(rowOf('download:p2'));
+        press(rowOf('download:p1'), { shiftKey: true });
+        await typing.click(within(bar()).getByRole('button', { name: 'Pause 1 of 2' }));
+        await settled();
+        expect(status()).toHaveTextContent(/^Paused 1 download\.$/);
+
+        await typing.click(within(bar()).getByRole('button', { name: 'Resume 1 of 2' }));
+        await settled();
+
+        expect(api.resumeMany).toHaveBeenCalledExactlyOnceWith(['p2']);
+        expect(status()).toHaveTextContent(/^Paused 1 download\.$/);
+      });
+
+      it('tells a refused request in a notice, and says what the others did', async () => {
+        const typing = user();
+        vi.spyOn(api, 'retryMany').mockRejectedValue(
+          new ApiError(500, ApiErrorCode.InternalError, 'broken'),
+        );
+        vi.spyOn(api, 'retryMagnets').mockResolvedValue({ count: 1 });
+        live.magnets = [
+          {
+            id: 'm1',
+            name: 'Holiday films',
+            status: 'failed',
+            totalBytes: 400,
+            downloadedBytes: 100,
+            bytesPerSecond: 0,
+            failure: 'MAGNET_FAILED',
+            createdAt: '2026-11-21T12:00:00.000Z',
+          },
+        ];
+        live.downloads = [
+          aDownload({ id: 'p1', fileName: 'one.zip', status: DownloadStatus.Failed }),
+        ];
+        render(<App />);
+        press(rowOf('magnet:m1'));
+        press(rowOf('download:p1'), { shiftKey: true });
+
+        await typing.click(within(bar()).getByRole('button', { name: 'Retry' }));
+        await settled();
+
+        const notices = screen.getByRole('list', { name: 'Notices' });
+        expect(within(notices).getByRole('alert')).toBeInTheDocument();
+        expect(status()).toHaveTextContent(/^Retrying 1 download\.$/);
+      });
+
+      it('pauses the 100,000 files of a group selected with Ctrl+A in one request', async () => {
+        const typing = user();
+        const pauseMany = vi.spyOn(api, 'pauseMany').mockResolvedValue({ count: 100_000 });
+        live.groups = [{ id: 'g1', name: 'Archive' }];
+        live.downloads = Array.from({ length: 100_000 }, (_, index) =>
+          aDownload({ id: `f${String(index)}`, fileName: `${String(index)}.bin`, group: 'g1' }),
+        );
+        render(<App />);
+        act(() => {
+          rowOf('group:g1').focus();
+        });
+        fireEvent.keyDown(rowOf('group:g1'), { key: 'a', ctrlKey: true });
+
+        await typing.click(within(bar()).getByRole('button', { name: 'Pause' }));
+
+        expect(pauseMany).toHaveBeenCalledOnce();
+        expect(pauseMany.mock.calls[0]?.[0]).toHaveLength(100_000);
+        await settled();
+        expect(status()).toHaveTextContent(`Paused ${formatCount(100_000)} downloads.`);
+      }, 60_000);
     });
   });
 });
