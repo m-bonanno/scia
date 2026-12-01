@@ -27,6 +27,14 @@ import { scratchFolder, sparseFlagOf, until } from './testing/scratch.ts';
 const MIB = 1024 * 1024;
 const body = randomBytes(6 * MIB + 123);
 
+// Each range a host was asked, as [start, end).
+function rangesOf(asked: readonly (string | undefined)[]): [number, number][] {
+  return asked.flatMap((header) => {
+    const match = /^bytes=(\d+)-(\d+)$/.exec(header ?? '');
+    return match === null ? [] : [[Number(match[1]), Number(match[2]) + 1] as [number, number]];
+  });
+}
+
 describe('DownloadTask against a real HTTP host', () => {
   const source = new HttpSource('scia-test');
   let folder: Awaited<ReturnType<typeof scratchFolder>>;
@@ -130,6 +138,118 @@ describe('DownloadTask against a real HTTP host', () => {
     await task(url).run(new AbortController().signal);
 
     expect(Buffer.compare(await readFile(partPath), body)).toBe(0);
+  });
+
+  // googlevideo holds a range longer than about 11 MiB to about twice the video's bitrate (#421).
+  describe('a file its reader asks in ranges of a size (#421)', () => {
+    const SIZE = 256 * 1024;
+
+    it('asks no range longer than the size, one after another, and gets the file byte for byte', async () => {
+      const { url, ranges } = await host();
+      let counted = 0;
+      const download = task(url, { requestBytes: SIZE, onBytes: (count) => (counted += count) });
+
+      await download.run(new AbortController().signal);
+
+      expect(Buffer.compare(await readFile(partPath), body)).toBe(0);
+      expect(counted).toBe(body.length);
+      const asked = rangesOf(ranges);
+      expect(asked.length).toBeGreaterThanOrEqual(Math.ceil(body.length / SIZE));
+      expect(asked.every(([start, end]) => end - start <= SIZE)).toBe(true);
+    });
+
+    it('asks a range the host cut again from where its bytes stopped, no longer than the size', async () => {
+      const { url, ranges } = await host({
+        drops: 3,
+        chunkBytes: 16 * 1024,
+        // Paced, so that what the host sent before the cut has been read when it cuts.
+        chunkDelayMs: 2,
+        dropAfterBytes: 32 * 1024,
+      });
+
+      await task(url, { requestBytes: SIZE }).run(new AbortController().signal);
+
+      expect(Buffer.compare(await readFile(partPath), body)).toBe(0);
+      const asked = rangesOf(ranges);
+      expect(asked.every(([start, end]) => end - start <= SIZE)).toBe(true);
+      // A cut range is asked again from inside it, not from its start.
+      const startsInside = asked.some(([start], index) =>
+        asked.slice(0, index).some(([from, to]) => start > from && start < to),
+      );
+      expect(startsInside).toBe(true);
+    });
+
+    it('asks a share split off for an idle connection in ranges no longer than the size too', async () => {
+      const { url, ranges } = await host({ chunkDelayMs: 2 });
+      const download = task(url, {
+        requestBytes: SIZE,
+        connections: 8,
+        segments: [{ start: 0, end: body.length, downloaded: 0 }],
+      });
+
+      await download.run(new AbortController().signal);
+
+      expect(Buffer.compare(await readFile(partPath), body)).toBe(0);
+      expect(download.progress().segments.length).toBe(1);
+      expect(rangesOf(ranges).every(([start, end]) => end - start <= SIZE)).toBe(true);
+    });
+
+    it('counts the failures in a row of each request: one that came whole starts the count again', async () => {
+      const { url } = await host();
+      // Four failures with no byte before the first request, one more before the second: five in
+      // a row would fail the download, four and one do not.
+      let opened = 0;
+      const failing: TaskOptions['source'] = {
+        probe: (...asked) => source.probe(...asked),
+        open: (...asked) => {
+          opened += 1;
+          if (opened <= 4 || opened === 6) {
+            return Promise.reject(new RemoteError(DownloadFailure.Network, true, 'Busy.'));
+          }
+          return source.open(...asked);
+        },
+      };
+      const download = task(url, {
+        source: failing,
+        connections: 1,
+        segments: [{ start: 0, end: 2 * SIZE, downloaded: 0 }],
+        totalBytes: body.length,
+        requestBytes: SIZE,
+      });
+
+      await download.run(new AbortController().signal);
+
+      expect(download.progress().downloadedBytes).toBe(2 * SIZE);
+      expect(opened).toBe(7);
+    });
+
+    it('asks a file with no size given one range per segment, as before', async () => {
+      const { url, ranges } = await host();
+
+      await task(url).run(new AbortController().signal);
+
+      expect(rangesOf(ranges)).toHaveLength(4);
+    });
+
+    it('asks a host without ranges, or one that does not say the size, once from the first byte', async () => {
+      const whole = await host({ ranges: false });
+      await task(whole.url, { requestBytes: SIZE, resumable: false, segments: [] }).run(
+        new AbortController().signal,
+      );
+      expect(Buffer.compare(await readFile(partPath), body)).toBe(0);
+      expect(whole.ranges).toEqual([undefined]);
+      await server?.close();
+
+      const sizeless = await host({ ranges: false, announcesLength: false });
+      await task(sizeless.url, {
+        requestBytes: SIZE,
+        resumable: false,
+        totalBytes: null,
+        segments: [],
+      }).run(new AbortController().signal);
+      expect(Buffer.compare(await readFile(partPath), body)).toBe(0);
+      expect(sizeless.ranges).toEqual([undefined]);
+    });
   });
 
   it('syncs its part file before it closes it, when it is stopped and when it fails (#347)', async () => {
@@ -257,8 +377,14 @@ describe('DownloadTask against a real HTTP host', () => {
     });
     const pair = new PairTask({
       source,
-      picture: { url: picture.url, headers: {}, totalBytes: body.length, resumable: true },
-      sound: { url: sound.url, headers: {}, totalBytes: MIB, resumable: true },
+      picture: {
+        url: picture.url,
+        headers: {},
+        totalBytes: body.length,
+        resumable: true,
+        requestBytes: null,
+      },
+      sound: { url: sound.url, headers: {}, totalBytes: MIB, resumable: true, requestBytes: null },
       partPath,
       connections: 4,
       segments: planSegments(body.length + MIB, 4, MIB),
@@ -632,6 +758,45 @@ describe('DownloadTask against a real HTTP host', () => {
         ...Array.from({ length: reads }, () => ['a asks', 'a waits', 'a took']).flat(),
         'a settles',
       ]);
+    });
+
+    it('books each request of a size on its own, from before its host is asked to its last read, and never after it (#421)', async () => {
+      const { url, ranges } = await host({ body: small });
+      const { events, allowance } = ledger();
+      const told: (number | null)[] = [];
+      const size = 64 * 1024;
+      const download = task(url, {
+        totalBytes: small.length,
+        connections: 1,
+        segments: [{ start: 0, end: small.length, downloaded: 0 }],
+        requestBytes: size,
+        allowance: (expectedBytes) => {
+          told.push(expectedBytes);
+          return allowance(expectedBytes);
+        },
+      });
+
+      await download.run(new AbortController().signal);
+
+      expect(Buffer.compare(await readFile(partPath), small)).toBe(0);
+      expect(taken(events)).toBe(small.length);
+      const requests = Math.ceil(small.length / size);
+      expect(rangesOf(ranges)).toHaveLength(requests);
+      expect(told).toEqual(
+        Array.from({ length: requests }, (_, index) => Math.min(size, small.length - index * size)),
+      );
+      for (const name of told.map((_, index) => String.fromCharCode('a'.charCodeAt(0) + index))) {
+        const own = withoutCounts(events.filter((event) => event.startsWith(`${name} `)));
+        const reads = own.filter((event) => event.endsWith('took')).length;
+        expect(own).toEqual([
+          ...Array.from({ length: reads }, () => [
+            `${name} asks`,
+            `${name} waits`,
+            `${name} took`,
+          ]).flat(),
+          `${name} settles`,
+        ]);
+      }
     });
 
     it('tells the limit how much each connection can bring, when its host says', async () => {

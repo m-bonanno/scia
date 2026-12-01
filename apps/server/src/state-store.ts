@@ -20,6 +20,10 @@ import {
 } from '@scia/contracts';
 import { DEFAULT_THEME } from '@scia/contracts/theme';
 import { z } from 'zod';
+import { requestBytesOf } from './media-choice.ts';
+
+// A key a state written before it lacks: `.default` gives none without asking the transform.
+const requestBytes = z.unknown().transform(requestBytesOf).default(null);
 
 export const recordSchema = z.object({
   id: z.string(),
@@ -59,9 +63,12 @@ export const recordSchema = z.object({
           // One file, the playlist of an HLS stream, or a picture whose sound is offered apart
           // (docs/adr/0021). A state written before streams has files.
           kind: z.enum(['file', 'hls', 'pair']).catch('file'),
+          // The most bytes one request of it asks (#421, docs/adr/0030): none in a state written
+          // before, and none where what is kept is no size, never a reason to drop the video.
+          requestBytes,
           // The sound of a pair; none for the others. A state written before pairs has none.
           sound: z
-            .object({ url: z.string(), headers: z.record(z.string(), z.string()) })
+            .object({ url: z.string(), headers: z.record(z.string(), z.string()), requestBytes })
             .nullable()
             .catch(null)
             .default(null),

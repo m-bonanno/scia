@@ -13,6 +13,7 @@ const file = (overrides: Partial<PageFormat> = {}): PageFormat => ({
   headers: {},
   bitrate: null,
   languagePreference: null,
+  requestBytes: null,
   ...overrides,
 });
 
@@ -100,6 +101,7 @@ describe('chooseMedia', () => {
     expect(chosen).toEqual({
       url: 'https://cdn.example/1080/index.m3u8',
       headers: {},
+      requestBytes: null,
       kind: 'hls',
       info: { ext: 'mp4', height: 1080 },
     });
@@ -129,6 +131,31 @@ describe('chooseMedia', () => {
     ]);
 
     expect(chosen.headers).toEqual({ 'User-Agent': 'Agent/1', Referer: 'https://site.example/' });
+  });
+
+  it('keeps the request size its reader names with the file, the picture and the sound it chose, each its own, and none with a stream (#421)', () => {
+    const MIB = 1024 * 1024;
+    expect(chooseMedia([file({ requestBytes: 10 * MIB })]).requestBytes).toBe(10 * MIB);
+
+    const pair = chooseMedia([
+      file({ height: 360, requestBytes: MIB }),
+      picture({ height: 1080, requestBytes: 10 * MIB }),
+      sound({ requestBytes: 2 * MIB }),
+    ]);
+    expect(pair.kind).toBe('pair');
+    expect(pair.requestBytes).toBe(10 * MIB);
+    expect(pair.sound?.requestBytes).toBe(2 * MIB);
+
+    const stream = chooseMedia([
+      file({
+        url: 'https://cdn.example/1080/index.m3u8',
+        protocol: 'm3u8_native',
+        height: 1080,
+        requestBytes: 10 * MIB,
+      }),
+    ]);
+    expect(stream.kind).toBe('hls');
+    expect(stream.requestBytes).toBeNull();
   });
 
   it('never takes a protected format, and says so when only protected ones are left', () => {
@@ -181,9 +208,14 @@ describe('chooseMedia', () => {
     expect(chosen).toEqual({
       url: 'https://cdn.example/1080.mp4',
       headers: { Referer: 'https://site.example/' },
+      requestBytes: null,
       kind: 'pair',
       info: { ext: 'mp4', height: 1080 },
-      sound: { url: 'https://cdn.example/128k.m4a', headers: { 'User-Agent': 'Agent/1' } },
+      sound: {
+        url: 'https://cdn.example/128k.m4a',
+        headers: { 'User-Agent': 'Agent/1' },
+        requestBytes: null,
+      },
     });
   });
 

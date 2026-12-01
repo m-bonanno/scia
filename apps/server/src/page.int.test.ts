@@ -47,8 +47,28 @@ const formatAt = (url: string, overrides: Partial<PageFormat> = {}): PageFormat 
   headers: { 'User-Agent': 'SiteAgent/1', Referer: 'https://site.example/watch' },
   bitrate: null,
   languagePreference: null,
+  requestBytes: null,
   ...overrides,
 });
+
+// Each range a host was asked, as [start, end).
+function rangesOf(server: RangeServer): [number, number][] {
+  return server.ranges.flatMap((header) => {
+    const match = /^bytes=(\d+)-(\d+)$/.exec(header ?? '');
+    return match === null ? [] : [[Number(match[1]), Number(match[2]) + 1] as [number, number]];
+  });
+}
+
+// How many bytes of the file the ranges cover, once each.
+function covered(ranges: readonly (readonly [number, number])[]): number {
+  let total = 0;
+  let reached = 0;
+  for (const [start, end] of [...ranges].sort((a, b) => a[0] - b[0])) {
+    total += Math.max(0, end - Math.max(start, reached));
+    reached = Math.max(reached, end);
+  }
+  return total;
+}
 
 describe('DownloadManager and a link that is a page', () => {
   const source = new HttpSource('scia-test');
@@ -106,6 +126,61 @@ describe('DownloadManager and a link that is a page', () => {
     expect(files.asked.every((request) => request.referer === 'https://site.example/watch')).toBe(
       true,
     );
+  });
+
+  // googlevideo holds a range longer than about 11 MiB to about twice the video's bitrate; yt-dlp
+  // names the size it asks in (#421).
+  it('asks the video in ranges no longer than the request size its reader names, and gets it whole (#421)', async () => {
+    const site = await host({ body: page, contentType: 'text/html; charset=utf-8' });
+    const files = await host({ body: video });
+    const { reader } = aReader(async () => ({
+      title: 'A video',
+      formats: [formatAt(files.url, { requestBytes: MIB })],
+    }));
+    const downloads = await open({ pageReader: reader });
+
+    const [added] = downloads.add({ urls: [site.url] });
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
+
+    expect(Buffer.compare(await readFile(inDownloads('A video.mp4')), video)).toBe(0);
+    const asked = rangesOf(files).filter(([start, end]) => !(start === 0 && end === 1));
+    expect(asked.length).toBeGreaterThan(3);
+    expect(asked.every(([start, end]) => end - start <= MIB)).toBe(true);
+    expect(covered(asked)).toBe(video.length);
+  });
+
+  it('holds a video asked in ranges of a size to the speed limit, from a host that does not pause (#421)', async () => {
+    const site = await host({ body: page, contentType: 'text/html; charset=utf-8' });
+    const files = await host({ body: randomBytes(8 * MIB) });
+    const { reader } = aReader(async () => ({
+      title: 'Limited',
+      formats: [formatAt(files.url, { requestBytes: MIB })],
+    }));
+    const downloads = await open({ pageReader: reader });
+    const limit = 256 * 1024;
+    downloads.updateSettings({ speedLimitBytesPerSecond: limit });
+
+    const startedAt = performance.now();
+    const [added] = downloads.add({ urls: [site.url] });
+    await until(() => performance.now() - startedAt >= 2000);
+    const read = downloads.find(added!.id).downloadedBytes;
+    const given = (limit * (performance.now() - startedAt)) / 1000;
+
+    // What the limit gives, to within a read.
+    expect(read).toBeLessThanOrEqual(given + 64 * 1024);
+    expect(read).toBeGreaterThan(0);
+  });
+
+  it('asks a file that is no page’s video one range per segment, as before (#421)', async () => {
+    const files = await host({ body: video, fileName: 'plain.bin' });
+    const downloads = await open();
+
+    const [added] = downloads.add({ urls: [files.url] });
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
+
+    const asked = rangesOf(files).filter(([start, end]) => !(start === 0 && end === 1));
+    expect(asked).toHaveLength(3);
+    expect(covered(asked)).toBe(video.length);
   });
 
   it('fetches a page of a site the reader does not know as it stands, as before', async () => {
@@ -437,7 +512,7 @@ describe('DownloadManager and a link that is a page', () => {
     await writeFile(stateFile, JSON.stringify(state));
     expect(
       (await new JsonStateStore(stateFile).load())?.downloads[0]?.video?.source?.sound,
-    ).toEqual({ url: 'https://cdn.example/sound.m4a', headers: {} });
+    ).toEqual({ url: 'https://cdn.example/sound.m4a', headers: {}, requestBytes: null });
   });
 
   describe('a video offered as an HLS stream', () => {

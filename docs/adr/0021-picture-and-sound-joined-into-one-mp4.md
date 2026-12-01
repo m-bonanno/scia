@@ -29,6 +29,7 @@ The owner decided that `v1.0.0` waits for this piece (21 November 2026, on #99).
    - the row shows them on one line of segments, the picture's bytes and then the sound's. That line is what `state.json` keeps, so a pause or a restart goes on from what both hold;
    - the sound's address and headers are kept in the record's `source` beside the picture's: never in an answer or a log.
    - no other file may take a name a download keeps beside its own while it runs: its part file, a stream's pieces, a pair's picture and sound. A name is taken when one of those is on disk or belongs to a download in the list, and when it is itself one of a download in the list.
+   - _Amended by #421, 2 December 2026:_ the picture and the sound each keep the request size their reader names, and each is asked in ranges no longer than its own ([ADR 0030](./0030-a-video-asked-in-the-ranges-its-reader-names.md)).
 4. **They are joined into one mp4 in the part file, nothing re-encoded.**
    - `joinPlan` in `@scia/core` reads the two files' boxes (ISO/IEC 14496-12) and plans what is written: bytes it makes, and ranges of either file copied as they stand. The engine (`joinIntoMp4`) reads only the movies and the fragments' headers, and copies the media.
    - The joined movie has the picture's header and timescale. The picture is track 1 and the sound track 2, with its durations and its edit list moved into that timescale.

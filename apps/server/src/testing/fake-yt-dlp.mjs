@@ -89,6 +89,8 @@ const video = {
       url: 'https://cdn.example/high.mp4',
       height: 1080,
       http_headers: { 'User-Agent': 'Agent/1', Referer: 'https://site.example/' },
+      // The size yt-dlp asks a YouTube format in, as the shipped build gives it (#421).
+      downloader_options: { http_chunk_size: 10485760 },
     }),
   ],
 };
@@ -103,6 +105,7 @@ else if (url.includes('/one-url')) {
       ext: 'webm',
       protocol: 'https',
       height: 480,
+      downloader_options: { http_chunk_size: 2097152 },
     }),
   );
 } else if (url.includes('/odd')) {
@@ -117,6 +120,36 @@ else if (url.includes('/one-url')) {
         format({ url: 'https://cdn.example/huge.mp4', height: 1e300 }),
         format({ url: 'https://cdn.example/setup.exe', ext: 'exe' }),
         format({ url: 'https://cdn.example/maybe.mp4', has_drm: 'maybe' }),
+        format({
+          url: 'https://cdn.example/size-text.mp4',
+          downloader_options: { http_chunk_size: '10485760' },
+        }),
+        format({
+          url: 'https://cdn.example/size-zero.mp4',
+          downloader_options: { http_chunk_size: 0 },
+        }),
+        format({
+          url: 'https://cdn.example/size-negative.mp4',
+          downloader_options: { http_chunk_size: -1 },
+        }),
+        format({
+          url: 'https://cdn.example/size-half.mp4',
+          downloader_options: { http_chunk_size: 1048576.5 },
+        }),
+        format({
+          url: 'https://cdn.example/size-small.mp4',
+          downloader_options: { http_chunk_size: 1048575 },
+        }),
+        format({
+          url: 'https://cdn.example/size-least.mp4',
+          downloader_options: { http_chunk_size: 1048576 },
+        }),
+        format({
+          url: 'https://cdn.example/size-huge.mp4',
+          downloader_options: { http_chunk_size: 1e300 },
+        }),
+        format({ url: 'https://cdn.example/options-text.mp4', downloader_options: 'fast' }),
+        format({ url: 'https://cdn.example/options-empty.mp4', downloader_options: {} }),
         format({
           url: 'https://cdn.example/headers.mp4',
           http_headers: {

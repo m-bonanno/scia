@@ -126,13 +126,20 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
       Referer: 'https://site.example/',
     });
     expect(media?.formats[1]?.hasDrm).toBe(false);
+    // The size it asks each request of a format in, when it names one (#421).
+    expect(media?.formats.map((format) => format.requestBytes)).toEqual([null, 10485760]);
   });
 
   it('takes a page whose one video has no list of formats as that one format', async () => {
     const media = await reader().read('https://site.example/one-url', never);
 
     expect(media?.formats).toEqual([
-      expect.objectContaining({ url: 'https://cdn.example/one.webm', ext: 'webm', height: 480 }),
+      expect.objectContaining({
+        url: 'https://cdn.example/one.webm',
+        ext: 'webm',
+        height: 480,
+        requestBytes: 2097152,
+      }),
     ]);
   });
 
@@ -148,6 +155,24 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
     expect(byUrl.get('https://cdn.example/maybe.mp4')?.hasDrm).toBe(true);
     expect(byUrl.get('https://cdn.example/headers.mp4')?.headers).toEqual({
       'User-Agent': 'Agent/1',
+    });
+    // A request size is a whole count of bytes, 1 MiB at least; anything else is none, and the
+    // format is still taken (#421).
+    const sizes = Object.fromEntries(
+      [...byUrl]
+        .filter(([url]) => /size-|options-/.test(url))
+        .map(([url, format]) => [url.replace('https://cdn.example/', ''), format.requestBytes]),
+    );
+    expect(sizes).toEqual({
+      'size-text.mp4': null,
+      'size-zero.mp4': null,
+      'size-negative.mp4': null,
+      'size-half.mp4': null,
+      'size-small.mp4': null,
+      'size-least.mp4': 1048576,
+      'size-huge.mp4': null,
+      'options-text.mp4': null,
+      'options-empty.mp4': null,
     });
   });
 

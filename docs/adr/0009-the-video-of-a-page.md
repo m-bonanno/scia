@@ -27,6 +27,7 @@ The work comes in four pieces, each its own PR:
 
 1. **A step after the host answers.** When the host of a link answers a web page (`text/html`, `application/xhtml+xml`), the engine asks a reader of pages for the video it plays, through a port (`PageReader`). `YtDlp` is the adapter of that port. A link that is a file never reaches the reader, and neither does a link a service unlocked (ADR 0005): the service said what it is.
 2. **yt-dlp reads; the engine downloads.** yt-dlp is run once per page, to print what it found as JSON (`--dump-single-json`), and downloads nothing. The engine chooses a format and fetches it as any other file: several connections, the speed limit, pause and resume, the part file, the mark of a downloaded file (ADR 0003).
+   - _Amended by #421, 2 December 2026:_ a format whose reader names a request size (yt-dlp's `downloader_options.http_chunk_size`) is asked in ranges no longer than it, one after another on each connection: googlevideo holds a longer range to about twice the video's bitrate ([ADR 0030](./0030-a-video-asked-in-the-ranges-its-reader-names.md)).
 3. **What yt-dlp is always told** follows from "Respect the hosts":
    - it uses only the readers of known sites, never its generic one (`--use-extractors default,-generic`);
    - it never works around a geographic restriction (`--xff never`);
