@@ -1373,7 +1373,13 @@ describe('DownloadManager', () => {
         bundles: [],
         groups: [{ id: 'course', name: 'Course', directory: downloadsFolder }],
       });
-      return open(overrides);
+      const downloads = await open(overrides);
+      // `open` wakes the magnet watch on a timer of 0 ms, and its first turn is a change and a save
+      // even with no magnet. A case reads versions and saves from here on, so it starts once that
+      // change has landed: a timer of 0 ms set now fires after the watch's. `nextChange` cannot
+      // wait for it, since it answers at once while a download runs.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      return downloads;
     }
 
     const statusesOf = (downloads: DownloadManager) =>
