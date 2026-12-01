@@ -1504,6 +1504,59 @@ describe('DownloadManager', () => {
       await until(() => one.asked.length > 0);
     });
 
+    it('starts every listed ready one in one change, and passes over the others (#411)', async () => {
+      const [first, second] = await Promise.all([host(UNFINISHED), host(UNFINISHED)]);
+      const { store, saved } = watchedStore();
+      const downloads = await openWithGroup(
+        [
+          { id: 'first', url: first.url, status: DownloadStatus.Ready, group: null },
+          { id: 'second', url: second.url, status: DownloadStatus.Ready, group: null },
+          { id: 'paused', status: DownloadStatus.Paused, group: null },
+        ],
+        { store },
+        [],
+      );
+      const version = await downloads.nextChange(-1);
+      const before = saved.length;
+
+      // None listed is ready: nothing changes, nothing is saved.
+      expect(downloads.startMany(['paused', 'nobody'])).toBe(0);
+      expect(await downloads.nextChange(-1)).toBe(version);
+      expect(saved.length).toBe(before);
+
+      expect(downloads.startMany(['first', 'second', 'paused', 'nobody'])).toBe(2);
+      // One change: the page never sees one started and the other still ready.
+      expect(saved[before]).toEqual({
+        first: DownloadStatus.Queued,
+        second: DownloadStatus.Queued,
+        paused: DownloadStatus.Paused,
+      });
+      expect(downloads.find('paused').status).toBe(DownloadStatus.Paused);
+      // Queued, they run: the first in line takes the queue's one turn.
+      await until(() => first.asked.length > 0);
+      expect(downloads.find('second').status).toBe(DownloadStatus.Queued);
+    });
+
+    it('opens a listed ready folder into a row of its files as its own Start does, and counts it (#411)', async () => {
+      const folderLink = 'https://1fichier.com/dir/Holiday%20films';
+      const resolver: LinkResolver = {
+        hasService: () => true,
+        serviceFor: () => Promise.resolve(undefined),
+        unlock: () => Promise.reject(new Error('No service here.')),
+        open: () => Promise.reject(new Error('No service here.')),
+      };
+      const downloads = await openWithGroup(
+        [{ id: 'folder', url: folderLink, status: DownloadStatus.Ready, group: null }],
+        { resolver },
+        [],
+      );
+
+      expect(downloads.startMany(['folder'])).toBe(1);
+
+      expect(downloads.snapshot().downloads).toEqual([]);
+      expect(downloads.snapshot().bundles.map((bundle) => bundle.name)).toEqual(['Holiday films']);
+    });
+
     it('lets the queue move once a pause or a removal has ended', async () => {
       const [running, next, last] = await Promise.all([
         host(UNFINISHED),

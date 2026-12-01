@@ -6,8 +6,6 @@ import {
   type Bundle,
   bundleSchema,
   type Download,
-  type DownloadsActed,
-  downloadsActedSchema,
   type DownloadsRemoved,
   downloadsRemovedSchema,
   downloadSchema,
@@ -19,6 +17,8 @@ import {
   integrationSchema,
   type Magnet,
   magnetSchema,
+  type RowsActed,
+  rowsActedSchema,
   type Settings,
   type SettingsPatch,
   settingsSchema,
@@ -107,18 +107,18 @@ export const api = {
     request(`/downloads/${encodeURIComponent(id)}/resume`, downloadSchema, { method: 'POST' }),
   // Many downloads in one request (#214): those that moved on or left are passed over, and the
   // answer counts the ones acted on.
-  pauseMany: (ids: readonly string[]): Promise<DownloadsActed> =>
-    request('/downloads/pause', downloadsActedSchema, {
+  pauseMany: (ids: readonly string[]): Promise<RowsActed> =>
+    request('/downloads/pause', rowsActedSchema, {
       method: 'POST',
       body: JSON.stringify({ ids }),
     }),
-  resumeMany: (ids: readonly string[]): Promise<DownloadsActed> =>
-    request('/downloads/resume', downloadsActedSchema, {
+  resumeMany: (ids: readonly string[]): Promise<RowsActed> =>
+    request('/downloads/resume', rowsActedSchema, {
       method: 'POST',
       body: JSON.stringify({ ids }),
     }),
-  retryMany: (ids: readonly string[]): Promise<DownloadsActed> =>
-    request('/downloads/retry', downloadsActedSchema, {
+  retryMany: (ids: readonly string[]): Promise<RowsActed> =>
+    request('/downloads/retry', rowsActedSchema, {
       method: 'POST',
       body: JSON.stringify({ ids }),
     }),

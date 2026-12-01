@@ -8,8 +8,6 @@ import {
   ApiErrorCode,
   connectIntegrationSchema,
   downloadFolderSchema,
-  downloadIdsSchema,
-  type DownloadsActed,
   type DownloadsRemoved,
   EVENTS_KEEP_ALIVE_MS,
   type GroupFolder,
@@ -17,6 +15,8 @@ import {
   isIntegrationId,
   offerLinksSchema,
   type Pairing,
+  rowIdsSchema,
+  type RowsActed,
   settingsPatchSchema,
   SNAPSHOT_EVENT,
   startBundleSchema,
@@ -174,10 +174,12 @@ export function createApp(deps: AppDeps): Hono {
     return c.body(null, 204);
   });
 
-  // A list of downloads acted on in one request, one change (#214).
+  // A list of downloads acted on in one request, one change (#214); the selection starts one too
+  // (#411).
   const actsOnMany: Readonly<
-    Record<string, (ids: readonly string[]) => Promise<DownloadsActed | DownloadsRemoved>>
+    Record<string, (ids: readonly string[]) => Promise<RowsActed | DownloadsRemoved>>
   > = {
+    start: (ids) => Promise.resolve({ count: manager.startMany(ids) }),
     pause: async (ids) => ({ count: await manager.pauseMany(ids) }),
     resume: (ids) => Promise.resolve({ count: manager.resumeMany(ids) }),
     retry: (ids) => Promise.resolve({ count: manager.retryMany(ids) }),
@@ -185,7 +187,7 @@ export function createApp(deps: AppDeps): Hono {
   };
   for (const [action, act] of Object.entries(actsOnMany)) {
     app.post(`${API_PREFIX}/downloads/${action}`, async (c) => {
-      const parsed = downloadIdsSchema.safeParse(await c.req.json().catch(() => null));
+      const parsed = rowIdsSchema.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) {
         return fail(400, ApiErrorCode.InvalidRequest, 'Give one or more download ids.');
       }

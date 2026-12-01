@@ -685,11 +685,20 @@ export class DownloadManager {
   // Every ready download joins the queue, in its order: the queue's limit still holds.
   startReady(): Download[] {
     const ready = this.#records.filter((record) => canStart(record.status));
-    if (ready.length === 0) return [];
-    for (const record of ready) this.#queue(record);
+    this.#startAll(ready);
+    return ready.map((record) => this.#view(record));
+  }
+
+  startMany(ids: readonly string[]): number {
+    return this.#startAll(this.#listed(ids).filter((record) => canStart(record.status)));
+  }
+
+  #startAll(records: readonly DownloadRecord[]): number {
+    if (records.length === 0) return 0;
+    for (const record of records) this.#queue(record);
     this.#changed();
     this.#schedule();
-    return ready.map((record) => this.#view(record));
+    return records.length;
   }
 
   // A ready link joins the queue; a folder copied to the clipboard leaves the downloads, opened

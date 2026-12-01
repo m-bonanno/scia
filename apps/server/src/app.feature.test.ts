@@ -303,7 +303,7 @@ describe('the engine API', () => {
 
   // The page's group actions, and #411's on the rows chosen (#214).
   describe('many downloads in one request', () => {
-    const ACTIONS = ['pause', 'resume', 'retry', 'remove'] as const;
+    const ACTIONS = ['start', 'pause', 'resume', 'retry', 'remove'] as const;
 
     function act(action: string, body: unknown, token?: string) {
       return call(`/downloads/${action}`, {
@@ -315,6 +315,7 @@ describe('the engine API', () => {
 
     it('acts for the app alone', async () => {
       const spies = [
+        vi.spyOn(manager, 'startMany'),
         vi.spyOn(manager, 'pauseMany'),
         vi.spyOn(manager, 'resumeMany'),
         vi.spyOn(manager, 'retryMany'),
@@ -369,11 +370,21 @@ describe('the engine API', () => {
       expect(manager.snapshot().downloads).toEqual([]);
     });
 
+    it('starts the listed downloads, and says how many (#411)', async () => {
+      const startMany = vi.spyOn(manager, 'startMany').mockReturnValue(2);
+
+      const started = await act('start', { ids: ['a', 'b', 'nope'] }, APP_TOKEN);
+
+      expect(started.status).toBe(200);
+      expect(await started.json()).toEqual({ data: { count: 2 } });
+      expect(startMany).toHaveBeenCalledWith(['a', 'b', 'nope']);
+    });
+
     // The same requests act on the whole list for #411: no bound, or the page would split one.
     it('takes as many ids as a magnet has files at most', async () => {
       const ids = Array.from({ length: MAGNET_FILES_AT_MOST }, (_, n) => `made-up-${String(n)}`);
 
-      for (const action of ['pause', 'resume', 'retry'] as const) {
+      for (const action of ['start', 'pause', 'resume', 'retry'] as const) {
         const response = await act(action, { ids }, APP_TOKEN);
         expect(response.status).toBe(200);
         expect(await response.json()).toEqual({ data: { count: 0 } });
