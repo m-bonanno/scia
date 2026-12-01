@@ -1,3 +1,4 @@
+import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { API_PREFIX, downloadSchema, groupFolderSchema } from '@scia/contracts';
 import { DownloadStatus } from '@scia/core';
@@ -27,12 +28,21 @@ export async function completedDownloadPath(
   return join(download.directory, download.fileName);
 }
 
+export async function isFolder(path: string): Promise<boolean> {
+  return stat(path).then(
+    (found) => found.isDirectory(),
+    () => false,
+  );
+}
+
 // Where a group's files are, asked of the engine by the group's id: the page names a group, never
-// a path. Rejects when the engine says nothing within `limitMs`.
+// a path. Rejects when the engine says nothing within `limitMs`, and for what is not a folder now:
+// a file that took the folder's name is never run by "Open folder".
 export async function groupFolderPath(
   id: unknown,
   engine: EngineAccess,
   limitMs: number,
+  folder: (path: string) => Promise<boolean>,
 ): Promise<string> {
   if (typeof id !== 'string' || !ID.test(id)) throw new Error('Not a group id.');
   const response = await engine.fetch(`${engine.origin}${API_PREFIX}/groups/${id}/folder`, {
@@ -40,5 +50,7 @@ export async function groupFolderPath(
     signal: AbortSignal.timeout(limitMs),
   });
   if (!response.ok) throw new Error('The engine does not know this group.');
-  return z.object({ data: groupFolderSchema }).parse(await response.json()).data.directory;
+  const { directory } = z.object({ data: groupFolderSchema }).parse(await response.json()).data;
+  if (!(await folder(directory))) throw new Error('The group’s folder is not a folder.');
+  return directory;
 }
