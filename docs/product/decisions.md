@@ -221,6 +221,12 @@ The owner's decisions on what Scia does and when, by date, each with its issue. 
   - #421 (a YouTube video at a tenth of yt-dlp's speed) and #423 (the desktop stuttering during a large album), both found in #412's hand run: "Prima di v1.0.0" — the gate waits for both;
   - the repository's description and its topics, for Linux: "Sì, fallo tu" — changed by the session.
 
+## 1 December 2026
+
+- #434, what a software centre shows for the `.deb`, asked by the session working on it:
+  - the developer it names: "Matteo Bonanno (Consigliato)", over "Scia". The packages' `author`, `maintainer` and `copyright` say the same, so on Windows the installer's publisher and the exe's company become "Matteo Bonanno" too;
+  - the name and the icon, which COSMIC's page for a `.deb` builds from the package name: "Issue a parte". #434 closes with the summary, the description, the section and the metainfo, and #436 carries the name and the icon in a software centre.
+
 ## Undated in the roadmap
 
 The roadmap gave these without a date; the issue holds it.

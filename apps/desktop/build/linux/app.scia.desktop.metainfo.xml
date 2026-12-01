@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- What a software centre shows for the .deb (#434). Its summary, description and category are
+     electron-builder.yml's linux.synopsis, linux.description and linux.category, held equal by
+     apps/desktop/src/engine/linux-metadata.test.ts. -->
+<component type="desktop-application">
+  <id>app.scia.desktop</id>
+  <name>Scia</name>
+  <summary>A download manager: any link, over several connections, resumable</summary>
+  <description>
+    <p>Paste a link, and Scia fetches it over several connections, resumes it if it breaks, and asks nothing else of you.</p>
+  </description>
+  <developer id="io.github.m-bonanno">
+    <name>Matteo Bonanno</name>
+  </developer>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <url type="homepage">https://github.com/m-bonanno/scia</url>
+  <url type="bugtracker">https://github.com/m-bonanno/scia/issues</url>
+  <!-- Ties the component to the package, so the system's AppStream pool knows which package it
+       is (#434). -->
+  <pkgname>scia</pkgname>
+  <launchable type="desktop-id">scia.desktop</launchable>
+  <icon type="stock">scia</icon>
+  <categories>
+    <category>Network</category>
+  </categories>
+  <content_rating type="oars-1.1" />
+</component>

@@ -5,7 +5,8 @@
   "private": true,
   "type": "module",
   "description": "Scia desktop shell — Electron main/preload supervising the local download engine",
-  "author": "Scia",
+  "author": "Matteo Bonanno",
+  "license": "MIT",
   "homepage": "https://github.com/m-bonanno/scia",
   "main": "dist/main.cjs",
   "scripts": {

@@ -2,7 +2,7 @@
 # Kept equal to APP_ID of src/engine/app-identity.ts by its spec — change both together.
 appId: app.scia.desktop
 productName: Scia
-copyright: Copyright © 2026 Scia
+copyright: Copyright © 2026 Matteo Bonanno
 # A one-click install for the user goes to Programs\<this name>; the workspace's own name,
 # @scia/desktop, would make it @sciadesktop. Kept equal to productName, lower-case, by
 # src/engine/app-identity.test.ts. The app's name and its data folder come from productName.
@@ -90,10 +90,26 @@ linux:
   icon: build/icons
   category: Network
   # The .deb needs one; without it electron-builder asks for an e-mail in package.json.
-  maintainer: Scia
+  maintainer: Matteo Bonanno
+  # What a software centre shows (#434), also the desktop entries' Comment. Plain characters only:
+  # electron-builder curls quotes, and COSMIC drew an em dash as ??. Held equal to the metainfo
+  # by src/engine/linux-metadata.test.ts.
+  synopsis: 'A download manager: any link, over several connections, resumable'
+  description: Paste a link, and Scia fetches it over several connections, resumes it if it breaks, and asks nothing else of you.
   artifactName: ${productName}-${version}.${ext}
 
 # electron-updater replaces an AppImage in place only when its file name holds no version
 # (electron-updater 6.8.11, out/AppImageUpdater.js:86-93): a launcher keeps pointing at it.
 appImage:
   artifactName: ${productName}.${ext}
+
+deb:
+  packageCategory: net
+  # The AppStream metainfo a software centre reads for the name, icon and developer (#434). The
+  # path is relative to apps/desktop, where every packaging run starts (fpm's own directory).
+  fpm:
+    # electron-builder hands fpm the synopsis and the description joined by a newline and a
+    # space, and fpm indents every line after the first once more: the description began with a
+    # space in COSMIC's installer (#434). The last --description fpm is given wins.
+    - "--description=A download manager: any link, over several connections, resumable\nPaste a link, and Scia fetches it over several connections, resumes it if it breaks, and asks nothing else of you."
+    - build/linux/app.scia.desktop.metainfo.xml=/usr/share/metainfo/app.scia.desktop.metainfo.xml

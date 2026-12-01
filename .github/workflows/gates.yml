@@ -48,6 +48,10 @@ jobs:
           cache: npm
       - name: Install
         run: npm ci
+      # The .deb's metainfo is validated by appstreamcli (apps/desktop/build/linux-metadata.int.test.ts,
+      # #434), which the spec requires on Linux.
+      - name: appstream
+        run: sudo apt-get update && sudo apt-get install -y appstream
       # The gates as a session runs them (scripts/gates.mjs), their line written to the summary of
       # the run, which a PR body links (docs/development/testing.md, "The gates' line").
       - name: Gates
