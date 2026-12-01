@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConfirmButton, type ConfirmButtonHandle } from './confirm-button.tsx';
+import { InGrid } from './in-grid.ts';
 
 function aButton(onConfirm: () => void, confirmLabel: string | undefined = 'Run') {
   return (
@@ -258,5 +259,40 @@ describe('ConfirmButton', () => {
 
     expect(screen.getByRole('button', { name: 'Run' })).toHaveClass('bg-tonal');
     expect(screen.getByRole('button', { name: 'Run' })).not.toHaveClass('bg-destructive');
+  });
+
+  it('inside a grid, leaves the Tab order in both shapes; outside, stays in it', async () => {
+    function both() {
+      return (
+        <>
+          <button type="button">Before</button>
+          <ConfirmButton label="Remove" confirmLabel="Remove 3" onConfirm={vi.fn()}>
+            <svg aria-hidden="true" />
+          </ConfirmButton>
+          <ConfirmButton shape="word" confirmLabel="Clear 3 completed" onConfirm={vi.fn()}>
+            Clear completed
+          </ConfirmButton>
+          <button type="button">After</button>
+        </>
+      );
+    }
+    const view = render(<InGrid value>{both()}</InGrid>);
+
+    expect(screen.getByRole('button', { name: 'Remove' })).toHaveAttribute('tabindex', '-1');
+    expect(screen.getByRole('button', { name: 'Clear completed' })).toHaveAttribute(
+      'tabindex',
+      '-1',
+    );
+    await userEvent.tab();
+    await userEvent.tab();
+    expect(screen.getByRole('button', { name: 'After' })).toHaveFocus();
+    view.unmount();
+
+    render(both());
+    expect(screen.getByRole('button', { name: 'Remove' })).not.toHaveAttribute('tabindex');
+    expect(screen.getByRole('button', { name: 'Clear completed' })).not.toHaveAttribute('tabindex');
+    await userEvent.tab();
+    await userEvent.tab();
+    expect(screen.getByRole('button', { name: 'Remove' })).toHaveFocus();
   });
 });

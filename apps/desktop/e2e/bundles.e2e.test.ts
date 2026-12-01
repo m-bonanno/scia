@@ -70,7 +70,7 @@ describe('the real app, with a link that opens into several files (#181)', () =>
     expect(log).not.toContain(REDIRECT_LINKS);
   });
 
-  it('scrolls a box reached by Tab below the fold of a long list into sight, its focus outline whole', async () => {
+  it('scrolls a box reached by the arrow keys below the fold of a long list into sight, its focus outline whole', async () => {
     const profile = await run.profile();
     const links = Array.from({ length: 40 }, (_, index) => `${REDIRECT_LINKS}ep-${String(index)}`);
     const service = run.keep(
@@ -103,12 +103,17 @@ describe('the real app, with a link that opens into several files (#181)', () =>
     await files.waitFor();
 
     await files.getByRole('checkbox', { name: 'All files' }).focus();
-    for (let step = 0; step < 20; step += 1) await page.keyboard.press('Tab');
+    for (let step = 0; step < 20; step += 1) await page.keyboard.press('ArrowDown');
 
+    const focused = await page.evaluate(
+      () =>
+        document.activeElement?.closest('label')?.textContent ?? document.activeElement?.tagName,
+    );
     expect(
       await files
         .getByRole('checkbox', { name: /Episode 20\.mkv/ })
         .evaluate((input) => input === document.activeElement),
+      `The focus is on ${String(focused)}`,
     ).toBe(true);
     // The box drawn beside the focused control, with the 4 px its outline reaches beyond it (2 px
     // wide, 2 px away), against what the list shows of itself.

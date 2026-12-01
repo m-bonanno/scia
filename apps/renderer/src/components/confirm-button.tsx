@@ -1,6 +1,7 @@
 import { type ReactNode, type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { cn } from '@/lib/cn.ts';
 import { FOCUS_RING, ICON_BUTTON, TEXT_BUTTON } from './button-styles.ts';
+import { useGridTabIndex } from './in-grid.ts';
 import { useOnePress } from './one-press.ts';
 
 const CONFIRM_FOR_MS = 3000;
@@ -57,6 +58,7 @@ export function ConfirmButton(props: ConfirmButtonProps): ReactNode {
   const asking = armed && confirmLabel !== undefined;
   const element = useRef<HTMLButtonElement>(null);
   const press = useOnePress();
+  const tabIndex = useGridTabIndex();
 
   useImperativeHandle(
     ref,
@@ -86,6 +88,7 @@ export function ConfirmButton(props: ConfirmButtonProps): ReactNode {
     <button
       type="button"
       ref={element}
+      tabIndex={tabIndex}
       aria-label={asking ? undefined : label}
       title={asking ? undefined : label}
       className={

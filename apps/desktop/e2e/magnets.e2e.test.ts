@@ -80,7 +80,7 @@ describe('the real app, with a magnet', () => {
     await until(() => allCompleted(page), 60_000);
     await fetched.waitFor({ state: 'detached' });
     const group = page
-      .getByRole('listitem')
+      .getByRole('row')
       .filter({ has: page.getByRole('button', { name: 'Files', exact: true }) })
       .filter({ has: page.getByTitle('Holiday films', { exact: true }) });
     await until(async () => (await group.count()) === 1);
@@ -320,7 +320,7 @@ describe('the real app, with a magnet', () => {
 
       await viewportOf(page, 1040, 520);
       await paste(page, `magnet:?xt=urn:btih:${HASH}&dn=Holiday%20films`);
-      const magnet = page.getByRole('listitem').filter({ hasText: 'Holiday films' });
+      const magnet = page.getByRole('main').getByRole('row').filter({ hasText: 'Holiday films' });
       await magnet.getByText(/1\.0\sMB\/s/).waitFor();
       await capture(scia, 'dark', 'a-magnet.png');
       await capture(scia, 'light', 'a-magnet-light.png');
@@ -467,7 +467,7 @@ describe('the real app, with a magnet', () => {
       await paste(page, `magnet:?xt=urn:btih:${holiday ?? ''}&dn=Holiday%20films`);
       await page
         .getByRole('main')
-        .getByRole('listitem')
+        .getByRole('row')
         .filter({ hasText: 'Holiday films' })
         .getByText(/1\.0\sMB\/s/)
         .waitFor();

@@ -1,15 +1,17 @@
 import type { Bundle } from '@scia/contracts';
 import { BundleStatus } from '@scia/core';
 import { FolderOpen, RotateCw, X } from 'lucide-react';
-import { type ReactNode, useRef, useState } from 'react';
-import { PRIMARY_BUTTON } from '@/components/button-styles.ts';
+import { type ReactNode, useId, useRef, useState } from 'react';
+import { FOCUS_RING, PRIMARY_BUTTON } from '@/components/button-styles.ts';
 import { CheckBox } from '@/components/check-box.tsx';
 import { IconButton } from '@/components/icon-button.tsx';
+import { useGridTabIndex } from '@/components/in-grid.ts';
 import { useOnePress } from '@/components/one-press.ts';
 import { cn } from '@/lib/cn.ts';
 import { formatBytes } from '@/lib/format.ts';
 import { SERVICE_NAME } from '@/lib/messages.ts';
 import { bundleLine, filesCount } from './bundle-line.ts';
+import { type RowPlace, rowAttributes } from './row-place.ts';
 
 export interface BundleActions {
   // The files chosen, by their place in the list, become downloads: whether the engine took them.
@@ -20,6 +22,7 @@ export interface BundleActions {
 }
 
 interface BundleRowProps {
+  readonly place: RowPlace;
   readonly bundle: Bundle;
   readonly actions: BundleActions;
 }
@@ -29,76 +32,91 @@ const SERVICE = SERVICE_NAME.alldebrid;
 // A link that opens into several files (#181): one row while the service is asked, then its files
 // to tick — all ticked — until the person downloads the ones they kept; then it leaves the list and
 // they are there instead.
-export function BundleRow({ bundle, actions }: BundleRowProps): ReactNode {
+export function BundleRow({ place, bundle, actions }: BundleRowProps): ReactNode {
   const { id } = bundle;
+  const nameId = useId();
+  const lineId = useId();
   const failed = bundle.status === BundleStatus.Failed;
   const retryPress = useOnePress();
   const removePress = useOnePress();
   // Retry leaves the row under its own press: the focus goes to Remove, which stays.
   const remove = useRef<HTMLButtonElement>(null);
   return (
-    <li className="animate-row-in rounded-xl bg-surface px-4 py-3 transition-colors hover:bg-surface-hover">
-      <div className="flex items-center gap-3">
-        <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-tonal text-muted-foreground">
-          <FolderOpen size={18} aria-hidden="true" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-[0.9375rem] leading-snug font-medium" title={bundle.name}>
-            {bundle.name}
-          </p>
-          {/* It wraps: what the list leaves out, it alone says (the designer, #263). */}
-          <p
-            className={cn(
-              'text-sm tabular-nums',
-              failed ? 'text-destructive' : 'text-muted-foreground',
+    <div
+      {...rowAttributes(place, `${nameId} ${lineId}`)}
+      className={cn(
+        'animate-row-in rounded-xl bg-surface px-4 py-3 transition-colors hover:bg-surface-hover',
+        FOCUS_RING,
+      )}
+    >
+      <div role="gridcell">
+        <div className="flex items-center gap-3">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-tonal text-muted-foreground">
+            <FolderOpen size={18} aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p
+              id={nameId}
+              className="truncate text-[0.9375rem] leading-snug font-medium"
+              title={bundle.name}
+            >
+              {bundle.name}
+            </p>
+            {/* It wraps: what the list leaves out, it alone says (the designer, #263). */}
+            <p
+              id={lineId}
+              className={cn(
+                'text-sm tabular-nums',
+                failed ? 'text-destructive' : 'text-muted-foreground',
+              )}
+            >
+              {bundleLine(bundle)}
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-0.5">
+            {failed && (
+              <IconButton
+                label="Retry"
+                onKeyDown={retryPress.onKeyDown}
+                onClick={(event) => {
+                  if (retryPress.sawTheOneBefore(event)) return;
+                  if (event.currentTarget === document.activeElement) remove.current?.focus();
+                  actions.retry(id);
+                }}
+              >
+                <RotateCw size={16} aria-hidden="true" />
+              </IconButton>
             )}
-          >
-            {bundleLine(bundle)}
-          </p>
-        </div>
-        <div className="flex shrink-0 items-center gap-0.5">
-          {failed && (
             <IconButton
-              label="Retry"
-              onKeyDown={retryPress.onKeyDown}
+              ref={remove}
+              label="Remove"
+              onKeyDown={removePress.onKeyDown}
               onClick={(event) => {
-                if (retryPress.sawTheOneBefore(event)) return;
-                if (event.currentTarget === document.activeElement) remove.current?.focus();
-                actions.retry(id);
+                if (!removePress.sawTheOneBefore(event)) actions.remove(id);
               }}
             >
-              <RotateCw size={16} aria-hidden="true" />
+              <X size={16} aria-hidden="true" />
             </IconButton>
-          )}
-          <IconButton
-            ref={remove}
-            label="Remove"
-            onKeyDown={removePress.onKeyDown}
-            onClick={(event) => {
-              if (!removePress.sawTheOneBefore(event)) actions.remove(id);
-            }}
-          >
-            <X size={16} aria-hidden="true" />
-          </IconButton>
-        </div>
-      </div>
-      {bundle.status === BundleStatus.Opening && (
-        <div className="mt-3">
-          <div
-            className="relative h-1 overflow-hidden rounded-full bg-tonal"
-            role="progressbar"
-            aria-label={`Opened by ${SERVICE}`}
-            aria-valuemin={0}
-            aria-valuemax={100}
-          >
-            <div className="h-full w-1/4 animate-indeterminate rounded-full bg-accent" />
           </div>
         </div>
-      )}
-      {bundle.status === BundleStatus.Choosing && (
-        <FileChoice bundle={bundle} start={actions.start} />
-      )}
-    </li>
+        {bundle.status === BundleStatus.Opening && (
+          <div className="mt-3">
+            <div
+              className="relative h-1 overflow-hidden rounded-full bg-tonal"
+              role="progressbar"
+              aria-label={`Opened by ${SERVICE}`}
+              aria-valuemin={0}
+              aria-valuemax={100}
+            >
+              <div className="h-full w-1/4 animate-indeterminate rounded-full bg-accent" />
+            </div>
+          </div>
+        )}
+        {bundle.status === BundleStatus.Choosing && (
+          <FileChoice bundle={bundle} start={actions.start} />
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -116,10 +134,28 @@ function FileChoice({
   // the row leaves with the next list.
   const [sent, setSent] = useState(false);
   const downloadPress = useOnePress();
+  const tabIndex = useGridTabIndex();
   const all = ticked.size === bundle.files.length;
   const none = ticked.size === 0;
   return (
-    <fieldset className="mt-3 min-w-0">
+    <fieldset
+      className="mt-3 min-w-0"
+      onKeyDown={(event) => {
+        const { target, currentTarget } = event;
+        if (!(target instanceof HTMLInputElement) || target.type !== 'checkbox') return;
+        if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+        // Past either end the key goes nowhere: kept from the list, it would leave the row.
+        event.preventDefault();
+        const boxes = [
+          ...currentTarget.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
+        ];
+        const to = boxes[boxes.indexOf(target) + (event.key === 'ArrowDown' ? 1 : -1)];
+        if (to === undefined) return;
+        to.focus();
+        // Inside the scroller, the box and its outline, which its line's padding holds, in sight.
+        to.closest('label')?.scrollIntoView({ block: 'nearest' });
+      }}
+    >
       <legend className="sr-only">{`Files of ${bundle.name}`}</legend>
       <CheckBox
         checked={all}
@@ -162,6 +198,7 @@ function FileChoice({
       <div className="mt-2 flex justify-end">
         <button
           type="button"
+          tabIndex={tabIndex}
           className={PRIMARY_BUTTON}
           aria-disabled={none || sent ? true : undefined}
           onKeyDown={downloadPress.onKeyDown}

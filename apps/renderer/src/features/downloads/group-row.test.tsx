@@ -4,8 +4,10 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { aDownload } from '@/test/a-download.ts';
+import { aPlace } from '@/test/a-place.ts';
 import type { RowActions } from './download-row.tsx';
 import { type GroupActions, GroupRow } from './group-row.tsx';
+import { rowKeyOf } from './row-place.ts';
 
 const COURSE: Group = { id: 'g1', name: 'Python course' };
 
@@ -70,28 +72,52 @@ function drawn({
   rows = rowActions(),
 }: Drawn) {
   return (
-    <ul>
-      <GroupRow
-        group={COURSE}
-        files={files}
-        expanded={expanded}
-        onToggle={onToggle}
-        actions={actions}
-        rowActions={rows}
-      />
-    </ul>
+    <GroupRow
+      place={aPlace(rowKeyOf('group', COURSE.id))}
+      placeOfFile={(file, position) =>
+        aPlace(rowKeyOf('download', file.id), { level: 2, position, of: files.length })
+      }
+      group={COURSE}
+      files={files}
+      expanded={expanded}
+      onToggle={onToggle}
+      actions={actions}
+      rowActions={rows}
+    />
   );
 }
 
 const disclosure = () => screen.getByRole('button', { name: 'Files' });
-// The list the disclosure names: a hidden element has no accessible name to be found by.
+// The rows the disclosure names: a hidden element has no accessible name to be found by.
 function filesList(): HTMLElement {
   const list = document.getElementById(disclosure().getAttribute('aria-controls') ?? '');
   if (list === null) throw new Error('The disclosure names no element.');
   return list;
 }
 
+const groupRow = () => screen.getByRole('row', { name: /^Python course \S/ });
+
 describe('GroupRow (#214)', () => {
+  it('is a row of the tree grid, named by its name and its line, that says whether it is open', () => {
+    const { rerender } = render(drawn({ files: [aFile(), queued()] }));
+    const row = groupRow();
+
+    expect(row).toHaveAttribute('data-row', 'group:g1');
+    expect(row).toHaveAttribute('aria-level', '1');
+    expect(row).toHaveAttribute('aria-posinset', '1');
+    expect(row).toHaveAttribute('aria-setsize', '1');
+    expect(row).toHaveAttribute('tabindex', '-1');
+    expect(row).toHaveAttribute('aria-expanded', 'false');
+    expect(row).not.toHaveAccessibleName(/Files/);
+    expect(within(row).getByRole('gridcell')).toContainElement(disclosure());
+    // Collapsed, the rows of its files are there to be named, hidden and empty.
+    expect(filesList()).toHaveAttribute('role', 'rowgroup');
+
+    rerender(drawn({ files: [aFile(), queued()], expanded: true }));
+    expect(groupRow()).toHaveAttribute('aria-expanded', 'true');
+    expect(disclosure()).toHaveAttribute('aria-expanded', 'true');
+  });
+
   it('arrives collapsed: its disclosure names the list it hides, and no file is drawn', () => {
     const files = [aFile(), queued()];
     render(drawn({ files }));
@@ -141,14 +167,75 @@ describe('GroupRow (#214)', () => {
     expect(onToggle).toHaveBeenCalledTimes(3);
   });
 
+  describe('walked with the keys (#442)', () => {
+    it('opens at → on its row, keeping the focus there, and goes into "Files" at → once open', async () => {
+      const onToggle = vi.fn();
+      const files = [aFile()];
+      const { rerender } = render(drawn({ files, onToggle }));
+      groupRow().focus();
+
+      await userEvent.keyboard('{ArrowRight}');
+      expect(onToggle).toHaveBeenCalledOnce();
+      expect(groupRow()).toHaveFocus();
+
+      rerender(drawn({ files, onToggle, expanded: true }));
+      await userEvent.keyboard('{ArrowRight}');
+      expect(onToggle).toHaveBeenCalledOnce();
+      expect(disclosure()).toHaveFocus();
+    });
+
+    it('closes at ← on its row once open, and not while closed', async () => {
+      const onToggle = vi.fn();
+      const files = [aFile()];
+      const { rerender } = render(drawn({ files, onToggle }));
+      groupRow().focus();
+
+      await userEvent.keyboard('{ArrowLeft}');
+      expect(onToggle).not.toHaveBeenCalled();
+
+      rerender(drawn({ files, onToggle, expanded: true }));
+      await userEvent.keyboard('{ArrowLeft}');
+      expect(onToggle).toHaveBeenCalledOnce();
+      expect(groupRow()).toHaveFocus();
+    });
+
+    it('opens and closes at Enter on its row, once however long it is held', async () => {
+      const onToggle = vi.fn();
+      render(drawn({ files: [aFile()], onToggle }));
+      groupRow().focus();
+
+      await userEvent.keyboard('{Enter}');
+      expect(onToggle).toHaveBeenCalledOnce();
+      await userEvent.keyboard('{Enter>5/}');
+      expect(onToggle).toHaveBeenCalledTimes(2);
+    });
+
+    it('leaves the keys of its controls to them', async () => {
+      const onToggle = vi.fn();
+      render(drawn({ files: [aFile()], onToggle }));
+      screen.getByRole('button', { name: 'Remove' }).focus();
+
+      await userEvent.keyboard('{ArrowRight}{ArrowLeft}');
+      expect(onToggle).not.toHaveBeenCalled();
+    });
+  });
+
   it('draws its files expanded, in their order, each with its own actions', async () => {
     const rows = rowActions();
     const files = [completed(), aFile(), queued()];
     render(drawn({ files, expanded: true, rows }));
 
     expect(disclosure()).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('list', { name: 'Files of Python course' })).toBe(filesList());
-    const items = within(filesList()).getAllByRole('listitem');
+    expect(screen.getByRole('rowgroup', { name: 'Files of Python course' })).toBe(filesList());
+    const items = within(filesList()).getAllByRole('row');
+    expect(items.map((item) => item.getAttribute('aria-level'))).toEqual(['2', '2', '2']);
+    expect(items.map((item) => item.getAttribute('aria-posinset'))).toEqual(['1', '2', '3']);
+    expect(items.map((item) => item.getAttribute('aria-setsize'))).toEqual(['3', '3', '3']);
+    expect(items.map((item) => item.dataset.row)).toEqual(
+      files.map((file) => `download:${file.id}`),
+    );
+    // Its files are rows beside the group's, never inside it.
+    expect(groupRow()).not.toContainElement(items[0] ?? null);
     expect(items.map((item) => within(item).getByTitle(/\.mp4$/).textContent)).toEqual(
       files.map((file) => file.fileName),
     );
@@ -226,10 +313,7 @@ describe('GroupRow (#214)', () => {
     expect(remove).not.toHaveClass('bg-destructive');
 
     await userEvent.click(remove);
-    expect(actions.remove).toHaveBeenCalledExactlyOnceWith(
-      COURSE.id,
-      files.map((file) => file.id),
-    );
+    expect(actions.remove).toHaveBeenCalledExactlyOnceWith(files.map((file) => file.id));
   });
 
   it('says how many unfinished files a removal deletes, in the colour of what cannot be undone', async () => {
@@ -243,10 +327,7 @@ describe('GroupRow (#214)', () => {
     expect(remove).toHaveClass('bg-destructive');
 
     await userEvent.click(remove);
-    expect(actions.remove).toHaveBeenCalledExactlyOnceWith(
-      COURSE.id,
-      files.map((file) => file.id),
-    );
+    expect(actions.remove).toHaveBeenCalledExactlyOnceWith(files.map((file) => file.id));
   });
 
   it('toggles at a double click on the card, and moves the focus to its disclosure', () => {

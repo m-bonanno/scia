@@ -185,10 +185,10 @@ describe('Scia at work, the loop of the README', () => {
       try {
         await paste(page, ...files.map((file) => file.url));
         // The rows are named after their files from the first list the page draws.
-        await until(async () => (await page.getByRole('main').getByRole('listitem').count()) > 0);
+        await until(async () => (await page.getByRole('main').getByRole('row').count()) > 0);
         for (const { name } of files) expect(await rowOf(page, name).count()).toBe(1);
         // The rows in progress, the tallest they are, fit the page: no scrollbar comes and goes.
-        expect(await scrollsAround(page.getByRole('main').getByRole('list'))).toBe(false);
+        expect(await scrollsAround(page.getByRole('treegrid', { name: 'Downloads' }))).toBe(false);
         await until(() => allCompleted(page), 60_000);
         await until(async () => (await drawnCompleted(page)) === files.length);
         await settled(page, variant);

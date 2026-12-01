@@ -1,9 +1,9 @@
-import type { Download, Group } from '@scia/contracts';
+import type { Bundle, Download, Group, Magnet } from '@scia/contracts';
 import { DownloadStatus } from '@scia/core';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ComponentProps } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { type ComponentProps, type ReactNode, useState } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DownloadList } from './download-list.tsx';
 import type { RowActions } from './download-row.tsx';
 import { Filter } from './filters.ts';
@@ -45,6 +45,7 @@ function listOf(
       magnetActions={{ retry: vi.fn(), remove: vi.fn() }}
       bundles={[]}
       bundleActions={{ start: vi.fn(), retry: vi.fn(), remove: vi.fn() }}
+      onEmptied={vi.fn()}
       {...props}
     />
   );
@@ -70,6 +71,558 @@ describe('DownloadList', () => {
     expect(remove.mock.calls).toEqual([['one'], ['two'], ['three']]);
   });
 
+  describe('as one tree grid, one Tab stop (#442)', () => {
+    const between = (ids: string[]) => (
+      <>
+        <button type="button">Before</button>
+        {listOf(ids.map(finished), [])}
+        <button type="button">After</button>
+      </>
+    );
+    const rowNamed = (name: string) => screen.getByRole('row', { name: new RegExp(`^${name}`) });
+
+    it('is a tree grid named Downloads', () => {
+      render(between(['one', 'two', 'three']));
+
+      expect(screen.getByRole('treegrid', { name: 'Downloads' })).toBeInTheDocument();
+    });
+
+    it('takes one Tab, on its first row', async () => {
+      render(between(['one', 'two', 'three']));
+      screen.getByRole('button', { name: 'Before' }).focus();
+
+      await userEvent.tab();
+      expect(rowNamed('one')).toHaveFocus();
+      await userEvent.tab();
+      expect(screen.getByRole('button', { name: 'After' })).toHaveFocus();
+    });
+
+    it('comes back with Shift+Tab to the row last focused', async () => {
+      render(between(['one', 'two', 'three']));
+      act(() => {
+        rowNamed('two').focus();
+      });
+
+      await userEvent.tab();
+      expect(screen.getByRole('button', { name: 'After' })).toHaveFocus();
+      await userEvent.tab({ shift: true });
+      expect(rowNamed('two')).toHaveFocus();
+    });
+
+    it('is left by Shift+Tab from a control of a row, not landing on that row', async () => {
+      render(between(['one', 'two', 'three']));
+      act(() => {
+        within(rowNamed('two')).getByRole('button', { name: 'Remove from list' }).focus();
+      });
+
+      await userEvent.tab({ shift: true });
+      expect(screen.getByRole('button', { name: 'Before' })).toHaveFocus();
+    });
+
+    it('comes back with Shift+Tab to the row whose control the focus left the list from', async () => {
+      render(between(['one', 'two', 'three']));
+      act(() => {
+        within(rowNamed('two')).getByRole('button', { name: 'Remove from list' }).focus();
+      });
+
+      await userEvent.tab();
+      expect(screen.getByRole('button', { name: 'After' })).toHaveFocus();
+      await userEvent.tab({ shift: true });
+      expect(rowNamed('two')).toHaveFocus();
+    });
+
+    it('gives the Tab stop to its first row when the row that held it left', async () => {
+      const { rerender } = render(between(['one', 'two', 'three']));
+      act(() => {
+        rowNamed('two').focus();
+      });
+      await userEvent.tab();
+
+      rerender(between(['one', 'three']));
+      await userEvent.tab({ shift: true });
+      expect(rowNamed('one')).toHaveFocus();
+    });
+
+    // The list emptied under a focused control, which blurs nothing, and filled again.
+    it('keeps a Tab stop when the row whose control held the focus left the list empty', async () => {
+      const { rerender } = render(between(['one']));
+      act(() => {
+        within(rowNamed('one')).getByRole('button', { name: 'Remove from list' }).focus();
+      });
+
+      rerender(between([]));
+      rerender(between(['two']));
+      screen.getByRole('button', { name: 'Before' }).focus();
+      await userEvent.tab();
+      expect(rowNamed('two')).toHaveFocus();
+    });
+  });
+
+  describe('walked with the keys (#442)', () => {
+    const rowNamed = (name: string) => screen.getByRole('row', { name: new RegExp(`^${name}`) });
+    const course: Group = { id: 'g1', name: 'Python course' };
+    const lesson = (id: string) =>
+      aDownload({ id, fileName: `${id}.mp4`, group: 'g1', status: DownloadStatus.Completed });
+
+    // The list as the page holds it: a group opens and closes as the list asks.
+    function Opening(props: Partial<ComponentProps<typeof DownloadList>>): ReactNode {
+      const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+      return listOf([lesson('one'), lesson('two'), finished('report')], [course], {
+        expanded,
+        onToggle: (id) => {
+          setExpanded((before) => {
+            const after = new Set(before);
+            if (!after.delete(id)) after.add(id);
+            return after;
+          });
+        },
+        ...props,
+      });
+    }
+
+    it('moves the focus row to row at ↓, ↑, Home and End, and does nothing else', async () => {
+      const actions = rowActions();
+      render(listOf(['one', 'two', 'three'].map(finished), [], { actions }));
+      act(() => {
+        rowNamed('one').focus();
+      });
+
+      await userEvent.keyboard('{ArrowDown}');
+      expect(rowNamed('two')).toHaveFocus();
+      await userEvent.keyboard('{ArrowDown}{ArrowDown}');
+      expect(rowNamed('three')).toHaveFocus();
+      await userEvent.keyboard('{ArrowUp}');
+      expect(rowNamed('two')).toHaveFocus();
+      await userEvent.keyboard('{Home}');
+      expect(rowNamed('one')).toHaveFocus();
+      await userEvent.keyboard('{ArrowUp}');
+      expect(rowNamed('one')).toHaveFocus();
+      await userEvent.keyboard('{End}');
+      expect(rowNamed('three')).toHaveFocus();
+
+      expect(
+        Object.values(actions).filter(
+          (action) => vi.isMockFunction(action) && action.mock.calls.length > 0,
+        ),
+      ).toEqual([]);
+    });
+
+    it('goes into a row at →, control to control, and back to the row at ←', async () => {
+      render(
+        listOf(['one', 'two'].map(finished), [], {
+          actions: { ...rowActions(), open: vi.fn(), reveal: vi.fn() },
+        }),
+      );
+      const row = rowNamed('one');
+      const control = (name: string) => within(row).getByRole('button', { name });
+      act(() => {
+        row.focus();
+      });
+
+      await userEvent.keyboard('{ArrowRight}');
+      expect(control('Open')).toHaveFocus();
+      await userEvent.keyboard('{ArrowRight}');
+      expect(control('Show in folder')).toHaveFocus();
+      await userEvent.keyboard('{ArrowRight}{ArrowRight}');
+      expect(control('Remove from list')).toHaveFocus();
+      await userEvent.keyboard('{ArrowLeft}');
+      expect(control('Show in folder')).toHaveFocus();
+      await userEvent.keyboard('{ArrowLeft}{ArrowLeft}');
+      expect(row).toHaveFocus();
+    });
+
+    it('goes from a control to the row before or after at ↑ and ↓', async () => {
+      render(listOf(['one', 'two', 'three'].map(finished), []));
+      act(() => {
+        within(rowNamed('two')).getByRole('button', { name: 'Remove from list' }).focus();
+      });
+
+      await userEvent.keyboard('{ArrowDown}');
+      expect(rowNamed('three')).toHaveFocus();
+      act(() => {
+        within(rowNamed('two')).getByRole('button', { name: 'Remove from list' }).focus();
+      });
+      await userEvent.keyboard('{ArrowUp}');
+      expect(rowNamed('one')).toHaveFocus();
+    });
+
+    it.each(['shiftKey', 'ctrlKey', 'altKey', 'metaKey'])(
+      'leaves the focus where it is at an arrow pressed with %s',
+      (modifier) => {
+        render(listOf(['one', 'two'].map(finished), []));
+        act(() => {
+          rowNamed('one').focus();
+        });
+
+        const walked = fireEvent.keyDown(rowNamed('one'), { key: 'ArrowDown', [modifier]: true });
+
+        expect(rowNamed('one')).toHaveFocus();
+        expect(walked).toBe(true);
+      },
+    );
+
+    it('scrolls nothing at ↓ on the last row and ↑ on the first', () => {
+      render(listOf(['one', 'two'].map(finished), []));
+      act(() => {
+        rowNamed('two').focus();
+      });
+
+      expect(fireEvent.keyDown(rowNamed('two'), { key: 'ArrowDown' })).toBe(false);
+      act(() => {
+        rowNamed('one').focus();
+      });
+      expect(fireEvent.keyDown(rowNamed('one'), { key: 'ArrowUp' })).toBe(false);
+      expect(rowNamed('one')).toHaveFocus();
+    });
+
+    it('leaves the focus on a control at Home and End', async () => {
+      render(
+        listOf(['one', 'two'].map(finished), [], {
+          actions: { ...rowActions(), open: vi.fn(), reveal: vi.fn() },
+        }),
+      );
+      const shown = within(rowNamed('one')).getByRole('button', { name: 'Show in folder' });
+      act(() => {
+        shown.focus();
+      });
+
+      await userEvent.keyboard('{Home}');
+      expect(shown).toHaveFocus();
+      await userEvent.keyboard('{End}');
+      expect(shown).toHaveFocus();
+    });
+
+    it('presses a control once at Enter held on it', async () => {
+      const reveal = vi.fn();
+      render(listOf(['one'].map(finished), [], { actions: { ...rowActions(), reveal } }));
+      act(() => {
+        within(rowNamed('one')).getByRole('button', { name: 'Show in folder' }).focus();
+      });
+
+      await userEvent.keyboard('{Enter>5/}');
+
+      expect(reveal).toHaveBeenCalledExactlyOnceWith('one');
+    });
+
+    it('opens a group at →, goes into "Files" at →, down to its files at ↓, back at ←, and closes it at ←', async () => {
+      render(<Opening />);
+      const group = () => rowNamed('Python course');
+      act(() => {
+        group().focus();
+      });
+
+      await userEvent.keyboard('{ArrowRight}');
+      expect(group()).toHaveAttribute('aria-expanded', 'true');
+      expect(group()).toHaveFocus();
+      await userEvent.keyboard('{ArrowRight}');
+      expect(within(group()).getByRole('button', { name: 'Files' })).toHaveFocus();
+      await userEvent.keyboard('{ArrowDown}');
+      expect(rowNamed('one.mp4')).toHaveFocus();
+      await userEvent.keyboard('{ArrowDown}');
+      expect(rowNamed('two.mp4')).toHaveFocus();
+      await userEvent.keyboard('{ArrowLeft}');
+      expect(group()).toHaveFocus();
+      await userEvent.keyboard('{ArrowLeft}');
+      expect(group()).toHaveAttribute('aria-expanded', 'false');
+      expect(group()).toHaveFocus();
+      await userEvent.keyboard('{ArrowDown}');
+      expect(rowNamed('report')).toHaveFocus();
+    });
+
+    it("walks from an open group's row at ↓, ↑, Home and End, the group staying open", async () => {
+      render(<Opening />);
+      const group = () => rowNamed('Python course');
+      act(() => {
+        group().focus();
+      });
+      await userEvent.keyboard('{ArrowRight}');
+      expect(group()).toHaveAttribute('aria-expanded', 'true');
+
+      await userEvent.keyboard('{ArrowDown}');
+      expect(rowNamed('one.mp4')).toHaveFocus();
+      expect(group()).toHaveAttribute('aria-expanded', 'true');
+      await userEvent.keyboard('{ArrowUp}{ArrowUp}');
+      expect(group()).toHaveFocus();
+      expect(group()).toHaveAttribute('aria-expanded', 'true');
+      await userEvent.keyboard('{Home}');
+      expect(group()).toHaveFocus();
+      expect(group()).toHaveAttribute('aria-expanded', 'true');
+      await userEvent.keyboard('{End}');
+      expect(rowNamed('report')).toHaveFocus();
+      expect(group()).toHaveAttribute('aria-expanded', 'true');
+    });
+
+    it('opens and closes a group at Enter on its row', async () => {
+      render(<Opening />);
+      act(() => {
+        rowNamed('Python course').focus();
+      });
+
+      await userEvent.keyboard('{Enter}');
+      expect(rowNamed('Python course')).toHaveAttribute('aria-expanded', 'true');
+      await userEvent.keyboard('{Enter}');
+      expect(rowNamed('Python course')).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    describe('with a link whose files wait for a choice', () => {
+      const bundle: Bundle = {
+        id: 'b1',
+        name: 'Holiday films',
+        status: 'choosing',
+        failure: null,
+        files: [
+          { name: 'Day 1.mkv', size: 1024 },
+          { name: 'Day 2.mkv', size: 2048 },
+        ],
+        unavailable: 0,
+        leftOut: 0,
+        createdAt: '2026-11-23T12:00:00.000Z',
+      };
+      beforeEach(() => {
+        Element.prototype.scrollIntoView = vi.fn();
+      });
+      afterEach(() => {
+        Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+      });
+
+      it('reaches its boxes at →, walks them at ↓, ticks at Space, and leaves the list at Tab', async () => {
+        render(
+          <>
+            {listOf([finished('report')], [], { bundles: [bundle] })}
+            <button type="button">After</button>
+          </>,
+        );
+        const row = rowNamed('Holiday films');
+        act(() => {
+          row.focus();
+        });
+
+        await userEvent.keyboard('{ArrowRight}');
+        expect(within(row).getByRole('button', { name: 'Remove' })).toHaveFocus();
+        await userEvent.keyboard('{ArrowRight}');
+        expect(within(row).getByRole('checkbox', { name: 'All files' })).toHaveFocus();
+        await userEvent.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}');
+        const last = within(row).getByRole('checkbox', { name: /^Day 2\.mkv/ });
+        expect(last).toHaveFocus();
+        await userEvent.keyboard(' ');
+        expect(last).not.toBeChecked();
+        await userEvent.tab();
+        expect(screen.getByRole('button', { name: 'After' })).toHaveFocus();
+      });
+    });
+  });
+
+  describe('when a row leaves under the focus (#335)', () => {
+    const rowNamed = (name: string) => screen.getByRole('row', { name: new RegExp(`^${name}`) });
+    const crossOf = (name: string) =>
+      within(rowNamed(name)).getByRole('button', { name: 'Remove from list' });
+    const course: Group = { id: 'g1', name: 'Python course' };
+    const lesson = (id: string) =>
+      aDownload({ id, fileName: `${id}.mp4`, group: 'g1', status: DownloadStatus.Completed });
+    const list = (ids: string[], onEmptied = vi.fn()) =>
+      listOf(ids.map(finished), [], { onEmptied });
+
+    it('hands it to the row now in its place when a row leaves by its × on the keyboard', async () => {
+      const { rerender } = render(list(['one', 'two', 'three']));
+      act(() => {
+        crossOf('two').focus();
+      });
+
+      await userEvent.keyboard('{Enter}');
+      rerender(list(['one', 'three']));
+
+      expect(rowNamed('three')).toHaveFocus();
+    });
+
+    it('hands it to the row before when the last row leaves', () => {
+      const { rerender } = render(list(['one', 'two']));
+      act(() => {
+        crossOf('two').focus();
+      });
+
+      rerender(list(['one']));
+
+      expect(rowNamed('one')).toHaveFocus();
+    });
+
+    it('hands it to the row now in its place when a row leaves by itself, the focus on the row', () => {
+      const ongoing = (id: string) => aDownload({ id, fileName: `${id}.pdf` });
+      const { rerender } = render(
+        listOf([ongoing('one'), ongoing('two')], [], { filter: Filter.Active }),
+      );
+      act(() => {
+        rowNamed('one').focus();
+      });
+
+      // Its state left "In progress", and so did its row.
+      rerender(listOf([ongoing('two')], [], { filter: Filter.Active }));
+
+      expect(rowNamed('two')).toHaveFocus();
+    });
+
+    it('hands it to the row now in its place when a magnet or a link leaves, rows drawn before them', () => {
+      const magnet = (id: string): Magnet => ({
+        id,
+        name: `Magnet ${id}`,
+        status: 'fetching',
+        totalBytes: null,
+        downloadedBytes: 0,
+        bytesPerSecond: 0,
+        failure: null,
+        createdAt: '2026-11-21T12:00:00.000Z',
+      });
+      const bundle = (id: string): Bundle => ({
+        id,
+        name: `Link ${id}`,
+        status: 'opening',
+        failure: null,
+        files: [],
+        unavailable: 0,
+        leftOut: 0,
+        createdAt: '2026-11-23T12:00:00.000Z',
+      });
+      // Drawn newest first: the last of each list is drawn first.
+      const waiting = (bundles: string[], magnets: string[]) =>
+        listOf([finished('report')], [], {
+          bundles: bundles.map(bundle),
+          magnets: magnets.map(magnet),
+        });
+      const { rerender } = render(waiting(['c', 'b', 'a'], ['r', 'q', 'p']));
+      act(() => {
+        rowNamed('Magnet q').focus();
+      });
+
+      rerender(waiting(['c', 'b', 'a'], ['r', 'p']));
+      expect(rowNamed('Magnet r')).toHaveFocus();
+      act(() => {
+        rowNamed('Link b').focus();
+      });
+      rerender(waiting(['c', 'a'], ['r', 'p']));
+      expect(rowNamed('Link c')).toHaveFocus();
+    });
+
+    it('says the list emptied when its only row leaves', () => {
+      const onEmptied = vi.fn();
+      const { rerender } = render(list(['one'], onEmptied));
+      act(() => {
+        crossOf('one').focus();
+      });
+
+      rerender(list([], onEmptied));
+
+      expect(onEmptied).toHaveBeenCalledOnce();
+    });
+
+    it('hands the focus of a file of an open group to the next file, the one before, then the group', () => {
+      const open = (ids: string[]) =>
+        listOf(ids.map(lesson), [course], { expanded: new Set(['g1']) });
+      const { rerender } = render(open(['a', 'b', 'c']));
+      act(() => {
+        rowNamed('b').focus();
+      });
+
+      rerender(open(['a', 'c']));
+      expect(rowNamed('c')).toHaveFocus();
+      rerender(open(['a']));
+      expect(rowNamed('a')).toHaveFocus();
+      rerender(
+        listOf([lesson('a'), aDownload({ id: 'x', fileName: 'x.mp4', group: 'g1' })], [course], {
+          expanded: new Set(['g1']),
+        }),
+      );
+      act(() => {
+        rowNamed('a').focus();
+      });
+      rerender(listOf([aDownload({ id: 'x', fileName: 'x.mp4', group: 'g1' })], [course]));
+      expect(screen.getByRole('row', { name: /^Python course/ })).toHaveFocus();
+    });
+
+    // The × of a completed row takes it off the list, and the repeats of Enter land on the row
+    // now in its place, which opens its file at Enter.
+    it('opens nothing on the row the focus is handed to while Enter is held', async () => {
+      const open = vi.fn();
+      function Clearing(): ReactNode {
+        const [ids, setIds] = useState(['one', 'two']);
+        return listOf(ids.map(finished), [], {
+          actions: {
+            ...rowActions(),
+            open,
+            remove: (id) => {
+              setIds((before) => before.filter((kept) => kept !== id));
+            },
+          },
+        });
+      }
+      render(<Clearing />);
+      act(() => {
+        crossOf('one').focus();
+      });
+
+      await userEvent.keyboard('{Enter>5/}');
+
+      expect(rowNamed('two')).toHaveFocus();
+      expect(open).not.toHaveBeenCalled();
+    });
+
+    it('keeps a focus that went outside the list meanwhile', async () => {
+      const outside = (ids: string[]) => (
+        <>
+          <button type="button">Field</button>
+          {list(ids)}
+        </>
+      );
+      const { rerender } = render(outside(['one', 'two']));
+      act(() => {
+        crossOf('one').focus();
+      });
+
+      await userEvent.keyboard('{Enter}');
+      screen.getByRole('button', { name: 'Field' }).focus();
+      rerender(outside(['two']));
+
+      expect(screen.getByRole('button', { name: 'Field' })).toHaveFocus();
+    });
+
+    it('keeps a focus that something drawn in the same change took', () => {
+      const withField = (ids: string[], field: boolean) => (
+        <>
+          {field && <input aria-label="Field" autoFocus />}
+          {list(ids)}
+        </>
+      );
+      const { rerender } = render(withField(['one', 'two'], false));
+      act(() => {
+        crossOf('one').focus();
+      });
+
+      rerender(withField(['two'], true));
+
+      expect(screen.getByRole('textbox', { name: 'Field' })).toHaveFocus();
+    });
+
+    it("keeps a focus on another row's button", () => {
+      const { rerender } = render(list(['one', 'two', 'three']));
+      act(() => {
+        crossOf('three').focus();
+      });
+
+      rerender(list(['one', 'three']));
+
+      expect(crossOf('three')).toHaveFocus();
+    });
+
+    it('leaves a focus that was on nothing on nothing', () => {
+      const onEmptied = vi.fn();
+      const { rerender } = render(list(['one', 'two'], onEmptied));
+
+      rerender(list(['two'], onEmptied));
+      rerender(list([], onEmptied));
+
+      expect(document.body).toHaveFocus();
+      expect(onEmptied).not.toHaveBeenCalled();
+    });
+  });
+
   describe('with a group of files (#214)', () => {
     const course: Group = { id: 'g1', name: 'Python course' };
     const files = [
@@ -80,7 +633,7 @@ describe('DownloadList', () => {
     it('draws it as one row named after it, collapsed, beside a plain row', () => {
       render(listOf([...files, aDownload({ id: 'p1', fileName: 'report.pdf' })], [course]));
 
-      const rows = screen.getAllByRole('listitem');
+      const rows = screen.getAllByRole('row');
       expect(rows).toHaveLength(2);
       expect(within(rows[0]!).getByTitle('Python course')).toBeInTheDocument();
       expect(within(rows[0]!).getByRole('button', { name: 'Files' })).toHaveAttribute(
@@ -100,6 +653,67 @@ describe('DownloadList', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Files' }));
 
       expect(onToggle).toHaveBeenCalledExactlyOnceWith('g1');
+    });
+
+    it('counts the links, the magnets and the entries together, and the files within their group', () => {
+      const magnet: Magnet = {
+        id: 'm1',
+        name: 'Holiday films',
+        status: 'fetching',
+        totalBytes: 400,
+        downloadedBytes: 100,
+        bytesPerSecond: 0,
+        failure: null,
+        createdAt: '2026-11-21T12:00:00.000Z',
+      };
+      const bundle: Bundle = {
+        id: 'b1',
+        name: 'Concert',
+        status: 'opening',
+        failure: null,
+        files: [],
+        unavailable: 0,
+        leftOut: 0,
+        createdAt: '2026-11-23T12:00:00.000Z',
+      };
+      // A second magnet, the group after a plain row and a plain row after the group: each counted
+      // from where it is drawn.
+      render(
+        listOf(
+          [
+            aDownload({ id: 'p1', fileName: 'report.pdf' }),
+            ...files,
+            aDownload({ id: 'p2', fileName: 'notes.txt' }),
+          ],
+          [course],
+          {
+            expanded: new Set(['g1']),
+            magnets: [magnet, { ...magnet, id: 'm2' }],
+            bundles: [bundle],
+          },
+        ),
+      );
+
+      const rows = screen.getAllByRole('row');
+      expect(
+        rows.map((row) =>
+          [
+            row.dataset.row,
+            row.getAttribute('aria-level'),
+            row.getAttribute('aria-posinset'),
+            row.getAttribute('aria-setsize'),
+          ].join(' '),
+        ),
+      ).toEqual([
+        'bundle:b1 1 1 6',
+        'magnet:m2 1 2 6',
+        'magnet:m1 1 3 6',
+        'download:p1 1 4 6',
+        'group:g1 1 5 6',
+        'download:f1 2 1 2',
+        'download:f2 2 2 2',
+        'download:p2 1 6 6',
+      ]);
     });
   });
 });
