@@ -174,26 +174,28 @@ export function createApp(deps: AppDeps): Hono {
     return c.body(null, 204);
   });
 
-  // A list of downloads acted on in one request, one change (#214); the selection starts one too
-  // (#411).
-  const actsOnMany: Readonly<
-    Record<string, (ids: readonly string[]) => Promise<RowsActed | DownloadsRemoved>>
-  > = {
+  // A list of rows of one kind acted on in one request, one change, by the same body and the same
+  // refusal: downloads (#214), and magnets and links waiting for a choice (#440); the selection
+  // sends them (#411).
+  type ActOnList = (ids: readonly string[]) => Promise<RowsActed | DownloadsRemoved>;
+  const actsOnList = (kind: string, rows: string, acts: Readonly<Record<string, ActOnList>>) => {
+    for (const [action, act] of Object.entries(acts)) {
+      app.post(`${API_PREFIX}/${kind}/${action}`, async (c) => {
+        const parsed = rowIdsSchema.safeParse(await c.req.json().catch(() => null));
+        if (!parsed.success) {
+          return fail(400, ApiErrorCode.InvalidRequest, `Give one or more ${rows} ids.`);
+        }
+        return c.json({ data: await act(parsed.data.ids) });
+      });
+    }
+  };
+  actsOnList('downloads', 'download', {
     start: (ids) => Promise.resolve({ count: manager.startMany(ids) }),
     pause: async (ids) => ({ count: await manager.pauseMany(ids) }),
     resume: (ids) => Promise.resolve({ count: manager.resumeMany(ids) }),
     retry: (ids) => Promise.resolve({ count: manager.retryMany(ids) }),
     remove: (ids) => manager.removeMany(ids),
-  };
-  for (const [action, act] of Object.entries(actsOnMany)) {
-    app.post(`${API_PREFIX}/downloads/${action}`, async (c) => {
-      const parsed = rowIdsSchema.safeParse(await c.req.json().catch(() => null));
-      if (!parsed.success) {
-        return fail(400, ApiErrorCode.InvalidRequest, 'Give one or more download ids.');
-      }
-      return c.json({ data: await act(parsed.data.ids) });
-    });
-  }
+  });
 
   // Main opens a group's folder by its id: the page never names a path (#214).
   app.get(`${API_PREFIX}/groups/:id/folder`, (c) => {
@@ -233,21 +235,10 @@ export function createApp(deps: AppDeps): Hono {
     return c.json({ data: manager.offerMagnets(parsed.data.magnets) });
   });
 
-  // The magnets the selection holds, retried or removed in one request (#411).
-  const actsOnMagnets: Readonly<Record<string, (ids: readonly string[]) => number>> = {
-    retry: (ids) => manager.retryMagnets(ids),
-    remove: (ids) => manager.removeMagnets(ids),
-  };
-  for (const [action, act] of Object.entries(actsOnMagnets)) {
-    app.post(`${API_PREFIX}/magnets/${action}`, async (c) => {
-      const parsed = rowIdsSchema.safeParse(await c.req.json().catch(() => null));
-      if (!parsed.success) {
-        return fail(400, ApiErrorCode.InvalidRequest, 'Give one or more magnet ids.');
-      }
-      const acted: RowsActed = { count: act(parsed.data.ids) };
-      return c.json({ data: acted });
-    });
-  }
+  actsOnList('magnets', 'magnet', {
+    retry: (ids) => Promise.resolve({ count: manager.retryMagnets(ids) }),
+    remove: (ids) => Promise.resolve({ count: manager.removeMagnets(ids) }),
+  });
 
   app.post(`${API_PREFIX}/magnets/:id/retry`, (c) =>
     c.json({ data: manager.retryMagnet(c.req.param('id')) }),
@@ -258,21 +249,10 @@ export function createApp(deps: AppDeps): Hono {
     return c.body(null, 204);
   });
 
-  // The links waiting for a choice the selection holds, retried or removed in one request (#411).
-  const actsOnBundles: Readonly<Record<string, (ids: readonly string[]) => number>> = {
-    retry: (ids) => manager.retryBundles(ids),
-    remove: (ids) => manager.removeBundles(ids),
-  };
-  for (const [action, act] of Object.entries(actsOnBundles)) {
-    app.post(`${API_PREFIX}/bundles/${action}`, async (c) => {
-      const parsed = rowIdsSchema.safeParse(await c.req.json().catch(() => null));
-      if (!parsed.success) {
-        return fail(400, ApiErrorCode.InvalidRequest, 'Give one or more link ids.');
-      }
-      const acted: RowsActed = { count: act(parsed.data.ids) };
-      return c.json({ data: acted });
-    });
-  }
+  actsOnList('bundles', 'link', {
+    retry: (ids) => Promise.resolve({ count: manager.retryBundles(ids) }),
+    remove: (ids) => Promise.resolve({ count: manager.removeBundles(ids) }),
+  });
 
   // A link that opens into several files (#181; docs/adr/0025): the files the person chose, by
   // their place in its list, become downloads.
