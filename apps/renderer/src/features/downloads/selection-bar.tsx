@@ -123,7 +123,7 @@ export function SelectionBar({
       className="flex flex-1 flex-wrap items-center gap-2"
       onKeyDown={(event) => {
         if (event.key === 'Escape') onSelectNone();
-        else if (event.key === 'Delete') removeButton.current?.press();
+        else if (event.key === 'Delete' && !event.repeat) removeButton.current?.press();
       }}
       onCopy={(event) => {
         copyNames(event, names(), onCopied);
