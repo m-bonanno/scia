@@ -187,6 +187,11 @@ describe('endedNotice', () => {
     });
   });
 
+  // A folder link of which one file was chosen is a group of one.
+  it('counts a group of one file in the singular', () => {
+    expect(endedNotice([group('Python course', 1)], going).body).toBe('Python course · 1 file');
+  });
+
   it('counts a group with a failed file among the failed, marked beside what completed', () => {
     expect(endedNotice([completed('Film.mkv'), group('Python course', 80, 2)], going)).toEqual({
       title: '1 download completed, 1 failed',

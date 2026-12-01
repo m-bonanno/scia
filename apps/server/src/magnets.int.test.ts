@@ -1105,6 +1105,25 @@ describe('a magnet that goes through a service', () => {
       ]);
     });
 
+    it('puts its files after a link pasted before it, when nothing was pasted after', async () => {
+      const [, , plain] = hosts;
+      const scia = await open(await connected(await serviceWith()));
+      const [link] = scia.add({ urls: [`${plain?.url ?? ''}/plain.bin`] });
+      await until(() => Date.now() > Date.parse(link?.createdAt ?? ''));
+
+      const [magnet] = scia.addMagnets([MAGNET]);
+      await until(() => scia.snapshot().downloads.length === 4);
+
+      const [group] = groupsOf(scia);
+      expect(groupOfEach(scia)).toEqual([null, group?.id, group?.id, group?.id]);
+      expect(scia.snapshot().downloads.map((download) => download.createdAt)).toEqual([
+        link?.createdAt,
+        magnet?.createdAt,
+        magnet?.createdAt,
+        magnet?.createdAt,
+      ]);
+    });
+
     it('keeps its group, its name and its folder across a restart', async () => {
       const integrations = await connected(await serviceWith());
       const first = await open(integrations);
