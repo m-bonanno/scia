@@ -6,6 +6,7 @@ import {
   DownloadFailure,
   DownloadStatus,
   isUnderWay,
+  isUnfinished,
 } from './download.ts';
 import { AlbumFailure } from './album.ts';
 import { PageFailure } from './page.ts';
@@ -46,6 +47,19 @@ describe('download status', () => {
       expect(canStart(status), status).toBe(false);
     }
     expect(canPause(DownloadStatus.Ready)).toBe(false);
+  });
+
+  it('is unfinished while it has bytes to lose: neither completed nor ready', () => {
+    for (const status of [
+      DownloadStatus.Queued,
+      DownloadStatus.Downloading,
+      DownloadStatus.Paused,
+      DownloadStatus.Failed,
+    ]) {
+      expect(isUnfinished(status), status).toBe(true);
+    }
+    expect(isUnfinished(DownloadStatus.Completed)).toBe(false);
+    expect(isUnfinished(DownloadStatus.Ready)).toBe(false);
   });
 });
 

@@ -1,5 +1,5 @@
 import type { Download } from '@scia/contracts';
-import { DownloadStatus, FileKind } from '@scia/core';
+import { DownloadStatus, FileKind, isUnfinished } from '@scia/core';
 import {
   AppWindow,
   ExternalLink,
@@ -185,7 +185,7 @@ export function DownloadRow({ download, actions }: DownloadRowProps): ReactNode 
             label={completed ? 'Remove from list' : ready ? 'Remove' : 'Cancel and delete'}
             // A finished download only leaves the list, and a ready one has nothing on the disk;
             // an unfinished one loses its bytes.
-            confirmLabel={completed || ready ? undefined : 'Delete'}
+            confirmLabel={isUnfinished(status) ? 'Delete' : undefined}
             destructive
             onConfirm={() => {
               actions.remove(id);
