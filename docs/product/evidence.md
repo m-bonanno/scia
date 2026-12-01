@@ -316,6 +316,10 @@ The first writes' 61 ms include `fsutil` and the look at the room. `fsutil spars
 
 **Not seen**: the owner's hand in the app, on Linux or Windows; the app on Windows outside CI's E2E suite, and the notification of a group as Windows draws it; the window put away in the tray when a group ends; a group of 100,000 files, its bar drawing a stretch per file.
 
+### Several rows selected and acted on at once
+
+Several rows of the list selected and started, paused, resumed, retried or removed at once (#411). Decided by the owner, `v1.0.0` waiting for it; not built. The engine's requests by lists of rows (#440) are held by specs; nothing a person sees is built yet.
+
 ## M2 — The whole extension
 
 ### Tried in browsers

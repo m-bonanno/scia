@@ -1143,6 +1143,140 @@ describe('a magnet that goes through a service', () => {
     });
   });
 
+  // The selection's Retry and Remove (#411): one request, one change, whatever the list holds.
+  describe('acted on as a list (#411)', () => {
+    const THIRD = `magnet:?xt=urn:btih:${'c'.repeat(40)}`;
+
+    // What each save carries: the status of every magnet, read as the store is handed the state.
+    function watchedStore() {
+      const store = new JsonStateStore(statePath());
+      const saved: Record<string, MagnetStatus>[] = [];
+      return {
+        saved,
+        store: {
+          load: () => store.load(),
+          save: (state: PersistedState) => {
+            saved.push(Object.fromEntries(state.magnets.map((each) => [each.id, each.status])));
+            return store.save(state);
+          },
+        },
+      };
+    }
+
+    it('sends again every listed one that failed, in one change, and passes over the rest', async () => {
+      const refused = { ...holiday(), error: 'MAGNET_TOO_MANY_ACTIVE' };
+      const alldebrid = await serviceWith({
+        magnets: {
+          [HASH]: holiday({ fetchingPolls: 1000 }),
+          ['b'.repeat(40)]: refused,
+          ['c'.repeat(40)]: refused,
+        },
+      });
+      const { store, saved } = watchedStore();
+      const scia = await open(await connected(alldebrid), store);
+      const [fetching, first, second] = scia.addMagnets([MAGNET, OTHER, THIRD]);
+      const ids = [fetching?.id ?? '', first?.id ?? '', second?.id ?? ''];
+      const statusOf = (id: string) => scia.snapshot().magnets.find((each) => each.id === id);
+      await until(
+        () =>
+          statusOf(ids[0] ?? '')?.status === MagnetStatus.Fetching &&
+          statusOf(ids[1] ?? '')?.status === MagnetStatus.Failed &&
+          statusOf(ids[2] ?? '')?.status === MagnetStatus.Failed,
+      );
+      const before = saved.length;
+
+      // None listed failed: nothing changes, nothing is saved.
+      expect(scia.retryMagnets([ids[0] ?? '', 'made-up'])).toBe(0);
+      expect(saved.length).toBe(before);
+
+      expect(scia.retryMagnets([...ids, ids[1] ?? '', 'made-up'])).toBe(2);
+      // One change: the page never sees one sent again and the other still failed.
+      expect(saved.slice(before)).toEqual([
+        {
+          [ids[0] ?? '']: MagnetStatus.Fetching,
+          [ids[1] ?? '']: MagnetStatus.Sending,
+          [ids[2] ?? '']: MagnetStatus.Sending,
+        },
+      ]);
+      expect(statusOf(ids[1] ?? '')?.failure).toBeNull();
+      // Sent again: the service is asked for both, and refuses them again.
+      const uploads = () =>
+        alldebrid.requests.filter((request) => request.url === '/v4/magnet/upload').length;
+      await until(() => uploads() === 2);
+      await until(() => statusOf(ids[2] ?? '')?.status === MagnetStatus.Failed);
+    });
+
+    it('sends the listed ones again at once, though nothing else waits, in one upload', async () => {
+      const alldebrid = await serviceWith({
+        magnets: { [HASH]: holiday(), ['b'.repeat(40)]: holiday({ fetchingPolls: 1000 }) },
+      });
+      const integrations = await Integrations.open({
+        vault: new MemoryVault(),
+        alldebrid: new AllDebrid({
+          api: alldebrid.api,
+          userAgent: 'Scia/spec',
+          retryDelayMs: () => 1,
+        }),
+        logger,
+      });
+      const scia = await open(integrations);
+      const added = scia.addMagnets([MAGNET, OTHER]);
+      await until(() =>
+        scia.snapshot().magnets.every((each) => each.failure === MagnetFailure.NeedsService),
+      );
+      await integrations.connect(IntegrationId.AllDebrid, KEY);
+
+      expect(scia.retryMagnets(added.map((each) => each.id))).toBe(2);
+
+      await until(() => scia.snapshot().downloads.length === 3);
+      expect(
+        alldebrid.requests.filter((request) => request.url === '/v4/magnet/upload'),
+      ).toHaveLength(1);
+    });
+
+    it('stops waiting for every listed one in one change, and keeps nothing of them', async () => {
+      const alldebrid = await serviceWith({
+        magnets: {
+          [HASH]: holiday({ fetchingPolls: 1000 }),
+          ['b'.repeat(40)]: holiday({ fetchingPolls: 1000 }),
+        },
+      });
+      const { store, saved } = watchedStore();
+      const scia = await open(await connected(alldebrid), store);
+      const added = scia.addMagnets([MAGNET, OTHER]);
+      await until(
+        () =>
+          scia.snapshot().magnets.length === 2 &&
+          scia.snapshot().magnets.every((each) => each.status === MagnetStatus.Fetching),
+      );
+      const before = saved.length;
+
+      expect(scia.removeMagnets(['made-up'])).toBe(0);
+      expect(saved.length).toBe(before);
+
+      expect(
+        scia.removeMagnets([...added.map((each) => each.id), added[0]?.id ?? '', 'made-up']),
+      ).toBe(2);
+      expect(scia.snapshot().magnets).toEqual([]);
+      expect(saved.slice(before)).toEqual([{}]);
+      // Nothing waits: the service is asked nothing more about them — but the question that may
+      // already be on its way. At this spec's pace, forty turns would come in this time.
+      const asked = alldebrid.requests.filter((request) => request.url.includes('/magnet/')).length;
+      await expect(
+        until(
+          () =>
+            alldebrid.requests.filter((request) => request.url.includes('/magnet/')).length >
+            asked + 1,
+          200,
+        ),
+      ).rejects.toThrow('never held');
+      await scia.close();
+      const kept = await readFile(statePath(), 'utf8');
+      expect(kept).not.toContain(HASH);
+      expect(kept).not.toContain('b'.repeat(40));
+    });
+  });
+
   it('logs how many magnets, never which', async () => {
     const scia = await open(await connected(await serviceWith()));
 

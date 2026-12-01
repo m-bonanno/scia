@@ -110,17 +110,18 @@ export const addDownloadsSchema = z.object({
 });
 export type AddDownloads = z.infer<typeof addDownloadsSchema>;
 
-// Downloads acted on in one request (#214). No upper bound: the same requests act on the whole
-// list (#411), which has none, and a bound would split one request into several.
-export const downloadIdsSchema = z.object({ ids: z.array(z.string().min(1)).min(1) });
-export type DownloadIds = z.infer<typeof downloadIdsSchema>;
+// Rows of any kind — downloads, magnets, links waiting for a choice — acted on in one request
+// (#214, #411). No upper bound: the selection acts on the whole list, which has none, and a bound
+// would split one request into several.
+export const rowIdsSchema = z.object({ ids: z.array(z.string().min(1)).min(1) });
+export type RowIds = z.infer<typeof rowIdsSchema>;
 
-// How many of the listed downloads were acted on: one that moved on, or left, is passed over.
-export const downloadsActedSchema = z.object({ count: z.number().int().nonnegative() });
-export type DownloadsActed = z.infer<typeof downloadsActedSchema>;
+// How many of the listed rows were acted on: one that moved on, or left, is passed over.
+export const rowsActedSchema = z.object({ count: z.number().int().nonnegative() });
+export type RowsActed = z.infer<typeof rowsActedSchema>;
 
 // And how many of those that left were unfinished, their bytes thrown away.
-export const downloadsRemovedSchema = downloadsActedSchema.extend({
+export const downloadsRemovedSchema = rowsActedSchema.extend({
   unfinished: z.number().int().nonnegative(),
 });
 export type DownloadsRemoved = z.infer<typeof downloadsRemovedSchema>;

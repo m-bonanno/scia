@@ -551,17 +551,45 @@ export class DownloadManager {
     this.#changed();
   }
 
+  // The listed links, in one change (#411), their questions stopped: an id the engine does not
+  // know is passed over.
+  removeBundles(ids: readonly string[]): number {
+    const leaving = new Set(this.#listedBundles(ids));
+    if (leaving.size === 0) return 0;
+    for (const record of leaving) this.#opening.get(record.id)?.abort();
+    this.#bundles = this.#bundles.filter((record) => !leaving.has(record));
+    this.#changed();
+    return leaving.size;
+  }
+
   // A link the service did not open is asked about again.
   retryBundle(id: string): Bundle {
     const record = this.#bundleRecord(id);
     if (record.status !== BundleStatus.Failed) {
       throw new ManagerError(ManagerRefusal.Conflict, 'Only a link that failed is tried again.');
     }
-    record.status = BundleStatus.Opening;
-    record.failure = null;
+    this.#retryBundleRecord(record);
     this.#changed();
     this.#openBundle(record);
     return this.#bundleView(record);
+  }
+
+  // Every listed link that failed is asked about again, in one change (#411), one question after
+  // the other; the others are passed over.
+  retryBundles(ids: readonly string[]): number {
+    const failed = this.#listedBundles(ids).filter(
+      (record) => record.status === BundleStatus.Failed,
+    );
+    if (failed.length === 0) return 0;
+    for (const record of failed) this.#retryBundleRecord(record);
+    this.#changed();
+    for (const record of failed) this.#openBundle(record);
+    return failed.length;
+  }
+
+  #retryBundleRecord(record: BundleRecord): void {
+    record.status = BundleStatus.Opening;
+    record.failure = null;
   }
 
   // The links main read on the clipboard (#128): those that are files or videos Scia knows are
@@ -642,6 +670,16 @@ export class DownloadManager {
     this.#changed();
   }
 
+  // The listed magnets, in one change (#411): an id the engine does not know is passed over.
+  removeMagnets(ids: readonly string[]): number {
+    const leaving = new Set(this.#listedMagnets(ids));
+    if (leaving.size === 0) return 0;
+    this.#magnets = this.#magnets.filter((record) => !leaving.has(record));
+    for (const record of leaving) this.#magnetWatch.forget(record.id);
+    this.#changed();
+    return leaving.size;
+  }
+
   // The magnets main read on the clipboard (#139; docs/adr/0017): sent at once, as pasted ones
   // are, while a service is connected; with none, left out — a copy is not a request to connect.
   offerMagnets(magnets: readonly string[]): Magnet[] {
@@ -658,6 +696,25 @@ export class DownloadManager {
     if (record.status !== MagnetStatus.Failed) {
       throw new ManagerError(ManagerRefusal.Conflict, 'Only a magnet that failed is tried again.');
     }
+    this.#retryMagnetRecord(record);
+    this.#changed();
+    this.#magnetWatch.wake();
+    return this.#magnetView(record);
+  }
+
+  // Every listed magnet that failed is sent again, in one change (#411); the others are passed over.
+  retryMagnets(ids: readonly string[]): number {
+    const failed = this.#listedMagnets(ids).filter(
+      (record) => record.status === MagnetStatus.Failed,
+    );
+    if (failed.length === 0) return 0;
+    for (const record of failed) this.#retryMagnetRecord(record);
+    this.#changed();
+    this.#magnetWatch.wake();
+    return failed.length;
+  }
+
+  #retryMagnetRecord(record: MagnetRecord): void {
     // One taken from the account has nothing to send: the service is asked about it again.
     if (record.magnet === null) {
       record.status = MagnetStatus.Fetching;
@@ -666,9 +723,6 @@ export class DownloadManager {
       record.serviceId = null;
     }
     record.failure = null;
-    this.#changed();
-    this.#magnetWatch.wake();
-    return this.#magnetView(record);
   }
 
   start(id: string): Download {
@@ -685,11 +739,20 @@ export class DownloadManager {
   // Every ready download joins the queue, in its order: the queue's limit still holds.
   startReady(): Download[] {
     const ready = this.#records.filter((record) => canStart(record.status));
-    if (ready.length === 0) return [];
-    for (const record of ready) this.#queue(record);
+    this.#startAll(ready);
+    return ready.map((record) => this.#view(record));
+  }
+
+  startMany(ids: readonly string[]): number {
+    return this.#startAll(this.#listed(ids).filter((record) => canStart(record.status)));
+  }
+
+  #startAll(records: readonly DownloadRecord[]): number {
+    if (records.length === 0) return 0;
+    for (const record of records) this.#queue(record);
     this.#changed();
     this.#schedule();
-    return ready.map((record) => this.#view(record));
+    return records.length;
   }
 
   // A ready link joins the queue; a folder copied to the clipboard leaves the downloads, opened
@@ -1032,6 +1095,11 @@ export class DownloadManager {
     return this.#deps.magnets;
   }
 
+  #listedMagnets(ids: readonly string[]): MagnetRecord[] {
+    const wanted = new Set(ids);
+    return this.#magnets.filter((record) => wanted.has(record.id));
+  }
+
   #magnetRecord(id: string): MagnetRecord {
     const record = this.#magnets.find((candidate) => candidate.id === id);
     if (record === undefined) throw new ManagerError(ManagerRefusal.NotFound, 'No such magnet.');
@@ -1207,6 +1275,11 @@ export class DownloadManager {
     this.#changed();
     this.#schedule();
     return added.map((download) => this.#view(download));
+  }
+
+  #listedBundles(ids: readonly string[]): BundleRecord[] {
+    const wanted = new Set(ids);
+    return this.#bundles.filter((record) => wanted.has(record.id));
   }
 
   #bundleRecord(id: string): BundleRecord {
