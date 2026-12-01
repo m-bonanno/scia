@@ -36,6 +36,7 @@
 - ⏯️ **Pause and resume**, also after Scia was closed and opened again.
 - 🚦 **A queue**: how many downloads at once, how many connections each, and one speed limit for all.
 - 🧹 **Clear completed**: every completed download off the list at once, its file left on the disk; a link's files only once all of them are completed.
+- ☑️ **Several rows at once**: select them with a click, Ctrl or Shift, a drag, or the keys — Space, Shift+↑ / ↓, Ctrl+A, Escape — then start, pause, resume, retry or remove them in one press; Ctrl+C copies their names. The list is one Tab stop, walked with the arrow keys.
 
 ### Videos, services and albums
 
