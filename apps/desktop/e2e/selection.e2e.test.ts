@@ -282,6 +282,7 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
     const statuses = async () =>
       (await downloadsOf(page)).map((download) => `${download.fileName}: ${download.status}`);
 
+    await rowOf(page, 'film.mkv').getByRole('button', { name: 'Pause', exact: true }).waitFor();
     await pressName(page, 'film.mkv');
     await page.keyboard.press('Control+A');
     await barOf(page).getByText('3 selected', { exact: true }).waitFor();
@@ -298,6 +299,10 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
       throw new Error(`After the bar's Pause: ${(await statuses()).join(', ')}`);
     });
 
+    // The bar acts on what the page draws, up to a list after the engine (#268): both drawn paused.
+    for (const name of ['concert.flac', 'film.mkv']) {
+      await rowOf(page, name).getByRole('button', { name: 'Resume', exact: true }).waitFor();
+    }
     await barOf(page)
       .getByRole('button', { name: /^Resume/ })
       .click();
@@ -432,8 +437,8 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
     );
     const scia = await run.launch(profile, { args: [`--alldebrid-api=${service.api}`] });
     const { app, page } = scia;
-    // The system's clipboard answered in main, as clipboard.e2e does: a link copied while the
-    // switch is on is a ready row.
+    // The system's clipboard answered in main, as clipboard.e2e does: a link to a file copied while
+    // the switch is on is a ready row (a `.bin` is no file kind the engine knows, and is left out).
     await app.evaluate(({ clipboard }) => {
       const copied = globalThis as { sciaCopied?: string };
       clipboard.readText = () => Promise.resolve(copied.sciaCopied ?? '');
@@ -456,9 +461,9 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
       (_electron, copied) => {
         (globalThis as { sciaCopied?: string }).sciaCopied = copied;
       },
-      host.url.replace(/sample\.bin$/, 'ready.bin'),
+      host.url.replace(/sample\.bin$/, 'ready.zip'),
     );
-    await rowOf(page, 'ready.bin').getByText('Ready', { exact: true }).waitFor();
+    await rowOf(page, 'ready.zip').getByText('Ready', { exact: true }).waitFor();
     await failed(page, gone.url.replace(/sample\.bin$/, 'gone.zip'), 'gone.zip');
     await paste(page, resting.url);
     await arrived(page, 'resting.bin');
