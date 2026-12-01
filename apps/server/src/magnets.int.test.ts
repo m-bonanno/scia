@@ -1006,6 +1006,101 @@ describe('a magnet that goes through a service', () => {
     });
   });
 
+  describe('as one group (#214)', () => {
+    const groupsOf = (scia: DownloadManager) => scia.snapshot().groups;
+    const groupOfEach = (scia: DownloadManager) =>
+      scia.snapshot().downloads.map((download) => download.group);
+
+    it('makes its files one group, named after its folder, the files in sub-folders too', async () => {
+      const scia = await open(await connected(await serviceWith()));
+
+      scia.addMagnets([MAGNET]);
+      await until(() => scia.snapshot().downloads.length === 3);
+
+      const [group] = groupsOf(scia);
+      expect(groupsOf(scia)).toEqual([{ id: group?.id, name: 'Holiday films' }]);
+      expect(group?.id).toEqual(expect.any(String));
+      expect(groupOfEach(scia)).toEqual([group?.id, group?.id, group?.id]);
+    });
+
+    it('names the group after the free folder it was given when a file stands where its folder goes', async () => {
+      await mkdir(downloads(), { recursive: true });
+      await writeFile(join(downloads(), 'Holiday films'), 'a file of the same name');
+      const scia = await open(await connected(await serviceWith()));
+
+      scia.addMagnets([MAGNET]);
+      await until(() => scia.snapshot().downloads.length === 3);
+
+      expect(groupsOf(scia).map((group) => group.name)).toEqual(['Holiday films (1)']);
+    });
+
+    it('makes no group of a magnet of one file', async () => {
+      const beach = { n: 'beach.mkv', s: film.length, l: 'https://alldebrid.com/f/beach' };
+      const scia = await open(
+        await connected(
+          await serviceWith({
+            magnets: {
+              [HASH]: { name: 'Beach film', size: film.length, fetchingPolls: 0, files: [beach] },
+            },
+          }),
+        ),
+      );
+
+      scia.addMagnets([MAGNET]);
+      await until(() => scia.snapshot().downloads.length === 1);
+
+      expect(groupOfEach(scia)).toEqual([null]);
+      expect(groupsOf(scia)).toEqual([]);
+    });
+
+    it('makes a group of each paste, two of one name sharing one folder', async () => {
+      const twin = 'c'.repeat(40);
+      const scia = await open(
+        await connected(
+          await serviceWith({
+            magnets: {
+              [HASH]: holiday({ fetchingPolls: 0 }),
+              [twin]: holiday({ fetchingPolls: 0 }),
+            },
+          }),
+        ),
+      );
+
+      scia.addMagnets([MAGNET, `magnet:?xt=urn:btih:${twin}&dn=Holiday%20films`]);
+      await until(() => scia.snapshot().downloads.length === 6);
+
+      const groups = groupsOf(scia);
+      expect(groups.map((group) => group.name)).toEqual(['Holiday films', 'Holiday films']);
+      expect(new Set(groups.map((group) => group.id)).size).toBe(2);
+      expect(new Set(groupOfEach(scia))).toEqual(new Set(groups.map((group) => group.id)));
+      const root = join(downloads(), 'Holiday films');
+      expect(
+        scia
+          .snapshot()
+          .downloads.filter((download) => download.directory === root)
+          .map((download) => download.group),
+      ).toEqual(groups.map((group) => group.id));
+    });
+
+    it('keeps its group, its name and its folder across a restart', async () => {
+      const integrations = await connected(await serviceWith());
+      const first = await open(integrations);
+      first.addMagnets([MAGNET]);
+      await until(() => first.snapshot().downloads.length === 3);
+      const [made] = groupsOf(first);
+      await first.close();
+
+      const again = await open(integrations);
+
+      expect(groupsOf(again)).toEqual([made]);
+      expect(groupOfEach(again)).toEqual([made?.id, made?.id, made?.id]);
+      const saved = JSON.parse(await readFile(statePath(), 'utf8')) as PersistedState;
+      expect(saved.groups).toEqual([
+        { id: made?.id, name: 'Holiday films', directory: join(downloads(), 'Holiday films') },
+      ]);
+    });
+  });
+
   it('logs how many magnets, never which', async () => {
     const scia = await open(await connected(await serviceWith()));
 

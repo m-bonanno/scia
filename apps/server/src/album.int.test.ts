@@ -522,6 +522,62 @@ describe('a Bunkr album', () => {
     ]);
   });
 
+  describe('its files as one group (#214)', () => {
+    const groupsOf = (downloads: DownloadManager) => downloads.snapshot().groups;
+    const groupOfEach = (downloads: DownloadManager) =>
+      downloads.snapshot().downloads.map(({ group }) => group);
+    async function twoFiles(): Promise<SimulatedFile[]> {
+      return [
+        { id: '1', slug: 'a', original: 'a.bin', link: await fileServer(notes) },
+        { id: '2', slug: 'b', original: 'b.bin', link: await fileServer(photo) },
+      ];
+    }
+
+    it('makes the files of an album of two one group, named as its folder', async () => {
+      const on = await bunkr({ albums: { x: { title: 'Two', files: await twoFiles() } } });
+      const downloads = await open(on);
+
+      downloads.add({ urls: [`${on.url}/a/x`] });
+      await until(() => allDone(downloads, 2));
+
+      const [group] = groupsOf(downloads);
+      expect(groupsOf(downloads)).toEqual([{ id: group?.id, name: 'Two' }]);
+      expect(group?.id).toEqual(expect.any(String));
+      expect(groupOfEach(downloads)).toEqual([group?.id, group?.id]);
+    });
+
+    it('makes no group of an album of one file, and still puts its file in the album folder', async () => {
+      const files: SimulatedFile[] = [
+        { id: '1', slug: 'a', original: 'a.bin', link: await fileServer(notes) },
+      ];
+      const on = await bunkr({ albums: { x: { title: 'Alone', files } } });
+      const downloads = await open(on);
+
+      downloads.add({ urls: [`${on.url}/a/x`] });
+      await until(() => allDone(downloads, 1));
+
+      expect(groupOfEach(downloads)).toEqual([null]);
+      expect(groupsOf(downloads)).toEqual([]);
+      expect(Buffer.compare(await readFile(inDownloads('Alone', 'a.bin')), notes)).toBe(0);
+    });
+
+    it('makes a group of each paste of one album, of one name', async () => {
+      const on = await bunkr({ albums: { x: { title: 'Two', files: await twoFiles() } } });
+      const downloads = await open(on);
+
+      downloads.add({ urls: [`${on.url}/a/x`, `${on.url}/a/x`] });
+      await until(() => allDone(downloads, 4));
+
+      const groups = groupsOf(downloads);
+      expect(groups.map(({ name }) => name)).toEqual(['Two', 'Two']);
+      // The two albums are read side by side: either may be made first.
+      const [first, , second] = groupOfEach(downloads);
+      expect(first).not.toBe(second);
+      expect(groupOfEach(downloads)).toEqual([first, first, second, second]);
+      expect(new Set(groups.map(({ id }) => id))).toEqual(new Set([first, second]));
+    });
+  });
+
   it('writes a slug into the address of its page, and reads an album id out of its own', async () => {
     const files: SimulatedFile[] = [
       { id: '1', slug: 'Day 1#x?y', original: 'x.bin', link: await fileServer(notes) },

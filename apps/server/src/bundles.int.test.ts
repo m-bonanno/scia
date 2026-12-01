@@ -712,6 +712,79 @@ describe('a link that opens into several files', () => {
     expect(asked(alldebrid, '/v4/link/redirector')).toBe(0);
   });
 
+  describe('its files as one group (#214)', () => {
+    const groupsOf = (scia: DownloadManager) => scia.snapshot().groups;
+    const groupOfEach = (scia: DownloadManager) =>
+      scia.snapshot().downloads.map((download) => download.group);
+
+    it('makes the files chosen one group, named after their folder, in the order chosen', async () => {
+      const scia = await open(await connected(await serviceWith()));
+      scia.add({ urls: [FOLDER] });
+      await choosing(scia);
+
+      const started = scia.startBundle(bundleOf(scia)?.id ?? '', [0, 2]);
+
+      const [group] = groupsOf(scia);
+      expect(groupsOf(scia)).toEqual([{ id: group?.id, name: 'Holiday films' }]);
+      expect(group?.id).toEqual(expect.any(String));
+      expect(started.map((download) => [download.fileName, download.group])).toEqual([
+        ['Day 1.mkv', group?.id],
+        ['notes.nfo', group?.id],
+      ]);
+      expect(groupOfEach(scia)).toEqual([group?.id, group?.id]);
+    });
+
+    it('makes one file chosen of several a group of one', async () => {
+      const scia = await open(await connected(await serviceWith()));
+      scia.add({ urls: [FOLDER] });
+      await choosing(scia);
+
+      scia.startBundle(bundleOf(scia)?.id ?? '', [1]);
+
+      const [group] = groupsOf(scia);
+      expect(groupsOf(scia)).toEqual([{ id: group?.id, name: 'Holiday films' }]);
+      expect(groupOfEach(scia)).toEqual([group?.id]);
+    });
+
+    it('names the group after the free folder its files were given', async () => {
+      await mkdir(downloads(), { recursive: true });
+      await writeFile(join(downloads(), 'Holiday films'), 'a file of the same name');
+      const scia = await open(await connected(await serviceWith()));
+      scia.add({ urls: [FOLDER] });
+      await choosing(scia);
+
+      scia.startBundle(bundleOf(scia)?.id ?? '', [0, 1]);
+
+      expect(groupsOf(scia).map((group) => group.name)).toEqual(['Holiday films (1)']);
+    });
+
+    it('makes no group of a link that opens into one file', async () => {
+      const scia = await open(await connected(await serviceWith()));
+
+      scia.add({ urls: [SHORT] });
+      await until(() => scia.snapshot().downloads.length === 1);
+
+      expect(groupOfEach(scia)).toEqual([null]);
+      expect(groupsOf(scia)).toEqual([]);
+    });
+
+    it('makes no group of a link pasted, a link offered, or a link fetched as it stands', async () => {
+      const [, , , lone] = hosts;
+      const scia = await open(await connected(await serviceWith(), null), silentSource);
+
+      scia.add({ urls: [`${lone?.url ?? ''}/pasted.bin`, SHORT] });
+      await scia.offer([`${lone?.url ?? ''}/offered.zip`]);
+
+      expect(scia.snapshot().downloads.map((download) => download.url)).toEqual([
+        `${lone?.url ?? ''}/pasted.bin`,
+        SHORT,
+        `${lone?.url ?? ''}/offered.zip`,
+      ]);
+      expect(groupOfEach(scia)).toEqual([null, null, null]);
+      expect(groupsOf(scia)).toEqual([]);
+    });
+  });
+
   it("never writes the link in the log nor in an answer, nor the service's links in the log; its files are downloads known by the service's links", async () => {
     const scia = await open(await connected(await serviceWith()));
 

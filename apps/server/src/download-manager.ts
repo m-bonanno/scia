@@ -768,6 +768,14 @@ export class DownloadManager {
     this.#changed();
   }
 
+  // The files of one link that opened into several, in the folder made for them (#214). Made once
+  // the files are, so that their ids come first; each paste its own, though two may share a folder.
+  #newGroup(name: string, directory: string, files: readonly DownloadRecord[]): void {
+    const group = { id: (this.#deps.newId ?? randomUUID)(), name, directory };
+    this.#groups.push(group);
+    for (const file of files) file.group = group.id;
+  }
+
   // A group leaves the list with its last file.
   #forgetEmptyGroups(): void {
     const named = new Set(this.#records.map((record) => record.group));
@@ -925,12 +933,10 @@ export class DownloadManager {
     // Its folder, or the first free one beside it when a file of its name stands there: a folder of
     // that name is the magnet's to share, as its files take free names inside it.
     const [own = FALLBACK_FILE_NAME] = magnetFolders(record.name, []);
-    const root = alone
-      ? record.directory
-      : join(
-          record.directory,
-          uniqueFileName(own, (candidate) => isFileThere(join(record.directory, candidate))),
-        );
+    const folder = alone
+      ? null
+      : uniqueFileName(own, (candidate) => isFileThere(join(record.directory, candidate)));
+    const root = folder === null ? record.directory : join(record.directory, folder);
     const added = files.map((file) => {
       const download = this.#newRecord(file.link, null, DownloadStatus.Queued);
       download.via = IntegrationId.AllDebrid;
@@ -940,6 +946,7 @@ export class DownloadManager {
       download.nameKept = true;
       return download;
     });
+    if (folder !== null) this.#newGroup(folder, root, added);
     this.#records.push(...added);
     this.#deps.logger.info('magnet_ready', { files: added.length });
     this.#changed();
@@ -1055,14 +1062,10 @@ export class DownloadManager {
     this.#bundles = this.#bundles.filter((other) => other !== record);
     // Its folder, or the first free one beside it when a file of its name stands there: a folder
     // of that name is shared, as the files take free names inside it.
-    const root = inFolder
-      ? join(
-          record.directory,
-          uniqueFileName(record.name, (candidate) =>
-            isFileThere(join(record.directory, candidate)),
-          ),
-        )
-      : record.directory;
+    const folder = inFolder
+      ? uniqueFileName(record.name, (candidate) => isFileThere(join(record.directory, candidate)))
+      : null;
+    const root = folder === null ? record.directory : join(record.directory, folder);
     const added = files.map((file) => {
       const download = this.#newRecord(file.link, null, DownloadStatus.Queued);
       download.via = IntegrationId.AllDebrid;
@@ -1073,6 +1076,7 @@ export class DownloadManager {
       }
       return download;
     });
+    if (folder !== null) this.#newGroup(folder, root, added);
     this.#records.push(...added);
     this.#changed();
     this.#schedule();
@@ -1450,9 +1454,10 @@ export class DownloadManager {
     const folder = uniqueFileName(sanitizeFileName(album.name), (candidate) =>
       isFileThere(join(record.directory, candidate)),
     );
+    const root = join(record.directory, folder);
     const files = album.files.map((file) => {
       const download = this.#newRecord(file.url, null, DownloadStatus.Queued);
-      download.directory = join(record.directory, folder);
+      download.directory = root;
       const named = file.name === undefined ? undefined : fileNameFromHost(file.name);
       if (named !== undefined) {
         download.fileName = named;
@@ -1460,6 +1465,8 @@ export class DownloadManager {
       }
       return download;
     });
+    // An album of one file is a plain row, its file still in the album's folder (the owner, #214).
+    if (files.length >= 2) this.#newGroup(folder, root, files);
     this.#records.splice(this.#records.indexOf(record), 1, ...files);
     // How many, never which: an album is a person's.
     this.#deps.logger.info('album_read', { files: files.length });
