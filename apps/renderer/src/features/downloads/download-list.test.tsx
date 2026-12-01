@@ -316,6 +316,22 @@ describe('DownloadList', () => {
       },
     );
 
+    // Shift goes with ↑ and ↓ alone.
+    it.each(['ArrowLeft', 'ArrowRight', 'Home', 'End'])(
+      'leaves the focus where it is at %s pressed with Shift',
+      (key) => {
+        render(listOf(['one', 'two', 'three'].map(finished), []));
+        act(() => {
+          rowNamed('two').focus();
+        });
+
+        const walked = fireEvent.keyDown(rowNamed('two'), { key, shiftKey: true });
+
+        expect(rowNamed('two')).toHaveFocus();
+        expect(walked).toBe(true);
+      },
+    );
+
     it('scrolls nothing at ↓ on the last row and ↑ on the first', () => {
       render(listOf(['one', 'two'].map(finished), []));
       act(() => {
@@ -1147,6 +1163,29 @@ describe('DownloadList', () => {
       press(rowOf('download:p3'), { button: 2, buttons: 2 });
 
       expect(selectedRows()).toEqual(['download:p1']);
+    });
+
+    it("changes nothing at a press on the text of a box's label, and begins no drag", () => {
+      const bundle: Bundle = {
+        id: 'b1',
+        name: 'Holiday films',
+        status: 'choosing',
+        failure: null,
+        files: [
+          { name: 'Day 1.mkv', size: 1024 },
+          { name: 'Day 2.mkv', size: 2048 },
+        ],
+        unavailable: 0,
+        leftOut: 0,
+        createdAt: '2026-11-23T12:00:00.000Z',
+      };
+      render(<Selecting downloads={plainRows} props={{ bundles: [bundle] }} />);
+
+      press(within(rowOf('bundle:b1')).getByText('Day 1.mkv'));
+      pointerOver('download:p2');
+      fireEvent.pointerMove(rowOf('download:p2'), { buttons: 1 });
+
+      expect(selectedRows()).toEqual([]);
     });
 
     it('selects none at a press between the rows', () => {
