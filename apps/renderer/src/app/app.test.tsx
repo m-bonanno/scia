@@ -1206,6 +1206,28 @@ describe('App', () => {
       expect(screen.getByTitle('f2.mp4')).toBeInTheDocument();
     });
 
+    // What is open is kept only for the groups on the list: one that left is forgotten, and comes
+    // back collapsed, as a group arrives.
+    it('forgets that a group was open once it leaves the list', async () => {
+      live.groups = [course];
+      live.downloads = [file('f1', DownloadStatus.Downloading), file('f2', DownloadStatus.Queued)];
+      const { rerender } = render(<App />);
+      await userEvent.click(screen.getByRole('button', { name: 'Files' }));
+
+      live.groups = [];
+      live.downloads = [];
+      rerender(<App />);
+      expect(screen.queryByRole('button', { name: 'Files' })).not.toBeInTheDocument();
+      live.groups = [course];
+      live.downloads = [file('f1', DownloadStatus.Downloading), file('f2', DownloadStatus.Queued)];
+      rerender(<App />);
+
+      expect(screen.getByRole('button', { name: 'Files' })).toHaveAttribute(
+        'aria-expanded',
+        'false',
+      );
+    });
+
     it('draws every file of an open group under "In progress", the completed one too', async () => {
       live.groups = [course];
       live.downloads = [

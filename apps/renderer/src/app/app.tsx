@@ -328,6 +328,15 @@ export function App(): ReactNode {
       return next;
     });
   }, []);
+  // A group that left the list is forgotten, as the list changes.
+  const [groupsSeen, setGroupsSeen] = useState(live.groups);
+  if (groupsSeen !== live.groups) {
+    setGroupsSeen(live.groups);
+    const listed = new Set(live.groups.map((group) => group.id));
+    if ([...expanded].some((id) => !listed.has(id))) {
+      setExpanded(new Set([...expanded].filter((id) => listed.has(id))));
+    }
+  }
 
   const magnetActions = useMemo(
     (): MagnetActions => ({
