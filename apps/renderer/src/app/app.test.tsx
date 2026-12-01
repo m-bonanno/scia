@@ -8,12 +8,13 @@ import {
   type Magnet,
 } from '@scia/contracts';
 import { DownloadStatus } from '@scia/core';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, createEvent, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './app.tsx';
 import { api, ApiError } from '@/lib/api.ts';
 import type * as Live from '@/lib/live.ts';
+import { formatCount } from '@/lib/format.ts';
 import { ENGINE_UNREACHABLE, FOLDER_NOT_OPENED } from '@/lib/messages.ts';
 import { aDownload } from '@/test/a-download.ts';
 
@@ -2087,6 +2088,727 @@ describe('App', () => {
       });
 
       expect(toggle()).not.toBeInTheDocument();
+    });
+  });
+
+  describe('the rows selected (#411)', () => {
+    it('starts with no row selected, and again after a reload: nothing of it is kept', () => {
+      live.groups = [{ id: 'g1', name: 'Python course' }];
+      live.downloads = [
+        aDownload({ id: 'f1', fileName: 'one.mp4', group: 'g1' }),
+        aDownload({ id: 'f2', fileName: 'two.mp4', group: 'g1' }),
+        aDownload({ id: 'p1', fileName: 'report.pdf' }),
+      ];
+      const selectedRows = () =>
+        screen
+          .getAllByRole('row')
+          .map((row) => [row.dataset.row, row.getAttribute('aria-selected')]);
+      const { unmount } = render(<App />);
+      expect(selectedRows()).toEqual([
+        ['download:p1', 'false'],
+        ['group:g1', 'false'],
+      ]);
+
+      unmount();
+      render(<App />);
+
+      expect(selectedRows()).toEqual([
+        ['download:p1', 'false'],
+        ['group:g1', 'false'],
+      ]);
+    });
+
+    const rowOf = (key: string) => {
+      const row = document.querySelector<HTMLElement>(`[data-row="${key}"]`);
+      if (row === null) throw new Error(`no row ${key}`);
+      return row;
+    };
+    const press = (target: Element, keys: Record<string, boolean | number> = {}) => {
+      fireEvent.pointerDown(target, { button: 0, buttons: 1, ...keys });
+      fireEvent.pointerUp(target, { button: 0 });
+    };
+    const selectedRows = () =>
+      [...document.querySelectorAll<HTMLElement>('[aria-selected="true"]')].map(
+        (row) => row.dataset.row,
+      );
+    // While anything at all is selected, every tile at rest shows its empty box, not its icon.
+    const anythingSelected = () =>
+      [...document.querySelectorAll('[data-tile]')].some(
+        (tile) => tile.querySelector('svg') === null,
+      );
+
+    it('lets go of a selected row that leaves the list, which comes back not selected', () => {
+      const report = aDownload({ id: 'p1', fileName: 'report.pdf' });
+      const film = aDownload({ id: 'p2', fileName: 'film.mkv' });
+      live.downloads = [report, film];
+      const { rerender } = render(<App />);
+      press(rowOf('download:p1'));
+      expect(selectedRows()).toEqual(['download:p1']);
+
+      live.downloads = [film];
+      rerender(<App />);
+      expect(anythingSelected()).toBe(false);
+
+      live.downloads = [report, film];
+      rerender(<App />);
+      expect(selectedRows()).toEqual([]);
+      expect(anythingSelected()).toBe(false);
+    });
+
+    it('lets go of a selected download that completes under "In progress"', async () => {
+      const film = aDownload({
+        id: 'p1',
+        fileName: 'film.mkv',
+        status: DownloadStatus.Downloading,
+      });
+      live.downloads = [film, aDownload({ id: 'p2', fileName: 'other.mkv' })];
+      const { rerender } = render(<App />);
+      await userEvent.click(screen.getByRole('button', { name: /^In progress/ }));
+      press(rowOf('download:p1'));
+      expect(selectedRows()).toEqual(['download:p1']);
+
+      live.downloads = [
+        { ...film, status: DownloadStatus.Completed },
+        aDownload({ id: 'p2', fileName: 'other.mkv' }),
+      ];
+      rerender(<App />);
+      expect(anythingSelected()).toBe(false);
+      await userEvent.click(screen.getByRole('button', { name: /^All/ }));
+
+      expect(selectedRows()).toEqual([]);
+    });
+
+    it('keeps the selected files of a group that closes', async () => {
+      live.groups = [{ id: 'g1', name: 'Python course' }];
+      live.downloads = [
+        aDownload({ id: 'f1', fileName: 'one.mp4', group: 'g1' }),
+        aDownload({ id: 'f2', fileName: 'two.mp4', group: 'g1' }),
+      ];
+      render(<App />);
+      await userEvent.click(screen.getByRole('button', { name: 'Files' }));
+      press(rowOf('download:f1'));
+      press(rowOf('download:f2'), { ctrlKey: true });
+
+      await userEvent.click(screen.getByRole('button', { name: 'Files' }));
+
+      expect(selectedRows()).toEqual(['group:g1']);
+    });
+
+    it('selects none at a press on the area the list scrolls in, but not on its scroll bar', () => {
+      live.downloads = [aDownload({ id: 'p1', fileName: 'report.pdf' })];
+      render(<App />);
+      const area = screen.getByRole('treegrid').closest('.room-under-notices');
+      if (!(area instanceof HTMLElement)) throw new Error('no area the list scrolls in');
+      Object.defineProperty(area, 'clientWidth', { configurable: true, value: 600 });
+      press(rowOf('download:p1'));
+
+      press(area, { clientX: 604 });
+      press(area, { clientX: 300, button: 2, buttons: 2 });
+      expect(selectedRows()).toEqual(['download:p1']);
+      press(area, { clientX: 300 });
+      expect(selectedRows()).toEqual([]);
+    });
+
+    describe('the bar of actions', () => {
+      const bar = () => screen.queryByRole('toolbar', { name: 'Selected downloads' });
+      const filters = () => screen.queryByRole('group', { name: 'Filter downloads' });
+
+      it('takes the place of the filters, "Start all" and "Clear completed" while any row is selected', () => {
+        live.downloads = [
+          aDownload({ id: 'r1', fileName: 'ready.zip', status: DownloadStatus.Ready }),
+          aDownload({ id: 'c1', fileName: 'done.zip', status: DownloadStatus.Completed }),
+        ];
+        render(<App />);
+        expect(bar()).not.toBeInTheDocument();
+        const place = filters()?.parentElement;
+
+        press(rowOf('download:c1'));
+
+        expect(bar()).toBeInTheDocument();
+        expect(place).toContainElement(bar());
+        expect(filters()).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Start all' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Clear completed' })).not.toBeInTheDocument();
+        expect(within(bar()!).getByText('1 selected')).toBeInTheDocument();
+      });
+
+      it('counts what Remove would throw away from the list as the engine last said it', async () => {
+        live.downloads = [
+          aDownload({ id: 'p1', fileName: 'one.zip', status: DownloadStatus.Downloading }),
+          aDownload({ id: 'p2', fileName: 'two.zip', status: DownloadStatus.Completed }),
+        ];
+        const { rerender } = render(<App />);
+        press(rowOf('download:p1'));
+        press(rowOf('download:p2'), { ctrlKey: true });
+        expect(within(bar()!).getByRole('button', { name: 'Pause 1 of 2' })).toBeInTheDocument();
+
+        live.downloads = [
+          aDownload({ id: 'p1', fileName: 'one.zip', status: DownloadStatus.Paused }),
+          aDownload({ id: 'p2', fileName: 'two.zip', status: DownloadStatus.Completed }),
+        ];
+        rerender(<App />);
+        expect(within(bar()!).getByRole('button', { name: 'Resume 1 of 2' })).toBeInTheDocument();
+        await userEvent.click(within(bar()!).getByRole('button', { name: 'Remove' }));
+
+        expect(
+          within(bar()!).getByRole('button', { name: 'Delete 1 unfinished' }),
+        ).toBeInTheDocument();
+      });
+
+      it('gives the filters back at "Select none", with the focus on the filter in use', async () => {
+        live.downloads = [
+          aDownload({ id: 'p1', fileName: 'report.pdf', status: DownloadStatus.Downloading }),
+        ];
+        render(<App />);
+        await userEvent.click(screen.getByRole('button', { name: /^In progress/ }));
+        press(rowOf('download:p1'));
+
+        await userEvent.click(within(bar()!).getByRole('button', { name: 'Select none' }));
+
+        expect(bar()).not.toBeInTheDocument();
+        expect(selectedRows()).toEqual([]);
+        expect(screen.getByRole('button', { name: /^In progress/ })).toHaveFocus();
+      });
+
+      it('gives the filters back at Escape in the bar, with the focus on the filter in use', async () => {
+        live.downloads = [
+          aDownload({ id: 'p1', fileName: 'report.pdf', status: DownloadStatus.Downloading }),
+        ];
+        render(<App />);
+        await userEvent.click(screen.getByRole('button', { name: /^In progress/ }));
+        press(rowOf('download:p1'));
+        within(bar()!).getByRole('button', { name: 'Pause' }).focus();
+
+        await userEvent.keyboard('{Escape}');
+
+        expect(bar()).not.toBeInTheDocument();
+        expect(selectedRows()).toEqual([]);
+        expect(screen.getByRole('button', { name: /^In progress/ })).toHaveFocus();
+      });
+
+      it('hands the focus to the filter in use when its Remove empties the selection', async () => {
+        const report = aDownload({ id: 'p1', fileName: 'report.pdf' });
+        const film = aDownload({ id: 'p2', fileName: 'film.mkv' });
+        const other = aDownload({ id: 'p3', fileName: 'other.mkv' });
+        live.downloads = [report, film, other];
+        const { rerender } = render(<App />);
+        press(rowOf('download:p1'));
+        press(rowOf('download:p2'), { ctrlKey: true });
+        const remove = within(bar()!).getByRole('button', { name: 'Remove' });
+        await userEvent.click(remove);
+        await userEvent.click(remove);
+
+        live.downloads = [other];
+        rerender(<App />);
+
+        expect(bar()).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /^All/ })).toHaveFocus();
+      });
+
+      it('keeps a focus that went elsewhere when the bar leaves', async () => {
+        live.downloads = [aDownload({ id: 'p1', fileName: 'report.pdf' })];
+        const { rerender } = render(<App />);
+        press(rowOf('download:p1'));
+        within(bar()!).getByRole('button', { name: 'Pause' }).focus();
+        const field = screen.getByRole('textbox', { name: 'Links to download' });
+        await userEvent.click(field);
+
+        live.downloads = [];
+        rerender(<App />);
+
+        expect(bar()).not.toBeInTheDocument();
+        expect(field).toHaveFocus();
+      });
+
+      it('hands the focus of a selected row that leaves to the row in its place, while the bar stays', () => {
+        const report = aDownload({ id: 'p1', fileName: 'report.pdf' });
+        const film = aDownload({ id: 'p2', fileName: 'film.mkv' });
+        const other = aDownload({ id: 'p3', fileName: 'other.mkv' });
+        live.downloads = [report, film, other];
+        const { rerender } = render(<App />);
+        press(rowOf('download:p1'));
+        press(rowOf('download:p2'), { ctrlKey: true });
+        rowOf('download:p2').focus();
+
+        live.downloads = [report, other];
+        rerender(<App />);
+
+        expect(within(bar()!).getByText('1 selected')).toBeInTheDocument();
+        // Newest first: p3, then p1 slid up into the place p2 left.
+        expect(rowOf('download:p1')).toHaveFocus();
+      });
+    });
+
+    describe('the keys of the selection', () => {
+      const bar = () => screen.queryByRole('toolbar', { name: 'Selected downloads' });
+      const twoSelected = () => {
+        live.downloads = [
+          aDownload({ id: 'p1', fileName: 'report.pdf', status: DownloadStatus.Downloading }),
+          aDownload({ id: 'p2', fileName: 'film.mkv', status: DownloadStatus.Completed }),
+        ];
+        render(<App />);
+        press(rowOf('download:p1'));
+        press(rowOf('download:p2'), { ctrlKey: true });
+        act(() => {
+          rowOf('download:p2').focus();
+        });
+      };
+
+      it("moves the focus to the bar's Remove at Delete in the list, asking once however long it is held", async () => {
+        const removeMany = vi.spyOn(api, 'removeMany');
+        twoSelected();
+
+        await userEvent.keyboard('{Delete>5/}');
+
+        const asking = within(bar()!).getByRole('button', { name: 'Delete 1 unfinished' });
+        expect(asking).toHaveFocus();
+        expect(removeMany).not.toHaveBeenCalled();
+        expect(selectedRows()).toEqual(['download:p2', 'download:p1']);
+      });
+
+      it("makes the bar's Remove ask at Delete in the bar", async () => {
+        live.downloads = [
+          aDownload({ id: 'p1', fileName: 'report.pdf', status: DownloadStatus.Completed }),
+          aDownload({ id: 'p2', fileName: 'film.mkv', status: DownloadStatus.Completed }),
+        ];
+        render(<App />);
+        press(rowOf('download:p1'));
+        press(rowOf('download:p2'), { ctrlKey: true });
+        act(() => {
+          within(bar()!).getByRole('button', { name: 'Select none' }).focus();
+        });
+
+        await userEvent.keyboard('{Delete}');
+
+        expect(within(bar()!).getByRole('button', { name: 'Remove 2' })).toHaveFocus();
+      });
+
+      it('selects none at Escape in the list', async () => {
+        twoSelected();
+
+        await userEvent.keyboard('{Escape}');
+
+        expect(selectedRows()).toEqual([]);
+        expect(bar()).not.toBeInTheDocument();
+      });
+
+      it("selects the field's text at Ctrl+A in the add bar, and no row", async () => {
+        live.downloads = [aDownload({ id: 'p1', fileName: 'report.pdf' })];
+        render(<App />);
+        const field = screen.getByRole<HTMLInputElement>('textbox', { name: 'Links to download' });
+        await userEvent.type(field, 'https://example.com/a.zip');
+
+        await userEvent.keyboard('{Control>}a{/Control}');
+
+        expect(field.selectionStart).toBe(0);
+        expect(field.selectionEnd).toBe(field.value.length);
+        expect(selectedRows()).toEqual([]);
+      });
+
+      it("closes the account's panel at Escape in it, the selection kept", async () => {
+        vi.spyOn(api, 'accountMagnets').mockResolvedValue([]);
+        vi.spyOn(api, 'integrations').mockResolvedValue([alldebrid(true)]);
+        twoSelected();
+        const toggle = await screen.findByRole('button', { name: 'AllDebrid magnets' });
+        await userEvent.click(toggle);
+        expect(
+          screen.getByRole('complementary', { name: 'AllDebrid magnets' }),
+        ).toBeInTheDocument();
+
+        await userEvent.keyboard('{Escape}');
+
+        expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+        expect(selectedRows()).toEqual(['download:p2', 'download:p1']);
+      });
+
+      it('still adds the links pasted with the focus in the list', async () => {
+        const add = vi.spyOn(api, 'addDownloads').mockResolvedValue([]);
+        twoSelected();
+
+        await userEvent.paste('https://example.com/a.zip');
+
+        await vi.waitFor(() => {
+          expect(add).toHaveBeenCalledExactlyOnceWith(['https://example.com/a.zip']);
+        });
+        expect(selectedRows()).toEqual(['download:p2', 'download:p1']);
+      });
+    });
+
+    it('sends nothing to the engine for selecting', async () => {
+      live.groups = [{ id: 'g1', name: 'Python course' }];
+      live.downloads = [
+        aDownload({ id: 'f1', fileName: 'one.mp4', group: 'g1' }),
+        aDownload({ id: 'f2', fileName: 'two.mp4', group: 'g1' }),
+        aDownload({ id: 'p1', fileName: 'report.pdf', status: DownloadStatus.Completed }),
+        aDownload({ id: 'p2', fileName: 'film.mkv', status: DownloadStatus.Paused }),
+      ];
+      render(<App />);
+      await vi.waitFor(() => {
+        expect(api.integrations).toHaveBeenCalled();
+        expect(api.settings).toHaveBeenCalled();
+      });
+      const fetching = vi.spyOn(globalThis, 'fetch');
+      const asks = (Object.keys(api) as (keyof typeof api)[]).map((name) => vi.spyOn(api, name));
+      for (const ask of asks) ask.mockClear();
+
+      press(rowOf('download:p1'));
+      press(rowOf('download:p2'), { ctrlKey: true });
+      press(rowOf('group:g1'), { shiftKey: true });
+      press(rowOf('download:p2').querySelector('[data-tile]')!);
+      press(screen.getByRole('treegrid'));
+
+      expect(fetching).not.toHaveBeenCalled();
+      for (const ask of asks) expect(ask).not.toHaveBeenCalled();
+    });
+
+    describe('what the bar does, and what the status region says', () => {
+      // A debounce is read on a clock the spec alone moves; a press of userEvent waits on one that
+      // moves by itself too (Testing Library's own wait is on a timer Vitest's clock holds).
+      const exactClock = () => {
+        vi.useFakeTimers();
+      };
+      const user = () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        return userEvent;
+      };
+      afterEach(() => {
+        vi.useRealTimers();
+      });
+      const status = () => screen.getByRole('status');
+      const bar = () => screen.getByRole('toolbar', { name: 'Selected downloads' });
+      const later = (ms: number) => {
+        act(() => {
+          vi.advanceTimersByTime(ms);
+        });
+      };
+      // Every answer given is taken in: the presses' promises settle in a few turns.
+      const settled = () =>
+        act(async () => {
+          for (let turn = 0; turn < 10; turn += 1) await Promise.resolve();
+        });
+      const deferred = <T,>() => {
+        let resolve: (value: T) => void = () => undefined;
+        const promise = new Promise<T>((done) => {
+          resolve = done;
+        });
+        return { promise, resolve };
+      };
+      const shiftDown = () => {
+        fireEvent.keyDown(document.activeElement ?? document.body, {
+          key: 'ArrowDown',
+          shiftKey: true,
+        });
+      };
+
+      it('keeps the region in the page before it says anything', () => {
+        render(<App />);
+
+        expect(status()).toBeEmptyDOMElement();
+        expect(status()).toHaveClass('sr-only');
+      });
+
+      it('says the count once, half a second after the last of a run of Shift+↓', () => {
+        exactClock();
+        live.downloads = ['p1', 'p2', 'p3', 'p4'].map((id) =>
+          aDownload({ id, fileName: `${id}.zip` }),
+        );
+        render(<App />);
+        // Newest first: p4 is drawn at the top.
+        act(() => {
+          rowOf('download:p4').focus();
+        });
+
+        shiftDown();
+        later(400);
+        shiftDown();
+        later(400);
+        shiftDown();
+        later(499);
+        expect(status()).toBeEmptyDOMElement();
+
+        later(1);
+        expect(status()).toHaveTextContent(/^4 selected$/);
+      });
+
+      it('says "None selected" at Escape, and nothing at a press that selected none of nothing', () => {
+        exactClock();
+        live.downloads = [aDownload({ id: 'p1', fileName: 'report.pdf' })];
+        render(<App />);
+        press(screen.getByRole('treegrid'));
+        later(1000);
+        expect(status()).toBeEmptyDOMElement();
+
+        press(rowOf('download:p1'));
+        later(500);
+        expect(status()).toHaveTextContent(/^1 selected$/);
+        fireEvent.keyDown(rowOf('download:p1'), { key: 'Escape' });
+        later(500);
+
+        expect(status()).toHaveTextContent(/^None selected$/);
+      });
+
+      it('pauses in one request what can be paused, keeps the selection and says what the engine paused', async () => {
+        const typing = user();
+        const pauseMany = vi.spyOn(api, 'pauseMany').mockResolvedValue({ count: 2 });
+        live.downloads = [
+          aDownload({ id: 'p1', fileName: 'one.zip', status: DownloadStatus.Downloading }),
+          aDownload({ id: 'p2', fileName: 'two.zip', status: DownloadStatus.Queued }),
+          aDownload({ id: 'p3', fileName: 'three.zip', status: DownloadStatus.Downloading }),
+          aDownload({ id: 'p4', fileName: 'four.zip', status: DownloadStatus.Completed }),
+        ];
+        render(<App />);
+        press(rowOf('download:p4'));
+        press(rowOf('download:p1'), { shiftKey: true });
+
+        await typing.click(within(bar()).getByRole('button', { name: 'Pause 3 of 4' }));
+
+        expect(pauseMany).toHaveBeenCalledOnce();
+        expect([...(pauseMany.mock.calls[0]?.[0] ?? [])].sort()).toEqual(['p1', 'p2', 'p3']);
+        // From the answer: one moved on meanwhile.
+        await settled();
+        expect(status()).toHaveTextContent(/^Paused 2 downloads\.$/);
+        expect(selectedRows()).toHaveLength(4);
+        // "4 selected", still waiting as the answer came, is not said after it.
+        later(1000);
+        expect(status()).toHaveTextContent(/^Paused 2 downloads\.$/);
+      });
+
+      it('starts the ready rows in one request, and says so', async () => {
+        const typing = user();
+        const startMany = vi.spyOn(api, 'startMany').mockResolvedValue({ count: 2 });
+        live.downloads = [
+          aDownload({ id: 'r1', fileName: 'one.zip', status: DownloadStatus.Ready }),
+          aDownload({ id: 'r2', fileName: 'two.zip', status: DownloadStatus.Ready }),
+        ];
+        render(<App />);
+        press(rowOf('download:r2'));
+        press(rowOf('download:r1'), { shiftKey: true });
+
+        await typing.click(within(bar()).getByRole('button', { name: 'Start' }));
+
+        expect(startMany).toHaveBeenCalledOnce();
+        expect([...(startMany.mock.calls[0]?.[0] ?? [])].sort()).toEqual(['r1', 'r2']);
+        await settled();
+        expect(status()).toHaveTextContent(/^Started 2 downloads\.$/);
+      });
+
+      it('retries each kind in one request of its own, and says one sentence of them all', async () => {
+        const typing = user();
+        const retryMany = vi.spyOn(api, 'retryMany').mockResolvedValue({ count: 2 });
+        const retryMagnets = vi.spyOn(api, 'retryMagnets').mockResolvedValue({ count: 1 });
+        const retryBundles = vi.spyOn(api, 'retryBundles');
+        live.magnets = [
+          {
+            id: 'm1',
+            name: 'Holiday films',
+            status: 'failed',
+            totalBytes: 400,
+            downloadedBytes: 100,
+            bytesPerSecond: 0,
+            failure: 'MAGNET_FAILED',
+            createdAt: '2026-11-21T12:00:00.000Z',
+          },
+        ];
+        live.downloads = [
+          aDownload({ id: 'p1', fileName: 'one.zip', status: DownloadStatus.Failed }),
+          aDownload({ id: 'p2', fileName: 'two.zip', status: DownloadStatus.Failed }),
+        ];
+        render(<App />);
+        press(rowOf('magnet:m1'));
+        press(rowOf('download:p1'), { shiftKey: true });
+
+        await typing.click(within(bar()).getByRole('button', { name: 'Retry' }));
+
+        expect(retryMany).toHaveBeenCalledOnce();
+        expect([...(retryMany.mock.calls[0]?.[0] ?? [])].sort()).toEqual(['p1', 'p2']);
+        expect(retryMagnets).toHaveBeenCalledExactlyOnceWith(['m1']);
+        expect(retryBundles).not.toHaveBeenCalled();
+        await settled();
+        expect(status()).toHaveTextContent(/^Retrying 3 downloads\.$/);
+      });
+
+      it('says a removal of several kinds once every answer is in, and nothing as the rows leave', async () => {
+        const downloadsRemoved = deferred<{ count: number; unfinished: number }>();
+        const magnetsRemoved = deferred<{ count: number }>();
+        vi.spyOn(api, 'removeMany').mockReturnValue(downloadsRemoved.promise);
+        vi.spyOn(api, 'removeMagnets').mockReturnValue(magnetsRemoved.promise);
+        live.magnets = [
+          {
+            id: 'm1',
+            name: 'Holiday films',
+            status: 'fetching',
+            totalBytes: 400,
+            downloadedBytes: 100,
+            bytesPerSecond: 0,
+            failure: null,
+            createdAt: '2026-11-21T12:00:00.000Z',
+          },
+        ];
+        live.downloads = [
+          aDownload({ id: 'p1', fileName: 'one.zip', status: DownloadStatus.Downloading }),
+          aDownload({ id: 'p2', fileName: 'two.zip', status: DownloadStatus.Completed }),
+        ];
+        const typing = user();
+        const { rerender } = render(<App />);
+        press(rowOf('magnet:m1'));
+        press(rowOf('download:p1'), { shiftKey: true });
+        later(500);
+        expect(status()).toHaveTextContent(/^3 selected$/);
+        const remove = within(bar()).getByRole('button', { name: 'Remove' });
+        await typing.click(remove);
+        await typing.click(remove);
+
+        downloadsRemoved.resolve({ count: 2, unfinished: 1 });
+        await settled();
+        expect(status()).toHaveTextContent(/^3 selected$/);
+        magnetsRemoved.resolve({ count: 1 });
+        await settled();
+        expect(status()).toHaveTextContent(/^Removed 3 from the list, 1 unfinished deleted\.$/);
+
+        live.magnets = [];
+        live.downloads = [];
+        rerender(<App />);
+        later(1000);
+
+        expect(screen.queryByRole('toolbar')).not.toBeInTheDocument();
+        expect(status()).toHaveTextContent(/^Removed 3 from the list, 1 unfinished deleted\.$/);
+      });
+
+      it('says nothing new when the engine acted on none', async () => {
+        const typing = user();
+        vi.spyOn(api, 'pauseMany').mockResolvedValue({ count: 1 });
+        vi.spyOn(api, 'resumeMany').mockResolvedValue({ count: 0 });
+        live.downloads = [
+          aDownload({ id: 'p1', fileName: 'one.zip', status: DownloadStatus.Downloading }),
+          aDownload({ id: 'p2', fileName: 'two.zip', status: DownloadStatus.Paused }),
+        ];
+        render(<App />);
+        press(rowOf('download:p2'));
+        press(rowOf('download:p1'), { shiftKey: true });
+        await typing.click(within(bar()).getByRole('button', { name: 'Pause 1 of 2' }));
+        await settled();
+        expect(status()).toHaveTextContent(/^Paused 1 download\.$/);
+
+        await typing.click(within(bar()).getByRole('button', { name: 'Resume 1 of 2' }));
+        await settled();
+
+        expect(api.resumeMany).toHaveBeenCalledExactlyOnceWith(['p2']);
+        expect(status()).toHaveTextContent(/^Paused 1 download\.$/);
+      });
+
+      it('tells a refused request in a notice, and says what the others did', async () => {
+        const typing = user();
+        vi.spyOn(api, 'retryMany').mockRejectedValue(
+          new ApiError(500, ApiErrorCode.InternalError, 'broken'),
+        );
+        vi.spyOn(api, 'retryMagnets').mockResolvedValue({ count: 1 });
+        live.magnets = [
+          {
+            id: 'm1',
+            name: 'Holiday films',
+            status: 'failed',
+            totalBytes: 400,
+            downloadedBytes: 100,
+            bytesPerSecond: 0,
+            failure: 'MAGNET_FAILED',
+            createdAt: '2026-11-21T12:00:00.000Z',
+          },
+        ];
+        live.downloads = [
+          aDownload({ id: 'p1', fileName: 'one.zip', status: DownloadStatus.Failed }),
+        ];
+        render(<App />);
+        press(rowOf('magnet:m1'));
+        press(rowOf('download:p1'), { shiftKey: true });
+
+        await typing.click(within(bar()).getByRole('button', { name: 'Retry' }));
+        await settled();
+
+        const notices = screen.getByRole('list', { name: 'Notices' });
+        expect(within(notices).getByRole('alert')).toBeInTheDocument();
+        expect(status()).toHaveTextContent(/^Retrying 1 download\.$/);
+      });
+
+      it('pauses the 100,000 files of a group selected with Ctrl+A in one request', async () => {
+        const typing = user();
+        const pauseMany = vi.spyOn(api, 'pauseMany').mockResolvedValue({ count: 100_000 });
+        live.groups = [{ id: 'g1', name: 'Archive' }];
+        live.downloads = Array.from({ length: 100_000 }, (_, index) =>
+          aDownload({ id: `f${String(index)}`, fileName: `${String(index)}.bin`, group: 'g1' }),
+        );
+        render(<App />);
+        act(() => {
+          rowOf('group:g1').focus();
+        });
+        fireEvent.keyDown(rowOf('group:g1'), { key: 'a', ctrlKey: true });
+
+        await typing.click(within(bar()).getByRole('button', { name: 'Pause' }));
+
+        expect(pauseMany).toHaveBeenCalledOnce();
+        expect(pauseMany.mock.calls[0]?.[0]).toHaveLength(100_000);
+        await settled();
+        expect(status()).toHaveTextContent(`Paused ${formatCount(100_000)} downloads.`);
+      }, 60_000);
+
+      const copyOn = (target: Element) => {
+        const setData = vi.fn();
+        fireEvent(target, createEvent.copy(target, { clipboardData: { setData } }));
+        return setData;
+      };
+
+      it('says how many names a copy in the list put on the clipboard', () => {
+        live.downloads = [
+          aDownload({ id: 'p1', fileName: 'report.pdf' }),
+          aDownload({ id: 'p2', fileName: 'film.mkv' }),
+        ];
+        render(<App />);
+        press(rowOf('download:p1'));
+        press(rowOf('download:p2'), { shiftKey: true });
+
+        copyOn(rowOf('download:p1'));
+
+        expect(status()).toHaveTextContent(/^Copied 2 names\.$/);
+      });
+
+      // A region whose text is set to what it already says changes nothing, and says nothing.
+      it('says the same sentence again at a second copy of the same rows', async () => {
+        live.downloads = [
+          aDownload({ id: 'p1', fileName: 'report.pdf' }),
+          aDownload({ id: 'p2', fileName: 'film.mkv' }),
+        ];
+        render(<App />);
+        press(rowOf('download:p1'));
+        press(rowOf('download:p2'), { shiftKey: true });
+        copyOn(rowOf('download:p1'));
+        const changes: MutationRecord[] = [];
+        const watching = new MutationObserver((records) => changes.push(...records));
+        watching.observe(status(), { childList: true, subtree: true, characterData: true });
+
+        copyOn(rowOf('download:p1'));
+        await settled();
+        watching.disconnect();
+
+        expect(changes.length, 'Changes of the region at the second copy').toBeGreaterThan(0);
+        expect(status()).toHaveTextContent(/^Copied 2 names\.$/);
+      });
+
+      it("copies the selected rows' names from the bar too, a group selected whole by its name", () => {
+        live.groups = [{ id: 'g1', name: 'Python course' }];
+        live.downloads = [
+          aDownload({ id: 'f1', fileName: 'one.mp4', group: 'g1' }),
+          aDownload({ id: 'f2', fileName: 'two.mp4', group: 'g1' }),
+          aDownload({ id: 'p1', fileName: 'report.pdf' }),
+        ];
+        render(<App />);
+        press(rowOf('download:p1'));
+        press(rowOf('group:g1'), { shiftKey: true });
+        const selectNone = within(bar()).getByRole('button', { name: 'Select none' });
+
+        const setData = copyOn(selectNone);
+
+        expect(setData).toHaveBeenCalledExactlyOnceWith('text/plain', 'report.pdf\nPython course');
+        expect(status()).toHaveTextContent(/^Copied 2 names\.$/);
+      });
     });
   });
 });

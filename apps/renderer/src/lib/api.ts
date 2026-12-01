@@ -63,6 +63,10 @@ async function request<T>(
   return z.object({ data: schema }).parse(await response.json()).data;
 }
 
+function actOnList(path: string, ids: readonly string[]): Promise<RowsActed> {
+  return request(path, rowsActedSchema, { method: 'POST', body: JSON.stringify({ ids }) });
+}
+
 export const api = {
   addDownloads: (urls: readonly string[]): Promise<Download[]> =>
     request('/downloads', z.array(downloadSchema), {
@@ -107,27 +111,20 @@ export const api = {
     request(`/downloads/${encodeURIComponent(id)}/resume`, downloadSchema, { method: 'POST' }),
   // Many downloads in one request (#214): those that moved on or left are passed over, and the
   // answer counts the ones acted on.
-  pauseMany: (ids: readonly string[]): Promise<RowsActed> =>
-    request('/downloads/pause', rowsActedSchema, {
-      method: 'POST',
-      body: JSON.stringify({ ids }),
-    }),
-  resumeMany: (ids: readonly string[]): Promise<RowsActed> =>
-    request('/downloads/resume', rowsActedSchema, {
-      method: 'POST',
-      body: JSON.stringify({ ids }),
-    }),
-  retryMany: (ids: readonly string[]): Promise<RowsActed> =>
-    request('/downloads/retry', rowsActedSchema, {
-      method: 'POST',
-      body: JSON.stringify({ ids }),
-    }),
+  pauseMany: (ids: readonly string[]): Promise<RowsActed> => actOnList('/downloads/pause', ids),
+  resumeMany: (ids: readonly string[]): Promise<RowsActed> => actOnList('/downloads/resume', ids),
+  retryMany: (ids: readonly string[]): Promise<RowsActed> => actOnList('/downloads/retry', ids),
   // A finished file stays on the disk; an unfinished one's bytes are thrown away.
   removeMany: (ids: readonly string[]): Promise<DownloadsRemoved> =>
     request('/downloads/remove', downloadsRemovedSchema, {
       method: 'POST',
       body: JSON.stringify({ ids }),
     }),
+  startMany: (ids: readonly string[]): Promise<RowsActed> => actOnList('/downloads/start', ids),
+  retryMagnets: (ids: readonly string[]): Promise<RowsActed> => actOnList('/magnets/retry', ids),
+  removeMagnets: (ids: readonly string[]): Promise<RowsActed> => actOnList('/magnets/remove', ids),
+  retryBundles: (ids: readonly string[]): Promise<RowsActed> => actOnList('/bundles/retry', ids),
+  removeBundles: (ids: readonly string[]): Promise<RowsActed> => actOnList('/bundles/remove', ids),
   remove: (id: string): Promise<void> =>
     request(`/downloads/${encodeURIComponent(id)}`, null, { method: 'DELETE' }),
   settings: (): Promise<Settings> => request('/settings', settingsSchema),

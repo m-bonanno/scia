@@ -22,7 +22,8 @@ import { ConfirmButton, type ConfirmButtonHandle } from '@/components/confirm-bu
 import { IconButton } from '@/components/icon-button.tsx';
 import { useOnePress } from '@/components/one-press.ts';
 import { cn } from '@/lib/cn.ts';
-import { type RowPlace, rowAttributes } from './row-place.ts';
+import { cardGround, type RowPlace, rowAttributes } from './row-place.ts';
+import { RowTile } from './row-tile.tsx';
 import { SegmentBar } from './segment-bar.tsx';
 import { shownName } from './shown-name.ts';
 import { statusLine } from './status-line.ts';
@@ -109,6 +110,7 @@ export function DownloadRow({ place, download, actions }: DownloadRowProps): Rea
   const lineId = useId();
   // A file of a group, inside the group's card: the card's ground is the group's.
   const nested = place.level === 2;
+  const selected = place.selected === 'all';
   // Read as the main action leaves, before it is taken out of the page: its row, which stays,
   // takes a focus it held once the change is drawn, if the focus went nowhere since.
   const focusedRowOfMain = useRef<HTMLElement | null>(null);
@@ -131,8 +133,8 @@ export function DownloadRow({ place, download, actions }: DownloadRowProps): Rea
       {...rowAttributes(place, `${nameId} ${lineId}`)}
       className={cn(
         nested
-          ? 'rounded-lg py-2'
-          : 'animate-row-in rounded-xl bg-surface px-4 py-3 transition-colors hover:bg-surface-hover',
+          ? cn('rounded-lg py-2', selected && '-mx-2 bg-surface-hover px-2')
+          : cn('animate-row-in rounded-xl px-4 py-3 transition-colors', cardGround(selected)),
         FOCUS_RING,
       )}
       onDoubleClick={(event) => {
@@ -151,9 +153,7 @@ export function DownloadRow({ place, download, actions }: DownloadRowProps): Rea
     >
       <div role="gridcell">
         <div className="flex items-center gap-3">
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-tonal text-muted-foreground">
-            <Icon size={18} aria-hidden="true" />
-          </div>
+          <RowTile icon={Icon} state={place.selected} anySelected={place.anySelected} />
           <div className="min-w-0 flex-1">
             <p
               id={nameId}

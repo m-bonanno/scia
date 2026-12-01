@@ -252,6 +252,39 @@ describe('ConfirmButton', () => {
     expect(button).not.toHaveAttribute('title');
   });
 
+  it('as a word, asks in the colour of what cannot be undone when it throws something away (#411)', async () => {
+    render(
+      <>
+        <ConfirmButton
+          shape="word"
+          confirmLabel="Delete 3 unfinished"
+          destructive
+          onConfirm={vi.fn()}
+        >
+          Remove
+        </ConfirmButton>
+        <ConfirmButton shape="word" confirmLabel="Remove 5" onConfirm={vi.fn()}>
+          Keep
+        </ConfirmButton>
+      </>,
+    );
+    const destructive = screen.getByRole('button', { name: 'Remove' });
+    const plain = screen.getByRole('button', { name: 'Keep' });
+    // At rest it is a text button like any other.
+    expect(destructive).toHaveClass('bg-tonal');
+    expect(destructive).not.toHaveClass('bg-destructive');
+
+    await userEvent.click(destructive);
+    expect(destructive).toHaveAccessibleName('Delete 3 unfinished');
+    expect(destructive).toHaveClass('bg-destructive', 'text-destructive-foreground');
+    expect(destructive).not.toHaveClass('bg-tonal');
+
+    await userEvent.click(plain);
+    expect(plain).toHaveAccessibleName('Remove 5');
+    expect(plain).toHaveClass('bg-tonal');
+    expect(plain).not.toHaveClass('bg-destructive');
+  });
+
   it('asks on the tonal ground when nothing is thrown away', async () => {
     render(aButton(vi.fn()));
 

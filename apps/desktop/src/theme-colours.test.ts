@@ -174,6 +174,38 @@ describe('selected text', () => {
   });
 });
 
+// Rows selected (#411) are pairs too, in every state they are drawn in.
+describe('the rows selected', () => {
+  it('hold every pairing the selection draws', () => {
+    for (const pair of [
+      // The tile, the row's check box: the accent on the selected row's ground, and on a group's
+      // card at rest while only some of its files are selected; its check or minus on it.
+      ['accent', 'surface-hover', NOT_TEXT],
+      ['accent', 'surface', NOT_TEXT],
+      ['accent-foreground', 'accent', TEXT],
+      // The empty box while anything is selected, and the kind's icon at rest, on the tile.
+      ['muted-foreground', 'tonal', TEXT],
+      // A selected row's text on its ground: its name, its line, a failure.
+      ['foreground', 'surface-hover', TEXT],
+      ['muted-foreground', 'surface-hover', TEXT],
+      ['destructive', 'surface-hover', TEXT],
+      // The focus outline of a row on the page, on its card at rest, and selected.
+      ['ring', 'background', NOT_TEXT],
+      ['ring', 'surface', NOT_TEXT],
+      ['ring', 'surface-hover', NOT_TEXT],
+      // The bar: "N selected", its words at rest and under the pointer, "Select none", and Remove
+      // asking to throw unfinished bytes away.
+      ['foreground', 'background', TEXT],
+      ['foreground', 'tonal', TEXT],
+      ['foreground', 'border', TEXT],
+      ['muted-foreground', 'background', TEXT],
+      ['destructive-foreground', 'destructive', TEXT],
+    ] as const) {
+      expect(PAIRS).toContainEqual(pair);
+    }
+  });
+});
+
 // A token the page names by a class (`bg-paused`) is one Tailwind knows: a class it does not know
 // it drops without a word, and the page draws nothing there (#260).
 describe('the names of the tokens', () => {

@@ -1,6 +1,6 @@
 import type { Bundle, Download, Group, Magnet } from '@scia/contracts';
 import { DownloadStatus } from '@scia/core';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, createEvent, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type ComponentProps, type ReactNode, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,6 +8,8 @@ import { DownloadList } from './download-list.tsx';
 import type { RowActions } from './download-row.tsx';
 import { Filter } from './filters.ts';
 import { entriesOf } from './list-entries.ts';
+import { shownRows } from './selection.ts';
+import { type Selection, useSelection } from './use-selection.ts';
 import { aDownload } from '@/test/a-download.ts';
 
 const finished = (id: string) =>
@@ -20,6 +22,20 @@ const rowActions = (): RowActions => ({
   remove: vi.fn(),
   reveal: undefined,
   open: undefined,
+});
+
+// A selection that stays as given: what is drawn of it, no gesture.
+const still = (selected: ReadonlySet<string>): Selection => ({
+  selected,
+  anchor: null,
+  stateOf: () => 'none',
+  click: vi.fn(),
+  tile: vi.fn(),
+  toggle: vi.fn(),
+  extend: vi.fn(),
+  drag: vi.fn(),
+  all: vi.fn(),
+  none: vi.fn(),
 });
 
 function listOf(
@@ -46,10 +62,48 @@ function listOf(
       bundles={[]}
       bundleActions={{ start: vi.fn(), retry: vi.fn(), remove: vi.fn() }}
       onEmptied={vi.fn()}
+      onAskRemove={vi.fn()}
+      onCopied={vi.fn()}
+      selection={still(new Set())}
+      scroller={{ current: null }}
       {...props}
     />
   );
 }
+
+const doNothing = (): void => undefined;
+
+function Selecting({
+  downloads,
+  groups = [],
+  props = {},
+}: {
+  readonly downloads: readonly Download[];
+  readonly groups?: readonly Group[];
+  readonly props?: Partial<ComponentProps<typeof DownloadList>>;
+}): ReactNode {
+  const selection = useSelection(
+    shownRows({
+      bundles: props.bundles ?? [],
+      magnets: props.magnets ?? [],
+      entries: entriesOf(downloads, groups),
+      expanded: props.expanded ?? new Set(),
+      filter: props.filter ?? Filter.All,
+    }),
+    doNothing,
+  );
+  return listOf(downloads, groups, { ...props, selection });
+}
+
+const rowOf = (key: string) => {
+  const row = document.querySelector<HTMLElement>(`[data-row="${key}"]`);
+  if (row === null) throw new Error(`no row ${key}`);
+  return row;
+};
+const selectedRows = () =>
+  [...document.querySelectorAll<HTMLElement>('[aria-selected="true"]')].map(
+    (row) => row.dataset.row,
+  );
 
 describe('DownloadList', () => {
   it('takes one finished row at each quick press on the same spot, as the rows slide under it', () => {
@@ -246,7 +300,8 @@ describe('DownloadList', () => {
       expect(rowNamed('one')).toHaveFocus();
     });
 
-    it.each(['shiftKey', 'ctrlKey', 'altKey', 'metaKey'])(
+    // Shift+↑/↓ extend the selection (#411).
+    it.each(['ctrlKey', 'altKey', 'metaKey'])(
       'leaves the focus where it is at an arrow pressed with %s',
       (modifier) => {
         render(listOf(['one', 'two'].map(finished), []));
@@ -257,6 +312,22 @@ describe('DownloadList', () => {
         const walked = fireEvent.keyDown(rowNamed('one'), { key: 'ArrowDown', [modifier]: true });
 
         expect(rowNamed('one')).toHaveFocus();
+        expect(walked).toBe(true);
+      },
+    );
+
+    // Shift goes with ↑ and ↓ alone.
+    it.each(['ArrowLeft', 'ArrowRight', 'Home', 'End'])(
+      'leaves the focus where it is at %s pressed with Shift',
+      (key) => {
+        render(listOf(['one', 'two', 'three'].map(finished), []));
+        act(() => {
+          rowNamed('two').focus();
+        });
+
+        const walked = fireEvent.keyDown(rowNamed('two'), { key, shiftKey: true });
+
+        expect(rowNamed('two')).toHaveFocus();
         expect(walked).toBe(true);
       },
     );
@@ -714,6 +785,633 @@ describe('DownloadList', () => {
         'download:f2 2 2 2',
         'download:p2 1 6 6',
       ]);
+    });
+  });
+
+  describe('drawing what is selected (#411)', () => {
+    const course: Group = { id: 'g1', name: 'Python course' };
+    const files = [
+      aDownload({ id: 'f1', fileName: 'one.mp4', group: 'g1' }),
+      aDownload({ id: 'f2', fileName: 'two.mp4', group: 'g1' }),
+    ];
+    const plainRows = [aDownload({ id: 'p1', fileName: 'report.pdf' }), finished('p2')];
+    const tileOf = (key: string) => rowOf(key).querySelector<HTMLElement>('[data-tile]');
+
+    it('is a tree grid where several rows can be selected', () => {
+      render(listOf(plainRows, []));
+
+      expect(screen.getByRole('treegrid', { name: 'Downloads' })).toHaveAttribute(
+        'aria-multiselectable',
+        'true',
+      );
+    });
+
+    it('says on every row whether it is selected', () => {
+      render(listOf(plainRows, [], { selection: still(new Set(['download:p2'])) }));
+
+      expect(rowOf('download:p1')).toHaveAttribute('aria-selected', 'false');
+      expect(rowOf('download:p2')).toHaveAttribute('aria-selected', 'true');
+      expect(tileOf('download:p2')?.querySelector('.lucide-check')).not.toBeNull();
+    });
+
+    it('draws a selected row on the lighter ground alone, and one at rest on the surface', () => {
+      render(listOf(plainRows, [], { selection: still(new Set(['download:p2'])) }));
+
+      expect(rowOf('download:p2')).toHaveClass('bg-surface-hover');
+      expect(rowOf('download:p2')).not.toHaveClass('bg-surface');
+      expect(rowOf('download:p1')).toHaveClass('bg-surface', 'hover:bg-surface-hover');
+    });
+
+    it('shows the empty box on every tile at rest while anything is selected', () => {
+      render(listOf(plainRows, [], { selection: still(new Set(['download:p2'])) }));
+
+      expect(tileOf('download:p1')?.querySelector('svg')).toBeNull();
+      expect(tileOf('download:p1')?.querySelector('[data-box]')).not.toBeNull();
+    });
+
+    it('draws a group with one of two files selected with a minus, not selected', () => {
+      render(listOf(files, [course], { selection: still(new Set(['download:f2'])) }));
+
+      expect(rowOf('group:g1')).toHaveAttribute('aria-selected', 'false');
+      expect(tileOf('group:g1')?.querySelector('.lucide-minus')).not.toBeNull();
+    });
+
+    it('draws a group whose files are all selected as selected, its card on the lighter ground', () => {
+      render(
+        listOf(files, [course], { selection: still(new Set(['download:f1', 'download:f2'])) }),
+      );
+
+      expect(rowOf('group:g1')).toHaveAttribute('aria-selected', 'true');
+      const card = rowOf('group:g1').parentElement;
+      expect(card).toHaveClass('bg-surface-hover');
+      expect(card).not.toHaveClass('bg-surface');
+    });
+
+    it('draws a selected file of an open group on a ground of its own, and one at rest on none', () => {
+      render(
+        listOf(files, [course], {
+          expanded: new Set(['g1']),
+          selection: still(new Set(['download:f1'])),
+        }),
+      );
+
+      expect(rowOf('download:f1')).toHaveAttribute('aria-selected', 'true');
+      expect(rowOf('download:f1')).toHaveClass('bg-surface-hover', '-mx-2', 'px-2');
+      expect(rowOf('download:f2')).toHaveAttribute('aria-selected', 'false');
+      expect(rowOf('download:f2')).not.toHaveClass('bg-surface-hover');
+      expect(rowOf('download:f2')).not.toHaveClass('bg-surface');
+    });
+
+    it('draws a magnet and a link waiting for a choice selected as any row', () => {
+      const magnet: Magnet = {
+        id: 'm1',
+        name: 'Holiday films',
+        status: 'fetching',
+        totalBytes: null,
+        downloadedBytes: 0,
+        bytesPerSecond: 0,
+        failure: null,
+        createdAt: '2026-11-21T12:00:00.000Z',
+      };
+      const bundle: Bundle = {
+        id: 'b1',
+        name: 'Concert',
+        status: 'opening',
+        failure: null,
+        files: [],
+        unavailable: 0,
+        leftOut: 0,
+        createdAt: '2026-11-23T12:00:00.000Z',
+      };
+      render(
+        listOf([], [], {
+          magnets: [magnet],
+          bundles: [bundle],
+          selection: still(new Set(['magnet:m1', 'bundle:b1'])),
+        }),
+      );
+
+      for (const key of ['magnet:m1', 'bundle:b1']) {
+        expect(rowOf(key)).toHaveAttribute('aria-selected', 'true');
+        expect(rowOf(key)).toHaveClass('bg-surface-hover');
+        expect(rowOf(key)).not.toHaveClass('bg-surface');
+        expect(tileOf(key)?.querySelector('.lucide-check')).not.toBeNull();
+      }
+    });
+  });
+
+  describe('selecting with the keyboard (#411)', () => {
+    const plainRows = ['one', 'two', 'three', 'four'].map((name, index) =>
+      aDownload({ id: `p${String(index + 1)}`, fileName: `${name}.pdf` }),
+    );
+    const course: Group = { id: 'g1', name: 'Python course' };
+    const files = [
+      aDownload({ id: 'f1', fileName: 'lesson-one.mp4', group: 'g1' }),
+      aDownload({ id: 'f2', fileName: 'lesson-two.mp4', group: 'g1' }),
+    ];
+    const rowsInOrder = () =>
+      [...document.querySelectorAll<HTMLElement>('[role="row"]')].map((row) => row.dataset.row);
+    const focus = (key: string) => {
+      act(() => {
+        rowOf(key).focus();
+      });
+    };
+
+    it('toggles the focused row at Space, scrolling nothing', async () => {
+      render(<Selecting downloads={plainRows} />);
+      const [first] = rowsInOrder();
+      focus(first!);
+
+      expect(fireEvent.keyDown(rowOf(first!), { key: ' ' })).toBe(false);
+      expect(selectedRows()).toEqual([first]);
+      await userEvent.keyboard(' ');
+      expect(selectedRows()).toEqual([]);
+    });
+
+    it('toggles a group as all its files at Space', async () => {
+      render(<Selecting downloads={files} groups={[course]} />);
+      focus('group:g1');
+
+      await userEvent.keyboard(' ');
+
+      expect(selectedRows()).toEqual(['group:g1']);
+    });
+
+    it('toggles once while Space is held', async () => {
+      render(<Selecting downloads={plainRows} />);
+      const [first] = rowsInOrder();
+      focus(first!);
+
+      await userEvent.keyboard('[Space>4/]');
+
+      expect(selectedRows()).toEqual([first]);
+    });
+
+    it("leaves Space to a row's control: a box ticks, a button presses, no row is selected", async () => {
+      const bundle: Bundle = {
+        id: 'b1',
+        name: 'Holiday films',
+        status: 'choosing',
+        failure: null,
+        files: [
+          { name: 'Day 1.mkv', size: 1024 },
+          { name: 'Day 2.mkv', size: 2048 },
+        ],
+        unavailable: 0,
+        leftOut: 0,
+        createdAt: '2026-11-23T12:00:00.000Z',
+      };
+      const pause = vi.fn();
+      const running = aDownload({ id: 'r1', status: DownloadStatus.Downloading });
+      render(
+        <Selecting
+          downloads={[running]}
+          props={{ bundles: [bundle], actions: { ...rowActions(), pause } }}
+        />,
+      );
+      const box = within(rowOf('bundle:b1')).getByRole('checkbox', { name: /^Day 1\.mkv/ });
+      act(() => {
+        box.focus();
+      });
+
+      await userEvent.keyboard(' ');
+      expect(box).not.toBeChecked();
+      act(() => {
+        within(rowOf('download:r1')).getByRole('button', { name: 'Pause' }).focus();
+      });
+      await userEvent.keyboard(' ');
+
+      expect(pause).toHaveBeenCalledWith('r1');
+      expect(selectedRows()).toEqual([]);
+    });
+
+    it('extends the selection from the focused row at Shift+↓ and back at Shift+↑, the focus following', async () => {
+      render(<Selecting downloads={plainRows} />);
+      const [first, second, third] = rowsInOrder();
+      focus(first!);
+
+      await userEvent.keyboard('{Shift>}{ArrowDown}{ArrowDown}{/Shift}');
+      expect(selectedRows()).toEqual([first, second, third]);
+      expect(rowOf(third!)).toHaveFocus();
+
+      await userEvent.keyboard('{Shift>}{ArrowUp}{/Shift}');
+      expect(selectedRows()).toEqual([first, second]);
+      expect(rowOf(second!)).toHaveFocus();
+    });
+
+    it('extends from the anchor a click set, not from where the focus is', async () => {
+      render(<Selecting downloads={plainRows} />);
+      const [first, second, third, fourth] = rowsInOrder();
+      fireEvent.pointerDown(rowOf(second!), { button: 0, buttons: 1 });
+      fireEvent.pointerUp(rowOf(second!), { button: 0 });
+      focus(third!);
+
+      await userEvent.keyboard('{Shift>}{ArrowDown}{/Shift}');
+
+      expect(selectedRows()).toEqual([second, third, fourth]);
+      expect(selectedRows()).not.toContain(first);
+    });
+
+    it('selects every row the filter shows at Ctrl+A and Cmd+A, the waiting ones under "All" only', async () => {
+      const magnet: Magnet = {
+        id: 'm1',
+        name: 'Ubuntu',
+        status: 'fetching',
+        totalBytes: null,
+        downloadedBytes: 0,
+        bytesPerSecond: 0,
+        failure: null,
+        createdAt: '2026-11-23T12:00:00.000Z',
+      };
+      const done = finished('c1');
+      const { unmount } = render(
+        <Selecting downloads={[done, ...plainRows]} props={{ magnets: [magnet] }} />,
+      );
+      focus('download:c1');
+
+      expect(fireEvent.keyDown(rowOf('download:c1'), { key: 'a', ctrlKey: true })).toBe(false);
+      expect(selectedRows()).toEqual(rowsInOrder());
+      expect(selectedRows()).toContain('magnet:m1');
+      unmount();
+
+      // The page gives the list the entries its filter shows.
+      render(
+        <Selecting downloads={[done]} props={{ magnets: [magnet], filter: Filter.Completed }} />,
+      );
+      focus('download:c1');
+      await userEvent.keyboard('{Meta>}a{/Meta}');
+      expect(selectedRows()).toEqual(['download:c1']);
+    });
+
+    it('selects none at Escape', async () => {
+      render(<Selecting downloads={plainRows} />);
+      const [first, second] = rowsInOrder();
+      fireEvent.pointerDown(rowOf(first!), { button: 0, buttons: 1 });
+      fireEvent.pointerDown(rowOf(second!), { button: 0, buttons: 1, ctrlKey: true });
+      fireEvent.pointerUp(rowOf(second!), { button: 0 });
+      focus(second!);
+
+      await userEvent.keyboard('{Escape}');
+
+      expect(selectedRows()).toEqual([]);
+    });
+
+    it('asks to remove what is selected once at Delete, however long it is held, and not with none', async () => {
+      const onAskRemove = vi.fn();
+      render(<Selecting downloads={plainRows} props={{ onAskRemove }} />);
+      const [first] = rowsInOrder();
+      focus(first!);
+
+      await userEvent.keyboard('{Delete}');
+      expect(onAskRemove).not.toHaveBeenCalled();
+      await userEvent.keyboard(' ');
+      await userEvent.keyboard('{Delete>5/}');
+
+      expect(onAskRemove).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('selecting with the pointer (#411)', () => {
+    const plainRows = ['one', 'two', 'three', 'four'].map((name, index) =>
+      aDownload({ id: `p${String(index + 1)}`, fileName: `${name}.pdf` }),
+    );
+    const course: Group = { id: 'g1', name: 'Python course' };
+    const files = [
+      aDownload({ id: 'f1', fileName: 'lesson-one.mp4', group: 'g1' }),
+      aDownload({ id: 'f2', fileName: 'lesson-two.mp4', group: 'g1' }),
+    ];
+    const press = (target: Element, keys: Record<string, boolean | number> = {}) => {
+      fireEvent.pointerDown(target, { button: 0, buttons: 1, ...keys });
+    };
+    // jsdom lays nothing out: the row under the pointer is said by hand.
+    let under: Element | null = null;
+    const pointerOver = (key: string) => {
+      under = rowOf(key);
+    };
+    beforeEach(() => {
+      under = null;
+      // Nothing beyond the area the list scrolls in, where a spec puts one, is a row.
+      Object.defineProperty(document, 'elementFromPoint', {
+        configurable: true,
+        value: (x: number, y: number) => (x > 400 || y < 0 || y > 300 ? null : under),
+      });
+    });
+    afterEach(() => {
+      Reflect.deleteProperty(document, 'elementFromPoint');
+    });
+
+    it('selects no text by a drag across the list', () => {
+      render(<Selecting downloads={plainRows} />);
+
+      expect(screen.getByRole('treegrid', { name: 'Downloads' })).toHaveClass('select-none');
+    });
+
+    it('selects the row pressed alone', () => {
+      render(<Selecting downloads={plainRows} />);
+
+      press(screen.getByText('one.pdf'));
+      expect(selectedRows()).toEqual(['download:p1']);
+      press(rowOf('download:p3'));
+      expect(selectedRows()).toEqual(['download:p3']);
+    });
+
+    it('adds a row with Ctrl or Cmd held, and takes it away again', () => {
+      render(<Selecting downloads={plainRows} />);
+
+      press(rowOf('download:p1'));
+      press(rowOf('download:p3'), { ctrlKey: true });
+      expect(selectedRows()).toEqual(['download:p1', 'download:p3']);
+      press(rowOf('download:p4'), { metaKey: true });
+      expect(selectedRows()).toEqual(['download:p1', 'download:p3', 'download:p4']);
+      press(rowOf('download:p1'), { ctrlKey: true });
+      expect(selectedRows()).toEqual(['download:p3', 'download:p4']);
+    });
+
+    it('selects the rows from the anchor with Shift, and adds them with Ctrl and Shift', () => {
+      render(<Selecting downloads={plainRows} />);
+
+      press(rowOf('download:p2'));
+      press(rowOf('download:p4'), { shiftKey: true });
+      expect(selectedRows()).toEqual(['download:p2', 'download:p3', 'download:p4']);
+      press(rowOf('download:p1'), { shiftKey: true });
+      expect(selectedRows()).toEqual(['download:p1', 'download:p2']);
+
+      press(rowOf('download:p4'));
+      press(rowOf('download:p3'), { ctrlKey: true });
+      press(rowOf('download:p1'), { ctrlKey: true, shiftKey: true });
+      expect(selectedRows()).toEqual(['download:p1', 'download:p2', 'download:p3', 'download:p4']);
+    });
+
+    it('toggles the row of the tile pressed alone, no key held, a group as all its files', () => {
+      render(<Selecting downloads={[...plainRows, ...files]} groups={[course]} />);
+      const tileOf = (key: string) => rowOf(key).querySelector('[data-tile]')!;
+
+      press(rowOf('download:p1'));
+      press(tileOf('download:p3'));
+      expect(selectedRows()).toEqual(['download:p1', 'download:p3']);
+      press(tileOf('group:g1'));
+      expect(selectedRows()).toEqual(['download:p1', 'download:p3', 'group:g1']);
+      press(tileOf('download:p3'));
+      expect(selectedRows()).toEqual(['download:p1', 'group:g1']);
+    });
+
+    it('changes nothing at a press on a row’s button, nor at one of another button than the first', () => {
+      render(<Selecting downloads={plainRows} />);
+      press(rowOf('download:p1'));
+
+      press(within(rowOf('download:p2')).getAllByRole('button')[0]!);
+      press(rowOf('download:p3'), { button: 2, buttons: 2 });
+
+      expect(selectedRows()).toEqual(['download:p1']);
+    });
+
+    it("changes nothing at a press on the text of a box's label, and begins no drag", () => {
+      const bundle: Bundle = {
+        id: 'b1',
+        name: 'Holiday films',
+        status: 'choosing',
+        failure: null,
+        files: [
+          { name: 'Day 1.mkv', size: 1024 },
+          { name: 'Day 2.mkv', size: 2048 },
+        ],
+        unavailable: 0,
+        leftOut: 0,
+        createdAt: '2026-11-23T12:00:00.000Z',
+      };
+      render(<Selecting downloads={plainRows} props={{ bundles: [bundle] }} />);
+
+      press(within(rowOf('bundle:b1')).getByText('Day 1.mkv'));
+      pointerOver('download:p2');
+      fireEvent.pointerMove(rowOf('download:p2'), { buttons: 1 });
+
+      expect(selectedRows()).toEqual([]);
+    });
+
+    it('selects none at a press between the rows', () => {
+      render(<Selecting downloads={plainRows} />);
+      press(rowOf('download:p1'));
+      press(rowOf('download:p2'), { ctrlKey: true });
+
+      press(screen.getByRole('treegrid', { name: 'Downloads' }));
+
+      expect(selectedRows()).toEqual([]);
+    });
+
+    it('selects the rows a press drags over, and lets go at the release', () => {
+      render(<Selecting downloads={plainRows} />);
+
+      press(rowOf('download:p1'));
+      pointerOver('download:p3');
+      fireEvent.pointerMove(rowOf('download:p3'), { buttons: 1 });
+      expect(selectedRows()).toEqual(['download:p1', 'download:p2', 'download:p3']);
+      pointerOver('download:p2');
+      fireEvent.pointerMove(rowOf('download:p2'), { buttons: 1 });
+      expect(selectedRows()).toEqual(['download:p1', 'download:p2']);
+
+      fireEvent.pointerUp(rowOf('download:p2'));
+      pointerOver('download:p4');
+      fireEvent.pointerMove(rowOf('download:p4'), { buttons: 1 });
+      expect(selectedRows()).toEqual(['download:p1', 'download:p2']);
+    });
+
+    it('adds the rows dragged over to what was selected, with Ctrl held', () => {
+      render(<Selecting downloads={plainRows} />);
+      press(rowOf('download:p1'));
+
+      press(rowOf('download:p3'), { ctrlKey: true });
+      pointerOver('download:p4');
+      fireEvent.pointerMove(rowOf('download:p4'), { buttons: 1, ctrlKey: true });
+
+      expect(selectedRows()).toEqual(['download:p1', 'download:p3', 'download:p4']);
+    });
+
+    it('drags on from the anchor of a press with Shift', () => {
+      render(<Selecting downloads={plainRows} />);
+      press(rowOf('download:p1'));
+
+      press(rowOf('download:p3'), { shiftKey: true });
+      pointerOver('download:p4');
+      fireEvent.pointerMove(rowOf('download:p4'), { buttons: 1, shiftKey: true });
+
+      expect(selectedRows()).toEqual(['download:p1', 'download:p2', 'download:p3', 'download:p4']);
+    });
+
+    it('keeps what a press with Ctrl took away while the pointer stays on its row', () => {
+      render(<Selecting downloads={plainRows} />);
+      press(rowOf('download:p1'));
+      press(rowOf('download:p2'), { ctrlKey: true });
+
+      press(rowOf('download:p1'), { ctrlKey: true });
+      pointerOver('download:p1');
+      fireEvent.pointerMove(rowOf('download:p1'), { buttons: 1, ctrlKey: true });
+
+      expect(selectedRows()).toEqual(['download:p2']);
+    });
+
+    it('ends the drag before at a new press, and the drag at a move with no button held', () => {
+      render(<Selecting downloads={plainRows} />);
+
+      press(rowOf('download:p1'));
+      press(rowOf('download:p3'));
+      pointerOver('download:p3');
+      fireEvent.pointerMove(rowOf('download:p3'), { buttons: 1 });
+      expect(selectedRows()).toEqual(['download:p3']);
+
+      pointerOver('download:p4');
+      fireEvent.pointerMove(rowOf('download:p4'), { buttons: 0 });
+      fireEvent.pointerMove(rowOf('download:p4'), { buttons: 1 });
+      expect(selectedRows()).toEqual(['download:p3']);
+    });
+
+    it('stops hearing the pointer when the list leaves during a drag', () => {
+      const { unmount } = render(<Selecting downloads={plainRows} />);
+      press(rowOf('download:p1'));
+      const letGo = vi.spyOn(window, 'removeEventListener');
+
+      unmount();
+
+      expect(letGo.mock.calls.map(([type]) => type).sort()).toEqual([
+        'pointercancel',
+        'pointermove',
+        'pointerup',
+      ]);
+    });
+
+    it('reaches the row beside the pointer when a drag leaves the list at its side', () => {
+      render(<Selecting downloads={plainRows} />);
+      vi.spyOn(
+        screen.getByRole('treegrid', { name: 'Downloads' }),
+        'getBoundingClientRect',
+      ).mockReturnValue(DOMRect.fromRect({ x: 0, y: 0, width: 400, height: 300 }));
+
+      press(rowOf('download:p1'), { clientX: 200, clientY: 50 });
+      pointerOver('download:p3');
+      // Over the account's panel, beside the list.
+      fireEvent.pointerMove(rowOf('download:p3'), { buttons: 1, clientX: 600, clientY: 150 });
+
+      expect(selectedRows()).toEqual(['download:p1', 'download:p2', 'download:p3']);
+    });
+
+    it('scrolls the list while a drag holds the pointer by its edge, selecting the rows it reaches', () => {
+      const scroller = document.createElement('div');
+      let scrolled = 0;
+      Object.defineProperty(scroller, 'scrollTop', {
+        get: () => scrolled,
+        set: (to: number) => {
+          scrolled = to;
+        },
+      });
+      vi.spyOn(scroller, 'getBoundingClientRect').mockReturnValue(
+        DOMRect.fromRect({ x: 0, y: 100, width: 400, height: 200 }),
+      );
+      const frames: FrameRequestCallback[] = [];
+      vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame));
+      vi.stubGlobal('cancelAnimationFrame', () => {
+        frames.length = 0;
+      });
+      const nextFrame = () => {
+        act(() => {
+          frames.shift()?.(0);
+        });
+      };
+      try {
+        render(<Selecting downloads={plainRows} props={{ scroller: { current: scroller } }} />);
+
+        press(rowOf('download:p1'), { clientY: 150 });
+        pointerOver('download:p2');
+        // 16 px into the bottom edge's 32: half the most a frame scrolls.
+        fireEvent.pointerMove(rowOf('download:p2'), { buttons: 1, clientY: 284 });
+        expect(selectedRows()).toEqual(['download:p1', 'download:p2']);
+        pointerOver('download:p3');
+        nextFrame();
+        expect(scrolled).toBe(8);
+        expect(selectedRows()).toEqual(['download:p1', 'download:p2', 'download:p3']);
+        // Held still, it goes on scrolling.
+        nextFrame();
+        expect(scrolled).toBe(16);
+        // Beyond the edge: the most, and the row at the edge is reached.
+        pointerOver('download:p4');
+        fireEvent.pointerMove(rowOf('download:p3'), { buttons: 1, clientY: 340 });
+        expect(selectedRows()).toEqual([
+          'download:p1',
+          'download:p2',
+          'download:p3',
+          'download:p4',
+        ]);
+        nextFrame();
+        expect(scrolled).toBe(32);
+
+        fireEvent.pointerMove(rowOf('download:p3'), { buttons: 1, clientY: 200 });
+        nextFrame();
+        expect(scrolled).toBe(32);
+        expect(frames).toEqual([]);
+
+        fireEvent.pointerMove(rowOf('download:p3'), { buttons: 1, clientY: 340 });
+        expect(frames).toHaveLength(1);
+        fireEvent.pointerUp(rowOf('download:p3'));
+        expect(frames).toEqual([]);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('opens a completed file at a double click, and opens a group, as before', async () => {
+      const open = vi.fn();
+      const onToggle = vi.fn();
+      const done = aDownload({ id: 'c1', fileName: 'film.mkv', status: DownloadStatus.Completed });
+      render(
+        <Selecting
+          downloads={[done, ...files]}
+          groups={[course]}
+          props={{ actions: { ...rowActions(), open }, onToggle }}
+        />,
+      );
+
+      await userEvent.dblClick(screen.getByText('film.mkv'));
+      await userEvent.dblClick(screen.getByText('Python course'));
+
+      expect(open).toHaveBeenCalledWith('c1');
+      expect(onToggle).toHaveBeenCalledTimes(1);
+      expect(selectedRows()).toEqual(['group:g1']);
+    });
+  });
+
+  describe('copying the names of the selected rows (#411)', () => {
+    const rows = [
+      aDownload({ id: 'p1', fileName: 'report.pdf' }),
+      aDownload({ id: 'p2', fileName: 'film.mkv' }),
+      aDownload({ id: 'p3', fileName: 'notes.txt' }),
+    ];
+    const copyOn = (target: Element) => {
+      const setData = vi.fn();
+      const event = createEvent.copy(target, { clipboardData: { setData } });
+      fireEvent(target, event);
+      return { setData, cancelled: event.defaultPrevented };
+    };
+
+    it('puts the names of the selected rows on the clipboard, one a line, in place of the copy', () => {
+      const onCopied = vi.fn();
+      render(
+        listOf(rows, [], { selection: still(new Set(['download:p1', 'download:p3'])), onCopied }),
+      );
+
+      const { setData, cancelled } = copyOn(rowOf('download:p2'));
+
+      expect(setData).toHaveBeenCalledExactlyOnceWith('text/plain', 'report.pdf\nnotes.txt');
+      expect(cancelled).toBe(true);
+      expect(onCopied).toHaveBeenCalledExactlyOnceWith(2);
+    });
+
+    it('does nothing of a copy while no row is selected', () => {
+      const onCopied = vi.fn();
+      render(listOf(rows, [], { onCopied }));
+
+      const { setData, cancelled } = copyOn(rowOf('download:p2'));
+
+      expect(setData).not.toHaveBeenCalled();
+      expect(cancelled).toBe(false);
+      expect(onCopied).not.toHaveBeenCalled();
     });
   });
 });

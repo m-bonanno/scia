@@ -8,7 +8,7 @@ import {
   formatSpeed,
 } from '@/lib/format.ts';
 import { SERVICE_NAME } from '@/lib/messages.ts';
-import { filesCount } from './bundle-line.ts';
+import { countOf } from './selection-status.ts';
 import { statusLine } from './status-line.ts';
 
 export type LinePart =
@@ -28,7 +28,7 @@ export function partText(part: LinePart): string {
 
 const text = (value: string): LinePart => ({ kind: 'text', text: value });
 
-function countOf(files: readonly Download[], ...statuses: DownloadStatus[]): number {
+function filesWith(files: readonly Download[], ...statuses: DownloadStatus[]): number {
   return files.filter((file) => statuses.includes(file.status)).length;
 }
 
@@ -44,10 +44,10 @@ function serviceOf(files: readonly Download[]): string | undefined {
 // Nothing is guessed: with a size not known, no percent, no total and no time left.
 export function groupLine(files: readonly Download[]): GroupLine {
   const total = files.length;
-  const done = countOf(files, DownloadStatus.Completed);
-  const downloading = countOf(files, DownloadStatus.Downloading);
-  const queued = countOf(files, DownloadStatus.Queued, DownloadStatus.Ready);
-  const paused = countOf(files, DownloadStatus.Paused);
+  const done = filesWith(files, DownloadStatus.Completed);
+  const downloading = filesWith(files, DownloadStatus.Downloading);
+  const queued = filesWith(files, DownloadStatus.Queued, DownloadStatus.Ready);
+  const paused = filesWith(files, DownloadStatus.Paused);
   const failedFiles = files.filter((file) => file.status === DownloadStatus.Failed);
   const failed = failedFiles.length;
   const service = serviceOf(files);
@@ -69,7 +69,7 @@ export function groupLine(files: readonly Download[]): GroupLine {
   if (done === total) {
     const size = files.reduce((sum, file) => sum + (file.totalBytes ?? file.downloadedBytes), 0);
     return {
-      parts: [text(filesCount(total)), text(formatBytes(size)), text('Completed'), ...via],
+      parts: [text(countOf(total, 'file')), text(formatBytes(size)), text('Completed'), ...via],
       wraps: false,
     };
   }

@@ -333,3 +333,22 @@ export async function allCompleted(page: Page): Promise<boolean> {
 export async function drawnCompleted(page: Page): Promise<number> {
   return page.getByRole('main').getByRole('button', { name: 'Remove from list' }).count();
 }
+
+// The window itself sized, not the page's viewport: the title bar is laid out by the window's own
+// width (its buttons' room), and a viewport narrower than the window left the page wider than
+// itself, scrolled sideways under the panel's focus (CI's E2E on 826b48e), and Settings and the
+// speed outside the README's loop.
+export async function windowOf(scia: Scia, width: number, height: number): Promise<void> {
+  await scia.app.evaluate(
+    ({ BrowserWindow }, [w, h]) => {
+      BrowserWindow.getAllWindows()[0]?.setContentSize(w, h);
+    },
+    [width, height] as const,
+  );
+  await until(() =>
+    scia.page.evaluate(([w, h]) => window.innerWidth === w && window.innerHeight === h, [
+      width,
+      height,
+    ] as const),
+  );
+}

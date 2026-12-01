@@ -1,6 +1,6 @@
 import { type ReactNode, type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { cn } from '@/lib/cn.ts';
-import { FOCUS_RING, ICON_BUTTON, TEXT_BUTTON } from './button-styles.ts';
+import { DESTRUCTIVE_TEXT_BUTTON, FOCUS_RING, ICON_BUTTON, TEXT_BUTTON } from './button-styles.ts';
 import { useGridTabIndex } from './in-grid.ts';
 import { useOnePress } from './one-press.ts';
 
@@ -21,6 +21,8 @@ interface Shared {
   readonly onConfirm: () => void;
   readonly children: ReactNode;
   readonly ref?: Ref<ConfirmButtonHandle>;
+  // The second press throws something away: it asks in the colour of what cannot be undone.
+  readonly destructive?: boolean;
 }
 
 // An icon, named by its label; or a word beside other text buttons, named by that word, its
@@ -30,9 +32,6 @@ type ConfirmButtonProps = Shared &
     | {
         readonly shape?: 'icon';
         readonly label: string;
-        // The second press throws something away: it says so in the colour of what cannot be
-        // undone.
-        readonly destructive?: boolean;
       }
     | { readonly shape: 'word' }
   );
@@ -51,7 +50,7 @@ type ConfirmButtonProps = Shared &
 export function ConfirmButton(props: ConfirmButtonProps): ReactNode {
   const { confirmLabel, onConfirm, children, ref } = props;
   const label = props.shape === 'word' ? undefined : props.label;
-  const destructive = props.shape !== 'word' && props.destructive === true;
+  const destructive = props.destructive === true;
   const [armed, setArmed] = useState(false);
   // Nothing left to ask — the download finished under an armed "Delete": the question goes.
   if (armed && confirmLabel === undefined) setArmed(false);
@@ -93,7 +92,9 @@ export function ConfirmButton(props: ConfirmButtonProps): ReactNode {
       title={asking ? undefined : label}
       className={
         label === undefined
-          ? TEXT_BUTTON
+          ? asking && destructive
+            ? DESTRUCTIVE_TEXT_BUTTON
+            : TEXT_BUTTON
           : asking
             ? cn(
                 'h-8 shrink-0 rounded-lg px-2.5 text-sm font-semibold tabular-nums',

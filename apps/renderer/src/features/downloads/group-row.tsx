@@ -11,7 +11,8 @@ import { formatCount, SEPARATOR } from '@/lib/format.ts';
 import { DownloadRow, type Main, MainAction, type RowActions } from './download-row.tsx';
 import { GroupBar } from './group-bar.tsx';
 import { groupLine, type LinePart, partText } from './group-line.ts';
-import { type RowPlace, rowAttributes } from './row-place.ts';
+import { cardGround, type RowPlace, rowAttributes } from './row-place.ts';
+import { RowTile } from './row-tile.tsx';
 
 // Each acts on the files of the group it applies to, in one request.
 export interface GroupActions {
@@ -107,7 +108,10 @@ export function GroupRow({
   return (
     // The card holds the group's row and, beside it, its files' rows: a row holds no row.
     <div
-      className="animate-row-in rounded-xl bg-surface px-4 py-3 transition-colors hover:bg-surface-hover"
+      className={cn(
+        'animate-row-in rounded-xl px-4 py-3 transition-colors',
+        cardGround(place.selected === 'all'),
+      )}
       onDoubleClick={(event) => {
         // A double press on a button is that button's, and one on a file is that file's.
         const { target } = event;
@@ -158,9 +162,7 @@ export function GroupRow({
                 )}
               />
             </IconButton>
-            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-tonal text-muted-foreground">
-              <Folder size={18} aria-hidden="true" />
-            </div>
+            <RowTile icon={Folder} state={place.selected} anySelected={place.anySelected} />
             <div className="min-w-0 flex-1">
               <p
                 id={nameId}

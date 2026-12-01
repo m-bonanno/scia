@@ -5,6 +5,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -14,6 +15,7 @@ import { AccountMagnets } from '@/features/account/account-magnets.tsx';
 import { type Added, AddBar } from '@/features/downloads/add-bar.tsx';
 import { type Pasted, pastedIn } from '@/features/downloads/pasted.ts';
 import { ClearCompleted } from '@/features/downloads/clear-completed.tsx';
+import { namesByRow, namesOf } from '@/features/downloads/copied-names.ts';
 import { DownloadList } from '@/features/downloads/download-list.tsx';
 import type { RowActions } from '@/features/downloads/download-row.tsx';
 import type { BundleActions } from '@/features/downloads/bundle-row.tsx';
@@ -22,6 +24,17 @@ import { FilterTabs, type FilterTabsHandle } from '@/features/downloads/filter-t
 import { countByFilter, Filter, matchesEntry } from '@/features/downloads/filters.ts';
 import type { GroupActions } from '@/features/downloads/group-row.tsx';
 import { entriesOf } from '@/features/downloads/list-entries.ts';
+import { barActions, type ByKind } from '@/features/downloads/bar-actions.ts';
+import { SelectionBar, type SelectionBarHandle } from '@/features/downloads/selection-bar.tsx';
+import { shownRows } from '@/features/downloads/selection.ts';
+import {
+  actionSentence,
+  type BarAction,
+  copiedSentence,
+  selectedSentence,
+} from '@/features/downloads/selection-status.ts';
+import { useSelection } from '@/features/downloads/use-selection.ts';
+import { useStatus } from '@/features/downloads/use-status.ts';
 import { Notices } from '@/features/notices/notices.tsx';
 import { useNotices } from '@/features/notices/use-notices.ts';
 import { SettingsDialog, type SettingsLayer } from '@/features/settings/settings-dialog.tsx';
@@ -44,6 +57,23 @@ import { TitleBar } from './title-bar.tsx';
 
 const PANEL_ID = 'account-magnets';
 
+// What the engine answers a press of the bar: how many it acted on, and of a removal how many
+// unfinished downloads it deleted.
+interface Answer {
+  readonly count: number;
+  readonly unfinished?: number;
+}
+
+// One request for each kind of row the bar acts on, for the kinds it holds.
+function askByKind(
+  ids: ByKind,
+  ask: { readonly [Kind in keyof ByKind]: (ids: readonly string[]) => Promise<Answer> },
+): Promise<Answer>[] {
+  return (['downloads', 'magnets', 'bundles'] as const)
+    .filter((kind) => ids[kind].length > 0)
+    .map((kind) => ask[kind](ids[kind]));
+}
+
 function isTextField(target: EventTarget | null): boolean {
   return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
 }
@@ -64,6 +94,7 @@ export function App(): ReactNode {
   // Whether a press of the pointer is in this task: the focus it gives is not scrolled.
   const pressing = useRef(false);
   const field = useRef<HTMLInputElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsLayer, setSettingsLayer] = useState<SettingsLayer | null>(null);
   const [speedLimit, setSpeedLimit] = useState<number | null>(null);
@@ -355,6 +386,56 @@ export function App(): ReactNode {
     () => entries.filter((entry) => matchesEntry(filter, entry)).reverse(),
     [entries, filter],
   );
+  // The rows as the list draws them: what can be selected now. Kept in memory only.
+  const rows = useMemo(
+    () =>
+      shownRows({
+        bundles: live.bundles,
+        magnets: live.magnets,
+        entries: visible,
+        expanded,
+        filter,
+      }),
+    [live.bundles, live.magnets, visible, expanded, filter],
+  );
+  // Said for the person's own gestures only: rows that leave by themselves say nothing, or "None
+  // selected" would follow "Removed 5 from the list." as the removed rows leave.
+  const status = useStatus();
+  const { say, sayLater } = status;
+  const onGesture = useCallback(
+    (count: number) => {
+      sayLater(selectedSentence(count));
+    },
+    [sayLater],
+  );
+  const selection = useSelection(rows, onGesture);
+  const copied = useCallback(
+    (lines: number) => {
+      say(copiedSentence(lines));
+    },
+    [say],
+  );
+  // One press sends a request for each kind of row it acts on, and says one sentence once every
+  // answer is in, counted from all of them; each refusal is a notice.
+  const actOnSelected = useCallback(
+    (action: BarAction, asks: readonly Promise<Answer>[]) => {
+      void Promise.allSettled(asks).then((answers) => {
+        let count = 0;
+        let unfinished = 0;
+        for (const answer of answers) {
+          if (answer.status === 'rejected') {
+            report(answer.reason);
+            continue;
+          }
+          count += answer.value.count;
+          unfinished += answer.value.unfinished ?? 0;
+        }
+        const sentence = actionSentence(action, { count, unfinished });
+        if (sentence !== null) say(sentence);
+      });
+    },
+    [report, say],
+  );
   const shell = bridge();
   const bytesPerSecond = live.downloads.reduce((sum, download) => sum + download.bytesPerSecond, 0);
   const hasReady = live.downloads.some((download) => download.status === DownloadStatus.Ready);
@@ -374,6 +455,34 @@ export function App(): ReactNode {
     filterTabs.current?.focus();
   }, []);
   const counts = countByFilter(entries, live.magnets.length + live.bundles.length);
+
+  const liveRows = useMemo(
+    () => ({
+      downloads: new Map(live.downloads.map((download) => [download.id, download])),
+      magnets: new Map(live.magnets.map((magnet) => [magnet.id, magnet])),
+      bundles: new Map(live.bundles.map((bundle) => [bundle.id, bundle])),
+    }),
+    [live.downloads, live.magnets, live.bundles],
+  );
+  const selecting = selection.selected.size > 0;
+  const selectionBar = useRef<SelectionBarHandle>(null);
+  const askRemove = useCallback(() => {
+    selectionBar.current?.askRemove();
+  }, []);
+  // The bar leaves the page with the focus in it — "Select none", Escape, its Remove: read as it
+  // leaves, and the focus goes to the filter in use, drawn again in the same change.
+  const barLeftFocused = useRef(false);
+  const barHolder = useCallback((node: HTMLDivElement | null) => {
+    if (node === null) return undefined;
+    return () => {
+      if (node.contains(document.activeElement)) barLeftFocused.current = true;
+    };
+  }, []);
+  useLayoutEffect(() => {
+    if (!barLeftFocused.current) return;
+    barLeftFocused.current = false;
+    filterTabs.current?.focus();
+  });
 
   // How tall the notices are, for the room every area that scrolls beneath them keeps under its
   // end (`room-under-notices` in styles.css). Settings, inside this element, keeps its own.
@@ -435,6 +544,9 @@ export function App(): ReactNode {
       />
       <div className="relative flex min-h-0 flex-1">
         <main className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <p role="status" className="sr-only">
+            {status.text === '' ? null : <span key={status.said}>{status.text}</span>}
+          </p>
           <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-6 pt-4 pb-4">
             <AddBar
               onAdd={(pasted) => add(pasted, true)}
@@ -442,8 +554,59 @@ export function App(): ReactNode {
               takesMagnets={connected}
             />
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <FilterTabs ref={filterTabs} filter={filter} counts={counts} onChange={setFilter} />
-              {(hasReady || counts.completed > 0) && (
+              {selecting ? (
+                <div ref={barHolder} className="contents">
+                  <SelectionBar
+                    ref={selectionBar}
+                    actions={barActions(selection.selected, liveRows)}
+                    onStart={(ids) => {
+                      actOnSelected('start', [api.startMany(ids)]);
+                    }}
+                    onPause={(ids) => {
+                      actOnSelected('pause', [api.pauseMany(ids)]);
+                    }}
+                    onResume={(ids) => {
+                      actOnSelected('resume', [api.resumeMany(ids)]);
+                    }}
+                    onRetry={(ids) => {
+                      actOnSelected(
+                        'retry',
+                        askByKind(ids, {
+                          downloads: api.retryMany,
+                          magnets: api.retryMagnets,
+                          bundles: api.retryBundles,
+                        }),
+                      );
+                    }}
+                    onRemove={(ids) => {
+                      actOnSelected(
+                        'remove',
+                        askByKind(ids, {
+                          downloads: api.removeMany,
+                          magnets: api.removeMagnets,
+                          bundles: api.removeBundles,
+                        }),
+                      );
+                    }}
+                    onSelectNone={selection.none}
+                    names={() =>
+                      namesOf(
+                        rows,
+                        selection.selected,
+                        namesByRow({
+                          entries: visible,
+                          magnets: live.magnets,
+                          bundles: live.bundles,
+                        }),
+                      )
+                    }
+                    onCopied={copied}
+                  />
+                </div>
+              ) : (
+                <FilterTabs ref={filterTabs} filter={filter} counts={counts} onChange={setFilter} />
+              )}
+              {!selecting && (hasReady || counts.completed > 0) && (
                 <div className="flex gap-2">
                   {hasReady && (
                     <button
@@ -471,7 +634,20 @@ export function App(): ReactNode {
               )}
             </div>
           </div>
-          <div className="room-under-notices min-h-0 flex-1 overflow-y-auto">
+          <div
+            ref={scroller}
+            className="room-under-notices min-h-0 flex-1 overflow-y-auto"
+            // A press on the empty area around the list selects none; one on its scroll bar, which
+            // lies outside the area's client width, scrolls only. The list says itself what a
+            // press inside it does.
+            onPointerDown={(event) => {
+              if (event.button !== 0 || !(event.target instanceof Element)) return;
+              if (event.target.closest('[role="treegrid"]') !== null) return;
+              const area = event.currentTarget;
+              if (event.clientX - area.getBoundingClientRect().left >= area.clientWidth) return;
+              selection.none();
+            }}
+          >
             <div className="mx-auto w-full max-w-3xl px-6 pt-1 pb-8">
               {live.connection !== Connection.Connecting && (
                 <DownloadList
@@ -486,6 +662,10 @@ export function App(): ReactNode {
                   magnetActions={magnetActions}
                   bundleActions={bundleActions}
                   onEmptied={focusFilter}
+                  selection={selection}
+                  onAskRemove={askRemove}
+                  onCopied={copied}
+                  scroller={scroller}
                 />
               )}
             </div>
