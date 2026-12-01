@@ -2781,12 +2781,9 @@ describe('App', () => {
         press(rowOf('download:p1'));
         press(rowOf('group:g1'), { shiftKey: true });
         const selectNone = within(bar()).getByRole('button', { name: 'Select none' });
-        const beforeCopy = new Event('beforecopy', { bubbles: true, cancelable: true });
 
-        selectNone.dispatchEvent(beforeCopy);
         const setData = copyOn(selectNone);
 
-        expect(beforeCopy.defaultPrevented).toBe(true);
         expect(setData).toHaveBeenCalledExactlyOnceWith('text/plain', 'report.pdf\nPython course');
         expect(status()).toHaveTextContent(/^Copied 2 names\.$/);
       });

@@ -1,5 +1,5 @@
 import type { Bundle, Magnet } from '@scia/contracts';
-import { type ClipboardEvent, type RefObject, useEffect } from 'react';
+import type { ClipboardEvent } from 'react';
 import type { ListEntry } from './list-entries.ts';
 import { rowKeyOf } from './row-place.ts';
 import { type ShownRow, stateOf } from './selection.ts';
@@ -45,22 +45,6 @@ export function namesOf(
     if (state === 'all') return named(row.key);
     return state === 'some' ? row.items.filter((item) => selected.has(item)).flatMap(named) : [];
   });
-}
-
-// Chromium runs its Copy command with no text selected only when `beforecopy` is cancelled; React
-// has no handler of it.
-export function useBeforeCopy(area: RefObject<HTMLElement | null>, copies: boolean): void {
-  useEffect(() => {
-    const node = area.current;
-    if (node === null || !copies) return undefined;
-    const cancel = (event: Event) => {
-      event.preventDefault();
-    };
-    node.addEventListener('beforecopy', cancel);
-    return () => {
-      node.removeEventListener('beforecopy', cancel);
-    };
-  }, [area, copies]);
 }
 
 // The names go on the clipboard through the page's own `copy` event: no permission is asked.

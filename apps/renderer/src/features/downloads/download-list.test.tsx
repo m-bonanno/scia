@@ -1335,11 +1335,6 @@ describe('DownloadList', () => {
       fireEvent(target, event);
       return { setData, cancelled: event.defaultPrevented };
     };
-    const beforeCopyOn = (target: Element) => {
-      const event = new Event('beforecopy', { bubbles: true, cancelable: true });
-      target.dispatchEvent(event);
-      return event.defaultPrevented;
-    };
 
     it('puts the names of the selected rows on the clipboard, one a line, in place of the copy', () => {
       const onCopied = vi.fn();
@@ -1354,12 +1349,6 @@ describe('DownloadList', () => {
       expect(onCopied).toHaveBeenCalledExactlyOnceWith(2);
     });
 
-    it('lets Chromium run its Copy with no text selected while rows are', () => {
-      render(listOf(rows, [], { selection: still(new Set(['download:p1'])) }));
-
-      expect(beforeCopyOn(rowOf('download:p2'))).toBe(true);
-    });
-
     it('does nothing of a copy while no row is selected', () => {
       const onCopied = vi.fn();
       render(listOf(rows, [], { onCopied }));
@@ -1369,7 +1358,6 @@ describe('DownloadList', () => {
       expect(setData).not.toHaveBeenCalled();
       expect(cancelled).toBe(false);
       expect(onCopied).not.toHaveBeenCalled();
-      expect(beforeCopyOn(rowOf('download:p2'))).toBe(false);
     });
   });
 });

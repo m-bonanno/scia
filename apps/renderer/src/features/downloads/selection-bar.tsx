@@ -12,7 +12,7 @@ import { useOnePress } from '@/components/one-press.ts';
 import { cn } from '@/lib/cn.ts';
 import { formatCount } from '@/lib/format.ts';
 import { actionLabel, type BarActions, type ByKind, countOfKinds } from './bar-actions.ts';
-import { copyNames, useBeforeCopy } from './copied-names.ts';
+import { copyNames } from './copied-names.ts';
 
 export interface SelectionBarHandle {
   // Its Remove takes the focus and asks; it never answers a question already asked.
@@ -79,7 +79,6 @@ export function SelectionBar({
   const { total, start, pause, resume, retry, remove, unfinished } = actions;
   const toolbar = useRef<HTMLDivElement>(null);
   const removeButton = useRef<ConfirmButtonHandle>(null);
-  useBeforeCopy(toolbar, true);
   useImperativeHandle(
     ref,
     () => ({

@@ -15,7 +15,7 @@ import { swallowHeldEnter } from '@/components/held-enter.ts';
 import { Logo } from '@/app/logo.tsx';
 import { InGrid } from '@/components/in-grid.ts';
 import { type BundleActions, BundleRow } from './bundle-row.tsx';
-import { copyNames, namesByRow, namesOf, useBeforeCopy } from './copied-names.ts';
+import { copyNames, namesByRow, namesOf } from './copied-names.ts';
 import { DownloadRow, type RowActions } from './download-row.tsx';
 import { Filter } from './filters.ts';
 import { type GroupActions, GroupRow } from './group-row.tsx';
@@ -183,7 +183,6 @@ export function DownloadList({
   useLayoutEffect(() => {
     latest.current = selection;
   });
-  useBeforeCopy(grid, selection.selected.size > 0);
   const endDrag = useRef<(() => void) | null>(null);
   useEffect(
     () => () => {
