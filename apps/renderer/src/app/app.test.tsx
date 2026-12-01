@@ -2089,6 +2089,34 @@ describe('App', () => {
       expect(toggle()).not.toBeInTheDocument();
     });
   });
+
+  describe('the rows selected (#411)', () => {
+    it('starts with no row selected, and again after a reload: nothing of it is kept', () => {
+      live.groups = [{ id: 'g1', name: 'Python course' }];
+      live.downloads = [
+        aDownload({ id: 'f1', fileName: 'one.mp4', group: 'g1' }),
+        aDownload({ id: 'f2', fileName: 'two.mp4', group: 'g1' }),
+        aDownload({ id: 'p1', fileName: 'report.pdf' }),
+      ];
+      const selectedRows = () =>
+        screen
+          .getAllByRole('row')
+          .map((row) => [row.dataset.row, row.getAttribute('aria-selected')]);
+      const { unmount } = render(<App />);
+      expect(selectedRows()).toEqual([
+        ['download:p1', 'false'],
+        ['group:g1', 'false'],
+      ]);
+
+      unmount();
+      render(<App />);
+
+      expect(selectedRows()).toEqual([
+        ['download:p1', 'false'],
+        ['group:g1', 'false'],
+      ]);
+    });
+  });
 });
 
 describe('App, its version and an update', () => {

@@ -46,6 +46,7 @@ function listOf(
       bundles={[]}
       bundleActions={{ start: vi.fn(), retry: vi.fn(), remove: vi.fn() }}
       onEmptied={vi.fn()}
+      selected={new Set()}
       {...props}
     />
   );
@@ -714,6 +715,118 @@ describe('DownloadList', () => {
         'download:f2 2 2 2',
         'download:p2 1 6 6',
       ]);
+    });
+  });
+
+  describe('drawing what is selected (#411)', () => {
+    const course: Group = { id: 'g1', name: 'Python course' };
+    const files = [
+      aDownload({ id: 'f1', fileName: 'one.mp4', group: 'g1' }),
+      aDownload({ id: 'f2', fileName: 'two.mp4', group: 'g1' }),
+    ];
+    const plainRows = [aDownload({ id: 'p1', fileName: 'report.pdf' }), finished('p2')];
+    const rowOf = (key: string) => {
+      const row = document.querySelector<HTMLElement>(`[data-row="${key}"]`);
+      if (row === null) throw new Error(`no row ${key}`);
+      return row;
+    };
+    const tileOf = (key: string) => rowOf(key).querySelector<HTMLElement>('[data-tile]');
+
+    it('is a tree grid where several rows can be selected', () => {
+      render(listOf(plainRows, []));
+
+      expect(screen.getByRole('treegrid', { name: 'Downloads' })).toHaveAttribute(
+        'aria-multiselectable',
+        'true',
+      );
+    });
+
+    it('says on every row whether it is selected', () => {
+      render(listOf(plainRows, [], { selected: new Set(['download:p2']) }));
+
+      expect(rowOf('download:p1')).toHaveAttribute('aria-selected', 'false');
+      expect(rowOf('download:p2')).toHaveAttribute('aria-selected', 'true');
+      expect(tileOf('download:p2')?.querySelector('.lucide-check')).not.toBeNull();
+    });
+
+    it('draws a selected row on the lighter ground alone, and one at rest on the surface', () => {
+      render(listOf(plainRows, [], { selected: new Set(['download:p2']) }));
+
+      expect(rowOf('download:p2')).toHaveClass('bg-surface-hover');
+      expect(rowOf('download:p2')).not.toHaveClass('bg-surface');
+      expect(rowOf('download:p1')).toHaveClass('bg-surface', 'hover:bg-surface-hover');
+    });
+
+    it('shows the empty box on every tile at rest while anything is selected', () => {
+      render(listOf(plainRows, [], { selected: new Set(['download:p2']) }));
+
+      expect(tileOf('download:p1')?.querySelector('svg')).toBeNull();
+      expect(tileOf('download:p1')?.querySelector('[data-box]')).not.toBeNull();
+    });
+
+    it('draws a group with one of two files selected with a minus, not selected', () => {
+      render(listOf(files, [course], { selected: new Set(['download:f2']) }));
+
+      expect(rowOf('group:g1')).toHaveAttribute('aria-selected', 'false');
+      expect(tileOf('group:g1')?.querySelector('.lucide-minus')).not.toBeNull();
+    });
+
+    it('draws a group whose files are all selected as selected, its card on the lighter ground', () => {
+      render(listOf(files, [course], { selected: new Set(['download:f1', 'download:f2']) }));
+
+      expect(rowOf('group:g1')).toHaveAttribute('aria-selected', 'true');
+      const card = rowOf('group:g1').parentElement;
+      expect(card).toHaveClass('bg-surface-hover');
+      expect(card).not.toHaveClass('bg-surface');
+    });
+
+    it('draws a selected file of an open group on a ground of its own, and one at rest on none', () => {
+      render(
+        listOf(files, [course], { expanded: new Set(['g1']), selected: new Set(['download:f1']) }),
+      );
+
+      expect(rowOf('download:f1')).toHaveAttribute('aria-selected', 'true');
+      expect(rowOf('download:f1')).toHaveClass('bg-surface-hover', '-mx-2', 'px-2');
+      expect(rowOf('download:f2')).toHaveAttribute('aria-selected', 'false');
+      expect(rowOf('download:f2')).not.toHaveClass('bg-surface-hover');
+      expect(rowOf('download:f2')).not.toHaveClass('bg-surface');
+    });
+
+    it('draws a magnet and a link waiting for a choice selected as any row', () => {
+      const magnet: Magnet = {
+        id: 'm1',
+        name: 'Holiday films',
+        status: 'fetching',
+        totalBytes: null,
+        downloadedBytes: 0,
+        bytesPerSecond: 0,
+        failure: null,
+        createdAt: '2026-11-21T12:00:00.000Z',
+      };
+      const bundle: Bundle = {
+        id: 'b1',
+        name: 'Concert',
+        status: 'opening',
+        failure: null,
+        files: [],
+        unavailable: 0,
+        leftOut: 0,
+        createdAt: '2026-11-23T12:00:00.000Z',
+      };
+      render(
+        listOf([], [], {
+          magnets: [magnet],
+          bundles: [bundle],
+          selected: new Set(['magnet:m1', 'bundle:b1']),
+        }),
+      );
+
+      for (const key of ['magnet:m1', 'bundle:b1']) {
+        expect(rowOf(key)).toHaveAttribute('aria-selected', 'true');
+        expect(rowOf(key)).toHaveClass('bg-surface-hover');
+        expect(rowOf(key)).not.toHaveClass('bg-surface');
+        expect(tileOf(key)?.querySelector('.lucide-check')).not.toBeNull();
+      }
     });
   });
 });

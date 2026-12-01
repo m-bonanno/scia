@@ -7,6 +7,8 @@ export function aPlace(rowKey: string, overrides: Partial<RowPlace> = {}): RowPl
     position: 1,
     of: 1,
     tabStop: false,
+    selected: 'none',
+    anySelected: false,
     rowRef: () => undefined,
     ...overrides,
   };

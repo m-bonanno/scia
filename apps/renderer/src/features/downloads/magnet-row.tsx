@@ -8,7 +8,8 @@ import { useOnePress } from '@/components/one-press.ts';
 import { cn } from '@/lib/cn.ts';
 import { SERVICE_NAME } from '@/lib/messages.ts';
 import { magnetLine } from './magnet-line.ts';
-import { type RowPlace, rowAttributes } from './row-place.ts';
+import { cardGround, type RowPlace, rowAttributes } from './row-place.ts';
+import { RowTile } from './row-tile.tsx';
 
 export interface MagnetActions {
   readonly retry: (id: string) => void;
@@ -40,15 +41,14 @@ export function MagnetRow({ place, magnet, actions }: MagnetRowProps): ReactNode
     <div
       {...rowAttributes(place, `${nameId} ${lineId}`)}
       className={cn(
-        'animate-row-in rounded-xl bg-surface px-4 py-3 transition-colors hover:bg-surface-hover',
+        'animate-row-in rounded-xl px-4 py-3 transition-colors',
+        cardGround(place.selected === 'all'),
         FOCUS_RING,
       )}
     >
       <div role="gridcell">
         <div className="flex items-center gap-3">
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-tonal text-muted-foreground">
-            <Magnet size={18} aria-hidden="true" />
-          </div>
+          <RowTile icon={Magnet} state={place.selected} anySelected={place.anySelected} />
           <div className="min-w-0 flex-1">
             <p
               id={nameId}

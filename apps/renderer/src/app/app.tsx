@@ -22,6 +22,8 @@ import { FilterTabs, type FilterTabsHandle } from '@/features/downloads/filter-t
 import { countByFilter, Filter, matchesEntry } from '@/features/downloads/filters.ts';
 import type { GroupActions } from '@/features/downloads/group-row.tsx';
 import { entriesOf } from '@/features/downloads/list-entries.ts';
+import { shownRows } from '@/features/downloads/selection.ts';
+import { useSelection } from '@/features/downloads/use-selection.ts';
 import { Notices } from '@/features/notices/notices.tsx';
 import { useNotices } from '@/features/notices/use-notices.ts';
 import { SettingsDialog, type SettingsLayer } from '@/features/settings/settings-dialog.tsx';
@@ -43,6 +45,8 @@ import { wearTheme } from '@/lib/theme.ts';
 import { TitleBar } from './title-bar.tsx';
 
 const PANEL_ID = 'account-magnets';
+
+const sayNothing = (): void => undefined;
 
 function isTextField(target: EventTarget | null): boolean {
   return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
@@ -355,6 +359,19 @@ export function App(): ReactNode {
     () => entries.filter((entry) => matchesEntry(filter, entry)).reverse(),
     [entries, filter],
   );
+  // The rows as the list draws them: what can be selected now. Kept in memory only.
+  const rows = useMemo(
+    () =>
+      shownRows({
+        bundles: live.bundles,
+        magnets: live.magnets,
+        entries: visible,
+        expanded,
+        filter,
+      }),
+    [live.bundles, live.magnets, visible, expanded, filter],
+  );
+  const selection = useSelection(rows, sayNothing);
   const shell = bridge();
   const bytesPerSecond = live.downloads.reduce((sum, download) => sum + download.bytesPerSecond, 0);
   const hasReady = live.downloads.some((download) => download.status === DownloadStatus.Ready);
@@ -486,6 +503,7 @@ export function App(): ReactNode {
                   magnetActions={magnetActions}
                   bundleActions={bundleActions}
                   onEmptied={focusFilter}
+                  selected={selection.selected}
                 />
               )}
             </div>

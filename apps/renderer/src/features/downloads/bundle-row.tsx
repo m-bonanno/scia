@@ -11,7 +11,8 @@ import { cn } from '@/lib/cn.ts';
 import { formatBytes } from '@/lib/format.ts';
 import { SERVICE_NAME } from '@/lib/messages.ts';
 import { bundleLine, filesCount } from './bundle-line.ts';
-import { type RowPlace, rowAttributes } from './row-place.ts';
+import { cardGround, type RowPlace, rowAttributes } from './row-place.ts';
+import { RowTile } from './row-tile.tsx';
 
 export interface BundleActions {
   // The files chosen, by their place in the list, become downloads: whether the engine took them.
@@ -45,15 +46,14 @@ export function BundleRow({ place, bundle, actions }: BundleRowProps): ReactNode
     <div
       {...rowAttributes(place, `${nameId} ${lineId}`)}
       className={cn(
-        'animate-row-in rounded-xl bg-surface px-4 py-3 transition-colors hover:bg-surface-hover',
+        'animate-row-in rounded-xl px-4 py-3 transition-colors',
+        cardGround(place.selected === 'all'),
         FOCUS_RING,
       )}
     >
       <div role="gridcell">
         <div className="flex items-center gap-3">
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-tonal text-muted-foreground">
-            <FolderOpen size={18} aria-hidden="true" />
-          </div>
+          <RowTile icon={FolderOpen} state={place.selected} anySelected={place.anySelected} />
           <div className="min-w-0 flex-1">
             <p
               id={nameId}
