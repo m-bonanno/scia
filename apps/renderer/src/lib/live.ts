@@ -2,6 +2,7 @@ import {
   API_PREFIX,
   type Bundle,
   type Download,
+  type Group,
   type IntegrationId,
   type Magnet,
   SNAPSHOT_EVENT,
@@ -21,6 +22,8 @@ export interface LiveState {
   readonly magnets: readonly Magnet[];
   // The links that open into several files, until their files are chosen (#181).
   readonly bundles: readonly Bundle[];
+  // The files one link opened into, each drawn as one row (#214).
+  readonly groups: readonly Group[];
   // The services Scia holds a key for: one connected with Settings closed is heard here (#146).
   readonly connectedServices: readonly IntegrationId[];
 }
@@ -33,6 +36,7 @@ let state: LiveState = {
   downloads: [],
   magnets: [],
   bundles: [],
+  groups: [],
   connectedServices: [],
 };
 const listeners = new Set<() => void>();
@@ -57,6 +61,7 @@ function snapshotOf(data: string): Omit<LiveState, 'connection'> | undefined {
           downloads: parsed.data.downloads,
           magnets: parsed.data.magnets,
           bundles: parsed.data.bundles,
+          groups: parsed.data.groups,
           connectedServices: parsed.data.connectedServices,
         }
       : undefined;

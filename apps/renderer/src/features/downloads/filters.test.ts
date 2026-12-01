@@ -1,6 +1,7 @@
 import { DownloadStatus } from '@scia/core';
 import { describe, expect, it } from 'vitest';
-import { countByFilter, Filter, matchesFilter } from './filters.ts';
+import { countByFilter, Filter, matchesEntry, matchesFilter } from './filters.ts';
+import { entriesOf, type ListEntry } from './list-entries.ts';
 import { aDownload } from '@/test/a-download.ts';
 
 describe('the filters of the list', () => {
@@ -18,14 +19,63 @@ describe('the filters of the list', () => {
       aDownload({ id: 'b', status: DownloadStatus.Completed }),
       aDownload({ id: 'c', status: DownloadStatus.Failed }),
     ];
-    expect(countByFilter(downloads)).toEqual({ all: 3, active: 2, completed: 1 });
+    expect(countByFilter(entriesOf(downloads, []))).toEqual({ all: 3, active: 2, completed: 1 });
   });
 
   it('count a magnet the service is fetching in "All" and in "In progress", never among the completed', () => {
-    expect(countByFilter([aDownload({ status: DownloadStatus.Completed })], 2)).toEqual({
+    const completed = aDownload({ status: DownloadStatus.Completed });
+    expect(countByFilter(entriesOf([completed], []), 2)).toEqual({
       all: 3,
       active: 2,
       completed: 1,
+    });
+  });
+
+  describe('with a group of files (#214)', () => {
+    const course = { id: 'g1', name: 'Course' };
+    const file = (id: string, status: DownloadStatus) => aDownload({ id, group: 'g1', status });
+    const group = (...files: ReturnType<typeof file>[]): ListEntry => ({
+      kind: 'group',
+      group: course,
+      files,
+    });
+
+    it('show a group with a file not completed in "All" and "In progress", not "Completed"', () => {
+      const entry = group(file('f1', DownloadStatus.Completed), file('f2', DownloadStatus.Failed));
+      expect(matchesEntry(Filter.All, entry)).toBe(true);
+      expect(matchesEntry(Filter.Active, entry)).toBe(true);
+      expect(matchesEntry(Filter.Completed, entry)).toBe(false);
+    });
+
+    it('show a group whose every file is completed in "Completed" only', () => {
+      const entry = group(
+        file('f1', DownloadStatus.Completed),
+        file('f2', DownloadStatus.Completed),
+      );
+      expect(matchesEntry(Filter.Completed, entry)).toBe(true);
+      expect(matchesEntry(Filter.Active, entry)).toBe(false);
+    });
+
+    it('count a group once, beside plain rows and a waiting magnet', () => {
+      const entries = entriesOf(
+        [
+          file('f1', DownloadStatus.Downloading),
+          aDownload({ id: 'a', status: DownloadStatus.Completed }),
+          file('f2', DownloadStatus.Completed),
+          aDownload({ id: 'b', status: DownloadStatus.Paused }),
+          file('f3', DownloadStatus.Queued),
+        ],
+        [course],
+      );
+      expect(countByFilter(entries, 1)).toEqual({ all: 4, active: 3, completed: 1 });
+    });
+
+    it('count a completed group once among the completed', () => {
+      const entries = entriesOf(
+        [file('f1', DownloadStatus.Completed), file('f2', DownloadStatus.Completed)],
+        [course],
+      );
+      expect(countByFilter(entries)).toEqual({ all: 1, active: 0, completed: 1 });
     });
   });
 });

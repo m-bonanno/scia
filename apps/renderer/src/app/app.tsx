@@ -20,6 +20,7 @@ import type { BundleActions } from '@/features/downloads/bundle-row.tsx';
 import type { MagnetActions } from '@/features/downloads/magnet-row.tsx';
 import { FilterTabs, type FilterTabsHandle } from '@/features/downloads/filter-tabs.tsx';
 import { countByFilter, Filter, matchesFilter } from '@/features/downloads/filters.ts';
+import { entriesOf } from '@/features/downloads/list-entries.ts';
 import { Notices } from '@/features/notices/notices.tsx';
 import { useNotices } from '@/features/notices/use-notices.ts';
 import { SettingsDialog, type SettingsLayer } from '@/features/settings/settings-dialog.tsx';
@@ -326,7 +327,10 @@ export function App(): ReactNode {
   const focusFilter = useCallback(() => {
     filterTabs.current?.focus();
   }, []);
-  const counts = countByFilter(live.downloads, live.magnets.length + live.bundles.length);
+  const counts = countByFilter(
+    entriesOf(live.downloads, live.groups),
+    live.magnets.length + live.bundles.length,
+  );
   // So does a row that leaves under its own press (`pressedRows`).
   const rowIds = [...live.downloads, ...live.bundles].map((row) => row.id).join(' ');
   const rowsBefore = useRef(rowIds);

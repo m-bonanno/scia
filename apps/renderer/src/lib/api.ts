@@ -6,6 +6,10 @@ import {
   type Bundle,
   bundleSchema,
   type Download,
+  type DownloadsActed,
+  downloadsActedSchema,
+  type DownloadsRemoved,
+  downloadsRemovedSchema,
   downloadSchema,
   errorEnvelopeSchema,
   type Integration,
@@ -94,13 +98,36 @@ export const api = {
     request(`/downloads/${encodeURIComponent(id)}/start`, downloadSchema, { method: 'POST' }),
   startReady: (): Promise<Download[]> =>
     request('/downloads/start-ready', z.array(downloadSchema), { method: 'POST' }),
-  // Every completed download off the list, the files kept (#215).
+  // Every completed download off the list, the files kept (#215); a group's only once all are (#214).
   clearCompleted: (): Promise<void> =>
     request('/downloads/clear-completed', null, { method: 'POST' }),
   pause: (id: string): Promise<Download> =>
     request(`/downloads/${encodeURIComponent(id)}/pause`, downloadSchema, { method: 'POST' }),
   resume: (id: string): Promise<Download> =>
     request(`/downloads/${encodeURIComponent(id)}/resume`, downloadSchema, { method: 'POST' }),
+  // Many downloads in one request (#214): those that moved on or left are passed over, and the
+  // answer counts the ones acted on.
+  pauseMany: (ids: readonly string[]): Promise<DownloadsActed> =>
+    request('/downloads/pause', downloadsActedSchema, {
+      method: 'POST',
+      body: JSON.stringify({ ids }),
+    }),
+  resumeMany: (ids: readonly string[]): Promise<DownloadsActed> =>
+    request('/downloads/resume', downloadsActedSchema, {
+      method: 'POST',
+      body: JSON.stringify({ ids }),
+    }),
+  retryMany: (ids: readonly string[]): Promise<DownloadsActed> =>
+    request('/downloads/retry', downloadsActedSchema, {
+      method: 'POST',
+      body: JSON.stringify({ ids }),
+    }),
+  // A finished file stays on the disk; an unfinished one's bytes are thrown away.
+  removeMany: (ids: readonly string[]): Promise<DownloadsRemoved> =>
+    request('/downloads/remove', downloadsRemovedSchema, {
+      method: 'POST',
+      body: JSON.stringify({ ids }),
+    }),
   remove: (id: string): Promise<void> =>
     request(`/downloads/${encodeURIComponent(id)}`, null, { method: 'DELETE' }),
   settings: (): Promise<Settings> => request('/settings', settingsSchema),

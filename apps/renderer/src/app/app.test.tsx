@@ -3,6 +3,7 @@ import {
   type Bundle,
   MAX_URLS_PER_REQUEST,
   type Download,
+  type Group,
   type IntegrationId,
   type Magnet,
 } from '@scia/contracts';
@@ -34,12 +35,14 @@ const live = vi.hoisted(
     downloads: Download[];
     magnets: Magnet[];
     bundles: Bundle[];
+    groups: Group[];
     connectedServices: IntegrationId[];
   } => ({
     connection: 'live',
     downloads: [],
     magnets: [],
     bundles: [],
+    groups: [],
     connectedServices: [],
   }),
 );
@@ -50,6 +53,7 @@ vi.mock('@/lib/live.ts', async (original) => ({
     downloads: live.downloads,
     magnets: live.magnets,
     bundles: live.bundles,
+    groups: live.groups,
     connectedServices: live.connectedServices,
   }),
 }));
@@ -69,6 +73,7 @@ beforeEach(() => {
   live.downloads = [];
   live.magnets = [];
   live.bundles = [];
+  live.groups = [];
   live.connectedServices = [];
   vi.spyOn(api, 'settings').mockResolvedValue(settings);
   vi.spyOn(api, 'integrations').mockResolvedValue([alldebrid(false)]);
@@ -992,6 +997,27 @@ describe('App', () => {
       await userEvent.click(button);
 
       expect(clear).toHaveBeenCalledOnce();
+    });
+
+    it('counts a group of files once, and leaves out a group not all completed (#214)', async () => {
+      live.groups = [
+        { id: 'g1', name: 'Course' },
+        { id: 'g2', name: 'Album' },
+      ];
+      live.downloads = [
+        finished('a'),
+        { ...finished('c1'), group: 'g1' },
+        { ...finished('c2'), group: 'g1' },
+        { ...finished('c3'), group: 'g1' },
+        { ...finished('l1'), group: 'g2' },
+        aDownload({ id: 'l2', group: 'g2', status: DownloadStatus.Paused }),
+      ];
+      render(<App />);
+      const button = screen.getByRole('button', { name: 'Clear completed' });
+
+      await userEvent.click(button);
+
+      expect(button).toHaveAccessibleName('Clear 2 completed');
     });
 
     it('asks for one completed download too, and a double click does not answer itself', async () => {
