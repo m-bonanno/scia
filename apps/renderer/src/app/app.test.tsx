@@ -14,7 +14,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { App } from './app.tsx';
 import { api, ApiError } from '@/lib/api.ts';
 import type * as Live from '@/lib/live.ts';
-import { ENGINE_UNREACHABLE } from '@/lib/messages.ts';
+import { ENGINE_UNREACHABLE, FOLDER_NOT_OPENED } from '@/lib/messages.ts';
 import { aDownload } from '@/test/a-download.ts';
 
 const MIB = 1024 * 1024;
@@ -1129,6 +1129,199 @@ describe('App', () => {
 
       expect(screen.queryByRole('button', { name: 'Clear completed' })).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: /^All/ })).not.toHaveFocus();
+    });
+  });
+
+  describe('a group of files (#214)', () => {
+    const course: Group = { id: 'g1', name: 'Python course' };
+    const file = (id: string, status: DownloadStatus) =>
+      aDownload({ id, fileName: `${id}.mp4`, group: 'g1', status });
+    const groupRow = () => screen.getByTitle('Python course').closest('li') ?? document.body;
+
+    function shellWith(openGroupFolder: (id: string) => Promise<unknown>) {
+      window.scia = {
+        apiToken: 'token',
+        version: '1.0.0',
+        platform: 'win32',
+        revealDownload: vi.fn(async () => undefined),
+        openDownload: vi.fn(async () => undefined),
+        openGroupFolder,
+        chooseDownloadFolder: vi.fn(async () => 'kept'),
+        themeChanged: vi.fn(async () => undefined),
+        updateOffered: vi.fn(async () => null),
+        onUpdateChanged: vi.fn(() => () => undefined),
+        restartToUpdate: vi.fn(async () => 'nothing'),
+        openCodePage: vi.fn(async () => undefined),
+        openSupportPage: vi.fn(async () => undefined),
+      };
+    }
+
+    it('counts a group once in each filter', () => {
+      live.groups = [course];
+      live.downloads = [
+        file('f1', DownloadStatus.Completed),
+        file('f2', DownloadStatus.Downloading),
+        file('f3', DownloadStatus.Queued),
+        aDownload({ id: 'p1', fileName: 'report.pdf', status: DownloadStatus.Completed }),
+      ];
+
+      render(<App />);
+
+      expect(screen.getByRole('button', { name: /^All/ })).toHaveTextContent(/2$/);
+      expect(screen.getByRole('button', { name: /^In progress/ })).toHaveTextContent(/1$/);
+      expect(screen.getByRole('button', { name: /^Completed/ })).toHaveTextContent(/1$/);
+    });
+
+    it('draws the newest entry first, and the files of a group in the order the engine keeps', async () => {
+      live.groups = [course];
+      live.downloads = [
+        file('f1', DownloadStatus.Downloading),
+        file('f2', DownloadStatus.Queued),
+        aDownload({ id: 'p1', fileName: 'report.pdf' }),
+      ];
+      render(<App />);
+
+      await userEvent.click(screen.getByRole('button', { name: 'Files' }));
+
+      const titles = screen
+        .getAllByRole('listitem')
+        .map((row) => row.querySelector('p[title]')?.getAttribute('title'));
+      expect(titles).toEqual(['report.pdf', 'Python course', 'f1.mp4', 'f2.mp4']);
+    });
+
+    it('keeps a group open across a filter change and a new list from the engine', async () => {
+      live.groups = [course];
+      live.downloads = [file('f1', DownloadStatus.Downloading), file('f2', DownloadStatus.Queued)];
+      const { rerender } = render(<App />);
+
+      await userEvent.click(screen.getByRole('button', { name: 'Files' }));
+      await userEvent.click(screen.getByRole('button', { name: /^In progress/ }));
+      live.downloads = [file('f1', DownloadStatus.Downloading), file('f2', DownloadStatus.Paused)];
+      rerender(<App />);
+
+      expect(screen.getByRole('button', { name: 'Files' })).toHaveAttribute(
+        'aria-expanded',
+        'true',
+      );
+      expect(screen.getByTitle('f2.mp4')).toBeInTheDocument();
+    });
+
+    it('draws every file of an open group under "In progress", the completed one too', async () => {
+      live.groups = [course];
+      live.downloads = [
+        file('f1', DownloadStatus.Completed),
+        file('f2', DownloadStatus.Downloading),
+      ];
+      render(<App />);
+      await userEvent.click(screen.getByRole('button', { name: /^In progress/ }));
+
+      await userEvent.click(screen.getByRole('button', { name: 'Files' }));
+
+      expect(screen.getByTitle('f1.mp4')).toBeInTheDocument();
+      expect(screen.getByTitle('f2.mp4')).toBeInTheDocument();
+    });
+
+    it("pauses every queued and running file of the group in one request at the group's Pause", async () => {
+      const pauseMany = vi.spyOn(api, 'pauseMany').mockResolvedValue({ count: 2 });
+      const pause = vi.spyOn(api, 'pause');
+      live.groups = [course];
+      live.downloads = [
+        file('f1', DownloadStatus.Downloading),
+        file('f2', DownloadStatus.Completed),
+        file('f3', DownloadStatus.Queued),
+      ];
+      render(<App />);
+
+      await userEvent.click(within(groupRow()).getByRole('button', { name: 'Pause' }));
+
+      expect(pauseMany).toHaveBeenCalledExactlyOnceWith(['f1', 'f3']);
+      expect(pause).not.toHaveBeenCalled();
+    });
+
+    it("resumes and retries the group's files in one request each", async () => {
+      const resumeMany = vi.spyOn(api, 'resumeMany').mockResolvedValue({ count: 1 });
+      const retryMany = vi.spyOn(api, 'retryMany').mockResolvedValue({ count: 1 });
+      live.groups = [course];
+      live.downloads = [file('f1', DownloadStatus.Paused), file('f2', DownloadStatus.Failed)];
+      render(<App />);
+
+      await userEvent.click(within(groupRow()).getByRole('button', { name: 'Resume' }));
+      await userEvent.click(within(groupRow()).getByRole('button', { name: 'Retry 1 failed' }));
+
+      expect(resumeMany).toHaveBeenCalledExactlyOnceWith(['f1']);
+      expect(retryMany).toHaveBeenCalledExactlyOnceWith(['f2']);
+    });
+
+    it('says in a notice that a request of the group was refused', async () => {
+      vi.spyOn(api, 'pauseMany').mockRejectedValue(
+        new ApiError(500, ApiErrorCode.InternalError, 'refused'),
+      );
+      live.groups = [course];
+      live.downloads = [file('f1', DownloadStatus.Downloading)];
+      render(<App />);
+
+      await userEvent.click(within(groupRow()).getByRole('button', { name: 'Pause' }));
+
+      const notices = await screen.findByRole('list', { name: 'Notices' });
+      expect(notices).toHaveTextContent('Scia could not complete the operation.');
+    });
+
+    it('removes the whole group in one request at the second press of its Remove, and hands the focus to the filter in use as it leaves', async () => {
+      const removeMany = vi.spyOn(api, 'removeMany').mockResolvedValue({ count: 2, unfinished: 1 });
+      live.groups = [course];
+      live.downloads = [file('f1', DownloadStatus.Completed), file('f2', DownloadStatus.Paused)];
+      const { rerender } = render(<App />);
+      within(groupRow()).getByRole('button', { name: 'Remove' }).focus();
+
+      await userEvent.keyboard('{Enter}');
+      expect(removeMany).not.toHaveBeenCalled();
+      await userEvent.keyboard('{Enter}');
+      live.groups = [];
+      live.downloads = [];
+      rerender(<App />);
+
+      expect(removeMany).toHaveBeenCalledExactlyOnceWith(['f1', 'f2']);
+      expect(screen.getByRole('button', { name: /^All/ })).toHaveFocus();
+    });
+
+    it('moves no focus when a group leaves under no press of its own', () => {
+      live.groups = [course];
+      live.downloads = [file('f1', DownloadStatus.Completed)];
+      const { rerender } = render(<App />);
+      within(groupRow()).getByRole('button', { name: 'Remove' }).focus();
+
+      live.groups = [];
+      live.downloads = [];
+      rerender(<App />);
+
+      expect(screen.getByRole('button', { name: /^All/ })).not.toHaveFocus();
+    });
+
+    it("asks main to open the group's folder by the group's id", async () => {
+      const openGroupFolder = vi.fn(async () => undefined);
+      shellWith(openGroupFolder);
+      live.groups = [course];
+      live.downloads = [file('f1', DownloadStatus.Completed)];
+      render(<App />);
+
+      await userEvent.click(within(groupRow()).getByRole('button', { name: 'Open folder' }));
+
+      expect(openGroupFolder).toHaveBeenCalledExactlyOnceWith('g1');
+    });
+
+    it('says the folder did not open, not that the engine is silent, when main cannot open it', async () => {
+      shellWith(async () => {
+        throw new Error('Error invoking remote method: the folder is not there');
+      });
+      live.groups = [course];
+      live.downloads = [file('f1', DownloadStatus.Completed)];
+      render(<App />);
+
+      await userEvent.click(within(groupRow()).getByRole('button', { name: 'Open folder' }));
+
+      const notices = await screen.findByRole('list', { name: 'Notices' });
+      expect(within(notices).getByRole('alert')).toHaveTextContent(FOLDER_NOT_OPENED);
+      expect(notices).not.toHaveTextContent(ENGINE_UNREACHABLE);
     });
   });
 

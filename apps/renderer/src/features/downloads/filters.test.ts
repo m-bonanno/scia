@@ -1,16 +1,20 @@
 import { DownloadStatus } from '@scia/core';
 import { describe, expect, it } from 'vitest';
-import { countByFilter, Filter, matchesEntry, matchesFilter } from './filters.ts';
+import { countByFilter, Filter, matchesEntry } from './filters.ts';
 import { entriesOf, type ListEntry } from './list-entries.ts';
 import { aDownload } from '@/test/a-download.ts';
 
 describe('the filters of the list', () => {
   it('count a paused or failed download as still in progress', () => {
-    expect(matchesFilter(Filter.Active, DownloadStatus.Paused)).toBe(true);
-    expect(matchesFilter(Filter.Active, DownloadStatus.Failed)).toBe(true);
-    expect(matchesFilter(Filter.Active, DownloadStatus.Completed)).toBe(false);
-    expect(matchesFilter(Filter.Completed, DownloadStatus.Completed)).toBe(true);
-    expect(matchesFilter(Filter.All, DownloadStatus.Queued)).toBe(true);
+    const plain = (status: DownloadStatus): ListEntry => ({
+      kind: 'download',
+      download: aDownload({ status }),
+    });
+    expect(matchesEntry(Filter.Active, plain(DownloadStatus.Paused))).toBe(true);
+    expect(matchesEntry(Filter.Active, plain(DownloadStatus.Failed))).toBe(true);
+    expect(matchesEntry(Filter.Active, plain(DownloadStatus.Completed))).toBe(false);
+    expect(matchesEntry(Filter.Completed, plain(DownloadStatus.Completed))).toBe(true);
+    expect(matchesEntry(Filter.All, plain(DownloadStatus.Queued))).toBe(true);
   });
 
   it('count what each tab will show', () => {

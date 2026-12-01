@@ -308,9 +308,13 @@ export async function downloadsOf(page: Page): Promise<Download[]> {
   }, API_PREFIX);
 }
 
-// The row of a download, by the file name it shows.
+// The row of a download, by the file name it shows: the innermost, since a group's card holds its
+// files' rows (#214).
 export function rowOf(page: Page, fileName: string) {
-  return page.getByRole('listitem').filter({ has: page.getByTitle(fileName, { exact: true }) });
+  return page
+    .getByRole('listitem')
+    .filter({ has: page.getByTitle(fileName, { exact: true }) })
+    .filter({ hasNot: page.getByRole('listitem') });
 }
 
 // Every download of the list has completed — and there is one: an empty list is not a finished one.

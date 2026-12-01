@@ -19,7 +19,8 @@ import type { RowActions } from '@/features/downloads/download-row.tsx';
 import type { BundleActions } from '@/features/downloads/bundle-row.tsx';
 import type { MagnetActions } from '@/features/downloads/magnet-row.tsx';
 import { FilterTabs, type FilterTabsHandle } from '@/features/downloads/filter-tabs.tsx';
-import { countByFilter, Filter, matchesFilter } from '@/features/downloads/filters.ts';
+import { countByFilter, Filter, matchesEntry } from '@/features/downloads/filters.ts';
+import type { GroupActions } from '@/features/downloads/group-row.tsx';
 import { entriesOf } from '@/features/downloads/list-entries.ts';
 import { Notices } from '@/features/notices/notices.tsx';
 import { useNotices } from '@/features/notices/use-notices.ts';
@@ -34,6 +35,7 @@ import {
   errorMessage,
   fieldNotTakenMessage,
   FILE_NOT_OPENED,
+  FOLDER_NOT_OPENED,
   magnetActionMessage,
   pastedNotTakenMessage,
 } from '@/lib/messages.ts';
@@ -289,6 +291,44 @@ export function App(): ReactNode {
     [tell],
   );
 
+  // Each acts on a group's files in one request (#214).
+  const groupActions = useMemo((): GroupActions => {
+    const shell = bridge();
+    return {
+      pause: (ids) => {
+        api.pauseMany(ids).catch(report);
+      },
+      resume: (ids) => {
+        api.resumeMany(ids).catch(report);
+      },
+      retry: (ids) => {
+        api.retryMany(ids).catch(report);
+      },
+      remove: (groupId, ids) => {
+        pressedRows.current.add(groupId);
+        api.removeMany(ids).catch(report);
+      },
+      openFolder:
+        shell === undefined
+          ? undefined
+          : (groupId) => {
+              shell.openGroupFolder(groupId).catch(() => {
+                tell(FOLDER_NOT_OPENED);
+              });
+            },
+    };
+  }, [report, tell]);
+
+  // Whether a group is open is kept in memory only: a reload starts with every group closed.
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  const toggleGroup = useCallback((groupId: string) => {
+    setExpanded((open) => {
+      const next = new Set(open);
+      if (!next.delete(groupId)) next.add(groupId);
+      return next;
+    });
+  }, []);
+
   const magnetActions = useMemo(
     (): MagnetActions => ({
       retry: (id) => {
@@ -305,10 +345,14 @@ export function App(): ReactNode {
     [tell],
   );
 
-  // Newest first: what was just added is what the eye looks for.
+  const entries = useMemo(
+    () => entriesOf(live.downloads, live.groups),
+    [live.downloads, live.groups],
+  );
+  // Newest first: what was just added is what the eye looks for. A group's files keep their order.
   const visible = useMemo(
-    () => live.downloads.filter((download) => matchesFilter(filter, download.status)).reverse(),
-    [live.downloads, filter],
+    () => entries.filter((entry) => matchesEntry(filter, entry)).reverse(),
+    [entries, filter],
   );
   const shell = bridge();
   const bytesPerSecond = live.downloads.reduce((sum, download) => sum + download.bytesPerSecond, 0);
@@ -327,12 +371,11 @@ export function App(): ReactNode {
   const focusFilter = useCallback(() => {
     filterTabs.current?.focus();
   }, []);
-  const counts = countByFilter(
-    entriesOf(live.downloads, live.groups),
-    live.magnets.length + live.bundles.length,
-  );
+  const counts = countByFilter(entries, live.magnets.length + live.bundles.length);
   // So does a row that leaves under its own press (`pressedRows`).
-  const rowIds = [...live.downloads, ...live.bundles].map((row) => row.id).join(' ');
+  const rowIds = [...live.downloads, ...live.bundles, ...live.groups]
+    .map((row) => row.id)
+    .join(' ');
   const rowsBefore = useRef(rowIds);
   useEffect(() => {
     const now = new Set(rowIds.split(' '));
@@ -445,11 +488,14 @@ export function App(): ReactNode {
             <div className="mx-auto w-full max-w-3xl px-6 pb-8">
               {live.connection !== Connection.Connecting && (
                 <DownloadList
-                  downloads={visible}
+                  entries={visible}
                   magnets={live.magnets}
                   bundles={live.bundles}
                   filter={filter}
                   actions={actions}
+                  groupActions={groupActions}
+                  expanded={expanded}
+                  onToggle={toggleGroup}
                   magnetActions={magnetActions}
                   bundleActions={bundleActions}
                 />

@@ -1,17 +1,23 @@
-import type { Bundle, Download, Magnet } from '@scia/contracts';
+import type { Bundle, Magnet } from '@scia/contracts';
 import type { ReactNode } from 'react';
 import { Logo } from '@/app/logo.tsx';
 import { type BundleActions, BundleRow } from './bundle-row.tsx';
 import { DownloadRow, type RowActions } from './download-row.tsx';
 import { Filter } from './filters.ts';
+import { type GroupActions, GroupRow } from './group-row.tsx';
+import type { ListEntry } from './list-entries.ts';
 import { type MagnetActions, MagnetRow } from './magnet-row.tsx';
 
 interface DownloadListProps {
-  readonly downloads: readonly Download[];
+  readonly entries: readonly ListEntry[];
   readonly magnets: readonly Magnet[];
   readonly bundles: readonly Bundle[];
   readonly filter: Filter;
   readonly actions: RowActions;
+  readonly groupActions: GroupActions;
+  // The groups open now, by id.
+  readonly expanded: ReadonlySet<string>;
+  readonly onToggle: (groupId: string) => void;
   readonly magnetActions: MagnetActions;
   readonly bundleActions: BundleActions;
 }
@@ -30,11 +36,14 @@ const EMPTY: Readonly<Record<Filter, { readonly title: string; readonly hint: st
 };
 
 export function DownloadList({
-  downloads,
+  entries,
   magnets,
   bundles,
   filter,
   actions,
+  groupActions,
+  expanded,
+  onToggle,
   magnetActions,
   bundleActions,
 }: DownloadListProps): ReactNode {
@@ -44,7 +53,7 @@ export function DownloadList({
   const waiting = filter !== Filter.Completed;
   const shownBundles = waiting ? [...bundles].reverse() : [];
   const shownMagnets = waiting ? [...magnets].reverse() : [];
-  if (downloads.length === 0 && shownMagnets.length === 0 && shownBundles.length === 0) {
+  if (entries.length === 0 && shownMagnets.length === 0 && shownBundles.length === 0) {
     const { title, hint } = EMPTY[filter];
     return (
       <div className="flex flex-col items-center gap-2 px-6 pt-20 text-center">
@@ -64,9 +73,23 @@ export function DownloadList({
       {shownMagnets.map((magnet) => (
         <MagnetRow key={magnet.id} magnet={magnet} actions={magnetActions} />
       ))}
-      {downloads.map((download) => (
-        <DownloadRow key={download.id} download={download} actions={actions} />
-      ))}
+      {entries.map((entry) =>
+        entry.kind === 'download' ? (
+          <DownloadRow key={entry.download.id} download={entry.download} actions={actions} />
+        ) : (
+          <GroupRow
+            key={entry.group.id}
+            group={entry.group}
+            files={entry.files}
+            expanded={expanded.has(entry.group.id)}
+            onToggle={() => {
+              onToggle(entry.group.id);
+            }}
+            actions={groupActions}
+            rowActions={actions}
+          />
+        ),
+      )}
     </ul>
   );
 }

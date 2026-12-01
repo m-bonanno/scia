@@ -73,10 +73,17 @@ describe('the real app, with a magnet', () => {
 
     await paste(page, `magnet:?xt=urn:btih:${HASH}&dn=Holiday%20films`);
 
-    // The magnet's row while AllDebrid fetches it; then its files, and no magnet.
-    await page.getByRole('listitem').filter({ hasText: 'Holiday films' }).waitFor();
+    // The magnet's row while AllDebrid fetches it; then its files, as one row named after it
+    // (#214), and no magnet.
+    const fetched = page.getByRole('progressbar', { name: 'Fetched by AllDebrid' });
+    await fetched.waitFor();
     await until(() => allCompleted(page), 60_000);
-    await page.getByTitle('Holiday films', { exact: true }).waitFor({ state: 'detached' });
+    await fetched.waitFor({ state: 'detached' });
+    const group = page
+      .getByRole('listitem')
+      .filter({ has: page.getByRole('button', { name: 'Files', exact: true }) })
+      .filter({ has: page.getByTitle('Holiday films', { exact: true }) });
+    await until(async () => (await group.count()) === 1);
     const root = join(profile.downloads, 'Holiday films');
     expect(Buffer.compare(await readFile(join(root, 'film.mkv')), film)).toBe(0);
     expect(Buffer.compare(await readFile(join(root, 'Extras', 'notes.nfo')), notes)).toBe(0);

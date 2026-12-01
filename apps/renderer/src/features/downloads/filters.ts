@@ -1,4 +1,3 @@
-import { DownloadStatus } from '@scia/core';
 import { entryCompleted, type ListEntry } from './list-entries.ts';
 
 export const Filter = { All: 'all', Active: 'active', Completed: 'completed' } as const;
@@ -10,14 +9,8 @@ export const FILTER_LABELS: Readonly<Record<Filter, string>> = {
   completed: 'Completed',
 };
 
-// "In progress" is everything not finished: a paused or failed download still asks for attention.
-export function matchesFilter(filter: Filter, status: DownloadStatus): boolean {
-  if (filter === Filter.All) return true;
-  const completed = status === DownloadStatus.Completed;
-  return filter === Filter.Completed ? completed : !completed;
-}
-
-// A group is in progress while any of its files is not completed (#214).
+// "In progress" is everything not finished: a paused or failed download still asks for attention,
+// and a group is in progress while any of its files is not completed (#214).
 export function matchesEntry(filter: Filter, entry: ListEntry): boolean {
   if (filter === Filter.All) return true;
   const completed = entryCompleted(entry);
