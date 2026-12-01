@@ -16,8 +16,8 @@ interface CheckBoxProps {
 
 // A box to tick, the system's own control under a box drawn in the page's tokens: its edge in
 // `muted-foreground` and, ticked, the accent with its mark — each held by the contrast spec on the
-// grounds a row has. The label is everything beside it, so the whole line is pressed. It holds the
-// hidden control, so that a box reached by Tab is scrolled into sight with its line.
+// grounds a row has. The label is everything beside it, so the whole line is pressed, and it is
+// what a box reached by the arrows is scrolled into sight by, with its line.
 export function CheckBox({
   checked,
   mixed = false,

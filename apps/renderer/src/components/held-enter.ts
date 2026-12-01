@@ -12,7 +12,8 @@ function release(event: KeyboardEvent): void {
   if (event.key === 'Enter') armed = false;
 }
 
-// The keydown of a control whose press moves the focus.
+// The keydown of a control whose press moves the focus, or of a whole part of the page, such as the
+// list of downloads, where any press may.
 export function swallowHeldEnter(event: { readonly key: string }): void {
   if (event.key !== 'Enter') return;
   armed = true;
