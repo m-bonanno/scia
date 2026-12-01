@@ -676,13 +676,22 @@ describe('DownloadList', () => {
         leftOut: 0,
         createdAt: '2026-11-23T12:00:00.000Z',
       };
-      // A second magnet, and the group after a plain row: each counted from where it is drawn.
+      // A second magnet, the group after a plain row and a plain row after the group: each counted
+      // from where it is drawn.
       render(
-        listOf([aDownload({ id: 'p1', fileName: 'report.pdf' }), ...files], [course], {
-          expanded: new Set(['g1']),
-          magnets: [magnet, { ...magnet, id: 'm2' }],
-          bundles: [bundle],
-        }),
+        listOf(
+          [
+            aDownload({ id: 'p1', fileName: 'report.pdf' }),
+            ...files,
+            aDownload({ id: 'p2', fileName: 'notes.txt' }),
+          ],
+          [course],
+          {
+            expanded: new Set(['g1']),
+            magnets: [magnet, { ...magnet, id: 'm2' }],
+            bundles: [bundle],
+          },
+        ),
       );
 
       const rows = screen.getAllByRole('row');
@@ -696,13 +705,14 @@ describe('DownloadList', () => {
           ].join(' '),
         ),
       ).toEqual([
-        'bundle:b1 1 1 5',
-        'magnet:m2 1 2 5',
-        'magnet:m1 1 3 5',
-        'download:p1 1 4 5',
-        'group:g1 1 5 5',
+        'bundle:b1 1 1 6',
+        'magnet:m2 1 2 6',
+        'magnet:m1 1 3 6',
+        'download:p1 1 4 6',
+        'group:g1 1 5 6',
         'download:f1 2 1 2',
         'download:f2 2 2 2',
+        'download:p2 1 6 6',
       ]);
     });
   });
