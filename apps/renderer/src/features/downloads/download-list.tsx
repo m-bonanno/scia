@@ -7,6 +7,7 @@ import { Filter } from './filters.ts';
 import { type GroupActions, GroupRow } from './group-row.tsx';
 import type { ListEntry } from './list-entries.ts';
 import { type MagnetActions, MagnetRow } from './magnet-row.tsx';
+import { type RowPlace, rowKeyOf } from './row-place.ts';
 
 interface DownloadListProps {
   readonly entries: readonly ListEntry[];
@@ -34,6 +35,12 @@ const EMPTY: Readonly<Record<Filter, { readonly title: string; readonly hint: st
     hint: 'Downloads show up here once they complete.',
   },
 };
+
+const noRowRef = (): undefined => undefined;
+
+function placed(rowKey: string, level: 1 | 2, position: number, of: number): RowPlace {
+  return { rowKey, level, position, of, tabStop: false, rowRef: noRowRef };
+}
 
 export function DownloadList({
   entries,
@@ -65,20 +72,43 @@ export function DownloadList({
       </div>
     );
   }
+  // Bundles, magnets and entries are counted together, in the order drawn.
+  const of = shownBundles.length + shownMagnets.length + entries.length;
+  const magnetsFrom = shownBundles.length;
+  const entriesFrom = magnetsFrom + shownMagnets.length;
   return (
-    <ul className="flex flex-col gap-2">
-      {shownBundles.map((bundle) => (
-        <BundleRow key={bundle.id} bundle={bundle} actions={bundleActions} />
+    <div className="flex flex-col gap-2">
+      {shownBundles.map((bundle, index) => (
+        <BundleRow
+          key={bundle.id}
+          place={placed(rowKeyOf('bundle', bundle.id), 1, index + 1, of)}
+          bundle={bundle}
+          actions={bundleActions}
+        />
       ))}
-      {shownMagnets.map((magnet) => (
-        <MagnetRow key={magnet.id} magnet={magnet} actions={magnetActions} />
+      {shownMagnets.map((magnet, index) => (
+        <MagnetRow
+          key={magnet.id}
+          place={placed(rowKeyOf('magnet', magnet.id), 1, magnetsFrom + index + 1, of)}
+          magnet={magnet}
+          actions={magnetActions}
+        />
       ))}
-      {entries.map((entry) =>
+      {entries.map((entry, index) =>
         entry.kind === 'download' ? (
-          <DownloadRow key={entry.download.id} download={entry.download} actions={actions} />
+          <DownloadRow
+            key={entry.download.id}
+            place={placed(rowKeyOf('download', entry.download.id), 1, entriesFrom + index + 1, of)}
+            download={entry.download}
+            actions={actions}
+          />
         ) : (
           <GroupRow
             key={entry.group.id}
+            place={placed(rowKeyOf('group', entry.group.id), 1, entriesFrom + index + 1, of)}
+            placeOfFile={(file, position) =>
+              placed(rowKeyOf('download', file.id), 2, position, entry.files.length)
+            }
             group={entry.group}
             files={entry.files}
             expanded={expanded.has(entry.group.id)}
@@ -90,6 +120,6 @@ export function DownloadList({
           />
         ),
       )}
-    </ul>
+    </div>
   );
 }

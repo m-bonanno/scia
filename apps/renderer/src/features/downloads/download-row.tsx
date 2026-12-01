@@ -16,12 +16,15 @@ import {
   RotateCw,
   X,
 } from 'lucide-react';
-import { type ReactNode, useRef } from 'react';
+import { type ReactNode, useId, useRef } from 'react';
+import { FOCUS_RING } from '@/components/button-styles.ts';
 import { ConfirmButton, type ConfirmButtonHandle } from '@/components/confirm-button.tsx';
 import { IconButton } from '@/components/icon-button.tsx';
 import { useOnePress } from '@/components/one-press.ts';
 import { cn } from '@/lib/cn.ts';
+import { type RowPlace, rowAttributes } from './row-place.ts';
 import { SegmentBar } from './segment-bar.tsx';
+import { shownName } from './shown-name.ts';
 import { statusLine } from './status-line.ts';
 
 const KIND_ICON: Readonly<Record<FileKind, LucideIcon>> = {
@@ -44,18 +47,6 @@ export interface RowActions {
   // Only inside the desktop app: a browser tab cannot open a folder.
   readonly reveal: ((id: string) => void) | undefined;
   readonly open: ((id: string) => void) | undefined;
-}
-
-// A ready link's name is a guess from its address until it starts: a site's page is "watch", a
-// file host's an "….html". A video's page is named by the title its site gives, read while it is
-// ready, until the file is named (#285); one that names no kind of file otherwise by its address.
-// The title is text: React writes it as such, never as markup.
-function shownName(download: Download): string {
-  if (download.title !== null) return download.title;
-  if (download.status !== DownloadStatus.Ready || download.kind !== FileKind.Other) {
-    return download.fileName;
-  }
-  return download.url.replace(/^https?:\/\/(www\.)?/i, '');
 }
 
 export interface Main {
@@ -99,13 +90,12 @@ export function MainAction({
 }
 
 interface DownloadRowProps {
+  readonly place: RowPlace;
   readonly download: Download;
   readonly actions: RowActions;
-  // A file of a group, inside the group's card: the card's ground is the group's.
-  readonly nested?: boolean;
 }
 
-export function DownloadRow({ download, actions, nested = false }: DownloadRowProps): ReactNode {
+export function DownloadRow({ place, download, actions }: DownloadRowProps): ReactNode {
   const { id, status } = download;
   const Icon = KIND_ICON[download.kind];
   const completed = status === DownloadStatus.Completed;
@@ -115,14 +105,20 @@ export function DownloadRow({ download, actions, nested = false }: DownloadRowPr
   const { open, reveal } = actions;
   const openButton = useRef<ConfirmButtonHandle>(null);
   const name = shownName(download);
+  const nameId = useId();
+  const lineId = useId();
+  // A file of a group, inside the group's card: the card's ground is the group's.
+  const nested = place.level === 2;
 
   return (
-    <li
-      className={
+    <div
+      {...rowAttributes(place, `${nameId} ${lineId}`)}
+      className={cn(
         nested
-          ? 'py-2'
-          : 'animate-row-in rounded-xl bg-surface px-4 py-3 transition-colors hover:bg-surface-hover'
-      }
+          ? 'rounded-lg py-2'
+          : 'animate-row-in rounded-xl bg-surface px-4 py-3 transition-colors hover:bg-surface-hover',
+        FOCUS_RING,
+      )}
       onDoubleClick={(event) => {
         // A double press on one of the row's buttons is that button's, not the row's.
         if (event.target instanceof Element && event.target.closest('button') !== null) return;
@@ -131,80 +127,88 @@ export function DownloadRow({ download, actions, nested = false }: DownloadRowPr
         openButton.current?.press();
       }}
     >
-      <div className="flex items-center gap-3">
-        <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-tonal text-muted-foreground">
-          <Icon size={18} aria-hidden="true" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <p
-            className="truncate text-[0.9375rem] leading-snug font-medium"
-            title={name}
-            // A title comes in any script: its own direction says where it begins and is cut.
-            dir="auto"
-          >
-            {name}
-          </p>
-          <p
-            className={cn(
-              'text-sm tabular-nums',
-              // A failure's sentence ends with its remedy: it wraps rather than lose it.
-              failed ? 'text-destructive' : 'truncate text-muted-foreground',
+      <div role="gridcell">
+        <div className="flex items-center gap-3">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-tonal text-muted-foreground">
+            <Icon size={18} aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p
+              id={nameId}
+              className="truncate text-[0.9375rem] leading-snug font-medium"
+              title={name}
+              // A title comes in any script: its own direction says where it begins and is cut.
+              dir="auto"
+            >
+              {name}
+            </p>
+            <p
+              id={lineId}
+              className={cn(
+                'text-sm tabular-nums',
+                // A failure's sentence ends with its remedy: it wraps rather than lose it.
+                failed ? 'text-destructive' : 'truncate text-muted-foreground',
+              )}
+            >
+              {statusLine(download)}
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-0.5">
+            {main !== undefined && (
+              <MainAction
+                action={main}
+                onPress={() => {
+                  actions[main.press](id);
+                }}
+              />
             )}
-          >
-            {statusLine(download)}
-          </p>
-        </div>
-        <div className="flex shrink-0 items-center gap-0.5">
-          {main !== undefined && (
-            <MainAction
-              action={main}
-              onPress={() => {
-                actions[main.press](id);
-              }}
-            />
-          )}
-          {completed && open !== undefined && (
+            {completed && open !== undefined && (
+              <ConfirmButton
+                ref={openButton}
+                label="Open"
+                // A program is what its system runs at a press: the button asks once more.
+                confirmLabel={program ? 'Run' : undefined}
+                onConfirm={() => {
+                  open(id);
+                }}
+              >
+                <ExternalLink size={16} aria-hidden="true" />
+              </ConfirmButton>
+            )}
+            {completed && reveal !== undefined && (
+              <IconButton
+                label="Show in folder"
+                onClick={() => {
+                  reveal(id);
+                }}
+              >
+                <FolderOpen size={16} aria-hidden="true" />
+              </IconButton>
+            )}
             <ConfirmButton
-              ref={openButton}
-              label="Open"
-              // A program is what its system runs at a press: the button asks once more.
-              confirmLabel={program ? 'Run' : undefined}
+              label={
+                isUnfinished(status)
+                  ? 'Cancel and delete'
+                  : completed
+                    ? 'Remove from list'
+                    : 'Remove'
+              }
+              confirmLabel={isUnfinished(status) ? 'Delete' : undefined}
+              destructive
               onConfirm={() => {
-                open(id);
+                actions.remove(id);
               }}
             >
-              <ExternalLink size={16} aria-hidden="true" />
+              <X size={16} aria-hidden="true" />
             </ConfirmButton>
-          )}
-          {completed && reveal !== undefined && (
-            <IconButton
-              label="Show in folder"
-              onClick={() => {
-                reveal(id);
-              }}
-            >
-              <FolderOpen size={16} aria-hidden="true" />
-            </IconButton>
-          )}
-          <ConfirmButton
-            label={
-              isUnfinished(status) ? 'Cancel and delete' : completed ? 'Remove from list' : 'Remove'
-            }
-            confirmLabel={isUnfinished(status) ? 'Delete' : undefined}
-            destructive
-            onConfirm={() => {
-              actions.remove(id);
-            }}
-          >
-            <X size={16} aria-hidden="true" />
-          </ConfirmButton>
+          </div>
         </div>
+        {!completed && (
+          <div className="mt-3">
+            <SegmentBar download={download} />
+          </div>
+        )}
       </div>
-      {!completed && (
-        <div className="mt-3">
-          <SegmentBar download={download} />
-        </div>
-      )}
-    </li>
+    </div>
   );
 }

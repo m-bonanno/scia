@@ -1,4 +1,4 @@
-import type { Download, Group } from '@scia/contracts';
+import type { Bundle, Download, Group, Magnet } from '@scia/contracts';
 import { DownloadStatus } from '@scia/core';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -80,7 +80,7 @@ describe('DownloadList', () => {
     it('draws it as one row named after it, collapsed, beside a plain row', () => {
       render(listOf([...files, aDownload({ id: 'p1', fileName: 'report.pdf' })], [course]));
 
-      const rows = screen.getAllByRole('listitem');
+      const rows = screen.getAllByRole('row');
       expect(rows).toHaveLength(2);
       expect(within(rows[0]!).getByTitle('Python course')).toBeInTheDocument();
       expect(within(rows[0]!).getByRole('button', { name: 'Files' })).toHaveAttribute(
@@ -100,6 +100,55 @@ describe('DownloadList', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Files' }));
 
       expect(onToggle).toHaveBeenCalledExactlyOnceWith('g1');
+    });
+
+    it('counts the links, the magnets and the entries together, and the files within their group', () => {
+      const magnet: Magnet = {
+        id: 'm1',
+        name: 'Holiday films',
+        status: 'fetching',
+        totalBytes: 400,
+        downloadedBytes: 100,
+        bytesPerSecond: 0,
+        failure: null,
+        createdAt: '2026-11-21T12:00:00.000Z',
+      };
+      const bundle: Bundle = {
+        id: 'b1',
+        name: 'Concert',
+        status: 'opening',
+        failure: null,
+        files: [],
+        unavailable: 0,
+        leftOut: 0,
+        createdAt: '2026-11-23T12:00:00.000Z',
+      };
+      render(
+        listOf([...files, aDownload({ id: 'p1', fileName: 'report.pdf' })], [course], {
+          expanded: new Set(['g1']),
+          magnets: [magnet],
+          bundles: [bundle],
+        }),
+      );
+
+      const rows = screen.getAllByRole('row');
+      expect(
+        rows.map((row) =>
+          [
+            row.dataset.row,
+            row.getAttribute('aria-level'),
+            row.getAttribute('aria-posinset'),
+            row.getAttribute('aria-setsize'),
+          ].join(' '),
+        ),
+      ).toEqual([
+        'bundle:b1 1 1 4',
+        'magnet:m1 1 2 4',
+        'group:g1 1 3 4',
+        'download:f1 2 1 2',
+        'download:f2 2 2 2',
+        'download:p1 1 4 4',
+      ]);
     });
   });
 });

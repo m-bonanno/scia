@@ -4,6 +4,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { InGrid } from '@/components/in-grid.ts';
+import { aPlace } from '@/test/a-place.ts';
 import { BundleRow } from './bundle-row.tsx';
 
 const choosing: Bundle = {
@@ -28,15 +29,33 @@ function row(bundle: Bundle, started = true) {
     retry: vi.fn(),
     remove: vi.fn(),
   };
-  const view = render(
-    <ul>
-      <BundleRow bundle={bundle} actions={actions} />
-    </ul>,
-  );
-  return { actions, view, item: within(screen.getByRole('listitem')) };
+  const view = render(<BundleRow place={aPlace('bundle:b1')} bundle={bundle} actions={actions} />);
+  return { actions, view, item: within(screen.getByRole('row')) };
 }
 
 describe('BundleRow', () => {
+  it('is a row of the tree grid, named by its name and its line, at the place it is given', () => {
+    render(
+      <BundleRow
+        place={aPlace('bundle:b1', { position: 1, of: 2 })}
+        bundle={choosing}
+        actions={{ start: vi.fn(), retry: vi.fn(), remove: vi.fn() }}
+      />,
+    );
+    const row = screen.getByRole('row', { name: /^Holiday films \S/ });
+
+    expect(row).toHaveAttribute('data-row', 'bundle:b1');
+    expect(row).toHaveAttribute('aria-level', '1');
+    expect(row).toHaveAttribute('aria-posinset', '1');
+    expect(row).toHaveAttribute('aria-setsize', '2');
+    expect(row).toHaveAttribute('tabindex', '-1');
+    // Its boxes are in its cell; their names are not the row's.
+    expect(row).not.toHaveAccessibleName(/Day 1/);
+    expect(within(row).getByRole('gridcell')).toContainElement(
+      screen.getByRole('checkbox', { name: 'All files' }),
+    );
+  });
+
   it('lists the files behind the link, all ticked, and downloads them all at one press', async () => {
     const { actions, item } = row(choosing);
 
@@ -235,15 +254,14 @@ describe('BundleRow', () => {
   it('inside a grid, takes its Download, its boxes and Remove out of the Tab order', () => {
     render(
       <InGrid value>
-        <ul>
-          <BundleRow
-            bundle={choosing}
-            actions={{ start: vi.fn(), retry: vi.fn(), remove: vi.fn() }}
-          />
-        </ul>
+        <BundleRow
+          place={aPlace('bundle:b1')}
+          bundle={choosing}
+          actions={{ start: vi.fn(), retry: vi.fn(), remove: vi.fn() }}
+        />
       </InGrid>,
     );
-    const item = within(screen.getByRole('listitem'));
+    const item = within(screen.getByRole('row'));
 
     expect(item.getByRole('button', { name: 'Download 3 files' })).toHaveAttribute(
       'tabindex',

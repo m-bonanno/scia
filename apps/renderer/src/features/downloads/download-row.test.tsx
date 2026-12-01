@@ -1,9 +1,13 @@
 import { DownloadFailure, DownloadStatus, FileKind } from '@scia/core';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { DownloadRow, type RowActions } from './download-row.tsx';
 import { aDownload } from '@/test/a-download.ts';
+import { aPlace } from '@/test/a-place.ts';
+
+const PLACE = aPlace('download:d1');
+const FILE = aPlace('download:d1', { level: 2 });
 
 function actions(overrides: Partial<RowActions> = {}): RowActions {
   return {
@@ -20,7 +24,7 @@ function actions(overrides: Partial<RowActions> = {}): RowActions {
 describe('DownloadRow', () => {
   it('shows the file, its progress and the pause of a running download', async () => {
     const row = actions();
-    render(<DownloadRow download={aDownload()} actions={row} />);
+    render(<DownloadRow place={PLACE} download={aDownload()} actions={row} />);
 
     expect(screen.getByText('film.mkv')).toBeInTheDocument();
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '42');
@@ -29,11 +33,46 @@ describe('DownloadRow', () => {
     expect(row.pause).toHaveBeenCalledWith('d1');
   });
 
+  it('is a row of the tree grid, named by its name and its line, at the place it is given', () => {
+    const rowRef = vi.fn(() => undefined);
+    const { rerender } = render(
+      <DownloadRow
+        place={aPlace('download:d1', { position: 2, of: 5, rowRef })}
+        download={aDownload()}
+        actions={actions()}
+      />,
+    );
+    const row = screen.getByRole('row', { name: /^film\.mkv \S/ });
+
+    expect(row).toHaveAttribute('data-row', 'download:d1');
+    expect(row).toHaveAttribute('aria-level', '1');
+    expect(row).toHaveAttribute('aria-posinset', '2');
+    expect(row).toHaveAttribute('aria-setsize', '5');
+    expect(row).toHaveAttribute('tabindex', '-1');
+    expect(row).toHaveClass('focus-visible:outline-2');
+    // Its buttons are its cell's, not its name.
+    expect(row).not.toHaveAccessibleName(/Pause/);
+    expect(within(row).getByRole('gridcell')).toContainElement(
+      screen.getByRole('button', { name: 'Pause' }),
+    );
+    expect(rowRef).toHaveBeenCalledWith(row);
+
+    rerender(
+      <DownloadRow
+        place={aPlace('download:d1', { position: 2, of: 5, tabStop: true, rowRef })}
+        download={aDownload()}
+        actions={actions()}
+      />,
+    );
+    expect(row).toHaveAttribute('tabindex', '0');
+  });
+
   it('drops its card ground inside a group, and keeps everything else', async () => {
     const row = actions();
-    render(<DownloadRow nested download={aDownload()} actions={row} />);
-    const item = screen.getByRole('listitem');
+    render(<DownloadRow place={FILE} download={aDownload()} actions={row} />);
+    const item = screen.getByRole('row');
 
+    expect(item).toHaveAttribute('aria-level', '2');
     expect(item.className).not.toMatch(/bg-surface|rounded-xl|animate-row-in/);
     expect(item).toHaveClass('py-2');
     expect(screen.getByRole('progressbar')).toBeInTheDocument();
@@ -44,11 +83,21 @@ describe('DownloadRow', () => {
   it('offers to resume a paused download and to retry a failed one', async () => {
     const row = actions();
     const { rerender } = render(
-      <DownloadRow download={aDownload({ status: DownloadStatus.Paused })} actions={row} />,
+      <DownloadRow
+        place={PLACE}
+        download={aDownload({ status: DownloadStatus.Paused })}
+        actions={row}
+      />,
     );
     await userEvent.click(screen.getByRole('button', { name: 'Resume' }));
 
-    rerender(<DownloadRow download={aDownload({ status: DownloadStatus.Failed })} actions={row} />);
+    rerender(
+      <DownloadRow
+        place={PLACE}
+        download={aDownload({ status: DownloadStatus.Failed })}
+        actions={row}
+      />,
+    );
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
 
     expect(row.resume).toHaveBeenCalledTimes(2);
@@ -57,7 +106,7 @@ describe('DownloadRow', () => {
   it('offers a ready link its Start and its removal, at one press each, and nothing else', async () => {
     const row = actions();
     const ready = aDownload({ status: DownloadStatus.Ready, totalBytes: null, downloadedBytes: 0 });
-    render(<DownloadRow download={ready} actions={row} />);
+    render(<DownloadRow place={PLACE} download={ready} actions={row} />);
 
     expect(screen.getByText('Ready')).toHaveClass('text-muted-foreground');
     expect(
@@ -78,12 +127,18 @@ describe('DownloadRow', () => {
   it('starts a ready link once at a double click, and pauses nothing with its second click', () => {
     const row = actions();
     const ready = aDownload({ status: DownloadStatus.Ready, totalBytes: null, downloadedBytes: 0 });
-    const { rerender } = render(<DownloadRow download={ready} actions={row} />);
+    const { rerender } = render(<DownloadRow place={PLACE} download={ready} actions={row} />);
     const start = screen.getByRole('button', { name: 'Start' });
 
     fireEvent.click(start, { detail: 1 });
     // The list says it started before the second click of the same double click lands.
-    rerender(<DownloadRow download={aDownload({ status: DownloadStatus.Queued })} actions={row} />);
+    rerender(
+      <DownloadRow
+        place={PLACE}
+        download={aDownload({ status: DownloadStatus.Queued })}
+        actions={row}
+      />,
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Pause' }), { detail: 2 });
 
     expect(row.start).toHaveBeenCalledOnce();
@@ -94,6 +149,7 @@ describe('DownloadRow', () => {
     const row = actions();
     const { rerender } = render(
       <DownloadRow
+        place={PLACE}
         download={aDownload({ status: DownloadStatus.Ready, totalBytes: null, downloadedBytes: 0 })}
         actions={row}
       />,
@@ -106,7 +162,7 @@ describe('DownloadRow', () => {
       [DownloadStatus.Paused, 'Resume'],
       [DownloadStatus.Failed, 'Retry'],
     ] as const) {
-      rerender(<DownloadRow download={aDownload({ status })} actions={row} />);
+      rerender(<DownloadRow place={PLACE} download={aDownload({ status })} actions={row} />);
       expect(screen.getByRole('button', { name })).toHaveFocus();
     }
   });
@@ -115,6 +171,7 @@ describe('DownloadRow', () => {
     const row = actions();
     render(
       <DownloadRow
+        place={PLACE}
         download={aDownload({ status: DownloadStatus.Ready, totalBytes: null, downloadedBytes: 0 })}
         actions={row}
       />,
@@ -126,85 +183,30 @@ describe('DownloadRow', () => {
     expect(row.start).toHaveBeenCalledOnce();
   });
 
-  it('names a ready link that names no file by its address, which is all that is known before its Start', () => {
-    const { rerender } = render(
+  it('shows the name its page gives, as text, in its own direction (#285)', () => {
+    const title = 'A <b>trip</b> & <img src=x onerror=alert(1)>';
+    const { container } = render(
       <DownloadRow
+        place={PLACE}
         download={aDownload({
-          status: DownloadStatus.Ready,
           url: 'https://www.youtube.com/watch?v=aqz-KE-bpKQ',
           fileName: 'watch',
           kind: FileKind.Other,
-        })}
-        actions={actions()}
-      />,
-    );
-    expect(screen.getByTitle('youtube.com/watch?v=aqz-KE-bpKQ')).toHaveTextContent(
-      'youtube.com/watch?v=aqz-KE-bpKQ',
-    );
-
-    rerender(
-      <DownloadRow
-        download={aDownload({
+          title,
           status: DownloadStatus.Ready,
-          url: 'https://example.com/files/archive.zip',
-          fileName: 'archive.zip',
-          kind: FileKind.Archive,
+          totalBytes: null,
         })}
         actions={actions()}
       />,
     );
-    expect(screen.getByTitle('archive.zip')).toBeInTheDocument();
-
-    // Once started, the row names what the host or the site calls the file.
-    rerender(
-      <DownloadRow
-        download={aDownload({ url: 'https://www.youtube.com/watch?v=x', fileName: 'watch' })}
-        actions={actions()}
-      />,
-    );
-    expect(screen.getByTitle('watch')).toBeInTheDocument();
-  });
-
-  it('names a video’s page by the title its site gives, as text, until the file is named (#285)', () => {
-    const page = {
-      url: 'https://www.youtube.com/watch?v=aqz-KE-bpKQ',
-      fileName: 'watch',
-      kind: FileKind.Other,
-      title: 'A <b>trip</b> & <img src=x onerror=alert(1)>',
-    };
-    const { container, rerender } = render(
-      <DownloadRow
-        download={aDownload({ ...page, status: DownloadStatus.Ready, totalBytes: null })}
-        actions={actions()}
-      />,
-    );
-    const name = screen.getByTitle(page.title);
-    expect(name).toHaveTextContent(page.title);
+    const name = screen.getByTitle(title);
+    expect(name).toHaveTextContent(title);
     // A title comes in any script: its own direction decides where it begins and where it is cut.
     expect(name).toHaveAttribute('dir', 'auto');
     // Markup a site writes is text: no element of its own.
     expect(container.querySelector('b, img')).toBeNull();
-    expect(screen.queryByText(/youtube\.com/)).toBeNull();
     // Its Start is there whatever the title.
     expect(screen.getByRole('button', { name: 'Start' })).toBeInTheDocument();
-
-    // Started, while the site is read and before the file is named: still the title.
-    rerender(
-      <DownloadRow
-        download={aDownload({ ...page, status: DownloadStatus.Downloading, totalBytes: null })}
-        actions={actions()}
-      />,
-    );
-    expect(screen.getByTitle(page.title)).toBeInTheDocument();
-
-    // Named, the engine says no title: the file's name says it.
-    rerender(
-      <DownloadRow
-        download={aDownload({ ...page, fileName: 'A trip.mp4', kind: FileKind.Video, title: null })}
-        actions={actions()}
-      />,
-    );
-    expect(screen.getByTitle('A trip.mp4')).toBeInTheDocument();
   });
 
   it('shows the whole sentence of a failure, remedy included, where a running line is cut', () => {
@@ -214,19 +216,21 @@ describe('DownloadRow', () => {
       failureStatus: 404,
       via: 'alldebrid',
     });
-    const { rerender } = render(<DownloadRow download={failed} actions={actions()} />);
+    const { rerender } = render(
+      <DownloadRow place={PLACE} download={failed} actions={actions()} />,
+    );
 
     expect(screen.getByText(/^The link AllDebrid gave no longer works/)).not.toHaveClass(
       'truncate',
     );
 
-    rerender(<DownloadRow download={aDownload()} actions={actions()} />);
+    rerender(<DownloadRow place={PLACE} download={aDownload()} actions={actions()} />);
     expect(screen.getByText(/MB\/s/)).toHaveClass('truncate');
   });
 
   it('asks once more before throwing away unfinished bytes', async () => {
     const row = actions();
-    render(<DownloadRow download={aDownload()} actions={row} />);
+    render(<DownloadRow place={PLACE} download={aDownload()} actions={row} />);
 
     await userEvent.click(screen.getByRole('button', { name: 'Cancel and delete' }));
     expect(row.remove).not.toHaveBeenCalled();
@@ -238,7 +242,11 @@ describe('DownloadRow', () => {
   it('takes a finished download off the list at once and shows where the file is', async () => {
     const row = actions();
     render(
-      <DownloadRow download={aDownload({ status: DownloadStatus.Completed })} actions={row} />,
+      <DownloadRow
+        place={PLACE}
+        download={aDownload({ status: DownloadStatus.Completed })}
+        actions={row}
+      />,
     );
 
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
@@ -252,6 +260,7 @@ describe('DownloadRow', () => {
   it('does not offer the folder or the file where there is no desktop shell to open them', () => {
     render(
       <DownloadRow
+        place={PLACE}
         download={aDownload({ status: DownloadStatus.Completed })}
         actions={actions({ reveal: undefined, open: undefined })}
       />,
@@ -264,7 +273,11 @@ describe('DownloadRow', () => {
   it('opens a finished file from a button, by pointer or by keyboard', async () => {
     const row = actions();
     render(
-      <DownloadRow download={aDownload({ status: DownloadStatus.Completed })} actions={row} />,
+      <DownloadRow
+        place={PLACE}
+        download={aDownload({ status: DownloadStatus.Completed })}
+        actions={row}
+      />,
     );
 
     await userEvent.click(screen.getByRole('button', { name: 'Open' }));
@@ -278,7 +291,11 @@ describe('DownloadRow', () => {
   it('opens the file once, wherever on the row it is double-clicked', async () => {
     const row = actions();
     render(
-      <DownloadRow download={aDownload({ status: DownloadStatus.Completed })} actions={row} />,
+      <DownloadRow
+        place={PLACE}
+        download={aDownload({ status: DownloadStatus.Completed })}
+        actions={row}
+      />,
     );
 
     await userEvent.dblClick(screen.getByText('film.mkv'));
@@ -298,7 +315,7 @@ describe('DownloadRow', () => {
 
   it('asks once more before running a program, in place', async () => {
     const row = actions();
-    render(<DownloadRow download={aProgram()} actions={row} />);
+    render(<DownloadRow place={PLACE} download={aProgram()} actions={row} />);
 
     await userEvent.click(screen.getByRole('button', { name: 'Open' }));
     expect(row.open).not.toHaveBeenCalled();
@@ -309,7 +326,7 @@ describe('DownloadRow', () => {
 
   it('takes a double click on a program\'s row as one press of its "Open": it asks, and waits', async () => {
     const row = actions();
-    render(<DownloadRow download={aProgram()} actions={row} />);
+    render(<DownloadRow place={PLACE} download={aProgram()} actions={row} />);
 
     await userEvent.dblClick(screen.getByText('setup.exe'));
 
@@ -322,7 +339,7 @@ describe('DownloadRow', () => {
   // third — of a burst the button saw none of.
   it('does not answer the question with a later press of the burst that asked it', async () => {
     const row = actions();
-    render(<DownloadRow download={aProgram()} actions={row} />);
+    render(<DownloadRow place={PLACE} download={aProgram()} actions={row} />);
 
     await userEvent.dblClick(screen.getByText('setup.exe'));
     fireEvent.click(screen.getByRole('button', { name: 'Run' }), { detail: 3 });
@@ -333,7 +350,7 @@ describe('DownloadRow', () => {
 
   it('does not run a program on a double click on its button', async () => {
     const row = actions();
-    render(<DownloadRow download={aProgram()} actions={row} />);
+    render(<DownloadRow place={PLACE} download={aProgram()} actions={row} />);
 
     await userEvent.dblClick(screen.getByRole('button', { name: 'Open' }));
 
@@ -343,7 +360,7 @@ describe('DownloadRow', () => {
 
   it('runs a program from the keyboard at the second press of Enter, never at one held down', async () => {
     const row = actions();
-    render(<DownloadRow download={aProgram()} actions={row} />);
+    render(<DownloadRow place={PLACE} download={aProgram()} actions={row} />);
     screen.getByRole('button', { name: 'Open' }).focus();
 
     await userEvent.keyboard('{Enter>5/}');
@@ -357,7 +374,7 @@ describe('DownloadRow', () => {
 
   it('does not throw unfinished bytes away on a double click, or at a key held down', async () => {
     const row = actions();
-    render(<DownloadRow download={aDownload()} actions={row} />);
+    render(<DownloadRow place={PLACE} download={aDownload()} actions={row} />);
 
     await userEvent.dblClick(screen.getByRole('button', { name: 'Cancel and delete' }));
     expect(row.remove).not.toHaveBeenCalled();
@@ -372,7 +389,11 @@ describe('DownloadRow', () => {
   it('opens a file once at a key held down', async () => {
     const row = actions();
     render(
-      <DownloadRow download={aDownload({ status: DownloadStatus.Completed })} actions={row} />,
+      <DownloadRow
+        place={PLACE}
+        download={aDownload({ status: DownloadStatus.Completed })}
+        actions={row}
+      />,
     );
     screen.getByRole('button', { name: 'Open' }).focus();
 
@@ -383,7 +404,7 @@ describe('DownloadRow', () => {
 
   it('has nothing to open before the file is whole', async () => {
     const row = actions();
-    render(<DownloadRow download={aDownload()} actions={row} />);
+    render(<DownloadRow place={PLACE} download={aDownload()} actions={row} />);
 
     await userEvent.dblClick(screen.getByText('film.mkv'));
 

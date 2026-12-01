@@ -2,6 +2,7 @@ import type { Download, Group } from '@scia/contracts';
 import { DownloadStatus, isUnfinished } from '@scia/core';
 import { ChevronRight, Folder, FolderOpen, Pause, Play, RotateCw, X } from 'lucide-react';
 import { type ReactNode, useCallback, useId, useRef } from 'react';
+import { FOCUS_RING } from '@/components/button-styles.ts';
 import { ConfirmButton, type ConfirmButtonHandle } from '@/components/confirm-button.tsx';
 import { IconButton } from '@/components/icon-button.tsx';
 import { useOnePress } from '@/components/one-press.ts';
@@ -10,6 +11,7 @@ import { formatCount, SEPARATOR } from '@/lib/format.ts';
 import { DownloadRow, type Main, MainAction, type RowActions } from './download-row.tsx';
 import { GroupBar } from './group-bar.tsx';
 import { groupLine, type LinePart, partText } from './group-line.ts';
+import { type RowPlace, rowAttributes } from './row-place.ts';
 
 // Each acts on the files of the group it applies to, in one request.
 export interface GroupActions {
@@ -23,6 +25,9 @@ export interface GroupActions {
 }
 
 interface GroupRowProps {
+  readonly place: RowPlace;
+  // Each file's place among the group's files, counted from 1.
+  readonly placeOfFile: (file: Download, position: number) => RowPlace;
   readonly group: Group;
   readonly files: readonly Download[];
   readonly expanded: boolean;
@@ -50,6 +55,8 @@ function Part({ part }: { readonly part: LinePart }): ReactNode {
 
 // The files of one link that opened into several, as one row that opens into theirs.
 export function GroupRow({
+  place,
+  placeOfFile,
   group,
   files,
   expanded,
@@ -58,8 +65,10 @@ export function GroupRow({
   rowActions,
 }: GroupRowProps): ReactNode {
   const filesId = useId();
+  const nameId = useId();
+  const lineId = useId();
   const disclosure = useRef<HTMLButtonElement>(null);
-  const fileList = useRef<HTMLUListElement>(null);
+  const fileList = useRef<HTMLDivElement>(null);
   const remove = useRef<ConfirmButtonHandle>(null);
   const togglePress = useOnePress();
   const retryPress = useOnePress();
@@ -96,7 +105,8 @@ export function GroupRow({
   const line = groupLine(files);
 
   return (
-    <li
+    // The card holds the group's row and, beside it, its files' rows: a row holds no row.
+    <div
       className="animate-row-in rounded-xl bg-surface px-4 py-3 transition-colors hover:bg-surface-hover"
       onDoubleClick={(event) => {
         // A double press on a button is that button's, and one on a file is that file's.
@@ -109,128 +119,144 @@ export function GroupRow({
         toggle();
       }}
     >
-      <div className="flex items-center gap-3">
-        <IconButton
-          ref={disclosure}
-          label="Files"
-          aria-expanded={expanded}
-          aria-controls={filesId}
-          onKeyDown={togglePress.onKeyDown}
-          onClick={(event) => {
-            if (!togglePress.sawTheOneBefore(event)) toggle();
-          }}
-        >
-          <ChevronRight
-            size={16}
-            aria-hidden="true"
-            className={cn(
-              'transition-transform motion-reduce:transition-none',
-              expanded && 'rotate-90',
-            )}
-          />
-        </IconButton>
-        <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-tonal text-muted-foreground">
-          <Folder size={18} aria-hidden="true" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <p
-            className="truncate text-[0.9375rem] leading-snug font-medium"
-            title={group.name}
-            // A folder's name comes in any script: its own direction says where it begins and is cut.
-            dir="auto"
-          >
-            {group.name}
-          </p>
-          <p
-            className={cn(
-              'text-sm text-muted-foreground tabular-nums',
-              // A failure's sentence ends with its remedy: it wraps rather than lose it.
-              !line.wraps && 'truncate',
-            )}
-          >
-            {line.parts.map((part, index) => (
-              // The parts of one line in a fixed order: their places are their keys.
-              <span key={index}>
-                {index > 0 && SEPARATOR}
-                <Part part={part} />
-              </span>
-            ))}
-          </p>
-        </div>
-        <div className="flex shrink-0 items-center gap-0.5">
-          {main !== undefined && (
-            <span ref={handOnToRemove} className="contents">
-              <MainAction
-                action={main}
-                onPress={() => {
-                  if (main === PAUSE) actions.pause(pausing);
-                  else actions.resume(paused);
-                }}
-              />
-            </span>
-          )}
-          {failed.length > 0 && (
-            <span ref={handOnToRemove} className="contents">
-              <IconButton
-                label={`Retry ${formatCount(failed.length)} failed`}
-                onKeyDown={retryPress.onKeyDown}
-                onClick={(event) => {
-                  if (!retryPress.sawTheOneBefore(event)) actions.retry(failed);
-                }}
-              >
-                <RotateCw size={16} aria-hidden="true" />
-              </IconButton>
-            </span>
-          )}
-          {openFolder !== undefined && hasFolder && (
+      <div
+        {...rowAttributes(place, `${nameId} ${lineId}`)}
+        aria-expanded={expanded}
+        className={cn('rounded-lg', FOCUS_RING)}
+      >
+        <div role="gridcell">
+          <div className="flex items-center gap-3">
             <IconButton
-              label="Open folder"
-              onKeyDown={folderPress.onKeyDown}
+              ref={disclosure}
+              label="Files"
+              aria-expanded={expanded}
+              aria-controls={filesId}
+              onKeyDown={togglePress.onKeyDown}
               onClick={(event) => {
-                if (!folderPress.sawTheOneBefore(event)) openFolder(group.id);
+                if (!togglePress.sawTheOneBefore(event)) toggle();
               }}
             >
-              <FolderOpen size={16} aria-hidden="true" />
+              <ChevronRight
+                size={16}
+                aria-hidden="true"
+                className={cn(
+                  'transition-transform motion-reduce:transition-none',
+                  expanded && 'rotate-90',
+                )}
+              />
             </IconButton>
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-tonal text-muted-foreground">
+              <Folder size={18} aria-hidden="true" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p
+                id={nameId}
+                className="truncate text-[0.9375rem] leading-snug font-medium"
+                title={group.name}
+                // A folder's name comes in any script: its own direction says where it begins and is cut.
+                dir="auto"
+              >
+                {group.name}
+              </p>
+              <p
+                id={lineId}
+                className={cn(
+                  'text-sm text-muted-foreground tabular-nums',
+                  // A failure's sentence ends with its remedy: it wraps rather than lose it.
+                  !line.wraps && 'truncate',
+                )}
+              >
+                {line.parts.map((part, index) => (
+                  // The parts of one line in a fixed order: their places are their keys.
+                  <span key={index}>
+                    {index > 0 && SEPARATOR}
+                    <Part part={part} />
+                  </span>
+                ))}
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-0.5">
+              {main !== undefined && (
+                <span ref={handOnToRemove} className="contents">
+                  <MainAction
+                    action={main}
+                    onPress={() => {
+                      if (main === PAUSE) actions.pause(pausing);
+                      else actions.resume(paused);
+                    }}
+                  />
+                </span>
+              )}
+              {failed.length > 0 && (
+                <span ref={handOnToRemove} className="contents">
+                  <IconButton
+                    label={`Retry ${formatCount(failed.length)} failed`}
+                    onKeyDown={retryPress.onKeyDown}
+                    onClick={(event) => {
+                      if (!retryPress.sawTheOneBefore(event)) actions.retry(failed);
+                    }}
+                  >
+                    <RotateCw size={16} aria-hidden="true" />
+                  </IconButton>
+                </span>
+              )}
+              {openFolder !== undefined && hasFolder && (
+                <IconButton
+                  label="Open folder"
+                  onKeyDown={folderPress.onKeyDown}
+                  onClick={(event) => {
+                    if (!folderPress.sawTheOneBefore(event)) openFolder(group.id);
+                  }}
+                >
+                  <FolderOpen size={16} aria-hidden="true" />
+                </IconButton>
+              )}
+              <ConfirmButton
+                ref={remove}
+                label="Remove"
+                // Files a press takes away together are not brought back: it always asks.
+                confirmLabel={
+                  unfinished > 0
+                    ? `Delete ${formatCount(unfinished)} unfinished`
+                    : `Remove ${formatCount(files.length)}`
+                }
+                destructive={unfinished > 0}
+                onConfirm={() => {
+                  actions.remove(
+                    group.id,
+                    files.map((file) => file.id),
+                  );
+                }}
+              >
+                <X size={16} aria-hidden="true" />
+              </ConfirmButton>
+            </div>
+          </div>
+          {!allCompleted && (
+            <div className="mt-3">
+              <GroupBar files={files} />
+            </div>
           )}
-          <ConfirmButton
-            ref={remove}
-            label="Remove"
-            // Files a press takes away together are not brought back: it always asks.
-            confirmLabel={
-              unfinished > 0
-                ? `Delete ${formatCount(unfinished)} unfinished`
-                : `Remove ${formatCount(files.length)}`
-            }
-            destructive={unfinished > 0}
-            onConfirm={() => {
-              actions.remove(
-                group.id,
-                files.map((file) => file.id),
-              );
-            }}
-          >
-            <X size={16} aria-hidden="true" />
-          </ConfirmButton>
         </div>
       </div>
-      {!allCompleted && (
-        <div className="mt-3">
-          <GroupBar files={files} />
-        </div>
-      )}
-      <ul
+      <div
         ref={fileList}
+        role="rowgroup"
         id={filesId}
         aria-label={`Files of ${group.name}`}
         hidden={!expanded}
         className="mt-3 flex flex-col pl-11"
       >
         {expanded &&
-          files.map((file) => (
-            <DownloadRow key={file.id} nested download={file} actions={rowActions} />
+          files.map((file, index) => (
+            <DownloadRow
+              key={file.id}
+              place={placeOfFile(file, index + 1)}
+              download={file}
+              actions={rowActions}
+            />
           ))}
-      </ul>
-    </li>
+      </div>
+    </div>
   );
 }

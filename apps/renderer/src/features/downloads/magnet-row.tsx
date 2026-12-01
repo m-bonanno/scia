@@ -1,12 +1,14 @@
 import type { Magnet as MagnetEntry } from '@scia/contracts';
 import { MagnetStatus } from '@scia/core';
 import { Magnet, RotateCw, X } from 'lucide-react';
-import { type ReactNode, useRef } from 'react';
+import { type ReactNode, useId, useRef } from 'react';
+import { FOCUS_RING } from '@/components/button-styles.ts';
 import { IconButton } from '@/components/icon-button.tsx';
 import { useOnePress } from '@/components/one-press.ts';
 import { cn } from '@/lib/cn.ts';
 import { SERVICE_NAME } from '@/lib/messages.ts';
 import { magnetLine } from './magnet-line.ts';
+import { type RowPlace, rowAttributes } from './row-place.ts';
 
 export interface MagnetActions {
   readonly retry: (id: string) => void;
@@ -15,6 +17,7 @@ export interface MagnetActions {
 }
 
 interface MagnetRowProps {
+  readonly place: RowPlace;
   readonly magnet: MagnetEntry;
   readonly actions: MagnetActions;
 }
@@ -23,8 +26,10 @@ const SERVICE = SERVICE_NAME.alldebrid;
 
 // A magnet the service is fetching: one row until its files are downloads, then it leaves the
 // list and they are there instead.
-export function MagnetRow({ magnet, actions }: MagnetRowProps): ReactNode {
+export function MagnetRow({ place, magnet, actions }: MagnetRowProps): ReactNode {
   const { id } = magnet;
+  const nameId = useId();
+  const lineId = useId();
   const failed = magnet.status === MagnetStatus.Failed;
   const retryPress = useOnePress();
   const removePress = useOnePress();
@@ -32,73 +37,86 @@ export function MagnetRow({ magnet, actions }: MagnetRowProps): ReactNode {
   const remove = useRef<HTMLButtonElement>(null);
   const total = magnet.totalBytes ?? 0;
   return (
-    <li className="animate-row-in rounded-xl bg-surface px-4 py-3 transition-colors hover:bg-surface-hover">
-      <div className="flex items-center gap-3">
-        <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-tonal text-muted-foreground">
-          <Magnet size={18} aria-hidden="true" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-[0.9375rem] leading-snug font-medium" title={magnet.name}>
-            {magnet.name}
-          </p>
-          <p
-            className={cn(
-              'text-sm tabular-nums',
-              failed ? 'text-destructive' : 'truncate text-muted-foreground',
+    <div
+      {...rowAttributes(place, `${nameId} ${lineId}`)}
+      className={cn(
+        'animate-row-in rounded-xl bg-surface px-4 py-3 transition-colors hover:bg-surface-hover',
+        FOCUS_RING,
+      )}
+    >
+      <div role="gridcell">
+        <div className="flex items-center gap-3">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-tonal text-muted-foreground">
+            <Magnet size={18} aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p
+              id={nameId}
+              className="truncate text-[0.9375rem] leading-snug font-medium"
+              title={magnet.name}
+            >
+              {magnet.name}
+            </p>
+            <p
+              id={lineId}
+              className={cn(
+                'text-sm tabular-nums',
+                failed ? 'text-destructive' : 'truncate text-muted-foreground',
+              )}
+            >
+              {magnetLine(magnet)}
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-0.5">
+            {failed && (
+              <IconButton
+                label="Retry"
+                onKeyDown={retryPress.onKeyDown}
+                onClick={(event) => {
+                  if (retryPress.sawTheOneBefore(event)) return;
+                  if (event.currentTarget === document.activeElement) remove.current?.focus();
+                  actions.retry(id);
+                }}
+              >
+                <RotateCw size={16} aria-hidden="true" />
+              </IconButton>
             )}
-          >
-            {magnetLine(magnet)}
-          </p>
-        </div>
-        <div className="flex shrink-0 items-center gap-0.5">
-          {failed && (
             <IconButton
-              label="Retry"
-              onKeyDown={retryPress.onKeyDown}
+              ref={remove}
+              label="Remove"
+              onKeyDown={removePress.onKeyDown}
               onClick={(event) => {
-                if (retryPress.sawTheOneBefore(event)) return;
-                if (event.currentTarget === document.activeElement) remove.current?.focus();
-                actions.retry(id);
+                if (!removePress.sawTheOneBefore(event)) actions.remove(id);
               }}
             >
-              <RotateCw size={16} aria-hidden="true" />
+              <X size={16} aria-hidden="true" />
             </IconButton>
-          )}
-          <IconButton
-            ref={remove}
-            label="Remove"
-            onKeyDown={removePress.onKeyDown}
-            onClick={(event) => {
-              if (!removePress.sawTheOneBefore(event)) actions.remove(id);
-            }}
-          >
-            <X size={16} aria-hidden="true" />
-          </IconButton>
-        </div>
-      </div>
-      {!failed && (
-        <div className="mt-3">
-          <div
-            className="relative h-1 overflow-hidden rounded-full bg-tonal"
-            role="progressbar"
-            aria-label={`Fetched by ${SERVICE}`}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            {...(total > 0
-              ? { 'aria-valuenow': Math.floor((magnet.downloadedBytes / total) * 100) }
-              : {})}
-          >
-            {total > 0 ? (
-              <div
-                className="absolute inset-y-0 left-0 bg-accent transition-[width] duration-300 ease-linear"
-                style={{ width: `${String((magnet.downloadedBytes / total) * 100)}%` }}
-              />
-            ) : (
-              <div className="h-full w-1/4 animate-indeterminate rounded-full bg-accent" />
-            )}
           </div>
         </div>
-      )}
-    </li>
+        {!failed && (
+          <div className="mt-3">
+            <div
+              className="relative h-1 overflow-hidden rounded-full bg-tonal"
+              role="progressbar"
+              aria-label={`Fetched by ${SERVICE}`}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              {...(total > 0
+                ? { 'aria-valuenow': Math.floor((magnet.downloadedBytes / total) * 100) }
+                : {})}
+            >
+              {total > 0 ? (
+                <div
+                  className="absolute inset-y-0 left-0 bg-accent transition-[width] duration-300 ease-linear"
+                  style={{ width: `${String((magnet.downloadedBytes / total) * 100)}%` }}
+                />
+              ) : (
+                <div className="h-full w-1/4 animate-indeterminate rounded-full bg-accent" />
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
   );
 }

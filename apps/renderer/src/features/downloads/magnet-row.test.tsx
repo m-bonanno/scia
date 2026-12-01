@@ -2,6 +2,7 @@ import type { Magnet } from '@scia/contracts';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { aPlace } from '@/test/a-place.ts';
 import { MagnetRow } from './magnet-row.tsx';
 
 const fetching: Magnet = {
@@ -17,15 +18,31 @@ const fetching: Magnet = {
 
 function row(magnet: Magnet) {
   const actions = { retry: vi.fn(), remove: vi.fn() };
-  render(
-    <ul>
-      <MagnetRow magnet={magnet} actions={actions} />
-    </ul>,
-  );
-  return { actions, item: within(screen.getByRole('listitem')) };
+  render(<MagnetRow place={aPlace('magnet:m1')} magnet={magnet} actions={actions} />);
+  return { actions, item: within(screen.getByRole('row')) };
 }
 
 describe('MagnetRow', () => {
+  it('is a row of the tree grid, named by its name and its line, at the place it is given', () => {
+    render(
+      <MagnetRow
+        place={aPlace('magnet:m1', { position: 3, of: 4, tabStop: true })}
+        magnet={fetching}
+        actions={{ retry: vi.fn(), remove: vi.fn() }}
+      />,
+    );
+    const row = screen.getByRole('row', { name: /^Holiday films \S/ });
+
+    expect(row).toHaveAttribute('data-row', 'magnet:m1');
+    expect(row).toHaveAttribute('aria-level', '1');
+    expect(row).toHaveAttribute('aria-posinset', '3');
+    expect(row).toHaveAttribute('aria-setsize', '4');
+    expect(row).toHaveAttribute('tabindex', '0');
+    expect(within(row).getByRole('gridcell')).toContainElement(
+      screen.getByRole('button', { name: 'Remove' }),
+    );
+  });
+
   it('names the magnet, and shows how far the service is with it on a bar', () => {
     const { item } = row(fetching);
 

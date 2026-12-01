@@ -1136,7 +1136,8 @@ describe('App', () => {
     const course: Group = { id: 'g1', name: 'Python course' };
     const file = (id: string, status: DownloadStatus) =>
       aDownload({ id, fileName: `${id}.mp4`, group: 'g1', status });
-    const groupRow = () => screen.getByTitle('Python course').closest('li') ?? document.body;
+    const groupRow = () =>
+      screen.getByTitle('Python course').closest<HTMLElement>('[role="row"]') ?? document.body;
 
     function shellWith(openGroupFolder: (id: string) => Promise<unknown>) {
       window.scia = {
@@ -1184,7 +1185,7 @@ describe('App', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Files' }));
 
       const titles = screen
-        .getAllByRole('listitem')
+        .getAllByRole('row')
         .map((row) => row.querySelector('p[title]')?.getAttribute('title'));
       expect(titles).toEqual(['report.pdf', 'Python course', 'f1.mp4', 'f2.mp4']);
     });
@@ -1547,7 +1548,7 @@ describe('App', () => {
       live.downloads = [aDownload({ status: DownloadStatus.Completed })];
       render(<App />);
 
-      const rows = screen.getAllByRole('listitem');
+      const rows = screen.getAllByRole('row');
       expect(within(rows[0] ?? document.body).getByText('Holiday films')).toBeInTheDocument();
       await userEvent.click(screen.getByRole('button', { name: /^Completed/ }));
       expect(screen.queryByText('Holiday films')).not.toBeInTheDocument();
@@ -1560,7 +1561,7 @@ describe('App', () => {
       ];
       render(<App />);
 
-      const rows = screen.getAllByRole('listitem');
+      const rows = screen.getAllByRole('row');
       expect(within(rows[0] ?? document.body).getByText('Concert')).toBeInTheDocument();
       expect(within(rows[1] ?? document.body).getByText('Holiday films')).toBeInTheDocument();
     });
@@ -1675,7 +1676,7 @@ describe('App', () => {
       ];
       render(<App />);
 
-      const rows = screen.getAllByRole('listitem');
+      const rows = screen.getAllByRole('row');
       expect(within(rows[0] ?? document.body).getByText('Concert')).toBeInTheDocument();
       expect(within(rows[1] ?? document.body).getByText('Holiday films')).toBeInTheDocument();
       expect(within(rows[2] ?? document.body).getByText('A magnet')).toBeInTheDocument();
@@ -1749,7 +1750,7 @@ describe('App', () => {
       vi.spyOn(api, 'start').mockResolvedValue({ ...folder, status: DownloadStatus.Queued });
       live.downloads = [folder, report];
       const { rerender } = render(<App />);
-      const row = screen.getByText('Holiday').closest('li') ?? document.body;
+      const row = screen.getByText('Holiday').closest<HTMLElement>('[role="row"]') ?? document.body;
       within(row).getByRole('button', { name: 'Start' }).focus();
 
       await userEvent.keyboard('{Enter}');
@@ -1830,7 +1831,7 @@ describe('App', () => {
         live.bundles = [bundle];
         const { rerender } = render(<App />);
         const cancel = within(
-          screen.getByText('other.iso').closest('li') ?? document.body,
+          screen.getByText('other.iso').closest<HTMLElement>('[role="row"]') ?? document.body,
         ).getByRole('button', { name: 'Cancel and delete' });
         cancel.focus();
 
