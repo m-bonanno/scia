@@ -25,6 +25,7 @@ function aDownload(id: string, status: string) {
     via: null,
     media: null,
     timeline: null,
+    group: null,
     createdAt: '2026-11-19T10:00:00.000Z',
     completedAt: null,
   };

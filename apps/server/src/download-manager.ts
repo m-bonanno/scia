@@ -70,6 +70,7 @@ import type {
   BundleFile,
   BundleRecord,
   DownloadRecord,
+  GroupRecord,
   MagnetRecord,
   StateStore,
 } from './state-store.ts';
@@ -340,6 +341,8 @@ export class DownloadManager {
   readonly #magnetWatch: MagnetWatch;
   // The links that open into several files, until the person starts the ones they chose (#181).
   #bundles: BundleRecord[];
+  // The groups of files a link opened into (#214), each while a file of it is in the list.
+  #groups: GroupRecord[];
   // Those the service is being asked about, each with what stops the question.
   readonly #opening = new Map<string, AbortController>();
   // The ready rows of videos' pages whose title is wanted (#285), in the order they were copied,
@@ -377,6 +380,7 @@ export class DownloadManager {
     settings: Settings,
     magnets: MagnetRecord[] = [],
     bundles: BundleRecord[] = [],
+    groups: GroupRecord[] = [],
   ) {
     this.#deps = deps;
     this.#markDownloaded = deps.markDownloaded ?? markerFor(process.platform);
@@ -384,6 +388,7 @@ export class DownloadManager {
     this.#records = records;
     this.#magnets = magnets;
     this.#bundles = bundles;
+    this.#groups = groups;
     this.#magnetWatch = new MagnetWatch({
       service: deps.magnets,
       logger: deps.logger,
@@ -409,12 +414,16 @@ export class DownloadManager {
 
   static async open(deps: ManagerDeps): Promise<DownloadManager> {
     const state = await deps.store.load();
-    const records = (state?.downloads ?? []).map((record) =>
+    // A download is never shown in a group the engine does not know, nor a group with no file.
+    const known = new Set((state?.groups ?? []).map((group) => group.id));
+    const records = (state?.downloads ?? []).map((record) => ({
+      ...record,
       // Running when the engine last stopped, whatever stopped it: it goes on by itself.
-      record.status === DownloadStatus.Downloading
-        ? { ...record, status: DownloadStatus.Queued }
-        : record,
-    );
+      status: record.status === DownloadStatus.Downloading ? DownloadStatus.Queued : record.status,
+      group: record.group !== null && known.has(record.group) ? record.group : null,
+    }));
+    const named = new Set(records.map((record) => record.group));
+    const groups = (state?.groups ?? []).filter((group) => named.has(group.id));
     const settings = state?.settings ?? {
       ...DEFAULT_SETTINGS,
       downloadDirectory: deps.defaultDirectory,
@@ -425,6 +434,7 @@ export class DownloadManager {
       settings,
       state?.magnets ?? [],
       state?.bundles ?? [],
+      groups,
     );
     manager.#schedule();
     // A magnet waited for when the engine stopped is waited for again, never sent again.
@@ -441,6 +451,7 @@ export class DownloadManager {
       downloads: this.#records.map((record) => this.#view(record)),
       magnets: this.#magnets.map((record) => this.#magnetView(record)),
       bundles: this.#bundles.map((record) => this.#bundleView(record)),
+      groups: this.#groups.map(({ id, name }) => ({ id, name })),
       watchClipboard: this.#settings.watchClipboard,
       connectedServices: [...(this.#deps.services?.connected() ?? [])],
       codeConnectFailed: this.#deps.services?.codeConnectFailed() ?? null,
@@ -742,6 +753,7 @@ export class DownloadManager {
     const at = this.#records.indexOf(record);
     if (at === -1) return;
     this.#records.splice(at, 1);
+    this.#forgetEmptyGroups();
     this.#changed();
     this.#schedule();
   }
@@ -752,7 +764,14 @@ export class DownloadManager {
     const kept = this.#records.filter((record) => record.status !== DownloadStatus.Completed);
     if (kept.length === this.#records.length) return;
     this.#records.splice(0, this.#records.length, ...kept);
+    this.#forgetEmptyGroups();
     this.#changed();
+  }
+
+  // A group leaves the list with its last file.
+  #forgetEmptyGroups(): void {
+    const named = new Set(this.#records.map((record) => record.group));
+    this.#groups = this.#groups.filter((group) => named.has(group.id));
   }
 
   settings(): Settings {
@@ -1129,6 +1148,7 @@ export class DownloadManager {
       joinRefused: false,
       timeline: null,
       nameKept: false,
+      group: null,
       createdAt: new Date(this.#now()).toISOString(),
       completedAt: null,
     };
@@ -1190,6 +1210,7 @@ export class DownloadManager {
       via: record.via,
       media: record.video?.media ?? null,
       timeline: progress.timeline,
+      group: record.group,
       createdAt: record.createdAt,
       completedAt: record.completedAt,
     };
@@ -1216,6 +1237,7 @@ export class DownloadManager {
         downloads: this.#records,
         magnets: this.#magnets,
         bundles: this.#bundles,
+        groups: this.#groups,
       });
     } catch (error) {
       this.#deps.logger.error('state_not_saved', { error: describeFailure(error) });

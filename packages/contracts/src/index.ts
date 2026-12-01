@@ -9,12 +9,14 @@ import {
 import { z } from 'zod';
 import { codeConnectFailedSchema, IntegrationCodeFailure, IntegrationId } from './integrations.ts';
 import { bundleSchema } from './bundles.ts';
+import { groupSchema } from './groups.ts';
 import { httpUrl, magnetUri } from './links.ts';
 import { magnetSchema } from './magnets.ts';
 import { Theme } from './theme.ts';
 
 export { API_PREFIX, DEFAULT_API_PORT } from './endpoint.ts';
 export * from './bundles.ts';
+export * from './groups.ts';
 export * from './integrations.ts';
 export * from './magnets.ts';
 
@@ -90,6 +92,8 @@ export const downloadSchema = z.object({
   // A video fetched as the pieces of a stream: how long it lasts and how far it is, in
   // milliseconds, each piece a segment of that line — its size in bytes is not known before.
   timeline: timelineSchema.nullable(),
+  // The id of the group of files its link opened into (#214); null for a download added alone.
+  group: z.string().nullable(),
   createdAt: z.string(),
   completedAt: z.string().nullable(),
 });
@@ -125,6 +129,9 @@ export const snapshotSchema = z.object({
   magnets: z.array(magnetSchema),
   // The links that open into several files, until the person starts the ones they chose (#181).
   bundles: z.array(bundleSchema),
+  // One for each group with a file in the list, named after its folder (#214). No path: main asks
+  // the engine for a group's folder.
+  groups: z.array(groupSchema),
   // Whether main reads the clipboard: main follows the engine's events, and hears the switch
   // there the moment it changes, whoever changed it.
   watchClipboard: z.boolean(),

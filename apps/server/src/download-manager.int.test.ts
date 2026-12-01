@@ -26,7 +26,7 @@ import { DownloadTask } from './download-task.ts';
 import { HttpSource } from './http-source.ts';
 import { markerFor } from './origin-mark.ts';
 import { sparseMarkerFor } from './sparse-file.ts';
-import { JsonStateStore, type PersistedState } from './state-store.ts';
+import { type DownloadRecord, JsonStateStore, type PersistedState } from './state-store.ts';
 import type * as Throttles from './throttle.ts';
 import { neverAnswers } from './testing/never-answers.ts';
 import {
@@ -692,6 +692,106 @@ describe('DownloadManager', () => {
       manager = undefined;
       patient.close();
     }
+  });
+
+  it('loads no download into a group the state does not know, and drops a group no download is in (#214)', async () => {
+    const downloadsFolder = join(folder.path, 'downloads');
+    const completed = (id: string, group: string | null): DownloadRecord => ({
+      id,
+      url: `https://files.example/${id}.bin`,
+      referrer: null,
+      directory: downloadsFolder,
+      fileName: `${id}.bin`,
+      title: null,
+      named: true,
+      status: DownloadStatus.Completed,
+      totalBytes: 10,
+      resumable: true,
+      validator: null,
+      segments: [{ start: 0, end: 10, downloaded: 10 }],
+      downloadedBytes: 10,
+      failure: null,
+      failureStatus: null,
+      via: null,
+      unlockedUrl: null,
+      video: null,
+      fromPage: false,
+      joinRefused: false,
+      timeline: null,
+      nameKept: false,
+      group,
+      createdAt: '2026-11-30T10:00:00.000Z',
+      completedAt: '2026-11-30T10:01:00.000Z',
+    });
+    const saved: PersistedState[] = [];
+    const downloads = await open({
+      store: {
+        load: async () => ({
+          version: 1,
+          settings: {
+            maxConcurrentDownloads: 3,
+            connectionsPerDownload: 8,
+            downloadDirectory: downloadsFolder,
+            speedLimitBytesPerSecond: null,
+            theme: 'black-tie',
+            betaUpdates: false,
+            watchClipboard: false,
+          },
+          downloads: [
+            completed('a', 'films'),
+            completed('b', 'films'),
+            completed('c', 'gone'),
+            completed('d', 'tunes'),
+          ],
+          magnets: [],
+          bundles: [],
+          groups: [
+            {
+              id: 'films',
+              name: 'Holiday films',
+              directory: join(downloadsFolder, 'Holiday films'),
+            },
+            { id: 'empty', name: 'Nothing left', directory: join(downloadsFolder, 'Nothing left') },
+            { id: 'tunes', name: 'Tunes', directory: join(downloadsFolder, 'Tunes') },
+          ],
+        }),
+        save: async (state) => {
+          saved.push(structuredClone(state));
+        },
+      },
+    });
+
+    const snapshot = downloads.snapshot();
+    expect(snapshot.downloads.map((download) => download.group)).toEqual([
+      'films',
+      'films',
+      null,
+      'tunes',
+    ]);
+    // Named, and no path: main asks the engine for a group's folder.
+    expect(snapshot.groups).toEqual([
+      { id: 'films', name: 'Holiday films' },
+      { id: 'tunes', name: 'Tunes' },
+    ]);
+
+    downloads.updateSettings({ watchClipboard: true });
+    await until(() => saved.length > 0);
+    const last = saved.at(-1)!;
+    expect(last.groups).toEqual([
+      { id: 'films', name: 'Holiday films', directory: join(downloadsFolder, 'Holiday films') },
+      { id: 'tunes', name: 'Tunes', directory: join(downloadsFolder, 'Tunes') },
+    ]);
+    expect(last.downloads.map((record) => record.group)).toEqual(['films', 'films', null, 'tunes']);
+
+    // A group leaves with its last file, by a removal or by "Clear completed".
+    await downloads.remove('a', false);
+    expect(downloads.snapshot().groups.map((group) => group.id)).toEqual(['films', 'tunes']);
+    await downloads.remove('b', false);
+    expect(downloads.snapshot().groups.map((group) => group.id)).toEqual(['tunes']);
+    downloads.clearCompleted();
+    expect(downloads.snapshot().groups).toEqual([]);
+    await until(() => saved.at(-1)!.downloads.length === 0);
+    expect(saved.at(-1)!.groups).toEqual([]);
   });
 
   it('loads a state written before the speed limit existed, with no limit', async () => {

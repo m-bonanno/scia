@@ -199,4 +199,111 @@ describe('JsonStateStore against a real folder', () => {
     },
     10_000,
   );
+
+  // A download as a state written before #214 keeps it: every field of the time, and no group.
+  function downloadBefore214(id: string): Record<string, unknown> {
+    return {
+      id,
+      url: `https://files.example/${id}.bin`,
+      referrer: null,
+      directory: join(folder.path, 'downloads'),
+      fileName: `${id}.bin`,
+      title: null,
+      named: true,
+      status: 'completed',
+      totalBytes: 10,
+      resumable: true,
+      validator: null,
+      segments: [{ start: 0, end: 10, downloaded: 10 }],
+      downloadedBytes: 10,
+      failure: null,
+      failureStatus: null,
+      via: null,
+      unlockedUrl: null,
+      video: null,
+      fromPage: false,
+      joinRefused: false,
+      timeline: null,
+      nameKept: false,
+      createdAt: '2026-11-30T10:00:00.000Z',
+      completedAt: '2026-11-30T10:01:00.000Z',
+    };
+  }
+
+  function settingsOf(): Record<string, unknown> {
+    return {
+      maxConcurrentDownloads: 3,
+      connectionsPerDownload: 8,
+      downloadDirectory: join(folder.path, 'downloads'),
+      speedLimitBytesPerSecond: null,
+      theme: 'black-tie',
+      betaUpdates: false,
+      watchClipboard: false,
+    };
+  }
+
+  it('loads a state written before groups (#214) with each download in none, and no group', async () => {
+    const path = join(folder.path, 'state.json');
+    await writeFile(
+      path,
+      JSON.stringify({
+        version: 1,
+        settings: settingsOf(),
+        downloads: [downloadBefore214('a'), downloadBefore214('b')],
+        magnets: [],
+        bundles: [],
+      }),
+    );
+
+    const state = await new JsonStateStore(path).load();
+
+    expect(state?.downloads.map((record) => record.group)).toEqual([null, null]);
+    expect(state?.groups).toEqual([]);
+    expect(existsSync(`${path}.unreadable`)).toBe(false);
+  });
+
+  it("keeps a group's id, name and folder, and its downloads' group, through a save and a load", async () => {
+    const path = join(folder.path, 'state.json');
+    const store = new JsonStateStore(path);
+    const directory = join(folder.path, 'downloads', 'Holiday films');
+    await writeFile(
+      path,
+      JSON.stringify({
+        version: 1,
+        settings: settingsOf(),
+        downloads: [{ ...downloadBefore214('a'), group: 'g1' }, downloadBefore214('b')],
+        magnets: [],
+        bundles: [],
+        groups: [{ id: 'g1', name: 'Holiday films', directory }],
+      }),
+    );
+    const loaded = await store.load();
+    await store.save(loaded!);
+
+    const again = await new JsonStateStore(path).load();
+
+    expect(again?.downloads.map((record) => record.group)).toEqual(['g1', null]);
+    expect(again?.groups).toEqual([{ id: 'g1', name: 'Holiday films', directory }]);
+  });
+
+  it('loads every download of a state whose groups it cannot read, with no group', async () => {
+    const path = join(folder.path, 'state.json');
+    await writeFile(
+      path,
+      JSON.stringify({
+        version: 1,
+        settings: settingsOf(),
+        downloads: [downloadBefore214('a'), downloadBefore214('b')],
+        magnets: [],
+        bundles: [],
+        groups: 'x',
+      }),
+    );
+
+    const state = await new JsonStateStore(path).load();
+
+    expect(state?.downloads.map((record) => record.id)).toEqual(['a', 'b']);
+    expect(state?.groups).toEqual([]);
+    expect(existsSync(`${path}.unreadable`)).toBe(false);
+  });
 });

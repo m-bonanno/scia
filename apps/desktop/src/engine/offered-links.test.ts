@@ -22,6 +22,7 @@ const aDownload = (id: string) => ({
   via: null,
   media: null,
   timeline: null,
+  group: null,
   createdAt: '2026-11-21T10:00:00.000Z',
   completedAt: null,
 });
