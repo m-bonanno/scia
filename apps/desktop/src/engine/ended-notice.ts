@@ -46,6 +46,20 @@ function titleOf(completed: number, failed: number): string {
   return `${counted(completed, 'completed')}, ${String(failed)} failed`;
 }
 
+const SEPARATOR = ' · ';
+
+// A group's count is whole on its line: its name is cut to leave room for it (#214).
+function countOf(files: NonNullable<Ended['files']>): string {
+  if (files.failed > 0)
+    return `${SEPARATOR}${String(files.failed)} of ${String(files.count)} failed`;
+  return `${SEPARATOR}${String(files.count)} ${files.count === 1 ? 'file' : 'files'}`;
+}
+
+function lineOf(ended: Ended, room: number): string {
+  const count = ended.files === null ? '' : countOf(ended.files);
+  return `${onOneLine(ended.fileName, room - count.length)}${count}`;
+}
+
 function onOneLine(name: string, room: number): string {
   const whole = charactersOf(name);
   if (whole.length <= room) return name;
@@ -65,10 +79,10 @@ export function endedNotice(ended: readonly Ended[], context: EndedNoticeContext
   const names = [
     ...failed.map((download) =>
       mixed
-        ? `${FAILED_MARK}${onOneLine(download.fileName, LINE_CHARS - FAILED_MARK.length)}`
-        : onOneLine(download.fileName, LINE_CHARS),
+        ? `${FAILED_MARK}${lineOf(download, LINE_CHARS - FAILED_MARK.length)}`
+        : lineOf(download, LINE_CHARS),
     ),
-    ...completed.map((download) => onOneLine(download.fileName, LINE_CHARS)),
+    ...completed.map((download) => lineOf(download, LINE_CHARS)),
   ];
   const idle = context.lastOfHiddenScia ? IDLE_LINES : [];
   const room = BODY_LINES - idle.length;

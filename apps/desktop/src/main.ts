@@ -630,10 +630,10 @@ async function boot(): Promise<void> {
   // listens is taken for what had already ended — never said.
   void followDownloads({
     engine,
-    onSnapshot: ({ downloads, watchClipboard, connectedServices, codeConnectFailed }) => {
+    onSnapshot: ({ downloads, groups, watchClipboard, connectedServices, codeConnectFailed }) => {
       latest = downloads;
       updates?.engineSays({ idle: unfinished(activityOf(downloads)) === 0 });
-      endedBatch.add(ended.seen(downloads));
+      endedBatch.add(ended.seen(downloads, groups));
       for (const id of newlyConnected.seen(connectedServices)) notifyConnected(id);
       const failed = newCodeFailure.seen(codeConnectFailed);
       if (failed !== undefined) notifyCodeFailed(failed);

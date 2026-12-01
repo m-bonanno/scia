@@ -2,8 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { EndedBatch } from './ended-batch.ts';
 import { type Ended, Ending } from './ended-downloads.ts';
 
-const completed = (id: string): Ended => ({ id, fileName: `${id}.bin`, ending: Ending.Completed });
-const failed = (id: string): Ended => ({ id, fileName: `${id}.bin`, ending: Ending.Failed });
+const completed = (id: string): Ended => ({
+  id,
+  fileName: `${id}.bin`,
+  ending: Ending.Completed,
+  files: null,
+});
+const failed = (id: string): Ended => ({
+  id,
+  fileName: `${id}.bin`,
+  ending: Ending.Failed,
+  files: null,
+});
 
 // A timer the spec fires by hand: what was asked to run, after how long, and whether it was
 // called off.

@@ -6,8 +6,20 @@ const completed = (fileName: string): Ended => ({
   id: fileName,
   fileName,
   ending: Ending.Completed,
+  files: null,
 });
-const failed = (fileName: string): Ended => ({ id: fileName, fileName, ending: Ending.Failed });
+const failed = (fileName: string): Ended => ({
+  id: fileName,
+  fileName,
+  ending: Ending.Failed,
+  files: null,
+});
+const group = (fileName: string, count: number, failedFiles = 0): Ended => ({
+  id: fileName,
+  fileName,
+  ending: failedFiles > 0 ? Ending.Failed : Ending.Completed,
+  files: { count, failed: failedFiles },
+});
 const going = { lastOfHiddenScia: false };
 const idle = { lastOfHiddenScia: true };
 // What the system shows under a title before it cuts: the body is never longer.
@@ -161,6 +173,33 @@ describe('endedNotice', () => {
     // Marked, the room is thirty-two: seventeen, the mark of the cut, the ten kept and ".mkv".
     expect(endedNotice([failed(fits), completed('a.mkv')], going).body).toBe(
       `Failed: ${'😀'.repeat(17)}…${'😀'.repeat(10)}.mkv\na.mkv`,
+    );
+  });
+
+  it('says a group of files once, by its folder and its count (#214)', () => {
+    expect(endedNotice([group('Python course', 80)], going)).toEqual({
+      title: 'Download completed',
+      body: 'Python course · 80 files',
+    });
+    expect(endedNotice([group('Python course', 80, 2)], going)).toEqual({
+      title: 'Download failed',
+      body: 'Python course · 2 of 80 failed',
+    });
+  });
+
+  it('counts a group with a failed file among the failed, marked beside what completed', () => {
+    expect(endedNotice([completed('Film.mkv'), group('Python course', 80, 2)], going)).toEqual({
+      title: '1 download completed, 1 failed',
+      body: 'Failed: Python course · 2 of 80 failed\nFilm.mkv',
+    });
+  });
+
+  it('cuts a long group name, and never its count', () => {
+    const name = 'A very long course name that goes on and on past the line end';
+
+    // Forty characters: the name cut to leave its count whole.
+    expect(endedNotice([group(name, 80)], going).body).toBe(
+      'A very long course…e line end · 80 files',
     );
   });
 });
