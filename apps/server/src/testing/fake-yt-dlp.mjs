@@ -222,9 +222,14 @@ else if (url.includes('/instagram-profile'))
       entries: [post({ id: 'DxAmpleItem1' }), post({ id: 'DxAmpleItem2' })],
     }),
   );
-// Two lines that are no list's of a post: the last names no post.
+// Lines of a post's items with no line of the post itself after them, as `POST_NAMING` prints
+// them: the last names an item, not the post. And a last line that is no object.
 else if (url.includes('/instagram-two-lines'))
-  process.stdout.write('{"title": "One", "_type": "video"}\n{"title": "Two", "_type": "video"}\n');
+  process.stdout.write(
+    '{"title": "One", "extractor_key": "Instagram", "_type": "video"}\n{"title": "Two", "extractor_key": "Instagram", "_type": "video"}\n',
+  );
+else if (url.includes('/instagram-last-line-no-object'))
+  process.stdout.write('{"title": "One", "extractor_key": "Instagram", "_type": "video"}\n"Two"\n');
 else if (url.includes('/instagram-picture-odd'))
   picture({ thumbnails: thumbnailsOf('photo_n.bmp') });
 else if (url.includes('/instagram-picture-silent'))

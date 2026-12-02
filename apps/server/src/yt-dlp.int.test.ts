@@ -684,9 +684,11 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
       expect(await failureOf(reader().readTitle(`${POST}/instagram-profile/`, never))).toBe(
         PageFailure.Playlist,
       );
-      expect(await failureOf(reader().readTitle(`${POST}/instagram-two-lines/`, never))).toBe(
-        PageFailure.Playlist,
-      );
+      for (const path of ['instagram-two-lines', 'instagram-last-line-no-object']) {
+        expect(await failureOf(reader().readTitle(`${POST}/${path}/`, never)), path).toBe(
+          PageFailure.Playlist,
+        );
+      }
     });
 
     it('names the ready row of a post of several items after the post', async () => {
