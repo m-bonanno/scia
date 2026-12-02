@@ -310,6 +310,20 @@ describe('the title of a video’s page added ready (#285)', () => {
     expect(performance.now() - startedAt).toBeLessThan(10_000);
   });
 
+  it('ends the wait before a second try when the engine stops, and asks nothing after (#399)', async () => {
+    const { reader, titles } = aReader(never, { hearsStop: true });
+    const downloads = await open({ pageReader: reader, retryDelayMs: () => 60_000 });
+    await downloads.offer([pageOf('w1')]);
+    titles[0]?.fail(new PageError(PageFailure.SiteBusy, 'Nothing in time.'));
+    await until(() => logger.lines.some((line) => line.includes('ready_title_not_read')));
+
+    const startedAt = performance.now();
+    await closed(downloads);
+
+    expect(performance.now() - startedAt).toBeLessThan(10_000);
+    expect(titles).toHaveLength(1);
+  });
+
   it('keeps the second try of a title stopped for a download’s page and read again (#399)', async () => {
     const site = await startRangeServer({
       body: Buffer.from('<html></html>'),
