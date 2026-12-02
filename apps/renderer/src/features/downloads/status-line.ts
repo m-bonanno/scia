@@ -34,7 +34,7 @@ const PAGE_NOT_DOWNLOADED: Readonly<Record<PageFailure, string>> = {
   // A list of videos, of tracks, of episodes, or a post of several pictures and videos whose items
   // have no link of their own (#208): the sentence names none of them, and no remedy.
   [PageFailure.Playlist]:
-    'This page holds several items, not one. Scia does not download several from one link yet.',
+    'This page holds several items, not one. Scia cannot download them from this link yet.',
   // Recording a live stream comes later (#121).
   [PageFailure.Live]: 'This video is a live stream. Scia does not record live streams yet.',
   // Busy, in maintenance, too many requests, or no answer in time: waiting mends all of them.

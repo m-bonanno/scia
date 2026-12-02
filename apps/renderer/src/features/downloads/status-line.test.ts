@@ -272,7 +272,7 @@ describe('statusLine', () => {
     [PageFailure.FormatUnsupported, 'The site offers this in a form Scia cannot download yet.'],
     [
       PageFailure.Playlist,
-      'This page holds several items, not one. Scia does not download several from one link yet.',
+      'This page holds several items, not one. Scia cannot download them from this link yet.',
     ],
     [PageFailure.Unreadable, 'Scia could not read what is on this page.'],
     [
