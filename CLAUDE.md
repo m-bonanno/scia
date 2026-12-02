@@ -55,7 +55,7 @@ Runbooks in [`docs/development/`](./docs/development/): [`git-flow.md`](./docs/d
 | **Smoke**       | Vitest + playwright-core | The packages: Windows' installer installed silently, Linux's AppImage run and `.deb` installed; each started, a download, quit, its log read, removed — on a CI runner only                     | `apps/desktop/e2e/*.smoke.test.ts`                                                        |
 | **Runtime**     | the real Electron app    | What E2E cannot reach: what the system draws, a hand, a long run                                                                                                                                | a throwaway harness, its result in the PR body                                            |
 
-**Unit tests do not prove a runtime works.** Anything that opens a socket, writes a file, spawns a process or packages an artefact is proven against the real thing. "The suite is green" is not "it works". A runtime change carries an E2E spec where the suite can hold it, and the evidence of a manual run for what it cannot, as [`testing.md`](./docs/development/testing.md) describes.
+**Unit tests do not prove a runtime works.** Anything that opens a socket, writes a file, spawns a process or packages an artefact is proven against the real thing. "The suite is green" is not "it works". A runtime change carries an E2E spec where the suite can hold it, and the evidence of a manual run for what it cannot, as [`testing.md`](./docs/development/testing.md) describes. **A run on Linux never proves Windows**: the owner has no Windows computer, so what only Windows shows is seen by a beta tester — one report with a screenshot, Scia's version and Windows' version ticks its line of the roadmap (#447).
 
 ---
 

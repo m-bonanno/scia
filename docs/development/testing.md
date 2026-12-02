@@ -127,7 +127,7 @@ The E2E suite runs in CI alone, so an E2E spec's holds are seen failing there, o
 - **It runs on a Windows runner, never on a person's computer; the Linux packages have a smoke test of their own** (below). An install replaces the Scia installed on the machine: the spec refuses to start without `CI=true`, Windows, `SCIA_INSTALLER` and `SCIA_VERSION`. On a person's computer the packaged app is tried unpacked, which installs nothing: `npx electron-builder --config electron-builder.yml --dir --publish never` in `apps/desktop`, then `launchInstalled(profile, 'release/win-unpacked/Scia.exe')`.
 - **Where it runs** ([ADR 0008](../adr/0008-the-delivery-pipeline.md)): on every PR and in a burn-in, on an installer packaged from the commit at version `0.0.0` (`gates.yml`, `Installer smoke (Windows)`); in every release, on the installer with the release's version, **before its files are attached** (`release.yml`): a failure attaches nothing.
 - **A release's smoke test reaches GitHub.** At a release's version the updater is on (ADR 0007) and reads this repository's releases; at `0.0.0`, on a PR, it is off and nothing leaves the runner. The spec refuses a run in which an update was installed at the quit: what was tried is what is uninstalled.
-- **What it does not reach**: an install over an earlier Scia, and the update from one release to the next; SmartScreen on a downloaded installer; a person's hand. Those stay with a person ([`release-flow.md`](./release-flow.md), "Releasing").
+- **What it does not reach**: an install over an earlier Scia, and the update from one release to the next; SmartScreen on a downloaded installer; a person's hand. Those stay with a person — on Windows a beta tester, whose report is the proof ([`release-flow.md`](./release-flow.md), "Releasing"; "Proving the real app", below).
 
 ## The Linux packages' smoke test
 
@@ -139,7 +139,7 @@ The E2E suite runs in CI alone, so an E2E spec's holds are seen failing there, o
 
 ## Proving the real app
 
-What the E2E suite can hold is held there. What it cannot — something the system draws, a timing it cannot set up, a run longer than a CI job — is proven by hand, and the PR body says what ran:
+What the E2E suite can hold is held there. What it cannot — something the system draws, a timing it cannot set up, a run longer than a CI job — is proven by hand, and the PR body says what ran. **A run on Linux never proves Windows.** The owner has no Windows computer any more (2 December 2026, #447): what only Windows can show is left to be seen in the PR body, and a line of the roadmap is ticked for it by one beta tester's report, with a screenshot, Scia's version and Windows' version ([the roadmap](../product/roadmap.md)'s key). A run by hand:
 
 1. `npm start` — builds everything and launches Electron with `--user-data-dir=.dev-profile --port=47822`.
 2. Do the thing; then read `apps/desktop/.dev-profile/logs/main.log`. A healthy-looking window has hidden a dead subsystem before: **read the log**.

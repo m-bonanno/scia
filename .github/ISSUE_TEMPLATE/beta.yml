@@ -9,6 +9,8 @@ body:
         Thank you for trying Scia. Much of it is held by tests and has not been seen by a person yet: what you saw is what [`evidence.md`](https://github.com/m-bonanno/scia/blob/develop/docs/product/evidence.md) lacks, even when everything worked.
 
         **Do not paste private links or links with tokens** (personal download addresses, debrid service keys): name the kind of site or service instead.
+
+        **On Windows, your report can tick a line of the roadmap by itself**: nobody in the team has a Windows computer. For that it needs a screenshot of what you tried, Scia's version and Windows' version.
   - type: input
     id: version
     attributes:
@@ -29,6 +31,12 @@ body:
         - Linux (.deb)
     validations:
       required: true
+  - type: input
+    id: windows-version
+    attributes:
+      label: Version of Windows
+      description: On Windows, from Settings → System → About, "Version" and "OS build". Leave it empty on Linux.
+      placeholder: '24H2, OS build 26100.4349'
   - type: textarea
     id: tried
     attributes:
@@ -54,6 +62,11 @@ body:
     id: seen
     attributes:
       label: What you saw
-      description: What Scia showed and did, with the exact words of any message. A screenshot helps; check it shows nothing private.
+      description: What Scia showed and did, with the exact words of any message.
     validations:
       required: true
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: Screenshot
+      description: Drop a screenshot here of what you tried — the window, the tray, the notification, the installer. On Windows a report needs one to tick a line of the roadmap. Check it shows nothing private.

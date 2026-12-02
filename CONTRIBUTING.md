@@ -8,7 +8,7 @@ Everyone here follows the [code of conduct](./CODE_OF_CONDUCT.md). A security pr
 
 The help Scia needs most is not code:
 
-- **Try a beta and say what you saw.** Much of Scia is held by tests and still to be seen by a person, against real services and sites ([`docs/product/evidence.md`](./docs/product/evidence.md)). The betas are built for Windows and Linux. Your run is the evidence it lacks: open a [**Beta report**](https://github.com/m-bonanno/scia/issues/new?template=beta.yml).
+- **Try a beta and say what you saw.** Much of Scia is held by tests and still to be seen by a person, against real services and sites ([`docs/product/evidence.md`](./docs/product/evidence.md)). The betas are built for Windows and Linux. Your run is the evidence it lacks: open a [**Beta report**](https://github.com/m-bonanno/scia/issues/new?template=beta.yml). On Windows it counts the most: the team has no Windows computer, so one report that shows a line of the [roadmap](./docs/product/roadmap.md) working, with a screenshot, Scia's version and Windows' version, ticks that line by itself.
 - **Report a bug**, with what you saw and how to see it again.
 - **Propose a feature**, starting from what you need rather than how to build it.
 - **Say which site or service Scia should reach**, with a proposal: what it is, and what you would do with it.
