@@ -5,11 +5,11 @@
 
 ## Context
 
-#412's hand run on Linux showed a YouTube video downloading at about 2 MB/s on a 16 MB/s line. yt-dlp alone got about 23 MiB/s on the same video (#421).
+#412's hand run on Linux showed a YouTube video downloading at about 2 MB/s (1.9 MiB/s) on a 16 MB/s (15.3 MiB/s) line. yt-dlp alone got about 23 MiB/s on the same video (#421).
 
 [ADR 0009](./0009-the-video-of-a-page.md) has the engine fetch a page's video "as any other file". The engine plans one segment per connection, and each connection asks its whole segment in one request: on a large video, ranges of tens or hundreds of MiB.
 
-A probe on 2 December 2026 measured the cause on one public video, at two qualities. It used the shipped yt-dlp 2026.11.23, the addresses and headers it gave, and a line of 33.9 MB/s that hour.
+A probe on 2 December 2026 measured the cause on one public video, at two qualities. It used the shipped yt-dlp 2026.11.23, the addresses and headers it gave, and a line of 33.9 MB/s (32.3 MiB/s) that hour.
 
 - **A range longer than a threshold is held, from its first byte, to about twice the video's bitrate.**
   - The threshold lay between 11 and 11.5 MiB at both qualities.
@@ -38,7 +38,7 @@ The owner decided on 2 December 2026, on #421:
 3. **A segment is asked in ranges no longer than the size**, one after another on its connection (`DownloadTask`, `requestBytes`).
    - Requests use the `Range` header and expect the `206` the engine expects of every range. The site's address is not changed.
    - The connections are the ones Settings gives, and splitting a segment for an idle connection keeps its rule.
-   - The speed limit is booked per request, from before the host is asked to its last read, and nothing is booked after that read.
+   - The speed limit is booked per request, from before the host is asked to its last read, and nothing is booked after that read. The read after it is made only to find the request's end, which keeps the connection for the next request; a host that sends past the end it was asked has that one read kept, paid for at the request's end, and nothing more read (review of #445).
    - A request that came whole is no failure: the count of failures in a row starts again after it. A request cut short is asked again from where its bytes stopped, as before.
 4. **Every other download is asked as before**: a pasted link, a service's link, a Bunkr file, a host without ranges or without a size. One request per segment, or one from the first byte.
 5. **"Respect the hosts"**: these are the requests the site's own player makes, in the size the site's reader names (the owner, above). Nothing is solved or hidden, no header is invented, and the connection count stays within Settings.

@@ -389,11 +389,20 @@ export class DownloadTask {
       return remainingBytes(this.#segment(index)) === 0;
     };
 
+    // The request has all it asked: the next read should find its end.
+    let past = false;
     try {
       for await (const chunk of body) {
         allowance?.took(chunk.byteLength);
         pending.push(chunk);
         pendingBytes += chunk.byteLength;
+        // A host that sends past the end it was asked: what came is kept, nothing more is read —
+        // nothing was booked for it. Leaving the loop closes the connection; a host that ends
+        // where it was asked keeps it for the next request, which is why its end is read first.
+        if (past) {
+          await flush();
+          return true;
+        }
         const whole = pendingBytes >= leftOfRequest();
         // Nothing is booked for a read that will not be made.
         const hold = whole ? undefined : allowance?.next();
@@ -406,6 +415,7 @@ export class DownloadTask {
         // Leaving the loop closes the connection: the range it was asked may be longer than
         // what is left to this segment after a split.
         if (due && (await flush())) return true;
+        past = whole;
         await hold?.over(signal);
       }
       await flush();

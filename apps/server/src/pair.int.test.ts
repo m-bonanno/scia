@@ -278,7 +278,7 @@ describe('DownloadManager and a picture and a sound offered apart (docs/adr/0021
     const site = await host({ body: page, contentType: 'text/html' });
     const pictureBytes = Buffer.concat([
       await fixture('picture.mp4'),
-      Buffer.from(boxOf('free', new Uint8Array(5 * MIB))),
+      Buffer.from(boxOf('free', new Uint8Array(15 * MIB))),
     ]);
     const soundBytes = Buffer.concat([
       await fixture('sound.m4a'),
@@ -289,7 +289,8 @@ describe('DownloadManager and a picture and a sound offered apart (docs/adr/0021
     const pageReader = reader(() => ({
       title: 'Sized',
       formats: [
-        format(picture.url, { requestBytes: 2 * MIB }),
+        // Segments of about 2 MiB, each asked in two ranges.
+        format(picture.url, { requestBytes: MIB }),
         format(sound.url, {
           ext: 'm4a',
           vcodec: 'none',
@@ -331,9 +332,11 @@ describe('DownloadManager and a picture and a sound offered apart (docs/adr/0021
         const match = /^bytes=(\d+)-(\d+)$/.exec(range ?? '');
         return match === null ? [] : [Number(match[2]) + 1 - Number(match[1])];
       });
-    expect(picture.ranges.length).toBeGreaterThan(askedBefore);
-    expect(Math.max(...lengths(picture.ranges))).toBeLessThanOrEqual(2 * MIB);
-    expect(Math.max(...lengths(picture.ranges.slice(askedBefore)))).toBeLessThanOrEqual(2 * MIB);
+    const before = lengths(picture.ranges.slice(0, askedBefore)).filter((length) => length > 1);
+    const after = lengths(picture.ranges.slice(askedBefore)).filter((length) => length > 1);
+    expect(before.length).toBeGreaterThan(0);
+    expect(after.length).toBeGreaterThan(8);
+    expect(Math.max(...before, ...after)).toBeLessThanOrEqual(MIB);
     expect(lengths(sound.ranges).length).toBeGreaterThan(4);
     expect(Math.max(...lengths(sound.ranges))).toBeLessThanOrEqual(MIB);
   }, 60_000);

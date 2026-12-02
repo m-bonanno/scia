@@ -223,6 +223,57 @@ describe('DownloadTask against a real HTTP host', () => {
       expect(opened).toBe(7);
     });
 
+    it('asks the next range at once after one that came whole, with no wait of a retry', async () => {
+      const { url } = await host();
+      const delays: number[] = [];
+
+      await task(url, {
+        requestBytes: SIZE,
+        retryDelayMs: (attempt) => {
+          delays.push(attempt);
+          return 1;
+        },
+      }).run(new AbortController().signal);
+
+      expect(Buffer.compare(await readFile(partPath), body)).toBe(0);
+      expect(delays).toEqual([]);
+    });
+
+    it('fails a range its host keeps ending with no byte, after its attempts, as before', async () => {
+      const { url } = await host();
+      // A 206 that ends at once, cleanly: no byte, no error. Answered for good after many asks, so
+      // that a download that asked again without end would complete instead of failing.
+      let opened = 0;
+      const empty: TaskOptions['source'] = {
+        probe: (...asked) => source.probe(...asked),
+        open: (...asked) => {
+          opened += 1;
+          if (opened > 50) return source.open(...asked);
+          const nothing: AsyncIterable<Uint8Array> = {
+            [Symbol.asyncIterator]: () => ({
+              next: () => Promise.resolve({ done: true, value: undefined }),
+            }),
+          };
+          return Promise.resolve(nothing);
+        },
+      };
+
+      const failure = await task(url, {
+        source: empty,
+        connections: 1,
+        segments: [{ start: 0, end: 2 * SIZE, downloaded: 0 }],
+        requestBytes: SIZE,
+      })
+        .run(new AbortController().signal)
+        .then(
+          () => undefined,
+          (error: unknown) => (error instanceof RemoteError ? error.failure : error),
+        );
+
+      expect(failure).toBe(DownloadFailure.Incomplete);
+      expect(opened).toBe(5);
+    });
+
     it('asks a file with no size given one range per segment, as before', async () => {
       const { url, ranges } = await host();
 
@@ -796,6 +847,44 @@ describe('DownloadTask against a real HTTP host', () => {
           ]).flat(),
           `${name} settles`,
         ]);
+      }
+    });
+
+    it('reads one read at most past the end it asked of a host that sends more, and books every other (#421)', async () => {
+      const { url } = await host();
+      const { events, allowance } = ledger();
+      const size = 256 * 1024;
+      // A host that answers each range to the end of the file.
+      const generous: TaskOptions['source'] = {
+        probe: (...asked) => source.probe(...asked),
+        open: (link, headers, range, signal) =>
+          source.open(
+            link,
+            headers,
+            range === null ? null : { start: range.start, end: body.length },
+            signal,
+          ),
+      };
+      const download = task(url, {
+        source: generous,
+        connections: 1,
+        segments: [{ start: 0, end: body.length, downloaded: 0 }],
+        requestBytes: size,
+        allowance,
+      });
+
+      await download.run(new AbortController().signal);
+
+      expect(Buffer.compare(await readFile(partPath), body)).toBe(0);
+      const names = [...new Set(events.map((event) => event.split(' ')[0]))];
+      expect(names.length).toBeGreaterThan(1);
+      for (const name of names) {
+        const own = withoutCounts(events.filter((event) => event.startsWith(`${name} `)));
+        // A read with no booking before it: one at most, past the end the request asked.
+        const unbooked = own.filter(
+          (event, index) => event.endsWith('took') && own[index - 1] !== `${name} waits`,
+        );
+        expect(unbooked.length).toBeLessThanOrEqual(1);
       }
     });
 
