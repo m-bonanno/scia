@@ -10,7 +10,7 @@ body:
 
         **Do not paste private links or links with tokens** (personal download addresses, debrid service keys): name the kind of site or service instead.
 
-        **On Windows, your report can tick a line of the roadmap by itself**: nobody in the team has a Windows computer. For that it needs a screenshot of what you tried, Scia's version and Windows' version.
+        **On Windows, your report can tick a line of [the gate of v1.0.0](https://github.com/m-bonanno/scia/blob/develop/docs/product/roadmap.md#the-gate-of-v100) by itself**: nobody in the team has a Windows computer. For that it needs a screenshot that shows what the line asks for, Scia's version and Windows' version.
   - type: input
     id: version
     attributes:
@@ -69,4 +69,4 @@ body:
     id: screenshot
     attributes:
       label: Screenshot
-      description: Drop a screenshot here of what you tried — the window, the tray, the notification, the installer. On Windows a report needs one to tick a line of the roadmap. Check it shows nothing private.
+      description: Drop a screenshot here of what you tried — the window, the tray, the notification, the installer. On Windows a report needs one, showing what the line asks for, to tick a line of the gate. Check it shows nothing private.

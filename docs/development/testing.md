@@ -139,7 +139,7 @@ The E2E suite runs in CI alone, so an E2E spec's holds are seen failing there, o
 
 ## Proving the real app
 
-What the E2E suite can hold is held there. What it cannot — something the system draws, a timing it cannot set up, a run longer than a CI job — is proven by hand, and the PR body says what ran. **A run on Linux never proves Windows.** The owner has no Windows computer any more (2 December 2026, #447): what only Windows can show is left to be seen in the PR body, and a line of the roadmap is ticked for it by one beta tester's report, with a screenshot, Scia's version and Windows' version ([the roadmap](../product/roadmap.md)'s key). A run by hand:
+What the E2E suite can hold is held there. What it cannot — something the system draws, a timing it cannot set up, a run longer than a CI job — is proven by hand, and the PR body says what ran. **A run on Linux never proves Windows.** The owner has no Windows computer any more (2 December 2026, #447): what is to be seen on Windows is left to be seen in the PR body, and a beta tester's report ticks its line, as [the roadmap](../product/roadmap.md)'s key says. A run by hand:
 
 1. `npm start` — builds everything and launches Electron with `--user-data-dir=.dev-profile --port=47822`.
 2. Do the thing; then read `apps/desktop/.dev-profile/logs/main.log`. A healthy-looking window has hidden a dead subsystem before: **read the log**.
