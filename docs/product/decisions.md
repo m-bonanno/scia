@@ -247,6 +247,9 @@ The owner's decisions on what Scia does and when, by date, each with its issue. 
 - #421, a YouTube video downloading at a fraction of the line's speed, on the cause measured and posted on the issue ([comment on #421](https://github.com/m-bonanno/scia/issues/421#issuecomment-7329544089)):
   - whether asking a page's video in pieces of 10 MiB, as YouTube's own player and yt-dlp do, with the same connection count, is within "Respect the hosts": "Sì, rientra (Consigliato)" — yes, it is: Scia makes the requests the site's own page makes, and solves or hides nothing ([ADR 0030](../adr/0030-a-video-asked-in-the-ranges-its-reader-names.md));
   - the measure of `v1.0.0`'s gate for it: "close to yt-dlp's own" becomes "at least the line's speed that hour": "Sì, cambiala (Consigliato)". In the hour of the probe, yt-dlp alone reached only 5.6 MiB/s.
+- #421, on the review of its PR ([comment on #421](https://github.com/m-bonanno/scia/issues/421#issuecomment-7339337890)):
+  - a fourth exception to the speed limit's rule: a request asked in ranges makes one read after its last byte, to find its end and keep the connection, and a host that sends past the range it was asked has that one read kept, paid for at the request's end: "Aggiungi la quarta (Consigliato)" — added, with its bound, to the rule in `apps/server/CLAUDE.md` ([ADR 0030](../adr/0030-a-video-asked-in-the-ranges-its-reader-names.md), point 3);
+  - a download already running when Scia is updated keeps its source with no request size, and stays as slow as before until its page is read again: "Va bene così (Consigliato)" — nothing more is built for it.
 
 ## Undated in the roadmap
 

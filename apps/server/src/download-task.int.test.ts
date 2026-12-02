@@ -854,6 +854,7 @@ describe('DownloadTask against a real HTTP host', () => {
       const { url } = await host();
       const { events, allowance } = ledger();
       const size = 256 * 1024;
+      const delays: number[] = [];
       // A host that answers each range to the end of the file.
       const generous: TaskOptions['source'] = {
         probe: (...asked) => source.probe(...asked),
@@ -871,11 +872,17 @@ describe('DownloadTask against a real HTTP host', () => {
         segments: [{ start: 0, end: body.length, downloaded: 0 }],
         requestBytes: size,
         allowance,
+        retryDelayMs: (attempt) => {
+          delays.push(attempt);
+          return 1;
+        },
       });
 
       await download.run(new AbortController().signal);
 
       expect(Buffer.compare(await readFile(partPath), body)).toBe(0);
+      // A request that came whole, more with it, is no failure: no wait before the next.
+      expect(delays).toEqual([]);
       const names = [...new Set(events.map((event) => event.split(' ')[0]))];
       expect(names.length).toBeGreaterThan(1);
       for (const name of names) {
