@@ -49,6 +49,10 @@ describe('offeredAs', () => {
       'https://it.pornhub.com/view_video.php?viewkey=64a1b2c3d4e5f',
       'https://www.pornhub.com/view_video.php?viewkey=ph5f1a2b3c4d5e6&pkey=1',
       'https://www.pornhub.com/embed/ph5f1a2b3c4d5e6',
+      // A post, which may be a video, a picture or several (the owner, 2 December 2026, #451).
+      'https://www.instagram.com/p/DxAmpleId01/',
+      'https://www.instagram.com/someone/p/DxAmpleId01/',
+      'https://www.instagram.com/reel/DxAmpleId01/',
     ]) {
       expect(offeredAs(url), url).toBe(Offered.VideoPage);
     }
@@ -77,6 +81,9 @@ describe('offeredAs', () => {
       'https://www.pornhub.com/embed/PH5F1A2B3C4D5E6',
       'https://www.pornhub.com/embed/',
       'https://www.pornhub.com/model/someone/embed/ph5f1a2b3c4d5e6',
+      'https://www.instagram.com/someone/',
+      'https://www.instagram.com/explore/tags/cats/',
+      'https://www.instagram.com/stories/someone/1234567890/',
     ]) {
       expect(offeredAs(url), url).toBeUndefined();
     }

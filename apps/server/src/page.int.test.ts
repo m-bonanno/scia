@@ -128,6 +128,35 @@ describe('DownloadManager and a link that is a page', () => {
     );
   });
 
+  it('downloads the picture of a post into a file named after the post, never its server’s file (#451)', async () => {
+    const site = await host({ body: page, contentType: 'text/html; charset=utf-8' });
+    const photo = randomBytes(MIB + 7);
+    const files = await host({ body: photo, contentType: 'image/jpeg', fileName: 'photo_n.jpg' });
+    const { reader } = aReader(async () => ({
+      title: 'Sunset over the bay',
+      formats: [
+        formatAt(files.url, {
+          ext: 'jpg',
+          vcodec: undefined,
+          acodec: undefined,
+          height: null,
+          headers: { Referer: 'https://www.instagram.com/' },
+        }),
+      ],
+    }));
+    const downloads = await open({ pageReader: reader });
+
+    const [added] = downloads.add({ urls: [site.url] });
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
+
+    expect(await readdir(join(folder.path, 'downloads'))).toEqual(['Sunset over the bay.jpg']);
+    expect(Buffer.compare(await readFile(inDownloads('Sunset over the bay.jpg')), photo)).toBe(0);
+    expect(downloads.find(added!.id).media).toEqual({ ext: 'jpg', height: null });
+    expect(files.asked.every((request) => request.referer === 'https://www.instagram.com/')).toBe(
+      true,
+    );
+  });
+
   // googlevideo holds a range longer than about 11 MiB to about twice the video's bitrate; yt-dlp
   // names the size it asks in (#421).
   it('asks the video in ranges no longer than the request size its reader names, and gets it whole (#421)', async () => {

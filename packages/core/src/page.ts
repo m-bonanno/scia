@@ -65,9 +65,13 @@ export const AUDIO_CONTAINERS = [
 ] as const;
 export type AudioContainer = (typeof AUDIO_CONTAINERS)[number];
 
+// The containers of an image a page's file may be: a post that is a picture (#451).
+export const IMAGE_CONTAINERS = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'avif', 'heic'] as const;
+export type ImageContainer = (typeof IMAGE_CONTAINERS)[number];
+
 // What was taken from a page: the kind of file, and how many lines of picture it has when the
-// site says. The row names it ("MP4 1080p").
+// site says. The row names it ("MP4 1080p", "JPG").
 export interface MediaInfo {
-  readonly ext: VideoContainer;
+  readonly ext: VideoContainer | ImageContainer;
   readonly height: number | null;
 }

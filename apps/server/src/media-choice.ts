@@ -1,5 +1,7 @@
 import {
   type AudioContainer,
+  IMAGE_CONTAINERS,
+  type ImageContainer,
   type MediaInfo,
   PageFailure,
   VIDEO_CONTAINERS,
@@ -14,7 +16,8 @@ export interface PageFormat {
   // and the rest are streams.
   readonly protocol: string;
   // A container of sound only for a format with no picture: the sound of a picture offered apart.
-  readonly ext: VideoContainer | AudioContainer;
+  // A container of an image only for the image of a post (#451), which its reader makes.
+  readonly ext: VideoContainer | AudioContainer | ImageContainer;
   // `none` when the format has no picture, or no sound; undefined when the site does not say.
   readonly vcodec: string | undefined;
   readonly acodec: string | undefined;
@@ -77,6 +80,7 @@ const ONE_FILE = new Set(['http', 'https']);
 // The pieces of an HLS stream, which the engine makes into an mp4 (docs/adr/0010). DASH is not one.
 const HLS = new Set(['m3u8', 'm3u8_native']);
 const VIDEO: ReadonlySet<string> = new Set(VIDEO_CONTAINERS);
+const IMAGE: ReadonlySet<string> = new Set(IMAGE_CONTAINERS);
 
 const kindOf = (format: PageFormat): MediaKind => (HLS.has(format.protocol) ? 'hls' : 'file');
 // A stream becomes an mp4 whatever its pieces are.
@@ -203,6 +207,27 @@ export function chooseMedia(
       kind,
       // A container of a video: isOneVideoWithSound took no other.
       info: { ext: containerOf(best) as VideoContainer, height: best.height },
+    };
+  }
+  // The image of a post (#451): taken only when the page offers nothing but images, never beside
+  // a video. Before the checks below, which would read an image, with no codec named, as a picture
+  // they cannot fetch.
+  if (formats.length > 0 && formats.every((format) => IMAGE.has(format.ext))) {
+    const image = bestOf(
+      formats.filter(
+        (format) => isOneFile(format) && (container === undefined || format.ext === container),
+      ),
+      () => [],
+    );
+    if (image === undefined) {
+      throw new PageError(PageFailure.FormatUnsupported, 'The image is not one Scia can fetch.');
+    }
+    return {
+      url: image.url,
+      headers: image.headers,
+      requestBytes: null,
+      kind: 'file',
+      info: { ext: image.ext as ImageContainer, height: null },
     };
   }
   if (formats.length === 0) {

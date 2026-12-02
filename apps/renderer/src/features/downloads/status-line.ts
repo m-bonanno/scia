@@ -11,13 +11,13 @@ import {
 import { directLinkFailedMessage, linkNotUnlockedMessage, SERVICE_NAME } from '@/lib/messages.ts';
 
 // Said of a link that was a page, when its site's video was not downloaded. Each sentence is
-// true of every cause its code covers: "cannot be played" is a private, removed or country-limited
-// video alike.
+// true of every cause its code covers: "will not show this here" is a private, removed or
+// country-limited video, or a post's picture (#451), alike.
 const PAGE_NOT_DOWNLOADED: Readonly<Record<PageFailure, string>> = {
   [PageFailure.Drm]:
     'The video on this page is protected. Scia does not download protected videos.',
   [PageFailure.VideoUnavailable]:
-    'The site says this video cannot be played. It may be private, removed, or not available in your country.',
+    'The site will not show this here. It may be private, removed, or not available in your country.',
   // A login wall, an age check, a check that asks a person to sign in: Scia signs in to none, and
   // offers no remedy until the person can hand their own session over (#210).
   [PageFailure.SignIn]:
@@ -68,11 +68,11 @@ function siteLinkFailedMessage(status: number | null): string {
   return `The link the site gave for this file no longer works${code}. Try again: Scia asks the site for a new one.`;
 }
 
-// The address a page's site gave for its video does not last: trying again reads the page for a
-// new one (docs/adr/0009-the-video-of-a-page.md, point 6).
+// The address a page's site gave for its video, or a post's picture (#451), does not last: trying
+// again reads the page for a new one (docs/adr/0009-the-video-of-a-page.md, point 6).
 function videoAddressFailedMessage(status: number | null): string {
   const code = status === null ? '' : ` (${String(status)})`;
-  return `The address the site gave for this video no longer works${code}. Try again: Scia reads the page for a new one.`;
+  return `The address the site gave for this file no longer works${code}. Try again: Scia reads the page for a new one.`;
 }
 
 function isPageFailure(failure: DownloadFailure): failure is PageFailure {
