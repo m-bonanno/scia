@@ -1,6 +1,6 @@
 # ADR 0012 — Links taken from the clipboard: main reads, the engine keeps what it knows
 
-- **Status**: accepted; point 4 amended by [ADR 0017](./0017-a-magnet-taken-from-the-clipboard.md); point 3 and its consequence on the three empty reads amended below, "Amendment — the clipboard's formats read before it is called empty" (#134); point 7's "nothing is asked of its host before its Start" amended below for a video's page, "Amendment — the title of a video's page read when it is taken" (#285)
+- **Status**: accepted; point 4 amended by [ADR 0017](./0017-a-magnet-taken-from-the-clipboard.md); point 3 and its consequence on the three empty reads amended below, "Amendment — the clipboard's formats read before it is called empty" (#134); point 7's "nothing is asked of its host before its Start" amended below for a video's page, "Amendment — the title of a video's page read when it is taken" (#285); that amendment's points 3 and 6 amended below, "Amendment — a title given a read's time, and a second try" (#399)
 - **Date**: 2026-11-21
 
 ## Context
@@ -93,3 +93,18 @@ Consequences:
 - An engine with no yt-dlp — under plain Node — reads no title: the row keeps its address. So does a ready row kept from before this amendment.
 - A file host's link stays named by its address: AllDebrid's `link/infos` gives a name without unlocking a link (#285), and that is not decided.
 - The E2E suite cannot read a title: the built app reads pages only with the shipped yt-dlp, which reads only real sites, and a spec reaches none. Specs hold the read against a stand-in for yt-dlp that answers as the shipped build does (`testing/fake-yt-dlp.mjs`); the E2E suite holds the row, from a state that holds a title; a real site's title is seen in the owner's sitting (#89).
+
+## Amendment — a title given a read's time, and a second try (2026-12-02, #399)
+
+On `v1.0.0-beta.57`, installed on Windows, the owner saw a YouTube page's "Ready" row show its link until they pressed Start, and only then its title (#399). On Linux the title came 2 seconds after the copy, with the shipped yt-dlp, and nothing since #285 changed its read. The likely cause, not proven on Windows: the title was given up at 30 seconds and never asked again, while the read for Start has 90. yt-dlp's Windows build unpacks about 30 MB into a new folder at every run, and with an antivirus that scans what it unpacks — worst at the first run of a build the engine has just fetched (ADR 0011) — one run on a person's Windows can take far longer than on Linux or on a CI runner. The owner has no Windows computer any more, so the log of that day cannot be read, and chose to fix the likely cause (2 December 2026): "Correggi il sospetto (Consigliato)" — the title read gets the same time as Start's page read, and a second try.
+
+1. **Its time** (point 3 of #285's amendment): a title is given up at a read's own limit — 90 seconds (`timeoutMs`, `PAGE_READ_LIMIT_MS`) — no longer at 30. Its 64 KiB stay.
+2. **A second try** (point 6 of #285's amendment): a title whose first try fails with what waiting can mend — `PAGE_SITE_BUSY`: a 5xx, a 429, no answer in time — is asked once more, after the engine's first wait before a retry, as the engine retries a busy site everywhere (the team's reading: a retry waits, `apps/server/CLAUDE.md`). Any other failure keeps the address at once, and so does a second. A title stopped for a download's page and read again keeps what its first try met. The second try waits its turn, holds it through its wait, and is ended by a Start, a Remove and the engine's stop as a first is.
+3. **The log** says, on each try that failed, whether another follows (`again`).
+
+Consequences:
+
+- A title can take up to 90 seconds, and twice that with its second try: a row can show its address that long on a computer where yt-dlp is slow to start.
+- One more request to the site for a title whose site was busy or did not answer in time.
+- A build that stops before it runs — its own error, not yt-dlp's `ERROR:` — is no title, as before, and is not tried again.
+- Held by specs, among them a stand-in for yt-dlp whose first run says nothing in its time; not seen on Windows, where the owner's check on an installed Scia stays open (#285's line of the roadmap).

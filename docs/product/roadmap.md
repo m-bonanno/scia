@@ -54,7 +54,7 @@ One sitting, from one checklist — #334, where each line names the issue it com
 - [ ] The mark on a real `.exe` and a document (#33).
 - [ ] A hand in the folder dialog (#40) and on the speed menu (#43).
 - [ ] The update's note seen in a packaged build, and its two captures retaken (#156).
-- [ ] A real site's video, one file and an HLS stream (#89), and the title of a video's page copied, on its "Ready" row (#285).
+- [ ] A real site's video, one file and an HLS stream (#89), and the title of a video's page copied, on its "Ready" row (#285) — on Windows too, where `v1.0.0-beta.57` showed the link until Start (#399).
 - [ ] The Ko-fi page opened from the installed app, at "Support Scia" in Settings (#271).
 - [ ] A real public Bunkr album, and a Bunkr file pasted by itself (#266).
 - [ ] Several rows selected by hand, with the mouse and the keys, and acted on in one press; the list walked with the arrows (#411, #442; #334, "Hands on the controls").

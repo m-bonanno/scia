@@ -663,13 +663,13 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
       );
     });
 
-    it('gives a title thirty seconds when it is told no other time', async () => {
+    it('gives a title the time of a page read, not less (#399)', async () => {
       // Only the adapter's own timers are the spec's: the process, its pipes and the waits of the
       // spec run as they do.
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       try {
         let outcome: unknown = 'reading';
-        const reading = reader({ timeoutMs: 1000 })
+        const reading = reader({ timeoutMs: 90_000 })
           .readTitle('https://site.example/slow', never)
           .then(
             () => 'answered',
@@ -680,8 +680,15 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
           });
         await until(() => existsSync(givenFile));
 
-        vi.advanceTimersByTime(29_999);
-        await until(() => isRunning(given().pid));
+        // Its last two seconds as a reader's grace takes them: a title given up sooner has had the
+        // time to end, and to say so, before the limit.
+        vi.advanceTimersByTime(87_999);
+        for (let step = 0; step < 40; step += 1) {
+          vi.advanceTimersByTime(50);
+          // eslint-disable-next-line scia/no-fixed-sleep -- the case itself: the reader's grace
+          await sleep(100);
+        }
+        expect(isRunning(given().pid)).toBe(true);
         expect(outcome).toBe('reading');
 
         vi.advanceTimersByTime(1);
@@ -699,13 +706,10 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
       }
     }, 20_000);
 
-    it('gives up, and ends, a reader that says nothing in its own time, not the time of a whole read', async () => {
+    it('gives up, and ends, a reader that says nothing in the time of a page read', async () => {
       expect(
         await givenUpAt(300, () =>
-          reader({ timeoutMs: 60_000, titleTimeoutMs: 300 }).readTitle(
-            'https://site.example/slow',
-            never,
-          ),
+          reader({ timeoutMs: 300 }).readTitle('https://site.example/slow', never),
         ),
       ).toBe(PageFailure.SiteBusy);
       expect(isRunning(given().pid)).toBe(false);
