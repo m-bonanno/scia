@@ -84,6 +84,7 @@ describe('offeredAs', () => {
       'https://www.instagram.com/someone/',
       'https://www.instagram.com/explore/tags/cats/',
       'https://www.instagram.com/stories/someone/1234567890/',
+      'https://www.instagram.com/a/b/p/DxAmpleId01/',
     ]) {
       expect(offeredAs(url), url).toBeUndefined();
     }

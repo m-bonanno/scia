@@ -561,10 +561,27 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
       ]);
     });
 
-    it('names a post with no caption after its user', async () => {
-      expect((await reader().read(`${POST}/instagram-picture-uncaptioned/`, never))?.title).toBe(
-        'Post by someone',
-      );
+    it('names a post with no caption after its user, and one with neither by its title', async () => {
+      const titleOf = async (path: string) =>
+        (await reader().read(`${POST}/${path}/`, never))?.title;
+      expect(await titleOf('instagram-picture-uncaptioned')).toBe('Post by someone');
+      expect(await titleOf('instagram-picture-blank')).toBe('Post by someone');
+      expect(await titleOf('instagram-picture-nameless')).toBe('Video by someone');
+    });
+
+    it('names a page of any other site as its site calls it, never by its description', async () => {
+      expect((await reader().read('https://site.example/video/1', never))?.title).toBe('A video');
+    });
+
+    it('takes a picture over http or https only', async () => {
+      expect(
+        (await reader().read(`${POST}/instagram-picture-plain/`, never))?.formats[0],
+      ).toMatchObject({ url: 'http://scontent.example/v/t51/photo_n.jpg', protocol: 'http' });
+      for (const path of ['instagram-picture-data', 'instagram-picture-garbled']) {
+        expect(await failureOf(reader().read(`${POST}/${path}/`, never)), path).toBe(
+          PageFailure.Unreadable,
+        );
+      }
     });
 
     it('reads a video post as a video, named after its caption, and never takes its cover', async () => {
@@ -582,6 +599,11 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
       expect(await failureOf(reader().read(`${POST}/instagram-picture-silent/`, never))).toBe(
         PageFailure.Unreadable,
       );
+      // A video post given without its video, at an address that can only be a video's, a reel's:
+      // never its cover in its place.
+      expect(
+        await failureOf(reader().read('https://www.instagram.com/reel/instagram-picture/', never)),
+      ).toBe(PageFailure.Unreadable);
     });
 
     it('never takes the thumbnail of a page of another site', async () => {

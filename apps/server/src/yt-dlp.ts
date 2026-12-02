@@ -17,7 +17,7 @@ import { z } from 'zod';
 import { describeFailure, type Logger } from './logger.ts';
 import { PageError, type PageFormat, requestBytesOf } from './media-choice.ts';
 import type { PageMedia, PageReader } from './page-reader.ts';
-import { isPostReader, isPostSite } from './post-sites.ts';
+import { isPostReader, isPostSite, isVideoPost } from './post-sites.ts';
 
 // What yt-dlp is always told (docs/adr/0009). It reads one page and prints what it found; it
 // downloads nothing — the engine does. It never guesses a site it has no reader of its own for
@@ -114,6 +114,7 @@ const namingSchema = z.object({
 const infoSchema = formatSchema.partial({ url: true }).extend({
   ...namingSchema.shape,
   _type: z.string().optional(),
+  // An entry that is not an address is none, never a reason to refuse the post.
   thumbnails: z
     .array(z.object({ url: z.string() }).catch({ url: '' }))
     .optional()
@@ -460,7 +461,7 @@ export class YtDlp implements PageReader {
     const given = info.formats ?? (info.url === undefined ? [] : [{ ...info, url: info.url }]);
     // A post with no format, of a site whose post may be a picture: its picture (#451). Never the
     // thumbnail of a page with formats, nor of another site's.
-    if (given.length === 0 && isPostReader(info.extractor_key)) {
+    if (given.length === 0 && isPostReader(info.extractor_key) && !isVideoPost(url)) {
       const image = imageOf(info);
       if (image !== undefined) return { title: nameOf(info), formats: [image] };
     }

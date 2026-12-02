@@ -11,13 +11,13 @@ import {
 import { directLinkFailedMessage, linkNotUnlockedMessage, SERVICE_NAME } from '@/lib/messages.ts';
 
 // Said of a link that was a page, when its site's video was not downloaded. Each sentence is
-// true of every cause its code covers: "will not show this here" is a private, removed or
+// true of every cause its code covers: "does not show this to Scia" is a private, removed or
 // country-limited video, or a post's picture (#451), alike.
 const PAGE_NOT_DOWNLOADED: Readonly<Record<PageFailure, string>> = {
   [PageFailure.Drm]:
     'The video on this page is protected. Scia does not download protected videos.',
   [PageFailure.VideoUnavailable]:
-    'The site will not show this here. It may be private, removed, or not available in your country.',
+    'The site does not show this to Scia. It may be private, removed, or not available in your country.',
   // A login wall, an age check, a check that asks a person to sign in: Scia signs in to none, and
   // offers no remedy until the person can hand their own session over (#210).
   [PageFailure.SignIn]:
@@ -31,9 +31,10 @@ const PAGE_NOT_DOWNLOADED: Readonly<Record<PageFailure, string>> = {
   // in another container, so what Retry takes may have more lines than the pair it replaces.
   [PageFailure.NotJoined]:
     'Scia could not join the picture and sound of the best version of this video. Try again: Scia looks for another version on the page.',
-  // A list of videos, of tracks, of episodes: the sentence names none of them.
+  // A list of videos, of tracks, of episodes, or a post of several pictures and videos whose items
+  // have no link of their own (#208): the sentence names none of them, and no remedy.
   [PageFailure.Playlist]:
-    'This page lists several items, not one video. Add the link of one of them.',
+    'This page holds several items, not one. Scia does not download several from one link yet.',
   // Recording a live stream comes later (#121).
   [PageFailure.Live]: 'This video is a live stream. Scia does not record live streams yet.',
   // Busy, in maintenance, too many requests, or no answer in time: waiting mends all of them.
@@ -70,7 +71,7 @@ function siteLinkFailedMessage(status: number | null): string {
 
 // The address a page's site gave for its video, or a post's picture (#451), does not last: trying
 // again reads the page for a new one (docs/adr/0009-the-video-of-a-page.md, point 6).
-function videoAddressFailedMessage(status: number | null): string {
+function pageAddressFailedMessage(status: number | null): string {
   const code = status === null ? '' : ` (${String(status)})`;
   return `The address the site gave for this file no longer works${code}. Try again: Scia reads the page for a new one.`;
 }
@@ -97,7 +98,7 @@ function failureText(download: Download): string {
     download.failure === DownloadFailure.Incomplete;
   const status = download.failure === DownloadFailure.HttpStatus ? download.failureStatus : null;
   if (atAnAddressGiven && via !== null) return directLinkFailedMessage(status, via);
-  if (atAnAddressGiven && download.media !== null) return videoAddressFailedMessage(status);
+  if (atAnAddressGiven && download.media !== null) return pageAddressFailedMessage(status);
   switch (download.failure) {
     case DownloadFailure.HttpStatus:
       if (download.failureStatus === 404) return 'The file is no longer at this address.';

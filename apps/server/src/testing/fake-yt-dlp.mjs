@@ -86,6 +86,8 @@ const video = {
   _type: 'video',
   id: 'v1',
   title: 'A video',
+  // A description, which names no page of a site but a post's (#451).
+  description: 'What the uploader wrote\nabout it',
   extractor: 'example',
   extractor_key: 'Example',
   formats: [
@@ -137,7 +139,20 @@ const picture = (overrides) => {
 if (url.includes('/instagram-picture-odd')) picture({ thumbnails: thumbnailsOf('photo_n.bmp') });
 else if (url.includes('/instagram-picture-silent'))
   picture({ description: undefined, thumbnails: [] });
-else if (url.includes('/instagram-picture-uncaptioned')) picture({ description: ' \n ' });
+// A post with no caption: Instagram's reader prints no description; with no user either, nothing
+// names it but yt-dlp's title.
+else if (url.includes('/instagram-picture-uncaptioned')) picture({ description: undefined });
+else if (url.includes('/instagram-picture-nameless'))
+  picture({ description: undefined, channel: undefined });
+// A caption of blank lines names nothing.
+else if (url.includes('/instagram-picture-blank')) picture({ description: ' \n ' });
+// Thumbnails whose address is not one Scia fetches, or no address at all; and one over http.
+else if (url.includes('/instagram-picture-data'))
+  picture({ thumbnails: [{ url: 'data:image/jpeg;base64,AAAA', id: '0' }] });
+else if (url.includes('/instagram-picture-garbled'))
+  picture({ thumbnails: [{ url: 'not an address', id: '0' }] });
+else if (url.includes('/instagram-picture-plain'))
+  picture({ thumbnails: [{ url: 'http://scontent.example/v/t51/photo_n.jpg', id: '0' }] });
 else if (url.includes('/instagram-picture')) picture({});
 // A video post: its formats as yt-dlp gave a public reel's, mp4 with no codec named and no height
 // beside DASH pictures in VP9 and a sound; and a cover as thumbnails, which is not the video.

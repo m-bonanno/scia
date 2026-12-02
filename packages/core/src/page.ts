@@ -19,7 +19,7 @@ export const PageFailure = {
   // files it fetched: a layout it does not join, or boxes that do not hold together. The next
   // reading of the page chooses among one files and streams only (#241, docs/adr/0021).
   NotJoined: 'PAGE_NOT_JOINED',
-  // The page lists several items — a playlist, a channel, an album — which Scia does not expand
+  // The page lists several items — a playlist, a channel, an album, a post of several (#208) — which Scia does not expand
   // yet (#8).
   Playlist: 'PAGE_PLAYLIST',
   // The video is a live stream, which Scia does not record yet (#121).

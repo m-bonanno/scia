@@ -63,6 +63,12 @@ describe('chooseMedia', () => {
     expect(chooseMedia([image()], 'jpg').info.ext).toBe('jpg');
     expect(() => chooseMedia([image()], 'mp4')).toThrow(PageError);
     expect(() => chooseMedia([image({ hasDrm: true })])).toThrow(PageError);
+    // Never beside a video Scia cannot fetch either.
+    expect(() => chooseMedia([image(), file({ protocol: 'http_dash_segments' })])).toThrow(
+      PageError,
+    );
+    // Only a page of images alone: an image beside a sound is no post's picture.
+    expect(() => chooseMedia([image(), sound()])).toThrow(PageError);
   });
 
   it('takes the format with the most lines of picture, among those that are one file with sound', () => {

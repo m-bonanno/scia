@@ -45,3 +45,4 @@ For a change to a spec of any layer, a `testing/` folder or `apps/desktop/e2e/`,
 - → Two downloads added together race for the plain file name: a spec does not assume which gets `name.ext` and which `name (1).ext`.
 - → A fake answer in a spec does not end when its request is aborted, as a real one does: a reader waiting on a stream is closed by whoever reads it (`reader.cancel()`), or the spec hangs (#45).
 - → A spec that reads the log for "never the page" names its pages with letters no id can hold: `c7` matched a row's random UUID one run in three (#399). Use letters outside hex (`qx7`), or match a whole address.
+- → A fix written in the checkout the reviewers read and mutate changes what their specs and mutants see under them: a round's counts were of a tree that moved (#452). Write a round's fixes after every role has answered, or in a worktree of its own, and push them as one commit.

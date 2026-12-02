@@ -189,6 +189,16 @@ describe('statusLine', () => {
         }),
       ),
     ).toBe('1,000\u00a0MB · Completed · WEBM');
+    // The picture of a post (#451): its container, with no lines.
+    expect(
+      statusLine(
+        aDownload({
+          status: DownloadStatus.Completed,
+          downloadedBytes: 107 * 1000,
+          media: { ext: 'jpg', height: null },
+        }),
+      ),
+    ).toMatch(/ · Completed · JPG$/);
   });
 
   it('says how far a stream is by its pieces, its size so far and how long is left', () => {
@@ -257,12 +267,12 @@ describe('statusLine', () => {
     [PageFailure.Live, 'This video is a live stream. Scia does not record live streams yet.'],
     [
       PageFailure.VideoUnavailable,
-      'The site will not show this here. It may be private, removed, or not available in your country.',
+      'The site does not show this to Scia. It may be private, removed, or not available in your country.',
     ],
     [PageFailure.FormatUnsupported, 'The site offers this in a form Scia cannot download yet.'],
     [
       PageFailure.Playlist,
-      'This page lists several items, not one video. Add the link of one of them.',
+      'This page holds several items, not one. Scia does not download several from one link yet.',
     ],
     [PageFailure.Unreadable, 'Scia could not read what is on this page.'],
     [
