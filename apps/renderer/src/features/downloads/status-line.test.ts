@@ -189,6 +189,16 @@ describe('statusLine', () => {
         }),
       ),
     ).toBe('1,000\u00a0MB · Completed · WEBM');
+    // The picture of a post (#451): its container, with no lines.
+    expect(
+      statusLine(
+        aDownload({
+          status: DownloadStatus.Completed,
+          downloadedBytes: 107 * 1000,
+          media: { ext: 'jpg', height: null },
+        }),
+      ),
+    ).toMatch(/ · Completed · JPG$/);
   });
 
   it('says how far a stream is by its pieces, its size so far and how long is left', () => {
@@ -233,16 +243,16 @@ describe('statusLine', () => {
     const again = 'Try again: Scia reads the page for a new one.';
 
     expect(failed({ failure: DownloadFailure.HttpStatus, failureStatus: 403 })).toBe(
-      `The address the site gave for this video no longer works (403). ${again}`,
+      `The address the site gave for this file no longer works (403). ${again}`,
     );
     expect(failed({ failure: DownloadFailure.HttpStatus, failureStatus: 404 })).toBe(
-      `The address the site gave for this video no longer works (404). ${again}`,
+      `The address the site gave for this file no longer works (404). ${again}`,
     );
     expect(failed({ failure: DownloadFailure.Network })).toBe(
-      `The address the site gave for this video no longer works. ${again}`,
+      `The address the site gave for this file no longer works. ${again}`,
     );
     expect(failed({ failure: DownloadFailure.Incomplete })).toBe(
-      `The address the site gave for this video no longer works. ${again}`,
+      `The address the site gave for this file no longer works. ${again}`,
     );
     // The disk is the disk, whoever gave the address.
     expect(failed({ failure: DownloadFailure.Disk })).toContain('free space');
@@ -257,12 +267,12 @@ describe('statusLine', () => {
     [PageFailure.Live, 'This video is a live stream. Scia does not record live streams yet.'],
     [
       PageFailure.VideoUnavailable,
-      'The site says this video cannot be played. It may be private, removed, or not available in your country.',
+      'The site does not show this to Scia. It may be private, removed, or not available in your country.',
     ],
     [PageFailure.FormatUnsupported, 'The site offers this in a form Scia cannot download yet.'],
     [
       PageFailure.Playlist,
-      'This page lists several items, not one video. Add the link of one of them.',
+      'This page holds several items, not one. Scia cannot download them from this link yet.',
     ],
     [PageFailure.Unreadable, 'Scia could not read what is on this page.'],
     [

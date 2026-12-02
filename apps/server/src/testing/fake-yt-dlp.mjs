@@ -56,11 +56,18 @@ if (args.includes('--print')) {
     } catch {
       return write(text);
     }
-    const titles =
-      info._type === 'playlist'
-        ? (info.entries ?? []).map((entry) => entry.title)
-        : [info.title ?? 'example video #v1'];
-    return write(titles.map((title) => `${asAscii(title)}\n`).join(''));
+    const entries = info._type === 'playlist' ? (info.entries ?? []) : [info];
+    // `%(.{title,…})j` prints those fields of each as one object; `%(title)j` the title alone.
+    const fields = /^%\(\.\{([\w,]+)\}\)j$/.exec(args[args.indexOf('--print') + 1] ?? '')?.[1];
+    const line = (entry) =>
+      fields === undefined
+        ? asAscii(entry.title ?? 'example video #v1')
+        : `{${fields
+            .split(',')
+            .filter((field) => entry[field] !== undefined)
+            .map((field) => `"${field}": ${asAscii(entry[field])}`)
+            .join(', ')}}`;
+    return write(entries.map((entry) => `${line(entry)}\n`).join(''));
   };
 }
 
@@ -79,6 +86,8 @@ const video = {
   _type: 'video',
   id: 'v1',
   title: 'A video',
+  // A description, which names no page of a site but a post's (#451).
+  description: 'What the uploader wrote\nabout it',
   extractor: 'example',
   extractor_key: 'Example',
   formats: [
@@ -99,7 +108,100 @@ const video = {
   ],
 };
 
-if (url.includes('/video')) process.stdout.write(JSON.stringify(video));
+// A post of Instagram (#451), as the shipped build 2026.11.23 printed one on 2 December 2026, its
+// ids, user, caption and addresses made up. A picture has no format and its picture in every size
+// as thumbnails, smallest first; yt-dlp prints it only when told to ignore that no format was
+// found, and stops otherwise.
+const thumbnailsOf = (name) =>
+  ['s150x150', 's640x640', 'full'].map((size, id) => ({
+    url: `https://scontent.example/v/t51/${name}?stp=dst-jpg_e35_${size}`,
+    id: String(id),
+  }));
+const post = (overrides) => ({
+  _type: 'video',
+  id: 'DxAmpleId01',
+  title: 'Video by someone',
+  description: '\n Sunset over the bay 🌅\nSecond line\n\n#sky',
+  channel: 'someone',
+  extractor: 'Instagram',
+  extractor_key: 'Instagram',
+  http_headers: { Referer: 'https://www.instagram.com/' },
+  formats: [],
+  thumbnails: thumbnailsOf('photo_n.jpg'),
+  ...overrides,
+});
+const toldNoFormats = args.includes('--ignore-no-formats-error');
+const picture = (overrides) => {
+  if (!toldNoFormats) fail('[Instagram] DxAmpleId01: There is no video in this post');
+  process.stdout.write(JSON.stringify(post(overrides)));
+};
+
+if (url.includes('/instagram-picture-odd')) picture({ thumbnails: thumbnailsOf('photo_n.bmp') });
+else if (url.includes('/instagram-picture-silent'))
+  picture({ description: undefined, thumbnails: [] });
+// A post with no caption: Instagram's reader prints no description; with no user either, nothing
+// names it but yt-dlp's title.
+else if (url.includes('/instagram-picture-uncaptioned')) picture({ description: undefined });
+else if (url.includes('/instagram-picture-nameless'))
+  picture({ description: undefined, channel: undefined });
+// A caption of blank lines names nothing.
+else if (url.includes('/instagram-picture-blank')) picture({ description: ' \n ' });
+// Thumbnails whose address is not one Scia fetches, or no address at all; and one over http.
+else if (url.includes('/instagram-picture-data'))
+  picture({ thumbnails: [{ url: 'data:image/jpeg;base64,AAAA', id: '0' }] });
+else if (url.includes('/instagram-picture-garbled'))
+  picture({ thumbnails: [{ url: 'not an address', id: '0' }] });
+else if (url.includes('/instagram-picture-plain'))
+  picture({ thumbnails: [{ url: 'http://scontent.example/v/t51/photo_n.jpg', id: '0' }] });
+else if (url.includes('/instagram-picture')) picture({});
+// A video post: its formats as yt-dlp gave a public reel's, mp4 with no codec named and no height
+// beside DASH pictures in VP9 and a sound; and a cover as thumbnails, which is not the video.
+else if (url.includes('/instagram-video'))
+  process.stdout.write(
+    JSON.stringify(
+      post({
+        description: 'Dancing with the class',
+        formats: [
+          format({
+            format_id: 'dash-a',
+            url: 'https://cdn.example/a.m4a',
+            ext: 'm4a',
+            vcodec: 'none',
+            acodec: 'mp4a.40.5',
+            height: null,
+          }),
+          ...['1', '2', '3'].map((id) =>
+            format({
+              format_id: id,
+              url: `https://cdn.example/${id}.mp4`,
+              vcodec: null,
+              acodec: null,
+              height: null,
+            }),
+          ),
+          format({
+            format_id: 'dash-v',
+            url: 'https://cdn.example/v.mp4',
+            vcodec: 'vp09.00.31.08',
+            acodec: 'none',
+            height: 1280,
+          }),
+        ],
+        thumbnails: thumbnailsOf('cover_n.jpg'),
+      }),
+    ),
+  );
+// A video of another site that gives no format but a thumbnail: its thumbnail is not the video.
+else if (url.includes('/thumbnail-alone'))
+  process.stdout.write(
+    JSON.stringify({
+      _type: 'video',
+      title: 'Empty',
+      formats: [],
+      thumbnails: thumbnailsOf('cover.jpg'),
+    }),
+  );
+else if (url.includes('/video')) process.stdout.write(JSON.stringify(video));
 else if (url.includes('/one-url')) {
   process.stdout.write(
     JSON.stringify({

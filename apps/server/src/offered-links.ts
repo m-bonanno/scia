@@ -41,7 +41,9 @@ const VIDEO_SITES: readonly VideoSite[] = [
   { domain: 'vm.tiktok.com', video: /^\/\w+/ },
   { domain: 'facebook.com', video: /^\/(watch\/?\?(.*&)?v=\d+|[^/]+\/videos\/\d+|reel\/\d+)/ },
   { domain: 'fb.watch', video: /^\/[\w-]+/ },
-  { domain: 'instagram.com', video: /^\/(reels?|tv)\/[\w-]+/ },
+  // A post too, which may be a video, a picture or several, under its user's name or not (the
+  // owner, 2 December 2026, #451).
+  { domain: 'instagram.com', video: /^\/([\w.]+\/)?(p|reels?|tv)\/[\w-]+/ },
   { domain: 'archive.org', video: /^\/details\/[^/?]+/ },
   { domain: 'bilibili.com', video: /^\/video\/\w+/ },
   { domain: 'nicovideo.jp', video: /^\/watch\/\w+/ },

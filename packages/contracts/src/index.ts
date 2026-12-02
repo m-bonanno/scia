@@ -4,6 +4,7 @@ import {
   FileKind,
   ServiceFailure,
   UnlockFailure,
+  IMAGE_CONTAINERS,
   VIDEO_CONTAINERS,
 } from '@scia/core';
 import { z } from 'zod';
@@ -47,10 +48,11 @@ const byteCount = z.number().int().nonnegative();
 
 export const segmentSchema = z.object({ start: byteCount, end: byteCount, downloaded: byteCount });
 
-// The container of a video and its lines of picture, when the site says them.
+// The container of a video, or of the image of a post (#451), and its lines of picture, when the
+// site says them.
 export const mediaSchema = z.object({
   // It ends the name of the file.
-  ext: z.enum(VIDEO_CONTAINERS),
+  ext: z.enum([...VIDEO_CONTAINERS, ...IMAGE_CONTAINERS]),
   height: z.number().int().positive().nullable(),
 });
 

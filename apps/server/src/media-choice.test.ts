@@ -36,7 +36,41 @@ const sound = (overrides: Partial<PageFormat> = {}) =>
     ...overrides,
   });
 
+// An image of a post (#451): the one format a post that is a picture gives.
+const image = (overrides: Partial<PageFormat> = {}) =>
+  file({
+    url: 'https://cdn.example/photo_n.jpg',
+    ext: 'jpg',
+    vcodec: undefined,
+    acodec: undefined,
+    height: null,
+    ...overrides,
+  });
+
 describe('chooseMedia', () => {
+  it('takes the image of a page that offers nothing else, as one file with no lines named (#451)', () => {
+    expect(chooseMedia([image()])).toEqual({
+      url: 'https://cdn.example/photo_n.jpg',
+      headers: {},
+      requestBytes: null,
+      kind: 'file',
+      info: { ext: 'jpg', height: null },
+    });
+  });
+
+  it('never takes an image beside a video, and keeps an image only in the container its name carries', () => {
+    expect(chooseMedia([image(), file()]).info.ext).toBe('mp4');
+    expect(chooseMedia([image()], 'jpg').info.ext).toBe('jpg');
+    expect(() => chooseMedia([image()], 'mp4')).toThrow(PageError);
+    expect(() => chooseMedia([image({ hasDrm: true })])).toThrow(PageError);
+    // Never beside a video Scia cannot fetch either.
+    expect(() => chooseMedia([image(), file({ protocol: 'http_dash_segments' })])).toThrow(
+      PageError,
+    );
+    // Only a page of images alone: an image beside a sound is no post's picture.
+    expect(() => chooseMedia([image(), sound()])).toThrow(PageError);
+  });
+
   it('takes the format with the most lines of picture, among those that are one file with sound', () => {
     const chosen = chooseMedia([
       file({ url: 'https://cdn.example/360.mp4', height: 360 }),

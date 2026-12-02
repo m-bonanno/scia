@@ -3,12 +3,21 @@ import { createHash } from 'node:crypto';
 import { lstat, mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { AUDIO_CONTAINERS, type AudioContainer, PageFailure, titleOfVideo } from '@scia/core';
+import {
+  AUDIO_CONTAINERS,
+  type AudioContainer,
+  IMAGE_CONTAINERS,
+  type ImageContainer,
+  PageFailure,
+  titleOfVideo,
+  VIDEO_CONTAINERS,
+} from '@scia/core';
 import { mediaSchema } from '@scia/contracts';
 import { z } from 'zod';
 import { describeFailure, type Logger } from './logger.ts';
 import { PageError, type PageFormat, requestBytesOf } from './media-choice.ts';
 import type { PageMedia, PageReader } from './page-reader.ts';
+import { isPostReader, isPostSite, isVideoPost } from './post-sites.ts';
 
 // What yt-dlp is always told (docs/adr/0009). It reads one page and prints what it found; it
 // downloads nothing — the engine does. It never guesses a site it has no reader of its own for
@@ -38,6 +47,16 @@ const READ = ['--dump-single-json'] as const;
 // The videos of a list are not read one by one for it: a page that turns out to be a list stays
 // one request.
 const TITLE = ['--print', '%(title)j', '--flat-playlist'] as const;
+// A post of a site whose post may be a picture (#451, `post-sites.ts`), and only such a post: told
+// to give a post with no format, as it gives its picture, and its title read with what names it.
+// Told to every site, the option would turn a refusal into a warning, which is not read.
+const NO_FORMAT_GIVEN = '--ignore-no-formats-error';
+const POST_TITLE = [
+  '--print',
+  '%(.{title,description,channel,extractor_key})j',
+  '--flat-playlist',
+  NO_FORMAT_GIVEN,
+] as const;
 
 // A page's description can be long — a format per quality and per host — but not this long.
 const MOST_OUTPUT_BYTES = 32 * 1024 * 1024;
@@ -83,9 +102,23 @@ const formatSchema = z.object({
     .optional()
     .catch(undefined),
 });
+// What else a post says (#451): the reader that read it, its caption, its user, and its picture in
+// every size as thumbnails, smallest first. What is no text is none.
+const text = z.string().optional().catch(undefined);
+const namingSchema = z.object({
+  title: text,
+  description: text,
+  channel: text,
+  extractor_key: text,
+});
 const infoSchema = formatSchema.partial({ url: true }).extend({
+  ...namingSchema.shape,
   _type: z.string().optional(),
-  title: z.string().optional(),
+  // An entry that is not an address is none, never a reason to refuse the post.
+  thumbnails: z
+    .array(z.object({ url: z.string() }).catch({ url: '' }))
+    .optional()
+    .catch(undefined),
   formats: z.array(formatSchema).optional(),
 });
 type Format = z.infer<typeof formatSchema>;
@@ -115,6 +148,64 @@ function headersOf(given: Readonly<Record<string, string>> | undefined): Record<
 }
 
 const SOUND_CONTAINERS: ReadonlySet<string> = new Set(AUDIO_CONTAINERS);
+// Among yt-dlp's formats, a container of a video only: an image is never taken from them, only
+// from a post's picture (`imageOf`).
+const videoContainer = z.enum(VIDEO_CONTAINERS);
+const imageContainer = z.enum(IMAGE_CONTAINERS);
+
+// The picture of a post with no format, of a site whose post may be one (#451): the last of its
+// thumbnails, which its reader lists smallest first, in a container its address's path names.
+// Undefined when it gives none; a PageError when it is in a container Scia does not know.
+function imageOf(info: z.infer<typeof infoSchema>): PageFormat | undefined {
+  const url = info.thumbnails?.at(-1)?.url;
+  if (url === undefined) return undefined;
+  let address: URL;
+  try {
+    address = new URL(url);
+  } catch {
+    return undefined;
+  }
+  if (address.protocol !== 'https:' && address.protocol !== 'http:') return undefined;
+  const { pathname } = address;
+  const ext = imageContainer.safeParse(pathname.slice(pathname.lastIndexOf('.') + 1).toLowerCase());
+  if (!ext.success) {
+    throw new PageError(
+      PageFailure.FormatUnsupported,
+      'The picture is in a container Scia does not know.',
+    );
+  }
+  return {
+    url,
+    protocol: address.protocol.slice(0, -1),
+    ext: ext.data satisfies ImageContainer,
+    vcodec: undefined,
+    acodec: undefined,
+    height: null,
+    hasDrm: false,
+    headers: headersOf(info.http_headers),
+    bitrate: null,
+    languagePreference: null,
+    requestBytes: null,
+  };
+}
+
+function nameOfPrinted(printed: unknown): string | undefined {
+  const naming = namingSchema.safeParse(printed);
+  return naming.success ? nameOf(naming.data) : undefined;
+}
+
+// What a page is called. A post of a site whose post may be a picture is named after its caption's
+// first line, or its user — its reader calls every post "Video by …", a picture too (#451); any
+// other page as its site calls it.
+function nameOf(info: z.infer<typeof namingSchema>): string | undefined {
+  if (!isPostReader(info.extractor_key)) return info.title;
+  const caption = info.description
+    ?.split(/\r?\n/)
+    .map((line) => line.trim())
+    .find((line) => line !== '');
+  if (caption !== undefined) return caption;
+  return info.channel === undefined ? info.title : `Post by ${info.channel}`;
+}
 
 // No picture: the site says so (`vcodec: none`), or names no codec of picture for a container
 // of sound — yt-dlp gives archive.org's audio items as one mp3 with no codec named.
@@ -130,7 +221,7 @@ function soundContainerOf(format: Format): AudioContainer | undefined {
 }
 
 function toFormat(format: Format): PageFormat | undefined {
-  const ext = mediaSchema.shape.ext.safeParse(format.ext ?? 'mp4').data ?? soundContainerOf(format);
+  const ext = videoContainer.safeParse(format.ext ?? 'mp4').data ?? soundContainerOf(format);
   // Not a container of a video, nor of a sound alone — a document, a program — or none at all.
   if (ext === undefined) return undefined;
   return {
@@ -342,7 +433,7 @@ export class YtDlp implements PageReader {
 
   async read(url: string, signal: AbortSignal): Promise<PageMedia | undefined> {
     const run = await this.#inFolderOfItsOwn(url, signal, {
-      told: READ,
+      told: isPostSite(url) ? [...READ, NO_FORMAT_GIVEN] : READ,
       timeoutMs: this.#options.timeoutMs,
       mostOutputBytes: this.#options.mostOutputBytes ?? MOST_OUTPUT_BYTES,
     });
@@ -368,6 +459,12 @@ export class YtDlp implements PageReader {
       );
     }
     const given = info.formats ?? (info.url === undefined ? [] : [{ ...info, url: info.url }]);
+    // A post with no format, of a site whose post may be a picture: its picture (#451). Never the
+    // thumbnail of a page with formats, nor of another site's.
+    if (given.length === 0 && isPostReader(info.extractor_key) && !isVideoPost(url)) {
+      const image = imageOf(info);
+      if (image !== undefined) return { title: nameOf(info), formats: [image] };
+    }
     if (given.length === 0) {
       throw new PageError(PageFailure.Unreadable, 'The reader found the page and no format.');
     }
@@ -379,14 +476,14 @@ export class YtDlp implements PageReader {
     if (formats.length === 0) {
       throw new PageError(PageFailure.FormatUnsupported, 'No format is in a container Scia knows.');
     }
-    return { title: info.title, formats };
+    return { title: nameOf(info), formats };
   }
 
   // The same request as a read, under the same rules, for one line: the title, made one line of
   // text a row can show (#285).
   async readTitle(url: string, signal: AbortSignal): Promise<string | undefined> {
     const run = await this.#inFolderOfItsOwn(url, signal, {
-      told: TITLE,
+      told: isPostSite(url) ? POST_TITLE : TITLE,
       timeoutMs: this.#options.timeoutMs,
       mostOutputBytes: MOST_TITLE_BYTES,
     });
@@ -400,14 +497,17 @@ export class YtDlp implements PageReader {
     if (line === undefined) return undefined;
     // A line for each video: the page is a list, and its title no one video's.
     if (lines.length > 1) throw new PageError(PageFailure.Playlist, 'The page is not one video.');
-    let title: unknown;
+    let printed: unknown;
     try {
-      title = JSON.parse(line);
+      printed = JSON.parse(line);
     } catch (error) {
       throw new PageError(PageFailure.Unreadable, 'The reader printed no title.', {
         cause: error,
       });
     }
+    // A post's line is what names it (`POST_TITLE`), named as its read names it; any other page's,
+    // its title alone.
+    const title = isPostSite(url) ? nameOfPrinted(printed) : printed;
     if (typeof title !== 'string') {
       throw new PageError(PageFailure.Unreadable, 'The reader printed no title.');
     }

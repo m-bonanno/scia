@@ -1,6 +1,6 @@
 # ADR 0012 — Links taken from the clipboard: main reads, the engine keeps what it knows
 
-- **Status**: accepted; point 4 amended by [ADR 0017](./0017-a-magnet-taken-from-the-clipboard.md); point 3 and its consequence on the three empty reads amended below, "Amendment — the clipboard's formats read before it is called empty" (#134); point 7's "nothing is asked of its host before its Start" amended below for a video's page, "Amendment — the title of a video's page read when it is taken" (#285); that amendment's points 3 and 6 amended below, "Amendment — a title given a read's time, and a second try" (#399)
+- **Status**: accepted; point 4 amended by [ADR 0017](./0017-a-magnet-taken-from-the-clipboard.md); point 3 and its consequence on the three empty reads amended below, "Amendment — the clipboard's formats read before it is called empty" (#134); point 7's "nothing is asked of its host before its Start" amended below for a video's page, "Amendment — the title of a video's page read when it is taken" (#285); that amendment's points 3 and 6 amended below, "Amendment — a title given a read's time, and a second try" (#399); Instagram's posts offered below, "Amendment — an Instagram post copied" (#451)
 - **Date**: 2026-11-21
 
 ## Context
@@ -108,3 +108,7 @@ Consequences:
 - One more request to the site for a title whose site was busy or did not answer in time.
 - A build that stops before it runs — its own error, not yt-dlp's `ERROR:` — is no title, as before, and is not tried again.
 - Held by specs, among them a stand-in for yt-dlp whose first run says nothing in its time; not seen on Windows, where the owner's check on an installed Scia stays open (#285's line of the roadmap).
+
+## Amendment — an Instagram post copied (2026-12-02, #451)
+
+A copied Instagram link was offered only as a reel (`/reel/`, `/reels/`, `/tv/`). The owner decided on 2 December 2026, on #208 ("Sì, anche i post (Consigliato)"; [decisions.md](../product/decisions.md#2-december-2026)), that a copied post (`/p/…`) is offered "Ready" too: a post may be a video, a picture or several (ADR 0009, "Amendment — the picture of a post"). Under its user's name (`/<user>/p/…`) too, as Instagram's own pages write it. Its ready row is named as its read names it — its caption's first line, or "Post by <user>". A profile, a tag or a story is no post, and is not offered.

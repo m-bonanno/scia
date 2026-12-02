@@ -533,6 +533,106 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
     }
   });
 
+  describe('a post of a site whose post may be a picture (#451)', () => {
+    const POST = 'https://www.instagram.com/p';
+
+    it('tells yt-dlp to give a post with no format, and no other page', async () => {
+      await reader().read(`${POST}/instagram-picture/`, never);
+      expect(given().args).toContain('--ignore-no-formats-error');
+      expect(given().args.slice(-2)).toEqual(['--', `${POST}/instagram-picture/`]);
+
+      await reader().read('https://site.example/video/1', never);
+      expect(given().args).not.toContain('--ignore-no-formats-error');
+    });
+
+    it('takes the picture of a post, at its largest, named after its caption’s first line', async () => {
+      const found = await reader().read(`${POST}/instagram-picture/`, never);
+
+      expect(found?.title).toBe('Sunset over the bay 🌅');
+      expect(found?.formats).toEqual([
+        expect.objectContaining({
+          url: 'https://scontent.example/v/t51/photo_n.jpg?stp=dst-jpg_e35_full',
+          protocol: 'https',
+          ext: 'jpg',
+          height: null,
+          hasDrm: false,
+          headers: { Referer: 'https://www.instagram.com/' },
+        }),
+      ]);
+    });
+
+    it('names a post with no caption after its user, and one with neither by its title', async () => {
+      const titleOf = async (path: string) =>
+        (await reader().read(`${POST}/${path}/`, never))?.title;
+      expect(await titleOf('instagram-picture-uncaptioned')).toBe('Post by someone');
+      expect(await titleOf('instagram-picture-blank')).toBe('Post by someone');
+      expect(await titleOf('instagram-picture-nameless')).toBe('Video by someone');
+    });
+
+    it('names a page of any other site as its site calls it, never by its description', async () => {
+      expect((await reader().read('https://site.example/video/1', never))?.title).toBe('A video');
+    });
+
+    it('takes a picture over http or https only', async () => {
+      expect(
+        (await reader().read(`${POST}/instagram-picture-plain/`, never))?.formats[0],
+      ).toMatchObject({ url: 'http://scontent.example/v/t51/photo_n.jpg', protocol: 'http' });
+      for (const path of ['instagram-picture-data', 'instagram-picture-garbled']) {
+        expect(await failureOf(reader().read(`${POST}/${path}/`, never)), path).toBe(
+          PageFailure.Unreadable,
+        );
+      }
+    });
+
+    it('reads a video post as a video, named after its caption, and never takes its cover', async () => {
+      const found = await reader().read(`${POST}/instagram-video/`, never);
+
+      expect(found?.title).toBe('Dancing with the class');
+      expect(found?.formats.map((format) => format.ext)).not.toContain('jpg');
+      expect(found?.formats.map((format) => format.url)).toContain('https://cdn.example/3.mp4');
+    });
+
+    it('says why a post gives no picture it can take', async () => {
+      expect(await failureOf(reader().read(`${POST}/instagram-picture-odd/`, never))).toBe(
+        PageFailure.FormatUnsupported,
+      );
+      expect(await failureOf(reader().read(`${POST}/instagram-picture-silent/`, never))).toBe(
+        PageFailure.Unreadable,
+      );
+      // A video post given without its video, at an address that can only be a video's, a reel's:
+      // never its cover in its place.
+      expect(
+        await failureOf(reader().read('https://www.instagram.com/reel/instagram-picture/', never)),
+      ).toBe(PageFailure.Unreadable);
+    });
+
+    it('never takes the thumbnail of a page of another site', async () => {
+      expect(await failureOf(reader().read('https://site.example/thumbnail-alone', never))).toBe(
+        PageFailure.Unreadable,
+      );
+    });
+
+    it('still says a post shown only to signed-in people is one, told the same', async () => {
+      expect(await failureOf(reader().read(`${POST}/instagram-empty/`, never))).toBe(
+        PageFailure.SignIn,
+      );
+      expect(given().args).toContain('--ignore-no-formats-error');
+    });
+
+    it('names the ready row of a post as its read does', async () => {
+      expect(await reader().readTitle(`${POST}/instagram-picture/`, never)).toBe(
+        'Sunset over the bay 🌅',
+      );
+      expect(given().args).toContain('--ignore-no-formats-error');
+      expect(await reader().readTitle(`${POST}/instagram-picture-uncaptioned/`, never)).toBe(
+        'Post by someone',
+      );
+      expect(await reader().readTitle(`${POST}/instagram-video/`, never)).toBe(
+        'Dancing with the class',
+      );
+    });
+  });
+
   it('tells a site that is busy from a video that cannot be played', async () => {
     // A rate limit is waited out, though its words name a login page.
     for (const path of ['busy', 'too-many', 'instagram-rate']) {

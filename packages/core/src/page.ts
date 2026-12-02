@@ -19,7 +19,7 @@ export const PageFailure = {
   // files it fetched: a layout it does not join, or boxes that do not hold together. The next
   // reading of the page chooses among one files and streams only (#241, docs/adr/0021).
   NotJoined: 'PAGE_NOT_JOINED',
-  // The page lists several items — a playlist, a channel, an album — which Scia does not expand
+  // The page lists several items — a playlist, a channel, an album, a post of several (#208) — which Scia does not expand
   // yet (#8).
   Playlist: 'PAGE_PLAYLIST',
   // The video is a live stream, which Scia does not record yet (#121).
@@ -65,9 +65,13 @@ export const AUDIO_CONTAINERS = [
 ] as const;
 export type AudioContainer = (typeof AUDIO_CONTAINERS)[number];
 
+// The containers of an image a page's file may be: a post that is a picture (#451).
+export const IMAGE_CONTAINERS = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'avif', 'heic'] as const;
+export type ImageContainer = (typeof IMAGE_CONTAINERS)[number];
+
 // What was taken from a page: the kind of file, and how many lines of picture it has when the
-// site says. The row names it ("MP4 1080p").
+// site says. The row names it ("MP4 1080p", "JPG").
 export interface MediaInfo {
-  readonly ext: VideoContainer;
+  readonly ext: VideoContainer | ImageContainer;
   readonly height: number | null;
 }
