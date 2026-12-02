@@ -353,7 +353,52 @@ describe('the title of a video’s page added ready (#285)', () => {
     expect(titles).toHaveLength(1);
   });
 
-  it('keeps the second try of a title stopped for a download’s page and read again (#399)', async () => {
+  it('asks no third time for a title stopped for a download’s page while its second try waits (#399)', async () => {
+    const site = await startRangeServer({
+      body: Buffer.from('<html></html>'),
+      contentType: 'text/html',
+    });
+    servers.push(site);
+    const answers: (() => void)[] = [];
+    const { reader, titles } = aReader(
+      () =>
+        new Promise((done) => {
+          answers.push(() => {
+            done(undefined);
+          });
+        }),
+      { hearsStop: true },
+    );
+    // The first wait outlasts the spec: only a download's page taking the turn ends it.
+    const waits = [60_000];
+    const downloads = await open({
+      pageReader: reader,
+      source: new HttpSource('scia-test'),
+      retryDelayMs: () => waits.shift() ?? 1,
+    });
+    downloads.updateSettings({ maxConcurrentDownloads: 1 });
+    await downloads.offer([pageOf('v1')]);
+    titles[0]?.fail(new PageError(PageFailure.SiteBusy, 'Nothing in time.'));
+    await until(() => logger.lines.some((line) => line.includes('ready_title_not_read')));
+
+    downloads.add({ urls: [site.url] });
+    await until(() => answers.length === 1);
+    answers[0]?.();
+    // Read again once the page's turn is free: this is its second try, and its last.
+    await until(() => titles.length === 2);
+    titles[1]?.fail(new PageError(PageFailure.SiteBusy, 'Nothing in time again.'));
+    await until(
+      () => logger.lines.filter((line) => line.includes('ready_title_not_read')).length === 2,
+    );
+
+    const again = logger.lines
+      .filter((line) => line.includes('ready_title_not_read'))
+      .map((line) => (JSON.parse(line) as { again?: unknown }).again);
+    expect(again).toEqual([true, false]);
+    expect(titles).toHaveLength(2);
+  });
+
+  it('keeps the second try of a title stopped for a download’s page before any try failed (#399)', async () => {
     const site = await startRangeServer({
       body: Buffer.from('<html></html>'),
       contentType: 'text/html',

@@ -104,7 +104,7 @@ On `v1.0.0-beta.57`, installed on Windows, the owner saw a YouTube page's "Ready
 
 Consequences:
 
-- A title can take up to 90 seconds, and twice that with its second try: a row can show its address that long on a computer where yt-dlp is slow to start.
+- A title can take up to 90 seconds, and twice that with its second try: a row can show its address that long on a computer where yt-dlp is slow to start. A title holds one of the queue's turns all that time, so the pages copied after it, beyond the queue's limit, wait behind it and show their address longer still; a download never waits for one.
 - One more request to the site for a title whose site was busy or did not answer in time.
 - A build that stops before it runs — its own error, not yt-dlp's `ERROR:` — is no title, as before, and is not tried again.
 - Held by specs, among them a stand-in for yt-dlp whose first run says nothing in its time; not seen on Windows, where the owner's check on an installed Scia stays open (#285's line of the roadmap).
