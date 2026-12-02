@@ -32,6 +32,10 @@ const fail = (message) => {
   process.stderr.write(`ERROR: ${message}\n`);
   process.exit(1);
 };
+const COOKIES =
+  'Use --cookies-from-browser or --cookies for the authentication. See  https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp  for how to manually pass cookies';
+const YOUTUBE_COOKIES =
+  'Also see  https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies  for tips on effectively exporting YouTube cookies';
 const hang = () => setTimeout(() => undefined, 60_000);
 
 // Asked for the title alone (`--print %(title)j`, #285), it prints what the shipped build prints,
@@ -318,6 +322,67 @@ else if (url.includes('/removed'))
   fail('[Example] v1: Video unavailable. This video has been removed');
 else if (url.includes('/geo'))
   fail('[Example] v1: The uploader has not made this video available in your country');
+// Where a site shows the page only to a signed-in person, or to those it lets in (#208): the
+// readers' own sentences, then the hint `raise_login_required` ends them with. Each says where its
+// words come from: seen in a run of the shipped build 2026.11.23 on 2 December 2026, or read from
+// that version's source, where no page that gives them was at hand.
+// Seen in a run, on a public video of yt-dlp's own tests.
+else if (url.includes('/tiktok-login'))
+  fail(
+    `[TikTok] 7047596209028074758: TikTok is requiring login for access to this content. ${COOKIES}`,
+  );
+// From the source (`extractor/tiktok.py`, statuses 10216 and 10222: a private post or account).
+else if (url.includes('/tiktok-private'))
+  fail(
+    `[TikTok] 7047596209028074758: You do not have permission to view this post. Log into an account that has access. ${COOKIES}`,
+  );
+// From the source (`extractor/tiktok.py`, `isContentClassified`).
+else if (url.includes('/tiktok-classified'))
+  fail(
+    `[TikTok] 7047596209028074758: This post may not be comfortable for some audiences. Log in for access. ${COOKIES}`,
+  );
+// Seen in a run, on a reel Instagram shows only to signed-in adults; its id made up.
+else if (url.includes('/instagram-empty'))
+  fail(
+    `[Instagram] DxAmpleId01: Instagram sent an empty media response. Check if this post is accessible in your browser without being logged-in. If it is not, then use --cookies-from-browser or --cookies for the authentication. See  https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp  for how to manually pass cookies. Otherwise, if the post is accessible in browser without being logged-in, please report this issue on  https://github.com/yt-dlp/yt-dlp/issues?q= , filling out the appropriate issue template. Confirm you are on the latest version using  yt-dlp -U`,
+  );
+// From the source (`extractor/instagram.py`: a private account's post).
+else if (url.includes('/instagram-followers'))
+  fail(
+    `[Instagram] DxAmpleId01: This content is only available for registered users who follow this account. ${COOKIES}`,
+  );
+// From the source (`extractor/instagram.py`, "Restricted Video"): the words after the colon are
+// Instagram's own title and description, which yt-dlp passes on, and were not seen.
+else if (url.includes('/instagram-restricted'))
+  fail(
+    `[Instagram] DxAmpleId01: Restricted Video: You must be 18 years old or over to see this video. ${COOKIES}`,
+  );
+// From the source (`extractor/instagram.py`, a redirect to the login page).
+else if (url.includes('/instagram-rate'))
+  fail(
+    `[Instagram] DxAmpleId01: The webpage request was redirected to the login page. You have exceeded the rate-limit for accessing posts anonymously. ${COOKIES}`,
+  );
+// Seen in a run, on an age-restricted video of yt-dlp's own tests.
+else if (url.includes('/youtube-age'))
+  fail(
+    `[youtube] v1: Sign in to confirm your age. This video may be inappropriate for some users. ${COOKIES}. ${YOUTUBE_COOKIES}`,
+  );
+// YouTube's words to CI's runners (#399), ended as the source ends YouTube's reasons
+// (`extractor/youtube/_video.py`, with `_youtube_login_hint` of `extractor/youtube/_base.py`).
+else if (url.includes('/youtube-bot'))
+  fail(`[youtube] v1: Sign in to confirm you're not a bot. ${COOKIES}. ${YOUTUBE_COOKIES}`);
+// YouTube's words of a private video (`/private` above), ended as the source ends its reasons
+// (`extractor/youtube/_video.py`, with `_youtube_login_hint` of `extractor/youtube/_base.py`).
+else if (url.includes('/youtube-private'))
+  fail(
+    `[youtube] v1: Private video. Sign in if you have been granted access to this video. ${COOKIES}. ${YOUTUBE_COOKIES}`,
+  );
+// From the source (`extractor/common.py`): a reader that takes a password ends its default
+// sentence with another hint.
+else if (url.includes('/password-site'))
+  fail(
+    '[Example] v1: This video is only available for registered users. Use --cookies, --cookies-from-browser, --username and --password, --netrc-cmd, or --netrc (example) to provide account credentials. See  https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp  for how to manually pass cookies',
+  );
 else if (url.includes('/busy'))
   fail(
     '[Example] v1: Unable to download webpage: HTTP Error 503: Service Unavailable (caused by <HTTPError 503: Service Unavailable>)',

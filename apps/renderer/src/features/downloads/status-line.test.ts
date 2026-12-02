@@ -259,15 +259,16 @@ describe('statusLine', () => {
       PageFailure.VideoUnavailable,
       'The site says this video cannot be played. It may be private, removed, or not available in your country.',
     ],
-    [
-      PageFailure.FormatUnsupported,
-      'The site offers this video in a form Scia cannot download yet.',
-    ],
+    [PageFailure.FormatUnsupported, 'The site offers this in a form Scia cannot download yet.'],
     [
       PageFailure.Playlist,
       'This page lists several items, not one video. Add the link of one of them.',
     ],
-    [PageFailure.Unreadable, 'Scia could not read the video on this page.'],
+    [PageFailure.Unreadable, 'Scia could not read what is on this page.'],
+    [
+      PageFailure.SignIn,
+      'The site shows this only to people signed in to it. Scia does not sign in.',
+    ],
     [
       PageFailure.NotJoined,
       'Scia could not join the picture and sound of the best version of this video. Try again: Scia looks for another version on the page.',

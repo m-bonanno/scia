@@ -490,7 +490,15 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
 
   it('says why a video of a site it knows is not downloaded', async () => {
     expect(await failureOf(reader().read('https://site.example/drm', never))).toBe(PageFailure.Drm);
-    for (const path of ['private', 'removed', 'geo']) {
+    // Private before signed in: a private video or account is not shown by signing in alone.
+    for (const path of [
+      'private',
+      'youtube-private',
+      'tiktok-private',
+      'instagram-followers',
+      'removed',
+      'geo',
+    ]) {
       expect(await failureOf(reader().read(`https://site.example/${path}`, never)), path).toBe(
         PageFailure.VideoUnavailable,
       );
@@ -509,8 +517,25 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
     );
   });
 
+  it('says so of a page its site shows only to a signed-in person (#208)', async () => {
+    for (const path of [
+      'tiktok-login',
+      'tiktok-classified',
+      'instagram-empty',
+      'instagram-restricted',
+      'youtube-age',
+      'youtube-bot',
+      'password-site',
+    ]) {
+      expect(await failureOf(reader().read(`https://site.example/${path}`, never)), path).toBe(
+        PageFailure.SignIn,
+      );
+    }
+  });
+
   it('tells a site that is busy from a video that cannot be played', async () => {
-    for (const path of ['busy', 'too-many']) {
+    // A rate limit is waited out, though its words name a login page.
+    for (const path of ['busy', 'too-many', 'instagram-rate']) {
       expect(await failureOf(reader().read(`https://site.example/${path}`, never)), path).toBe(
         PageFailure.SiteBusy,
       );
@@ -654,6 +679,9 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
     it('says why a site would not give the title', async () => {
       expect(await failureOf(reader().readTitle('https://site.example/private', never))).toBe(
         PageFailure.VideoUnavailable,
+      );
+      expect(await failureOf(reader().readTitle('https://site.example/tiktok-login', never))).toBe(
+        PageFailure.SignIn,
       );
       expect(await failureOf(reader().readTitle('https://site.example/garbage', never))).toBe(
         PageFailure.Unreadable,

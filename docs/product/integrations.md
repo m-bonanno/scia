@@ -44,9 +44,11 @@ What it adds: the video a page plays, on the sites yt-dlp has a reader of its ow
 
 And the title of a video's page taken from the clipboard, read the moment it is taken, for that title alone, so that its "Ready" row names the video instead of its address: the same request a Start would make, before any Start and also for a video the person never starts, and once more when the site was busy or did not answer in time ([ADR 0012](../adr/0012-links-taken-from-the-clipboard.md), amended by #285 and #399).
 
+A page the site shows only to a signed-in person — a login wall, an age check, a check that asks a person to sign in — fails with a sentence that says so, and Scia signs in to none of them; a rate limit reads as a busy site (#208). The person's own session is #210.
+
 No ffmpeg. yt-dlp is kept up to date by Scia from its signed releases.
 
-ADRs: [0009](../adr/0009-the-video-of-a-page.md), [0010](../adr/0010-a-stream-made-into-an-mp4-inside-scia.md), [0011](../adr/0011-yt-dlp-kept-up-to-date.md), [0021](../adr/0021-picture-and-sound-joined-into-one-mp4.md), [0012](../adr/0012-links-taken-from-the-clipboard.md), [0030](../adr/0030-a-video-asked-in-the-ranges-its-reader-names.md). Issues: #89, #97, #98, #99, #100, #241, #285, #399, #421.
+ADRs: [0009](../adr/0009-the-video-of-a-page.md), [0010](../adr/0010-a-stream-made-into-an-mp4-inside-scia.md), [0011](../adr/0011-yt-dlp-kept-up-to-date.md), [0021](../adr/0021-picture-and-sound-joined-into-one-mp4.md), [0012](../adr/0012-links-taken-from-the-clipboard.md), [0030](../adr/0030-a-video-asked-in-the-ranges-its-reader-names.md). Issues: #89, #97, #98, #99, #100, #241, #208, #285, #399, #421.
 
 **State:**
 
@@ -55,6 +57,8 @@ ADRs: [0009](../adr/0009-the-video-of-a-page.md), [0010](../adr/0010-a-stream-ma
 - **The update of yt-dlp** (#100): seen in the real app against a local host that publishes a release again under a newer name. A real new release taken from GitHub is not seen.
 - **A video asked in the ranges its reader names** (#421, [ADR 0030](../adr/0030-a-video-asked-in-the-ranges-its-reader-names.md)): held by specs against local hosts, and seen on a real YouTube video on Linux, by the engine run under Node: 55–68 MiB/s on a line of 50–58 MiB/s, where it got 17.1 MiB/s before. Windows and the packaged app are not seen.
 - **The title of a ready row** (#285): held by specs against a stand-in for yt-dlp, and the row by CI's E2E suite on the built app, from a state that holds a title. How the shipped build prints a title was seen in a run of it on a page's description saved as a file, with nothing asked of the network. A real YouTube title was seen on Linux, read by the engine under Node 2 s after it was offered (#399). On Windows the owner saw the address until Start; the title now has a read's time and a second try (#399), not seen on Windows.
+- **TikTok** (#208): from Italy every video page asks a visitor with no session to sign in, in yt-dlp 2026.11.23 and in a browser alike (measured 2 December 2026); the row says so, held by specs on yt-dlp's words. TikTok's embed player is not read in place of the page (the owner's decision, [decisions.md](./decisions.md#2-december-2026)); yt-dlp does not read TikTok's picture posts. A session is #210.
+- **Instagram** (#208): a public video post read by yt-dlp 2026.11.23 with Scia's options (2 December 2026); its download is proven by #208's next PR, the picture post's, and carousels by the one after. A post Instagram shows only to signed-in people says so, held by specs on yt-dlp's words; yt-dlp gives the same empty answer when its reader of Instagram breaks on a public post, which then reads as a sign-in too until yt-dlp is mended. A private account's post says it cannot be played. A session is #210.
 
 ### Bunkr's albums (Scia's own)
 
