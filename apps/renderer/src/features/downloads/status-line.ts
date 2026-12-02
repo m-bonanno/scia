@@ -11,16 +11,20 @@ import {
 import { directLinkFailedMessage, linkNotUnlockedMessage, SERVICE_NAME } from '@/lib/messages.ts';
 
 // Said of a link that was a page, when its site's video was not downloaded. Each sentence is
-// true of every cause its code covers: "cannot be played" is a private, removed, sign-in or
+// true of every cause its code covers: "cannot be played" is a private, removed or
 // country-limited video alike.
 const PAGE_NOT_DOWNLOADED: Readonly<Record<PageFailure, string>> = {
   [PageFailure.Drm]:
     'The video on this page is protected. Scia does not download protected videos.',
   [PageFailure.VideoUnavailable]:
     'The site says this video cannot be played. It may be private, removed, or not available in your country.',
+  // A login wall, an age check, a check that asks a person to sign in: Scia signs in to none, and
+  // offers no remedy until the person can hand their own session over (#210).
+  [PageFailure.SignIn]:
+    'The site shows this only to people signed in to it. Scia does not sign in.',
   // DASH, picture and sound apart in a form Scia does not join (docs/adr/0021), or a stream that
   // changes partway — the page may offer another form beside it: the sentence is true of all.
-  [PageFailure.FormatUnsupported]: 'The site offers this video in a form Scia cannot download yet.',
+  [PageFailure.FormatUnsupported]: 'The site offers this in a form Scia cannot download yet.',
   // Any refusal of the join — a layout Scia does not join, boxes that do not hold together — and
   // whether or not the page offers another version: Retry looks, and says what it finds (#241).
   // "Best version", not "best quality": best by Scia's rank, where an mp4 stands above more lines
@@ -36,7 +40,7 @@ const PAGE_NOT_DOWNLOADED: Readonly<Record<PageFailure, string>> = {
   [PageFailure.SiteBusy]: 'The site did not answer properly. Try again later.',
   // An error Scia does not know, a reader that could not start or said nothing it understands:
   // none is mended by waiting, so no remedy is offered.
-  [PageFailure.Unreadable]: 'Scia could not read the video on this page.',
+  [PageFailure.Unreadable]: 'Scia could not read what is on this page.',
 };
 
 // Said of an album of a file host, and of one of its files' pages (docs/adr/0024): each sentence

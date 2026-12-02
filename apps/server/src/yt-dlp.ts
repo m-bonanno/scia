@@ -154,15 +154,21 @@ function toFormat(format: Format): PageFormat | undefined {
 // contract.
 const NOT_A_KNOWN_SITE = /No suitable extractor found|Unsupported URL/i;
 // Before the rest: "HTTP Error 503: Service Unavailable" is a site in maintenance, not a video
-// that cannot be played.
-const BUSY = /HTTP Error (5\d\d|429)|timed out|temporarily unavailable|try again later/i;
+// that cannot be played; and Instagram's rate limit, though it names a login page, is waited out.
+const BUSY =
+  /HTTP Error (5\d\d|429)|timed out|temporarily unavailable|try again later|rate.?limit/i;
 // A page of a site it knows that plays no video — a book, an image, a collection — said in
 // yt-dlp's own words, seen from its 2026.10.26 build: archive.org's reader, and its own when a
 // site gives no format. Such a page is fetched as it stands, as before yt-dlp read pages (#89).
 const NO_VIDEO = /opening play-av tag not found|No video formats found/i;
 const PROTECTED = /\bDRM\b/i;
+// Before the words of a sign-in: "Private video. Sign in if you have been granted access" is a
+// private video, which signing in alone does not show.
 const UNAVAILABLE =
-  /unavailable|not available|private video|has been removed|sign in|log ?in|login required|members only|geo.?restrict|in your country/i;
+  /unavailable|not available|private video|has been removed|members only|geo.?restrict|in your country/i;
+// A site that shows the page only to a signed-in person (#208): its readers' words, and the hint
+// yt-dlp ends them with — for the authentication, or for account credentials.
+const SIGN_IN = /sign in|log ?in|logged.?in|for the authentication|account credentials/i;
 
 function refusalOf(stderr: string): PageError | undefined {
   const errors = stderr
@@ -174,6 +180,9 @@ function refusalOf(stderr: string): PageError | undefined {
   if (PROTECTED.test(errors)) return new PageError(PageFailure.Drm, 'The video is protected.');
   if (UNAVAILABLE.test(errors)) {
     return new PageError(PageFailure.VideoUnavailable, 'The site says the video cannot be played.');
+  }
+  if (SIGN_IN.test(errors)) {
+    return new PageError(PageFailure.SignIn, 'The site shows the page only to a signed-in person.');
   }
   // An error no rule knows, or not one line of yt-dlp's own: never taken for a page with no
   // video, which would save a site's HTML where its video was asked for.
