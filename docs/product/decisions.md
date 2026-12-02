@@ -250,6 +250,7 @@ The owner's decisions on what Scia does and when, by date, each with its issue. 
 - #421, on the review of its PR ([comment on #421](https://github.com/m-bonanno/scia/issues/421#issuecomment-7339337890)):
   - a fourth exception to the speed limit's rule: a request asked in ranges makes one read after its last byte, to find its end and keep the connection, and a host that sends past the range it was asked has that one read kept, paid for at the request's end: "Aggiungi la quarta (Consigliato)" — added, with its bound, to the rule in `apps/server/CLAUDE.md` ([ADR 0030](../adr/0030-a-video-asked-in-the-ranges-its-reader-names.md), point 3);
   - a download already running when Scia is updated keeps its source with no request size, and stays as slow as before until its page is read again: "Va bene così (Consigliato)" — nothing more is built for it.
+- #423, the desktop stuttering while a large album downloaded, not reproduced on a local copy of its shape, with the owner watching a run of #412's build and one of `develop` ([comment on #423](https://github.com/m-bonanno/scia/issues/423#issuecomment-7339879534)): "Chiudi (Consigliato)" — closed as not reproduced, out of `v1.0.0`'s gate, and reopened with a recording if it shows again.
 
 ## Undated in the roadmap
 
