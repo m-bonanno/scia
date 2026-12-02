@@ -16,7 +16,7 @@ import { mediaSchema } from '@scia/contracts';
 import { z } from 'zod';
 import { describeFailure, type Logger } from './logger.ts';
 import { PageError, type PageFormat, requestBytesOf } from './media-choice.ts';
-import type { PageMedia, PageReader } from './page-reader.ts';
+import type { PageMedia, PagePost, PageReader, PostItem } from './page-reader.ts';
 import { isPostReader, isPostSite, isVideoPost } from './post-sites.ts';
 
 // What yt-dlp is always told (docs/adr/0009). It reads one page and prints what it found; it
@@ -51,9 +51,13 @@ const TITLE = ['--print', '%(title)j', '--flat-playlist'] as const;
 // to give a post with no format, as it gives its picture, and its title read with what names it.
 // Told to every site, the option would turn a refusal into a warning, which is not read.
 const NO_FORMAT_GIVEN = '--ignore-no-formats-error';
+// A post of several items prints a line for each, then one of its own, last (#208).
+const POST_NAMING = '%(.{title,description,channel,extractor_key,_type})j';
 const POST_TITLE = [
   '--print',
-  '%(.{title,description,channel,extractor_key})j',
+  POST_NAMING,
+  '--print',
+  `playlist:${POST_NAMING}`,
   '--flat-playlist',
   NO_FORMAT_GIVEN,
 ] as const;
@@ -110,10 +114,14 @@ const namingSchema = z.object({
   description: text,
   channel: text,
   extractor_key: text,
+  _type: text,
 });
 const infoSchema = formatSchema.partial({ url: true }).extend({
   ...namingSchema.shape,
-  _type: z.string().optional(),
+  // Of an item of a post of several (#208): its own id, and its place in the post.
+  id: text,
+  playlist_index: z.unknown().optional(),
+  entries: z.array(z.unknown()).optional().catch(undefined),
   // An entry that is not an address is none, never a reason to refuse the post.
   thumbnails: z
     .array(z.object({ url: z.string() }).catch({ url: '' }))
@@ -187,6 +195,60 @@ function imageOf(info: z.infer<typeof infoSchema>): PageFormat | undefined {
     languagePreference: null,
     requestBytes: null,
   };
+}
+
+type Info = z.infer<typeof infoSchema>;
+
+// The video of one page, or one item of a post, as yt-dlp described it, named `title`. Undefined
+// for a page that plays no video, fetched as it stands; a PageError says why it cannot be taken.
+function mediaOf(info: Info, url: string, title: string | undefined): PageMedia | undefined {
+  const given = info.formats ?? (info.url === undefined ? [] : [{ ...info, url: info.url }]);
+  // A post with no format, of a site whose post may be a picture: its picture (#451). Never the
+  // thumbnail of a page with formats, nor of another site's.
+  if (given.length === 0 && isPostReader(info.extractor_key) && !isVideoPost(url)) {
+    const image = imageOf(info);
+    if (image !== undefined) return { title, formats: [image] };
+  }
+  if (given.length === 0) {
+    throw new PageError(PageFailure.Unreadable, 'The reader found the page and no format.');
+  }
+  // Sound alone in every format — an album, an audio book: a page that plays no video, fetched as
+  // it stands. Read from what yt-dlp gave, before the containers Scia lists are kept: a video in a
+  // container it does not list is not a page with no video.
+  if (given.every(isSoundAlone)) return undefined;
+  const formats = given.map(toFormat).filter((format) => format !== undefined);
+  if (formats.length === 0) {
+    throw new PageError(PageFailure.FormatUnsupported, 'No format is in a container Scia knows.');
+  }
+  return { title, formats };
+}
+
+// A post of several items (#208), named after the post. Each item is known by its id and its
+// place, and read as a post of one is; one that cannot be taken says why, and fails alone.
+function postOf(info: Info, url: string): PagePost {
+  const title = nameOf(info);
+  const items = (info.entries ?? []).map((entry, at): PostItem => {
+    const read = infoSchema.safeParse(entry);
+    const place = read.data?.playlist_index;
+    const known = {
+      place: Number.isSafeInteger(place) && (place as number) > 0 ? (place as number) : at + 1,
+      id: read.data?.id ?? String(at + 1),
+    };
+    if (!read.success) return { ...known, failure: PageFailure.Unreadable };
+    try {
+      const media = mediaOf(read.data, url, title);
+      return media === undefined
+        ? { ...known, failure: PageFailure.Unreadable }
+        : { ...known, media };
+    } catch (error) {
+      if (error instanceof PageError) return { ...known, failure: error.failure };
+      throw error;
+    }
+  });
+  if (items.length === 0) {
+    throw new PageError(PageFailure.Unreadable, 'The reader found the post and no item.');
+  }
+  return { title, items };
 }
 
 function nameOfPrinted(printed: unknown): string | undefined {
@@ -431,7 +493,7 @@ export class YtDlp implements PageReader {
     return new YtDlp(options);
   }
 
-  async read(url: string, signal: AbortSignal): Promise<PageMedia | undefined> {
+  async read(url: string, signal: AbortSignal): Promise<PageMedia | PagePost | undefined> {
     const run = await this.#inFolderOfItsOwn(url, signal, {
       told: isPostSite(url) ? [...READ, NO_FORMAT_GIVEN] : READ,
       timeoutMs: this.#options.timeoutMs,
@@ -452,31 +514,16 @@ export class YtDlp implements PageReader {
         { cause: error },
       );
     }
+    // A post of several items, of a site whose post may be one (#208): its items, each read as a
+    // post of one is. Any other list is not one video.
+    if (info._type === 'playlist' && isPostReader(info.extractor_key)) return postOf(info, url);
     if (info._type !== undefined && info._type !== 'video') {
       throw new PageError(
         info._type === 'playlist' ? PageFailure.Playlist : PageFailure.Unreadable,
         'The page is not one video.',
       );
     }
-    const given = info.formats ?? (info.url === undefined ? [] : [{ ...info, url: info.url }]);
-    // A post with no format, of a site whose post may be a picture: its picture (#451). Never the
-    // thumbnail of a page with formats, nor of another site's.
-    if (given.length === 0 && isPostReader(info.extractor_key) && !isVideoPost(url)) {
-      const image = imageOf(info);
-      if (image !== undefined) return { title: nameOf(info), formats: [image] };
-    }
-    if (given.length === 0) {
-      throw new PageError(PageFailure.Unreadable, 'The reader found the page and no format.');
-    }
-    // Sound alone in every format — an album, an audio book: a page that plays no video, fetched
-    // as it stands. Read from what yt-dlp gave, before the containers Scia lists are kept: a video
-    // in a container it does not list is not a page with no video.
-    if (given.every(isSoundAlone)) return undefined;
-    const formats = given.map(toFormat).filter((format) => format !== undefined);
-    if (formats.length === 0) {
-      throw new PageError(PageFailure.FormatUnsupported, 'No format is in a container Scia knows.');
-    }
-    return { title: nameOf(info), formats };
+    return mediaOf(info, url, nameOf(info));
   }
 
   // The same request as a read, under the same rules, for one line: the title, made one line of
@@ -493,10 +540,14 @@ export class YtDlp implements PageReader {
       throw refusal;
     }
     const lines = run.stdout.split(/\r?\n/).filter((line) => line !== '');
-    const [line] = lines;
+    // A post of several items is named by its own line, the last (`POST_TITLE`).
+    const post = isPostSite(url) && lines.length > 1 ? lines.at(-1) : undefined;
+    const [line] = post === undefined ? lines : [post];
     if (line === undefined) return undefined;
     // A line for each video: the page is a list, and its title no one video's.
-    if (lines.length > 1) throw new PageError(PageFailure.Playlist, 'The page is not one video.');
+    if (post === undefined && lines.length > 1) {
+      throw new PageError(PageFailure.Playlist, 'The page is not one video.');
+    }
     let printed: unknown;
     try {
       printed = JSON.parse(line);
@@ -506,7 +557,10 @@ export class YtDlp implements PageReader {
       });
     }
     // A post's line is what names it (`POST_TITLE`), named as its read names it; any other page's,
-    // its title alone.
+    // its title alone. A last line that is not the post's own leaves a list no one video.
+    if (post !== undefined && namingSchema.safeParse(printed).data?._type !== 'playlist') {
+      throw new PageError(PageFailure.Playlist, 'The page is not one video.');
+    }
     const title = isPostSite(url) ? nameOfPrinted(printed) : printed;
     if (typeof title !== 'string') {
       throw new PageError(PageFailure.Unreadable, 'The reader printed no title.');

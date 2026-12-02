@@ -721,6 +721,7 @@ describe('DownloadManager', () => {
       timeline: null,
       nameKept: false,
       group,
+      postItem: null,
       createdAt: '2026-11-30T10:00:00.000Z',
       completedAt: '2026-11-30T10:01:00.000Z',
     });
@@ -1354,6 +1355,7 @@ describe('DownloadManager', () => {
         timeline: null,
         nameKept: false,
         group: 'course',
+        postItem: null,
         createdAt: '2026-11-30T10:00:00.000Z',
         completedAt: null,
         ...patch,

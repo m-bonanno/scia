@@ -1,6 +1,6 @@
 # ADR 0009 — The video of a page is found by yt-dlp and downloaded by the engine
 
-- **Status**: accepted; its plan for pieces 2 and 3 — a shipped ffmpeg — superseded by [ADR 0010](./0010-a-stream-made-into-an-mp4-inside-scia.md) and [ADR 0021](./0021-picture-and-sound-joined-into-one-mp4.md); points 3, 3a, 4, 6 and 7 amended for the picture of a post below, "Amendment — the picture of a post" (#451)
+- **Status**: accepted; its plan for pieces 2 and 3 — a shipped ffmpeg — superseded by [ADR 0010](./0010-a-stream-made-into-an-mp4-inside-scia.md) and [ADR 0021](./0021-picture-and-sound-joined-into-one-mp4.md); points 3, 3a, 4, 6 and 7 amended for the picture of a post below, "Amendment — the picture of a post" (#451); point 3's "one video, never a whole list" amended for a post of several items below, "Amendment — a post of several items" (#208)
 - **Date**: 2026-11-20
 
 ## Context
@@ -97,4 +97,19 @@ Consequences:
 - A page of Instagram is read with one option more; held by specs that the option is there for it and nowhere else, and that each of #450's refusals of Instagram still says what it said.
 - A picture's address expires as a video's does: a retry reads the post again.
 - Instagram's answer to a visitor with no session does not say whether a post is a picture or a video. Seen on 2 December 2026, a picture post and a video post alike came with no `duration`. So a post at `/p/…` that is a video, given without its video, would download its cover as the post, named after it: none was seen; the product manager accepted it on #452's review; a reel's address is never taken so.
-- A carousel of several items is still `PAGE_PLAYLIST` until #208's third PR.
+- A carousel of several items is still `PAGE_PLAYLIST` until #208's third PR (below, "Amendment — a post of several items").
+
+## Amendment — a post of several items (2026-12-02, #208)
+
+An Instagram post can hold several pictures and videos, a carousel. yt-dlp's reader of it prints such a post as a list (`_type: playlist`), even when told `--no-playlist`: one entry per item, each with its own id, its place (`playlist_index`) and its formats or its picture, none with an address of its own — every entry's page is the post's. The owner asked that a post download what it shows (#208), and its plan asked for every item. The team's, on that plan, which the owning session approved on 2 December 2026.
+
+1. **What is one video** (point 3): a list of a site of `POST_SITES` read by that site's reader is a post of several items. Any other list stays `PAGE_PLAYLIST`, whose sentence says the page holds several items, not one, and that Scia cannot download them from that link yet.
+2. **Its items** (`PagePost`, `postOf` in the adapter): each item is read as a post of one is — its video's formats, or its picture (the amendment before this one) — and keeps its id and its place. An item that cannot be taken keeps why (`PAGE_FORMAT_UNSUPPORTED`, `PAGE_DRM`, …) and fails on its own row.
+3. **Opened as an album is** (ADR 0024, point 2; `DownloadManager.#openPost`): the post's row leaves the list, and its items take its place, in a folder named after the post — the first free name beside it — grouped when there are two or more (#214). Each item is a download of the post's link with its item kept (`postItem` in `state.json`, none in a state written before) and what the read chose for it, so it is not read again until a retry. Read again, the post gives back that item by its id, never another; an item no longer there fails `PAGE_UNREADABLE` on its own row.
+4. **Names** (point 7): `<place> <post name>.<ext>`, the place first and padded to the count's digits, two at least ("01 Golden hour.jpg"): rows cut a long name at its end, and a folder sorted by name keeps the post's order (the product designer, on #208's plan).
+5. **A ready row** (ADR 0012): a copied post of several items is named after the post, read from the line yt-dlp prints for the list itself, last (`--print playlist:…`).
+
+Consequences:
+
+- A post of several items is read once to be opened, and once more for each item retried.
+- An older version that loads a state with `postItem` drops the field: it downloads the item it was given, and fails `PAGE_PLAYLIST` if it reads the post again; never the page saved as the file.

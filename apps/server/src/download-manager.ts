@@ -54,12 +54,18 @@ import type { LinkResolver } from './link-resolver.ts';
 import { describeFailure, type Logger } from './logger.ts';
 import type { MagnetFile, MagnetService } from './magnet-service.ts';
 import { MagnetWatch, nameOfMagnet } from './magnet-watch.ts';
-import { chooseMedia, type MediaKind, type MediaSource, PageError } from './media-choice.ts';
+import {
+  type ChosenMedia,
+  chooseMedia,
+  type MediaKind,
+  type MediaSource,
+  PageError,
+} from './media-choice.ts';
 import { PairTask, pictureOf, soundOf } from './pair-task.ts';
 import { Offered, offeredAs } from './offered-links.ts';
 import { type MarkDownloaded, markerFor } from './origin-mark.ts';
 import { type MarkSparse, sparseMarkerFor } from './sparse-file.ts';
-import type { PageMedia, PageReader } from './page-reader.ts';
+import { isPagePost, type PageMedia, type PagePost, type PageReader } from './page-reader.ts';
 import {
   DiskError,
   RemoteError,
@@ -188,6 +194,51 @@ interface Running {
 
 // What was chosen of a page's video, as the record keeps it.
 type VideoSource = NonNullable<NonNullable<DownloadRecord['video']>['source']>;
+
+// What is kept of the format chosen: where it is, and how it is asked for.
+function videoSourceOf(chosen: ChosenMedia): VideoSource {
+  return {
+    url: chosen.url,
+    headers: { ...chosen.headers },
+    kind: chosen.kind,
+    requestBytes: chosen.requestBytes,
+    sound:
+      chosen.sound === undefined
+        ? null
+        : {
+            url: chosen.sound.url,
+            headers: { ...chosen.sound.headers },
+            requestBytes: chosen.sound.requestBytes,
+          },
+  };
+}
+
+// The name of an item of a post of several (#208): its place first, padded to the count's digits
+// and two at least, so that rows cut at their end and a folder sorted by name keep the order (the
+// product designer, #208), then what the post is called; the container's extension once known.
+function itemFileName(
+  post: string | undefined,
+  place: number,
+  count: number,
+  ext?: string,
+): string {
+  const digits = Math.max(2, String(count).length);
+  const title = post?.trim();
+  const stem = `${String(place).padStart(digits, '0')} ${title === undefined || title === '' ? UNTITLED : title}`;
+  return sanitizeFileName(ext === undefined ? stem : `${stem}.${ext}`);
+}
+
+// A post of several items read for a download that is none of them: its link is opened into its
+// items (`#openPost`), as an album is, at the step of its run that read it.
+class PostRead extends Error {
+  override readonly name = 'PostRead';
+  readonly post: PagePost;
+
+  constructor(post: PagePost) {
+    super('The page is a post of several items.');
+    this.post = post;
+  }
+}
 
 // Where a download's bytes are, and how they are asked for.
 interface Located {
@@ -1357,6 +1408,7 @@ export class DownloadManager {
       timeline: null,
       nameKept: false,
       group: null,
+      postItem: null,
       createdAt: new Date(this.#now()).toISOString(),
       completedAt: null,
     };
@@ -1615,7 +1667,14 @@ export class DownloadManager {
         await this.#openAlbum(record, bunkr, signal);
         return;
       }
-      const located = await this.#locate(record, signal);
+      let located: Located;
+      try {
+        located = await this.#locate(record, signal);
+      } catch (error) {
+        if (!(error instanceof PostRead)) throw error;
+        this.#openPost(record, error.post);
+        return;
+      }
       const { url, headers, remote, kind, requestBytes } = located;
       // A stream of its own — named, with pieces kept — that a new reading made a file or a pair:
       // its pieces are of nothing now. Never another download's: a name not yet final is no one's.
@@ -2066,6 +2125,44 @@ export class DownloadManager {
     };
   }
 
+  // A post of several items read (#208): it leaves the list, and its items take its place, each a
+  // download of the post's link that knows its item (`postItem`), with what this read chose for
+  // it — not read again until a retry — in a folder named after the post, the first free name
+  // beside it, grouped when there are two or more, as an album's files are (docs/adr/0024). An
+  // item that cannot be taken fails on its own row; the others go on.
+  #openPost(record: DownloadRecord, post: PagePost): void {
+    const title = post.title?.trim();
+    const folder = uniqueFileName(
+      sanitizeFileName(title === undefined || title === '' ? UNTITLED : title),
+      (candidate) => isFileThere(join(record.directory, candidate)),
+    );
+    const root = join(record.directory, folder);
+    const count = post.items.length;
+    const items = post.items.map((item) => {
+      const download = this.#newRecord(record.url, record.referrer, DownloadStatus.Queued);
+      download.directory = root;
+      download.createdAt = record.createdAt;
+      download.postItem = { id: item.id, place: item.place };
+      download.fromPage = true;
+      download.fileName = itemFileName(post.title, item.place, count);
+      try {
+        if ('failure' in item) throw new PageError(item.failure, 'The item cannot be taken.');
+        const chosen = chooseMedia(item.media.formats);
+        download.video = { media: chosen.info, source: videoSourceOf(chosen) };
+        download.fileName = itemFileName(post.title, item.place, count, chosen.info.ext);
+      } catch (error) {
+        if (!(error instanceof PageError)) throw error;
+        download.status = DownloadStatus.Failed;
+        download.failure = error.failure;
+      }
+      return download;
+    });
+    if (items.length >= 2) this.#newGroup(folder, root, items);
+    this.#records.splice(this.#records.indexOf(record), 1, ...items);
+    // How many, never which: a post is a person's.
+    this.#deps.logger.info('post_read', { items: items.length });
+  }
+
   // The video the page plays, into the record: undefined when there is no reader, or when the
   // page is not of a site it knows or plays no video. A video it finds and Scia cannot fetch is a
   // PageError. Read again for a download whose name is final, it keeps the container that name
@@ -2075,7 +2172,7 @@ export class DownloadManager {
     if (reader === undefined) return undefined;
     this.#pageReads += 1;
     this.#yieldToPage();
-    let found: PageMedia | undefined;
+    let found: PageMedia | PagePost | undefined;
     try {
       found = await reader.read(record.url, signal);
     } finally {
@@ -2083,30 +2180,39 @@ export class DownloadManager {
       this.#readTitles();
     }
     if (found === undefined) return undefined;
-    const chosen = chooseMedia(found.formats, record.named ? containerOf(record) : undefined, {
+    const { postItem } = record;
+    if (isPagePost(found) && postItem === null) throw new PostRead(found);
+    // An item of a post takes its own item again, known by its id, never another (#208).
+    const item = isPagePost(found)
+      ? found.items.find((each) => each.id === postItem?.id)
+      : undefined;
+    if (postItem !== null && item === undefined) {
+      throw new PageError(PageFailure.Unreadable, 'The item is no longer in the post.');
+    }
+    if (item !== undefined && 'failure' in item) {
+      throw new PageError(item.failure, 'The item cannot be taken.');
+    }
+    const media = item?.media ?? (found as PageMedia);
+    const chosen = chooseMedia(media.formats, record.named ? containerOf(record) : undefined, {
       joins: !record.joinRefused,
     });
-    const source: VideoSource = {
-      url: chosen.url,
-      headers: { ...chosen.headers },
-      kind: chosen.kind,
-      requestBytes: chosen.requestBytes,
-      sound:
-        chosen.sound === undefined
-          ? null
-          : {
-              url: chosen.sound.url,
-              headers: { ...chosen.sound.headers },
-              requestBytes: chosen.sound.requestBytes,
-            },
-    };
+    const source = videoSourceOf(chosen);
     record.video = { media: chosen.info, source };
     record.fromPage = true;
     // What the site calls the video is a title, not a path: a slash in it is a character.
     if (!record.named) {
-      const title = found.title?.trim();
-      const stem = title === undefined || title === '' ? UNTITLED : title;
-      record.fileName = sanitizeFileName(`${stem}.${chosen.info.ext}`);
+      if (postItem !== null && isPagePost(found)) {
+        record.fileName = itemFileName(
+          found.title,
+          postItem.place,
+          found.items.length,
+          chosen.info.ext,
+        );
+      } else {
+        const title = found.title?.trim();
+        const stem = title === undefined || title === '' ? UNTITLED : title;
+        record.fileName = sanitizeFileName(`${stem}.${chosen.info.ext}`);
+      }
     }
     this.#changed();
     return source;

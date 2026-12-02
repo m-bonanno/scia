@@ -57,17 +57,29 @@ if (args.includes('--print')) {
       return write(text);
     }
     const entries = info._type === 'playlist' ? (info.entries ?? []) : [info];
-    // `%(.{title,…})j` prints those fields of each as one object; `%(title)j` the title alone.
-    const fields = /^%\(\.\{([\w,]+)\}\)j$/.exec(args[args.indexOf('--print') + 1] ?? '')?.[1];
-    const line = (entry) =>
-      fields === undefined
+    // Each `--print` template, as the shipped build prints it: `%(.{title,…})j` those fields of
+    // each video as one object, `%(title)j` the title alone; one that begins `playlist:` once for a
+    // list, after its videos, and never for one video.
+    const templates = args.flatMap((arg, at) => (args[at - 1] === '--print' ? [arg] : []));
+    const line = (template, entry) => {
+      const fields = /^%\(\.\{([\w,]+)\}\)j$/.exec(template)?.[1];
+      return fields === undefined
         ? asAscii(entry.title ?? 'example video #v1')
         : `{${fields
             .split(',')
             .filter((field) => entry[field] !== undefined)
             .map((field) => `"${field}": ${asAscii(entry[field])}`)
             .join(', ')}}`;
-    return write(entries.map((entry) => `${line(entry)}\n`).join(''));
+    };
+    const ofVideos = templates.filter((template) => !template.startsWith('playlist:'));
+    const ofList = templates.flatMap((template) =>
+      template.startsWith('playlist:') ? [template.slice('playlist:'.length)] : [],
+    );
+    const lines = [
+      ...entries.flatMap((entry) => ofVideos.map((template) => line(template, entry))),
+      ...(info._type === 'playlist' ? ofList.map((template) => line(template, info)) : []),
+    ];
+    return write(lines.map((text) => `${text}\n`).join(''));
   };
 }
 
@@ -136,7 +148,43 @@ const picture = (overrides) => {
   process.stdout.write(JSON.stringify(post(overrides)));
 };
 
-if (url.includes('/instagram-picture-odd')) picture({ thumbnails: thumbnailsOf('photo_n.bmp') });
+// A post of several items, as the shipped build printed a carousel of two pictures on
+// 2 December 2026, made up as `post` is, with a video item beside: one entry per item, each with
+// its own id, place and caption; the post's own caption, user and title "Post by …".
+if (url.includes('/instagram-carousel')) {
+  if (!toldNoFormats) fail('[Instagram] DxAmpleId02: No video formats found!');
+  const item = (place, overrides) =>
+    post({ id: `DxAmpleItem${place}`, playlist_index: place, ...overrides });
+  process.stdout.write(
+    JSON.stringify({
+      _type: 'playlist',
+      id: 'DxAmpleId02',
+      title: 'Post by someone',
+      description: 'Golden hour 🌄\nOver the hills',
+      channel: 'someone',
+      extractor: 'Instagram',
+      extractor_key: 'Instagram',
+      http_headers: { Referer: 'https://www.instagram.com/' },
+      entries: [
+        item(1, { thumbnails: thumbnailsOf('one_n.jpg') }),
+        item(2, {
+          formats: [
+            format({
+              format_id: '1',
+              url: 'https://cdn.example/two.mp4',
+              vcodec: null,
+              acodec: null,
+              height: null,
+            }),
+          ],
+          thumbnails: thumbnailsOf('cover_n.jpg'),
+        }),
+        item(3, { thumbnails: thumbnailsOf('three_n.bmp') }),
+      ],
+    }),
+  );
+} else if (url.includes('/instagram-picture-odd'))
+  picture({ thumbnails: thumbnailsOf('photo_n.bmp') });
 else if (url.includes('/instagram-picture-silent'))
   picture({ description: undefined, thumbnails: [] });
 // A post with no caption: Instagram's reader prints no description; with no user either, nothing
