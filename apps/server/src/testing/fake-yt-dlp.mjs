@@ -367,10 +367,12 @@ else if (url.includes('/youtube-age'))
   fail(
     `[youtube] v1: Sign in to confirm your age. This video may be inappropriate for some users. ${COOKIES}. ${YOUTUBE_COOKIES}`,
   );
-// YouTube's words to CI's runners (#399), ended as the source ends YouTube's reasons.
+// YouTube's words to CI's runners (#399), ended as the source ends YouTube's reasons
+// (`extractor/youtube/_video.py`, with `_youtube_login_hint` of `extractor/youtube/_base.py`).
 else if (url.includes('/youtube-bot'))
   fail(`[youtube] v1: Sign in to confirm you're not a bot. ${COOKIES}. ${YOUTUBE_COOKIES}`);
-// YouTube's words of a private video (`/private` above), ended as the source ends its reasons.
+// YouTube's words of a private video (`/private` above), ended as the source ends its reasons
+// (`extractor/youtube/_video.py`, with `_youtube_login_hint` of `extractor/youtube/_base.py`).
 else if (url.includes('/youtube-private'))
   fail(
     `[youtube] v1: Private video. Sign in if you have been granted access to this video. ${COOKIES}. ${YOUTUBE_COOKIES}`,
