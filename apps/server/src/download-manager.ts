@@ -195,6 +195,8 @@ interface Located {
   // What the host said of the file; nothing for a stream, whose playlist the task reads.
   readonly remote: RemoteFile | null;
   readonly kind: MediaKind;
+  // The most bytes one request asks, as a page's reader names it; null for every other file.
+  readonly requestBytes: number | null;
   // Of a pair (docs/adr/0021): where its sound is, and what its host said of it. The rest is the
   // picture's.
   readonly sound?: MediaSource & { readonly remote: RemoteFile };
@@ -1599,7 +1601,7 @@ export class DownloadManager {
         return;
       }
       const located = await this.#locate(record, signal);
-      const { url, headers, remote, kind } = located;
+      const { url, headers, remote, kind, requestBytes } = located;
       // A stream of its own — named, with pieces kept — that a new reading made a file or a pair:
       // its pieces are of nothing now. Never another download's: a name not yet final is no one's.
       if (kind !== 'hls' && record.named && record.timeline !== null) {
@@ -1621,17 +1623,27 @@ export class DownloadManager {
         return;
       }
       if (located.sound !== undefined) {
-        await this.#runPair(record, running, { url, headers, remote }, located.sound, signal);
+        await this.#runPair(
+          record,
+          running,
+          { url, headers, remote, requestBytes },
+          located.sound,
+          signal,
+        );
         return;
       }
       this.#adopt(record, remote);
       const givenAgain = kept !== null && record.unlockedUrl !== kept;
       const fromSite = bunkr?.isFile(record.url) === true;
-      await this.#runFile(record, running, url, headers, givenAgain, signal).catch(
-        (error: unknown) => {
-          throw fromSite ? ofTheSitesLink(error) : error;
-        },
-      );
+      await this.#runFile(
+        record,
+        running,
+        { url, headers, requestBytes },
+        givenAgain,
+        signal,
+      ).catch((error: unknown) => {
+        throw fromSite ? ofTheSitesLink(error) : error;
+      });
       await this.#finish(record);
     } catch (error) {
       if (running.task !== undefined) this.#keepProgress(record, running.task);
@@ -1682,8 +1694,7 @@ export class DownloadManager {
   async #runFile(
     record: DownloadRecord,
     running: Running,
-    url: string,
-    headers: RequestHeaders,
+    { url, headers, requestBytes }: MediaSource,
     givenAgain: boolean,
     signal: AbortSignal,
   ): Promise<void> {
@@ -1699,6 +1710,7 @@ export class DownloadManager {
         resumable: record.resumable,
         connections: this.#settings.connectionsPerDownload,
         segments: record.segments,
+        requestBytes,
         onBytes: (count) => {
           brought += count;
           running.meter.record(count, this.#now());
@@ -1843,6 +1855,7 @@ export class DownloadManager {
       headers: part.headers,
       totalBytes: part.remote.totalBytes,
       resumable: record.resumable,
+      requestBytes: part.requestBytes,
     });
     const task = new PairTask({
       source: this.#deps.source,
@@ -1959,7 +1972,7 @@ export class DownloadManager {
       url = await this.#unlockAgain(record, signal);
       remote = await this.#probe(record, url, headers, signal);
     }
-    const asItStands = { url, headers, remote, kind: 'file' } as const;
+    const asItStands = { url, headers, remote, kind: 'file', requestBytes: null } as const;
     if (!remote.isPage || record.named || record.via !== null) return asItStands;
     const chosen = await this.#readPage(record, signal);
     if (chosen === undefined) return asItStands;
@@ -1992,7 +2005,7 @@ export class DownloadManager {
     if (remote.isPage) {
       throw new RemoteError(AlbumFailure.LinkFailed, false, 'The link answered a web page.');
     }
-    return { url: found.url, headers: found.headers, remote, kind: 'file' };
+    return { url: found.url, headers: found.headers, remote, kind: 'file', requestBytes: null };
   }
 
   async #locateVideo(record: DownloadRecord, signal: AbortSignal): Promise<Located> {
@@ -2006,7 +2019,13 @@ export class DownloadManager {
     }
     // A stream is not probed: its task reads its playlist.
     if (chosen.kind === 'hls') {
-      return { url: chosen.url, headers: chosen.headers, remote: null, kind: 'hls' };
+      return {
+        url: chosen.url,
+        headers: chosen.headers,
+        remote: null,
+        kind: 'hls',
+        requestBytes: null,
+      };
     }
     const remote = await this.#deps.source.probe(chosen.url, chosen.headers, signal);
     if (chosen.kind === 'pair' && chosen.sound !== null) {
@@ -2016,13 +2035,20 @@ export class DownloadManager {
         headers: chosen.headers,
         remote,
         kind: 'pair',
+        requestBytes: chosen.requestBytes,
         sound: {
           ...sound,
           remote: await this.#deps.source.probe(sound.url, sound.headers, signal),
         },
       };
     }
-    return { url: chosen.url, headers: chosen.headers, remote, kind: 'file' };
+    return {
+      url: chosen.url,
+      headers: chosen.headers,
+      remote,
+      kind: 'file',
+      requestBytes: chosen.requestBytes,
+    };
   }
 
   // The video the page plays, into the record: undefined when there is no reader, or when the
@@ -2049,10 +2075,15 @@ export class DownloadManager {
       url: chosen.url,
       headers: { ...chosen.headers },
       kind: chosen.kind,
+      requestBytes: chosen.requestBytes,
       sound:
         chosen.sound === undefined
           ? null
-          : { url: chosen.sound.url, headers: { ...chosen.sound.headers } },
+          : {
+              url: chosen.sound.url,
+              headers: { ...chosen.sound.headers },
+              requestBytes: chosen.sound.requestBytes,
+            },
     };
     record.video = { media: chosen.info, source };
     record.fromPage = true;

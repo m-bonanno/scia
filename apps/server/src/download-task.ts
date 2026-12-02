@@ -41,6 +41,11 @@ export interface TaskOptions {
   readonly resumable: boolean;
   readonly connections: number;
   readonly segments: readonly Segment[];
+  // The most bytes one request may ask, as the file's reader names it: a segment is asked as a
+  // series of ranges no longer than this, one after another on its connection. Unset, a segment
+  // is one request. googlevideo holds a longer range to about twice the video's bitrate (#421,
+  // docs/adr/0030).
+  readonly requestBytes?: number | null;
   readonly onBytes: (count: number) => void;
   // The speed limit: what a connection books of it before each read, from before it asks its
   // host to its last read (throttle.ts). It is told how much the connection's range can bring,
@@ -301,8 +306,13 @@ export class DownloadTask {
     for (;;) {
       const before = this.#segment(index).downloaded;
       try {
-        await this.#streamSegment(index, file, signal);
+        const whole = await this.#streamSegment(index, file, signal);
         if (remainingBytes(this.#segment(index)) === 0) return;
+        if (whole) {
+          // A request that came whole brought bytes: the next one starts a new count.
+          failures = 0;
+          continue;
+        }
         throw new RemoteError(DownloadFailure.Incomplete, true, 'The host closed the range early.');
       } catch (error) {
         if (signal.aborted || !(error instanceof RemoteError) || !error.retryable) throw error;
@@ -317,12 +327,18 @@ export class DownloadTask {
     return (this.#options.retryDelayMs ?? defaultRetryDelayMs)(attempt);
   }
 
-  async #streamSegment(index: number, file: FileHandle, signal: AbortSignal): Promise<void> {
-    const allowance = this.#options.allowance?.(remainingBytes(this.#segment(index)));
+  // One request of the segment, to its end or to the request size: answers whether all it asked
+  // arrived.
+  async #streamSegment(index: number, file: FileHandle, signal: AbortSignal): Promise<boolean> {
+    const segment = this.#segment(index);
+    const most = this.#options.requestBytes ?? null;
+    const askedEnd =
+      most === null ? segment.end : Math.min(segment.end, positionOf(segment) + most);
+    const allowance = this.#options.allowance?.(askedEnd - positionOf(segment));
     try {
       // Before the host is asked, not after: a connection is not opened to be left unread.
       await allowance?.next().over(signal);
-      await this.#streamBooked(index, file, signal, allowance);
+      return await this.#streamBooked(index, askedEnd, file, signal, allowance);
     } finally {
       allowance?.settle();
     }
@@ -330,17 +346,25 @@ export class DownloadTask {
 
   async #streamBooked(
     index: number,
+    askedEnd: number,
     file: FileHandle,
     signal: AbortSignal,
     allowance: Allowance | undefined,
-  ): Promise<void> {
+  ): Promise<boolean> {
+    // Read anew after the wait: another connection may have taken the segment's second half.
     const asked = this.#segment(index);
+    const end = Math.min(asked.end, askedEnd);
     const body = await this.#options.source.open(
       this.#options.url,
       this.#options.headers,
-      { start: positionOf(asked), end: asked.end },
+      { start: positionOf(asked), end },
       signal,
     );
+    // What is left of this request: of the segment, up to where the request ends.
+    const leftOfRequest = () => {
+      const segment = this.#segment(index);
+      return Math.min(remainingBytes(segment), end - positionOf(segment));
+    };
     const pending: Uint8Array[] = [];
     let pendingBytes = 0;
     let flushedAt = performance.now();
@@ -365,12 +389,21 @@ export class DownloadTask {
       return remainingBytes(this.#segment(index)) === 0;
     };
 
+    // The request has all it asked: the next read should find its end.
+    let past = false;
     try {
       for await (const chunk of body) {
         allowance?.took(chunk.byteLength);
         pending.push(chunk);
         pendingBytes += chunk.byteLength;
-        const whole = pendingBytes >= remainingBytes(this.#segment(index));
+        // A host that sends past the end it was asked: what came is kept, nothing more is read —
+        // nothing was booked for it. Leaving the loop closes the connection; a host that ends
+        // where it was asked keeps it for the next request, which is why its end is read first.
+        if (past) {
+          await flush();
+          return true;
+        }
+        const whole = pendingBytes >= leftOfRequest();
         // Nothing is booked for a read that will not be made.
         const hold = whole ? undefined : allowance?.next();
         const due =
@@ -381,10 +414,12 @@ export class DownloadTask {
           (hold !== undefined && hold.ms >= FLUSH_INTERVAL_MS);
         // Leaving the loop closes the connection: the range it was asked may be longer than
         // what is left to this segment after a split.
-        if (due && (await flush())) return;
+        if (due && (await flush())) return true;
+        past = whole;
         await hold?.over(signal);
       }
       await flush();
+      return positionOf(this.#segment(index)) >= end || remainingBytes(this.#segment(index)) === 0;
     } catch (error) {
       if (error instanceof DiskError) throw error;
       // What arrived before the cut is kept: the next attempt, or the resume, starts after it.

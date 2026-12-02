@@ -46,13 +46,14 @@ And the title of a video's page taken from the clipboard, read the moment it is 
 
 No ffmpeg. yt-dlp is kept up to date by Scia from its signed releases.
 
-ADRs: [0009](../adr/0009-the-video-of-a-page.md), [0010](../adr/0010-a-stream-made-into-an-mp4-inside-scia.md), [0011](../adr/0011-yt-dlp-kept-up-to-date.md), [0021](../adr/0021-picture-and-sound-joined-into-one-mp4.md), [0012](../adr/0012-links-taken-from-the-clipboard.md). Issues: #89, #97, #98, #99, #100, #241, #285.
+ADRs: [0009](../adr/0009-the-video-of-a-page.md), [0010](../adr/0010-a-stream-made-into-an-mp4-inside-scia.md), [0011](../adr/0011-yt-dlp-kept-up-to-date.md), [0021](../adr/0021-picture-and-sound-joined-into-one-mp4.md), [0012](../adr/0012-links-taken-from-the-clipboard.md), [0030](../adr/0030-a-video-asked-in-the-ranges-its-reader-names.md). Issues: #89, #97, #98, #99, #100, #241, #285, #421.
 
 **State:**
 
 - **One file** (#97): seen in the real app with a video of archive.org. Other sites were not tried.
 - **Streams** (#98), **picture and sound** (#99) and **a join refused falling back** (#241): held by specs against local hosts. A real site's is the owner's check, on a beta.
 - **The update of yt-dlp** (#100): seen in the real app against a local host that publishes a release again under a newer name. A real new release taken from GitHub is not seen.
+- **A video asked in the ranges its reader names** (#421, [ADR 0030](../adr/0030-a-video-asked-in-the-ranges-its-reader-names.md)): held by specs against local hosts, and seen on a real YouTube video on Linux, by the engine run under Node: 55–68 MiB/s on a line of 50–58 MiB/s, where it got 17.1 MiB/s before. Windows and the packaged app are not seen.
 - **The title of a ready row** (#285): held by specs against a stand-in for yt-dlp, and the row by CI's E2E suite on the built app, from a state that holds a title. How the shipped build prints a title was seen in a run of it on a page's description saved as a file, with nothing asked of the network. A real site's title is not seen.
 
 ### Bunkr's albums (Scia's own)

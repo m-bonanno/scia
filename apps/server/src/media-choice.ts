@@ -27,6 +27,22 @@ export interface PageFormat {
   // How much the site prefers its language: the video's own above a dubbed one; null when it
   // does not say.
   readonly languagePreference: number | null;
+  // The most bytes one request of it may ask, as its reader names it; null asks a connection's
+  // whole range at once. googlevideo holds a longer range to about twice the video's bitrate
+  // (#421, docs/adr/0030).
+  readonly requestBytes: number | null;
+}
+
+// Below this, a request size is no size: a request per few kilobytes would cost the host more
+// than it gives.
+export const LEAST_REQUEST_BYTES = 1024 * 1024;
+
+// A request size as a reader or a stored state says it: a whole count of bytes, LEAST_REQUEST_BYTES
+// at least, or none.
+export function requestBytesOf(value: unknown): number | null {
+  return Number.isSafeInteger(value) && (value as number) >= LEAST_REQUEST_BYTES
+    ? (value as number)
+    : null;
 }
 
 // The format a download fetches, and what the row says of it.
@@ -37,6 +53,7 @@ export type MediaKind = 'file' | 'hls' | 'pair';
 export interface MediaSource {
   readonly url: string;
   readonly headers: RequestHeaders;
+  readonly requestBytes: number | null;
 }
 
 // Of a pair, `url` and `headers` are the picture's, and `sound` the sound's.
@@ -170,16 +187,20 @@ export function chooseMedia(
     return {
       url: picture.url,
       headers: picture.headers,
+      requestBytes: picture.requestBytes,
       kind: 'pair',
       info: { ext: 'mp4', height: picture.height },
-      sound: { url: sound.url, headers: sound.headers },
+      sound: { url: sound.url, headers: sound.headers, requestBytes: sound.requestBytes },
     };
   }
   if (best !== undefined) {
+    const kind = kindOf(best);
     return {
       url: best.url,
       headers: best.headers,
-      kind: kindOf(best),
+      // A stream's pieces are each a request of their own.
+      requestBytes: kind === 'file' ? best.requestBytes : null,
+      kind,
       // A container of a video: isOneVideoWithSound took no other.
       info: { ext: containerOf(best) as VideoContainer, height: best.height },
     };

@@ -16,6 +16,8 @@ export interface PairFile {
   readonly headers: RequestHeaders;
   readonly totalBytes: number | null;
   readonly resumable: boolean;
+  // The most bytes one request of it asks, as its reader names it (#421).
+  readonly requestBytes: number | null;
 }
 
 export interface PairTaskOptions {
@@ -73,6 +75,7 @@ export class PairTask {
       resumable: file.resumable,
       connections: options.connections,
       segments,
+      requestBytes: file.requestBytes,
       onBytes: options.onBytes,
       ...(options.allowance === undefined ? {} : { allowance: options.allowance }),
       ...(options.retryDelayMs === undefined ? {} : { retryDelayMs: options.retryDelayMs }),

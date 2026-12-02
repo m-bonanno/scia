@@ -29,7 +29,7 @@ const NO_HOLD: Hold = { ms: 0, over: () => Promise.resolve() };
 // then room for the largest read it has made — and gives back what it did not read, so a
 // download that is paused or removed leaves nothing owed.
 //
-// Nothing is read that the limit has not made room for, from the first byte, but for three
+// Nothing is read that the limit has not made room for, from the first byte, but for four
 // things, each with its bound:
 // 1. when a limit is set or lowered, each connection in the middle of a read finishes that
 //    read — one read at most — and pays for it before its next;
@@ -39,6 +39,9 @@ const NO_HOLD: Hold = { ms: 0, over: () => Promise.resolve() };
 // 3. a booking may start up to 50 ms in the past, so that a wait that ends late is caught up
 //    (`Pacer`): the limit is passed by no more than 50 ms' worth of it, and nothing beyond
 //    that is ever caught up.
+// 4. a request asked in ranges makes one read after its last byte, to find its end and keep
+//    the connection: from a host that sends past the range it was asked, that read is kept —
+//    one read at most per request — and paid for at the request's end (`settle`).
 export class Throttle {
   readonly #pacer: Pacer;
   readonly #now: () => number;

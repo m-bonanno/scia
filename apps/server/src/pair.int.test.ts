@@ -37,6 +37,7 @@ const format = (url: string, overrides: Partial<PageFormat>): PageFormat => ({
   headers: { 'User-Agent': 'SiteAgent/1' },
   bitrate: null,
   languagePreference: null,
+  requestBytes: null,
   ...overrides,
 });
 const pictureAt = (url: string) => format(url, {});
@@ -270,6 +271,74 @@ describe('DownloadManager and a picture and a sound offered apart (docs/adr/0021
     const fetched = picture.ranges.filter((range) => range !== 'bytes=0-0');
     expect(fetched.filter((range) => range?.startsWith('bytes=0-'))).toHaveLength(1);
     expect(new Set(fetched).size).toBe(fetched.length);
+  }, 60_000);
+
+  it('asks the picture and the sound each in ranges no longer than its own size, also after a pause and a restart (#421)', async () => {
+    const MIB = 1024 * 1024;
+    const site = await host({ body: page, contentType: 'text/html' });
+    const pictureBytes = Buffer.concat([
+      await fixture('picture.mp4'),
+      Buffer.from(boxOf('free', new Uint8Array(15 * MIB))),
+    ]);
+    const soundBytes = Buffer.concat([
+      await fixture('sound.m4a'),
+      Buffer.from(boxOf('free', new Uint8Array(3 * MIB))),
+    ]);
+    const picture = await host({ body: pictureBytes, chunkBytes: 16 * 1024, chunkDelayMs: 5 });
+    const sound = await host({ body: soundBytes });
+    const pageReader = reader(() => ({
+      title: 'Sized',
+      formats: [
+        // Segments of about 2 MiB, each asked in two ranges.
+        format(picture.url, { requestBytes: MIB }),
+        format(sound.url, {
+          ext: 'm4a',
+          vcodec: 'none',
+          acodec: 'mp4a.40.2',
+          height: null,
+          bitrate: 24,
+          requestBytes: MIB,
+        }),
+      ],
+    }));
+    let downloads = await open({ pageReader });
+    const [added] = downloads.add({ urls: [site.url] });
+    await until(() => downloads.find(added!.id).downloadedBytes > 256 * 1024);
+    await downloads.pause(added!.id);
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Paused);
+    await downloads.close();
+    manager = undefined;
+    const askedBefore = picture.ranges.length;
+
+    let read = 0;
+    const counting: PageReader = {
+      read: (...asked) => {
+        read += 1;
+        return pageReader.read(...asked);
+      },
+      readTitle: () => Promise.resolve(undefined),
+    };
+    downloads = await open({ pageReader: counting });
+    downloads.resume(added!.id);
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed, 30_000);
+
+    expect(read).toBe(0);
+    expect(handlersOf(await readFile(join(downloadsFolder(), 'Sized.mp4')))).toEqual([
+      'vide',
+      'soun',
+    ]);
+    const lengths = (ranges: readonly (string | undefined)[]) =>
+      ranges.flatMap((range) => {
+        const match = /^bytes=(\d+)-(\d+)$/.exec(range ?? '');
+        return match === null ? [] : [Number(match[2]) + 1 - Number(match[1])];
+      });
+    const before = lengths(picture.ranges.slice(0, askedBefore)).filter((length) => length > 1);
+    const after = lengths(picture.ranges.slice(askedBefore)).filter((length) => length > 1);
+    expect(before.length).toBeGreaterThan(0);
+    expect(after.length).toBeGreaterThan(8);
+    expect(Math.max(...before, ...after)).toBeLessThanOrEqual(MIB);
+    expect(lengths(sound.ranges).length).toBeGreaterThan(4);
+    expect(Math.max(...lengths(sound.ranges))).toBeLessThanOrEqual(MIB);
   }, 60_000);
 
   it('fails a picture and sound it does not join as not joined, and keeps nothing of them (#241)', async () => {

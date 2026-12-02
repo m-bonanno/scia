@@ -32,6 +32,7 @@ const FORMAT: PageFormat = {
   headers: {},
   bitrate: null,
   languagePreference: null,
+  requestBytes: null,
 };
 
 interface TitleAsk {

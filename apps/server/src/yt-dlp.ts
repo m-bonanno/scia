@@ -7,7 +7,7 @@ import { AUDIO_CONTAINERS, type AudioContainer, PageFailure, titleOfVideo } from
 import { mediaSchema } from '@scia/contracts';
 import { z } from 'zod';
 import { describeFailure, type Logger } from './logger.ts';
-import { PageError, type PageFormat } from './media-choice.ts';
+import { PageError, type PageFormat, requestBytesOf } from './media-choice.ts';
 import type { PageMedia, PageReader } from './page-reader.ts';
 
 // What yt-dlp is always told (docs/adr/0009). It reads one page and prints what it found; it
@@ -77,6 +77,13 @@ const formatSchema = z.object({
     .unknown()
     .transform((value) => (Number.isSafeInteger(value) ? (value as number) : null))
     .optional(),
+  // The size yt-dlp asks each request of the format in (#421): what is no size is none, and never
+  // a reason to refuse the format.
+  downloader_options: z
+    .object({ http_chunk_size: z.unknown().transform(requestBytesOf) })
+    .partial()
+    .optional()
+    .catch(undefined),
 });
 const infoSchema = formatSchema.partial({ url: true }).extend({
   _type: z.string().optional(),
@@ -140,6 +147,7 @@ function toFormat(format: Format): PageFormat | undefined {
     headers: headersOf(format.http_headers),
     bitrate: format.abr ?? format.tbr ?? null,
     languagePreference: format.language_preference ?? null,
+    requestBytes: format.downloader_options?.http_chunk_size ?? null,
   };
 }
 

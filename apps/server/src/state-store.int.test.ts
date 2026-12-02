@@ -262,6 +262,84 @@ describe('JsonStateStore against a real folder', () => {
     expect(existsSync(`${path}.unreadable`)).toBe(false);
   });
 
+  describe('the size each request of a page’s video asks (#421)', () => {
+    const MIB = 1024 * 1024;
+    // A page's video kept as a state of its time: its source, and for a pair its sound.
+    const videoWith = (source: Record<string, unknown>) => ({
+      ...downloadBefore214('v'),
+      status: 'paused',
+      fromPage: true,
+      video: {
+        media: { ext: 'mp4', height: 1080 },
+        source: {
+          url: 'https://cdn.example/picture.mp4',
+          headers: {},
+          kind: 'pair',
+          sound: { url: 'https://cdn.example/sound.m4a', headers: {} },
+          ...source,
+        },
+      },
+    });
+    async function loaded(download: Record<string, unknown>) {
+      const path = join(folder.path, 'state.json');
+      await writeFile(
+        path,
+        JSON.stringify({
+          version: 1,
+          settings: settingsOf(),
+          downloads: [download],
+          magnets: [],
+          bundles: [],
+        }),
+      );
+      const state = await new JsonStateStore(path).load();
+      return state?.downloads[0];
+    }
+
+    it('keeps the request size of a picture and of its sound, each its own, through a save and a load', async () => {
+      const path = join(folder.path, 'state.json');
+      const record = await loaded(
+        videoWith({
+          requestBytes: 10 * MIB,
+          sound: { url: 'https://cdn.example/sound.m4a', headers: {}, requestBytes: 2 * MIB },
+        }),
+      );
+      const store = new JsonStateStore(path);
+      await store.save((await store.load())!);
+      const again = (await new JsonStateStore(path).load())?.downloads[0];
+
+      for (const kept of [record, again]) {
+        expect(kept?.video?.source?.requestBytes).toBe(10 * MIB);
+        expect(kept?.video?.source?.sound?.requestBytes).toBe(2 * MIB);
+      }
+    });
+
+    it('loads a video kept before request sizes with none, its source whole', async () => {
+      const record = await loaded(videoWith({}));
+
+      expect(record?.video?.source).toMatchObject({
+        url: 'https://cdn.example/picture.mp4',
+        kind: 'pair',
+        requestBytes: null,
+        sound: { url: 'https://cdn.example/sound.m4a', requestBytes: null },
+      });
+    });
+
+    it('loads a request size it cannot take as none, and keeps the video and its download', async () => {
+      const record = await loaded(
+        videoWith({
+          requestBytes: 'x',
+          sound: { url: 'https://cdn.example/sound.m4a', headers: {}, requestBytes: 5 },
+        }),
+      );
+
+      expect(record?.id).toBe('v');
+      expect(record?.video?.source?.url).toBe('https://cdn.example/picture.mp4');
+      expect(record?.video?.source?.requestBytes).toBeNull();
+      expect(record?.video?.source?.sound?.requestBytes).toBeNull();
+    });
+  });
+
   it("keeps a group's id, name and folder, and its downloads' group, through a save and a load", async () => {
     const path = join(folder.path, 'state.json');
     const store = new JsonStateStore(path);
