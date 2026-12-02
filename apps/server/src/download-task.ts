@@ -26,7 +26,7 @@ const FLUSH_INTERVAL_MS = 200;
 // Failures in a row without a byte in between, per connection.
 const MAX_ATTEMPTS = 5;
 
-function defaultRetryDelayMs(attempt: number): number {
+export function defaultRetryDelayMs(attempt: number): number {
   return Math.min(8000, 500 * 2 ** (attempt - 1));
 }
 

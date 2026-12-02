@@ -43,8 +43,6 @@ const TITLE = ['--print', '%(title)j', '--flat-playlist'] as const;
 const MOST_OUTPUT_BYTES = 32 * 1024 * 1024;
 // A title is a line: what runs on past this is no title.
 const MOST_TITLE_BYTES = 64 * 1024;
-// A title is wanted while the person looks at the row, not after a whole read's wait.
-const TITLE_LIMIT_MS = 30_000;
 // What is kept of the error stream: its end, where yt-dlp says why it stopped.
 const MOST_ERROR_BYTES = 64 * 1024;
 
@@ -188,10 +186,10 @@ export interface YtDlpOptions {
   readonly command: string | (() => string);
   // Arguments that come before Scia's own: a script, when `command` is an interpreter.
   readonly prefix?: readonly string[];
-  // A page that has said nothing by then is given up.
+  // A page that has said nothing by then is given up, and so is its title alone: a build that
+  // starts slowly — on a person's Windows, the first run of one just fetched — is as slow for
+  // either (#399).
   readonly timeoutMs: number;
-  // A title that has not come by then is given up: TITLE_LIMIT_MS unless told.
-  readonly titleTimeoutMs?: number;
   // Where each run gets a folder of its own for its temporary files, removed when it ends: the
   // builds of yt-dlp unpack themselves there — 30 MB — and leave it behind when they are stopped.
   readonly tempDir: string;
@@ -377,7 +375,7 @@ export class YtDlp implements PageReader {
   async readTitle(url: string, signal: AbortSignal): Promise<string | undefined> {
     const run = await this.#inFolderOfItsOwn(url, signal, {
       told: TITLE,
-      timeoutMs: this.#options.titleTimeoutMs ?? TITLE_LIMIT_MS,
+      timeoutMs: this.#options.timeoutMs,
       mostOutputBytes: MOST_TITLE_BYTES,
     });
     if (run.code !== 0) {

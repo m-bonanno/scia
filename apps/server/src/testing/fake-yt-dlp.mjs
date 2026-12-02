@@ -336,6 +336,15 @@ else if (url.includes('/warned')) {
 else if (url.includes('/flood')) {
   process.stdout.write('x'.repeat(5000));
   hang();
+} else if (url.includes('/silent-first-run')) {
+  // As a build may run on a person's Windows the first time (#399): its first run says nothing in
+  // the time it is given, and the next answers.
+  const ran = `${given}.ran`;
+  if (existsSync(ran)) process.stdout.write(JSON.stringify(video));
+  else {
+    writeWhole(ran, '');
+    hang();
+  }
 } else if (url.includes('/slow')) hang();
 else if (
   url.includes('/two-processes') ||

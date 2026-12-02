@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
 import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import {
   type AccountMagnet,
   type Bundle,
@@ -47,7 +48,7 @@ import {
 import { BundleKind, bundleKindOf, bundleName } from './bundle-links.ts';
 import type { Bunkr } from './bunkr.ts';
 import { isMaintenance } from './bunkr-pages.ts';
-import { DownloadTask } from './download-task.ts';
+import { defaultRetryDelayMs, DownloadTask } from './download-task.ts';
 import { HlsTask, piecesOf, type Timeline } from './hls-task.ts';
 import type { LinkResolver } from './link-resolver.ts';
 import { describeFailure, type Logger } from './logger.ts';
@@ -352,6 +353,8 @@ export class DownloadManager {
   // and those whose title is being read, each with what stops the read, in the order they began.
   #titlesWanted: DownloadRecord[] = [];
   readonly #titles = new Map<DownloadRecord, AbortController>();
+  // The rows whose title's first try failed with what waiting can mend: the next is their last.
+  readonly #titleTriedOnce = new WeakSet<DownloadRecord>();
   // Every title read until it has settled, a stopped one included: `close()` waits for them, as
   // for a download, so that yt-dlp has ended and its folder is gone when the engine exits.
   readonly #titleReads = new Set<Promise<void>>();
@@ -1492,22 +1495,34 @@ export class DownloadManager {
     }
   }
 
-  // Read once, when the row was added: one that fails keeps its address, and is not asked again.
+  // Read when the row was added, and once more after what waiting can mend — a busy site, no
+  // answer in time (#399) — after the engine's first wait before a retry. Any other failure keeps
+  // the address, and nothing is asked again. A read stopped for a download's page and read again
+  // keeps what its first try met.
   async #readTitle(reader: PageReader, record: DownloadRecord, signal: AbortSignal): Promise<void> {
-    try {
-      const title = await reader.readTitle(record.url, signal);
-      // Started, removed or stopped meanwhile: what the read answers all the same is not kept.
-      if (signal.aborted) return;
-      record.title = title ?? null;
-      this.#deps.logger.info('ready_title_read', { id: record.id, title: title !== undefined });
-      this.#changed();
-    } catch (error) {
-      if (signal.aborted) return;
-      // What failed, never the page nor what it is called: what a person copies is theirs.
-      this.#deps.logger.info('ready_title_not_read', {
-        id: record.id,
-        failure: error instanceof PageError ? error.failure : 'unknown',
-      });
+    for (;;) {
+      try {
+        const title = await reader.readTitle(record.url, signal);
+        // Started, removed or stopped meanwhile: what the read answers all the same is not kept.
+        if (signal.aborted) return;
+        record.title = title ?? null;
+        this.#deps.logger.info('ready_title_read', { id: record.id, title: title !== undefined });
+        this.#changed();
+        return;
+      } catch (error) {
+        if (signal.aborted) return;
+        const failure = error instanceof PageError ? error.failure : 'unknown';
+        const again = failure === PageFailure.SiteBusy && !this.#titleTriedOnce.has(record);
+        // What failed, never the page nor what it is called: what a person copies is theirs.
+        this.#deps.logger.info('ready_title_not_read', { id: record.id, failure, again });
+        if (!again) return;
+        this.#titleTriedOnce.add(record);
+      }
+      try {
+        await sleep((this.#deps.retryDelayMs ?? defaultRetryDelayMs)(1), undefined, { signal });
+      } catch {
+        return;
+      }
     }
   }
 

@@ -2,8 +2,9 @@ import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { DownloadStatus, PageFailure, TITLE_MOST_CHARS } from '@scia/core';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DownloadManager, type ManagerDeps } from './download-manager.ts';
 import { HttpSource } from './http-source.ts';
 import type { MagnetService } from './magnet-service.ts';
@@ -202,24 +203,233 @@ describe('the title of a video’s page added ready (#285)', () => {
 
     const log = logger.lines.join('\n');
     expect(log).toContain(PageFailure.VideoUnavailable);
+    expect(log).toContain('"event":"ready_title_read","id"');
+    expect(log).toContain('"title":true');
     expect(log).not.toContain('Secret holiday');
     expect(log).not.toContain('pqr1');
     expect(log).not.toContain('pqr2');
   });
 
-  it('keeps the address of a row whose title could not be read, and does not ask again', async () => {
+  it('asks a title that waiting can mend once more, then keeps the address and asks no third time (#399)', async () => {
     const { reader, titles } = aReader();
     const downloads = await open({ pageReader: reader });
 
     const [page] = await downloads.offer([pageOf('c1')]);
-    titles[0]?.fail(new PageError(PageFailure.SiteBusy, 'Busy.'));
-    await until(() => logger.lines.some((line) => line.includes('ready_title_not_read')));
-    titles.length = 0;
+    titles[0]?.fail(new PageError(PageFailure.SiteBusy, 'Nothing in time.'));
+    await until(() => titles.length === 2);
+    expect(titles[1]?.url).toBe(pageOf('c1'));
+    titles[1]?.fail(new PageError(PageFailure.SiteBusy, 'Nothing in time again.'));
+    await until(
+      () => logger.lines.filter((line) => line.includes('ready_title_not_read')).length === 2,
+    );
     // Nothing more is asked of a row that has its answer, also when other links are copied.
     await downloads.offer([pageOf('c1'), 'https://files.example/one.zip']);
 
     expect(titleOf(downloads, page!.id)).toBeNull();
-    expect(titles).toEqual([]);
+    expect(titles).toHaveLength(2);
+  });
+
+  it('names the row by the title its second try reads, after the engine’s first wait (#399)', async () => {
+    const { reader, titles } = aReader();
+    const waits: number[] = [];
+    const downloads = await open({
+      pageReader: reader,
+      retryDelayMs: (attempt) => {
+        waits.push(attempt);
+        return 1;
+      },
+    });
+
+    const [page] = await downloads.offer([pageOf('c2')]);
+    titles[0]?.fail(new PageError(PageFailure.SiteBusy, 'Nothing in time.'));
+    await until(() => titles.length === 2);
+    titles[1]?.answer('Second time lucky');
+
+    await until(() => titleOf(downloads, page!.id) !== null);
+    expect(titleOf(downloads, page!.id)).toBe('Second time lucky');
+    expect(waits).toEqual([1]);
+  });
+
+  it('asks no second time what waiting does not mend: a refusal, a reader that failed (#399)', async () => {
+    const { reader, titles } = aReader(never, { hearsStop: true });
+    const downloads = await open({ pageReader: reader });
+
+    await downloads.offer([pageOf('c3'), pageOf('c4'), pageOf('c5')]);
+    titles[0]?.fail(new PageError(PageFailure.VideoUnavailable, 'Private.'));
+    titles[1]?.fail(new PageError(PageFailure.Unreadable, 'The reader printed no title.'));
+    titles[2]?.fail(new Error('Something else.'));
+    await until(
+      () => logger.lines.filter((line) => line.includes('ready_title_not_read')).length === 3,
+    );
+    await downloads.offer([pageOf('c6')]);
+    await until(() => titles.length === 4);
+
+    expect(titles.map((ask) => ask.url)).toEqual([
+      pageOf('c3'),
+      pageOf('c4'),
+      pageOf('c5'),
+      pageOf('c6'),
+    ]);
+    const notRead = logger.lines
+      .filter((line) => line.includes('ready_title_not_read'))
+      .map((line) => JSON.parse(line) as { again?: unknown; failure?: unknown });
+    expect(notRead.map(({ again, failure }) => ({ again, failure }))).toEqual([
+      { again: false, failure: PageFailure.VideoUnavailable },
+      { again: false, failure: PageFailure.Unreadable },
+      { again: false, failure: 'unknown' },
+    ]);
+  });
+
+  it('says in the log whether a title that was not read is asked again (#399)', async () => {
+    const { reader, titles } = aReader();
+    const downloads = await open({ pageReader: reader });
+
+    await downloads.offer([pageOf('qx7'), pageOf('qx8')]);
+    titles[0]?.fail(new PageError(PageFailure.SiteBusy, 'Nothing in time.'));
+    titles[1]?.fail(new PageError(PageFailure.SiteBusy, 'Nothing in time.'));
+    await until(() => titles.length === 4);
+    titles[2]?.fail(new PageError(PageFailure.SiteBusy, 'Nothing in time again.'));
+    titles[3]?.answer(undefined);
+    await until(
+      () =>
+        logger.lines.filter((line) => line.includes('ready_title_not_read')).length === 3 &&
+        logger.lines.some((line) => line.includes('"ready_title_read"')),
+    );
+
+    const notRead = logger.lines
+      .filter((line) => line.includes('ready_title_not_read'))
+      .map((line) => JSON.parse(line) as { again?: unknown; failure?: unknown });
+    expect(notRead.map(({ again, failure }) => ({ again, failure }))).toEqual([
+      { again: true, failure: PageFailure.SiteBusy },
+      { again: true, failure: PageFailure.SiteBusy },
+      { again: false, failure: PageFailure.SiteBusy },
+    ]);
+    // A second try that answers with no title says so, as a first one does.
+    const read = logger.lines
+      .filter((line) => line.includes('"ready_title_read"'))
+      .map((line) => JSON.parse(line) as { title?: unknown; id?: unknown });
+    expect(read.map(({ title }) => title)).toEqual([false]);
+    expect(typeof read[0]?.id).toBe('string');
+    expect(logger.lines.join('\n')).not.toMatch(/qx7|qx8/);
+  });
+
+  it('asks no second time for a row started or removed while its second try waits (#399)', async () => {
+    const { reader, titles } = aReader(never, { hearsStop: true });
+    // The wait before a second try outlasts the spec: only a Start or a Remove can end it.
+    const downloads = await open({ pageReader: reader, retryDelayMs: () => 60_000 });
+    downloads.updateSettings({ maxConcurrentDownloads: 2 });
+    const [started, removed] = await downloads.offer([pageOf('d1'), pageOf('d2')]);
+    titles[0]?.fail(new PageError(PageFailure.SiteBusy, 'Nothing in time.'));
+    titles[1]?.fail(new PageError(PageFailure.SiteBusy, 'Nothing in time.'));
+    await until(
+      () => logger.lines.filter((line) => line.includes('ready_title_not_read')).length === 2,
+    );
+
+    downloads.start(started!.id);
+    await downloads.remove(removed!.id);
+    // The turns the waits held are free: a title copied now is asked at once.
+    await downloads.offer([pageOf('d3')]);
+    await until(() => titles.length === 3);
+
+    expect(titles.map((ask) => ask.url)).toEqual([pageOf('d1'), pageOf('d2'), pageOf('d3')]);
+    // Their waits ended with them: the engine stops without waiting a minute for either.
+    titles[2]?.answer('Third');
+    const startedAt = performance.now();
+    await closed(downloads);
+    expect(performance.now() - startedAt).toBeLessThan(10_000);
+  });
+
+  it('ends the wait before a second try when the engine stops, and asks nothing after (#399)', async () => {
+    const { reader, titles } = aReader(never, { hearsStop: true });
+    const downloads = await open({ pageReader: reader, retryDelayMs: () => 60_000 });
+    await downloads.offer([pageOf('w1')]);
+    titles[0]?.fail(new PageError(PageFailure.SiteBusy, 'Nothing in time.'));
+    await until(() => logger.lines.some((line) => line.includes('ready_title_not_read')));
+
+    const startedAt = performance.now();
+    await closed(downloads);
+
+    expect(performance.now() - startedAt).toBeLessThan(10_000);
+    expect(titles).toHaveLength(1);
+  });
+
+  it('asks no third time for a title stopped for a download’s page while its second try waits (#399)', async () => {
+    const site = await startRangeServer({
+      body: Buffer.from('<html></html>'),
+      contentType: 'text/html',
+    });
+    servers.push(site);
+    const answers: (() => void)[] = [];
+    const { reader, titles } = aReader(
+      () =>
+        new Promise((done) => {
+          answers.push(() => {
+            done(undefined);
+          });
+        }),
+      { hearsStop: true },
+    );
+    // The first wait outlasts the spec: only a download's page taking the turn ends it.
+    const waits = [60_000];
+    const downloads = await open({
+      pageReader: reader,
+      source: new HttpSource('scia-test'),
+      retryDelayMs: () => waits.shift() ?? 1,
+    });
+    downloads.updateSettings({ maxConcurrentDownloads: 1 });
+    await downloads.offer([pageOf('v1')]);
+    titles[0]?.fail(new PageError(PageFailure.SiteBusy, 'Nothing in time.'));
+    await until(() => logger.lines.some((line) => line.includes('ready_title_not_read')));
+
+    downloads.add({ urls: [site.url] });
+    await until(() => answers.length === 1);
+    answers[0]?.();
+    // Read again once the page's turn is free: this is its second try, and its last.
+    await until(() => titles.length === 2);
+    titles[1]?.fail(new PageError(PageFailure.SiteBusy, 'Nothing in time again.'));
+    await until(
+      () => logger.lines.filter((line) => line.includes('ready_title_not_read')).length === 2,
+    );
+
+    const again = logger.lines
+      .filter((line) => line.includes('ready_title_not_read'))
+      .map((line) => (JSON.parse(line) as { again?: unknown }).again);
+    expect(again).toEqual([true, false]);
+    expect(titles).toHaveLength(2);
+  });
+
+  it('keeps the second try of a title stopped for a download’s page before any try failed (#399)', async () => {
+    const site = await startRangeServer({
+      body: Buffer.from('<html></html>'),
+      contentType: 'text/html',
+    });
+    servers.push(site);
+    const answers: (() => void)[] = [];
+    const { reader, titles } = aReader(
+      () =>
+        new Promise((done) => {
+          answers.push(() => {
+            done(undefined);
+          });
+        }),
+      { hearsStop: true },
+    );
+    const downloads = await open({ pageReader: reader, source: new HttpSource('scia-test') });
+    downloads.updateSettings({ maxConcurrentDownloads: 1 });
+    const [page] = await downloads.offer([pageOf('y1')]);
+
+    // A download's page takes the title's turn: the title is stopped, and waits again.
+    downloads.add({ urls: [site.url] });
+    await until(() => answers.length === 1);
+    expect(titles[0]?.signal.aborted).toBe(true);
+    answers[0]?.();
+    await until(() => titles.length === 2);
+    titles[1]?.fail(new PageError(PageFailure.SiteBusy, 'Nothing in time.'));
+    await until(() => titles.length === 3);
+    titles[2]?.answer('Read at last');
+
+    await until(() => titleOf(downloads, page!.id) !== null);
+    expect(titleOf(downloads, page!.id)).toBe('Read at last');
   });
 
   it('asks nothing when no title is wanted: no reader, a file, a pasted page', async () => {
@@ -437,6 +647,37 @@ describe('the title of a video’s page added ready (#285)', () => {
       expect(titleOf(downloads, long!.id)).toHaveLength(TITLE_MOST_CHARS);
       expect(downloads.find(long!.id).status).toBe(DownloadStatus.Ready);
     }, 30_000);
+
+    it('names the row after a second try when yt-dlp’s first run says nothing in its time (#399)', async () => {
+      const givenFile = join(folder.path, 'given.json');
+      const reader = new YtDlp({
+        command: process.execPath,
+        prefix: [FAKE_YT_DLP, givenFile],
+        timeoutMs: 90_000,
+        tempDir: join(folder.path, 'temp'),
+        runPrefix: 'scia-yt-dlp-spec-',
+        logger: silentLogger,
+      });
+      const downloads = await open({ pageReader: reader });
+      // Only the adapter's own timers are the spec's: the processes and the waits run as they do.
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        const [page] = await downloads.offer([`${pageOf('z1')}&from=/silent-first-run`]);
+        await until(() => existsSync(`${givenFile}.ran`));
+
+        vi.advanceTimersByTime(90_000);
+        const named = () => titleOf(downloads, page!.id) !== null;
+        for (let step = 0; step < 400 && !named(); step += 1) {
+          vi.advanceTimersByTime(50);
+          // eslint-disable-next-line scia/no-fixed-sleep -- the case itself: the reader's grace
+          await sleep(50);
+        }
+
+        expect(titleOf(downloads, page!.id)).toBe('A video');
+      } finally {
+        vi.useRealTimers();
+      }
+    }, 40_000);
 
     it('waits, as it stops, for the yt-dlp of the title it stopped: its tree ended, its folder removed', async () => {
       const givenFile = join(folder.path, 'given.json');
