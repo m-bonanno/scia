@@ -11,8 +11,8 @@ import {
 import { directLinkFailedMessage, linkNotUnlockedMessage, SERVICE_NAME } from '@/lib/messages.ts';
 
 // Said of a link that was a page, when its site's video was not downloaded. Each sentence is
-// true of every cause its code covers: "cannot be played" is a private, removed or
-// country-limited video alike.
+// true of every cause its code covers: "cannot be played" is a private, removed or country-limited
+// video alike.
 const PAGE_NOT_DOWNLOADED: Readonly<Record<PageFailure, string>> = {
   [PageFailure.Drm]:
     'The video on this page is protected. Scia does not download protected videos.',

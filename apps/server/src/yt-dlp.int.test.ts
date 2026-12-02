@@ -490,8 +490,15 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
 
   it('says why a video of a site it knows is not downloaded', async () => {
     expect(await failureOf(reader().read('https://site.example/drm', never))).toBe(PageFailure.Drm);
-    // Private before signed in: a private video is not shown by signing in alone.
-    for (const path of ['private', 'youtube-private', 'removed', 'geo']) {
+    // Private before signed in: a private video or account is not shown by signing in alone.
+    for (const path of [
+      'private',
+      'youtube-private',
+      'tiktok-private',
+      'instagram-followers',
+      'removed',
+      'geo',
+    ]) {
       expect(await failureOf(reader().read(`https://site.example/${path}`, never)), path).toBe(
         PageFailure.VideoUnavailable,
       );
@@ -513,10 +520,8 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
   it('says so of a page its site shows only to a signed-in person (#208)', async () => {
     for (const path of [
       'tiktok-login',
-      'tiktok-private',
       'tiktok-classified',
       'instagram-empty',
-      'instagram-followers',
       'instagram-restricted',
       'youtube-age',
       'youtube-bot',

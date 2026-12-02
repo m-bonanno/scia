@@ -155,20 +155,23 @@ function toFormat(format: Format): PageFormat | undefined {
 const NOT_A_KNOWN_SITE = /No suitable extractor found|Unsupported URL/i;
 // Before the rest: "HTTP Error 503: Service Unavailable" is a site in maintenance, not a video
 // that cannot be played; and Instagram's rate limit, though it names a login page, is waited out.
-const BUSY =
-  /HTTP Error (5\d\d|429)|timed out|temporarily unavailable|try again later|rate.?limit/i;
+const BUSY = /HTTP Error (5\d\d|429)|timed out|temporarily unavailable|try again later|rate.limit/i;
 // A page of a site it knows that plays no video — a book, an image, a collection — said in
 // yt-dlp's own words, seen from its 2026.10.26 build: archive.org's reader, and its own when a
 // site gives no format. Such a page is fetched as it stands, as before yt-dlp read pages (#89).
 const NO_VIDEO = /opening play-av tag not found|No video formats found/i;
 const PROTECTED = /\bDRM\b/i;
-// Before the words of a sign-in: "Private video. Sign in if you have been granted access" is a
-// private video, which signing in alone does not show.
+// Before a sign-in: a private video or account — YouTube's "Private video. Sign in if you have
+// been granted access", TikTok's "You do not have permission to view this post", Instagram's "only
+// available for registered users who follow this account" — is not shown by signing in alone, and
+// each ends with the hint of a sign-in all the same.
 const UNAVAILABLE =
-  /unavailable|not available|private video|has been removed|members only|geo.?restrict|in your country/i;
-// A site that shows the page only to a signed-in person (#208): its readers' words, and the hint
-// yt-dlp ends them with — for the authentication, or for account credentials.
-const SIGN_IN = /sign in|log ?in|logged.?in|for the authentication|account credentials/i;
+  /unavailable|not available|private video|do not have permission|who follow this account|has been removed|members only|geo.?restrict|in your country/i;
+// A site that shows the page only to a signed-in person (#208), told by the hint yt-dlp's
+// `raise_login_required` ends every such refusal with: for the authentication (a site read with
+// cookies), or for account credentials (one that takes a password). The readers' own words differ
+// site by site; the hint does not.
+const SIGN_IN = /for the authentication|account credentials/i;
 
 function refusalOf(stderr: string): PageError | undefined {
   const errors = stderr
