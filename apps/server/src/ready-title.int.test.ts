@@ -227,9 +227,16 @@ describe('the title of a video’s page added ready (#285)', () => {
     expect(titles).toHaveLength(2);
   });
 
-  it('names the row by the title its second try reads (#399)', async () => {
+  it('names the row by the title its second try reads, after the engine’s first wait (#399)', async () => {
     const { reader, titles } = aReader();
-    const downloads = await open({ pageReader: reader });
+    const waits: number[] = [];
+    const downloads = await open({
+      pageReader: reader,
+      retryDelayMs: (attempt) => {
+        waits.push(attempt);
+        return 1;
+      },
+    });
 
     const [page] = await downloads.offer([pageOf('c2')]);
     titles[0]?.fail(new PageError(PageFailure.SiteBusy, 'Nothing in time.'));
@@ -238,6 +245,7 @@ describe('the title of a video’s page added ready (#285)', () => {
 
     await until(() => titleOf(downloads, page!.id) !== null);
     expect(titleOf(downloads, page!.id)).toBe('Second time lucky');
+    expect(waits).toEqual([1]);
   });
 
   it('asks no second time what waiting does not mend: a refusal, a reader that failed (#399)', async () => {
@@ -260,18 +268,30 @@ describe('the title of a video’s page added ready (#285)', () => {
       pageOf('c5'),
       pageOf('c6'),
     ]);
+    const notRead = logger.lines
+      .filter((line) => line.includes('ready_title_not_read'))
+      .map((line) => JSON.parse(line) as { again?: unknown; failure?: unknown });
+    expect(notRead.map(({ again, failure }) => ({ again, failure }))).toEqual([
+      { again: false, failure: PageFailure.VideoUnavailable },
+      { again: false, failure: PageFailure.Unreadable },
+      { again: false, failure: 'unknown' },
+    ]);
   });
 
   it('says in the log whether a title that was not read is asked again (#399)', async () => {
     const { reader, titles } = aReader();
     const downloads = await open({ pageReader: reader });
 
-    await downloads.offer([pageOf('c7')]);
+    await downloads.offer([pageOf('c7'), pageOf('c8')]);
     titles[0]?.fail(new PageError(PageFailure.SiteBusy, 'Nothing in time.'));
-    await until(() => titles.length === 2);
-    titles[1]?.fail(new PageError(PageFailure.SiteBusy, 'Nothing in time again.'));
+    titles[1]?.fail(new PageError(PageFailure.SiteBusy, 'Nothing in time.'));
+    await until(() => titles.length === 4);
+    titles[2]?.fail(new PageError(PageFailure.SiteBusy, 'Nothing in time again.'));
+    titles[3]?.answer(undefined);
     await until(
-      () => logger.lines.filter((line) => line.includes('ready_title_not_read')).length === 2,
+      () =>
+        logger.lines.filter((line) => line.includes('ready_title_not_read')).length === 3 &&
+        logger.lines.some((line) => line.includes('"ready_title_read"')),
     );
 
     const notRead = logger.lines
@@ -279,9 +299,16 @@ describe('the title of a video’s page added ready (#285)', () => {
       .map((line) => JSON.parse(line) as { again?: unknown; failure?: unknown });
     expect(notRead.map(({ again, failure }) => ({ again, failure }))).toEqual([
       { again: true, failure: PageFailure.SiteBusy },
+      { again: true, failure: PageFailure.SiteBusy },
       { again: false, failure: PageFailure.SiteBusy },
     ]);
-    expect(logger.lines.join('\n')).not.toContain('c7');
+    // A second try that answers with no title says so, as a first one does.
+    const read = logger.lines
+      .filter((line) => line.includes('"ready_title_read"'))
+      .map((line) => JSON.parse(line) as { title?: unknown; id?: unknown });
+    expect(read.map(({ title }) => title)).toEqual([false]);
+    expect(typeof read[0]?.id).toBe('string');
+    expect(logger.lines.join('\n')).not.toMatch(/c7|c8/);
   });
 
   it('asks no second time for a row started or removed while its second try waits (#399)', async () => {
