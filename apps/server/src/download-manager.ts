@@ -1672,6 +1672,9 @@ export class DownloadManager {
         located = await this.#locate(record, signal);
       } catch (error) {
         if (!(error instanceof PostRead)) throw error;
+        // A pause, a removal or a shutdown while the post was read: nothing is added. A reader may
+        // answer after its stop — yt-dlp keeps its answer while its run's folder is removed.
+        signal.throwIfAborted();
         this.#openPost(record, error.post);
         return;
       }
@@ -2143,6 +2146,7 @@ export class DownloadManager {
       download.directory = root;
       download.createdAt = record.createdAt;
       download.postItem = { id: item.id, place: item.place };
+      // A post's item, read from a page: never fetched as one, also when its `video` is refused.
       download.fromPage = true;
       download.fileName = itemFileName(post.title, item.place, count);
       try {
@@ -2186,8 +2190,9 @@ export class DownloadManager {
     const item = isPagePost(found)
       ? found.items.find((each) => each.id === postItem?.id)
       : undefined;
+    // An item gone from the post: the site no longer shows it, which is no failure of the read.
     if (postItem !== null && item === undefined) {
-      throw new PageError(PageFailure.Unreadable, 'The item is no longer in the post.');
+      throw new PageError(PageFailure.VideoUnavailable, 'The item is no longer in the post.');
     }
     if (item !== undefined && 'failure' in item) {
       throw new PageError(item.failure, 'The item cannot be taken.');

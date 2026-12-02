@@ -661,6 +661,34 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
       });
     });
 
+    it('reads an item that says less than it should by its place in the list, and fails one it cannot take alone', async () => {
+      const found = await reader().read(`${POST}/instagram-list-of-odd-items/`, never);
+
+      expect(found).toMatchObject({
+        items: [
+          { id: '1', place: 1, failure: PageFailure.Unreadable },
+          { id: '2', place: 2, media: { formats: [expect.objectContaining({ ext: 'jpg' })] } },
+          { id: 'DxAmpleItem3', place: 3 },
+          { id: 'DxAmpleItem4', place: 4, failure: PageFailure.Unreadable },
+        ],
+      });
+      expect(await failureOf(reader().read(`${POST}/instagram-list-empty/`, never))).toBe(
+        PageFailure.Unreadable,
+      );
+    });
+
+    it('reads a list of Instagram that is no post as a list, at its read and at its title', async () => {
+      expect(await failureOf(reader().read(`${POST}/instagram-profile/`, never))).toBe(
+        PageFailure.Playlist,
+      );
+      expect(await failureOf(reader().readTitle(`${POST}/instagram-profile/`, never))).toBe(
+        PageFailure.Playlist,
+      );
+      expect(await failureOf(reader().readTitle(`${POST}/instagram-two-lines/`, never))).toBe(
+        PageFailure.Playlist,
+      );
+    });
+
     it('names the ready row of a post of several items after the post', async () => {
       expect(await reader().readTitle(`${POST}/instagram-carousel/`, never)).toBe('Golden hour 🌄');
       // A list of any other site is still no one video.

@@ -183,7 +183,49 @@ if (url.includes('/instagram-carousel')) {
       ],
     }),
   );
-} else if (url.includes('/instagram-picture-odd'))
+} else if (url.includes('/instagram-list-of-odd-items')) {
+  // Entries that say less than they should, or something else: one that is no object, one with
+  // neither id nor place, one with a place that is none, and one of sound alone.
+  process.stdout.write(
+    JSON.stringify(
+      post({
+        _type: 'playlist',
+        entries: [
+          'not an entry',
+          post({ id: undefined, playlist_index: undefined }),
+          post({ id: 'DxAmpleItem3', playlist_index: 0 }),
+          post({
+            id: 'DxAmpleItem4',
+            playlist_index: 4,
+            formats: [
+              format({
+                url: 'https://cdn.example/a.m4a',
+                ext: 'm4a',
+                vcodec: 'none',
+                acodec: 'mp4a',
+              }),
+            ],
+          }),
+        ],
+      }),
+    ),
+  );
+} else if (url.includes('/instagram-list-empty'))
+  process.stdout.write(JSON.stringify(post({ _type: 'playlist', entries: [] })));
+// A list of Instagram that is no post, read by another of its readers: a profile.
+else if (url.includes('/instagram-profile'))
+  process.stdout.write(
+    JSON.stringify({
+      _type: 'playlist',
+      title: 'someone',
+      extractor_key: 'InstagramUser',
+      entries: [post({ id: 'DxAmpleItem1' }), post({ id: 'DxAmpleItem2' })],
+    }),
+  );
+// Two lines that are no list's of a post: the last names no post.
+else if (url.includes('/instagram-two-lines'))
+  process.stdout.write('{"title": "One", "_type": "video"}\n{"title": "Two", "_type": "video"}\n');
+else if (url.includes('/instagram-picture-odd'))
   picture({ thumbnails: thumbnailsOf('photo_n.bmp') });
 else if (url.includes('/instagram-picture-silent'))
   picture({ description: undefined, thumbnails: [] });

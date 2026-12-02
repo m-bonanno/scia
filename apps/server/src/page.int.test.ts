@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DownloadStatus, PageFailure } from '@scia/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -228,6 +228,57 @@ describe('DownloadManager and a link that is a page', () => {
       expect(Buffer.compare(await readFile(join(folder, '02 Golden hour.mp4')), clip)).toBe(0);
     });
 
+    it('makes a post of one item a row of its own, in the post’s folder, the first free name beside a file of it; and names a post with no title', async () => {
+      const site = await host({ body: page, contentType: 'text/html' });
+      const photos = await host({ body: picture, contentType: 'image/jpeg' });
+      let title: string | undefined = 'Golden hour';
+      const { reader } = aReader(async () => ({
+        title,
+        items: [
+          { id: 'one', place: 1, media: { title: undefined, formats: [asImage(photos.url)] } },
+        ],
+      }));
+      await mkdir(inDownloads(''), { recursive: true });
+      await writeFile(inDownloads('Golden hour'), 'a file of that name');
+      const downloads = await open({ pageReader: reader });
+
+      const [first] = downloads.add({ urls: [site.url] });
+      await until(() => downloads.snapshot().downloads[0]?.status === DownloadStatus.Completed);
+      expect(downloads.snapshot().downloads[0]?.group).toBeNull();
+      expect(downloads.snapshot().groups).toEqual([]);
+      expect(await readdir(inDownloads('Golden hour (1)'))).toEqual(['01 Golden hour.jpg']);
+      await downloads.remove(downloads.snapshot().downloads[0]!.id);
+      expect(first).toBeDefined();
+
+      title = undefined;
+      downloads.add({ urls: [`${site.url}?again`] });
+      await until(() => downloads.snapshot().downloads[0]?.status === DownloadStatus.Completed);
+      expect(await readdir(inDownloads('video'))).toEqual(['01 video.jpg']);
+    });
+
+    it('fails an item still refused when it is read again with its own code', async () => {
+      const site = await host({ body: page, contentType: 'text/html' });
+      const photos = await host({ body: picture, contentType: 'image/jpeg' });
+      const { reader, asked } = aReader(async () => ({
+        title: 'Golden hour',
+        items: [
+          { id: 'one', place: 1, media: { title: undefined, formats: [asImage(photos.url)] } },
+          { id: 'two', place: 2, failure: PageFailure.Drm },
+        ],
+      }));
+      const downloads = await open({ pageReader: reader });
+
+      downloads.add({ urls: [site.url] });
+      await until(() => downloads.snapshot().downloads[1]?.status === DownloadStatus.Failed);
+      const second = downloads.snapshot().downloads[1]!;
+      downloads.resume(second.id);
+      await until(
+        () => asked.length === 2 && statusOf(downloads, second.id) === DownloadStatus.Failed,
+      );
+
+      expect(downloads.find(second.id).failure).toBe(PageFailure.Drm);
+    });
+
     it('fails an item no longer in the post alone', async () => {
       const site = await host({ body: page, contentType: 'text/html' });
       const photos = await host({ body: picture, contentType: 'image/jpeg' });
@@ -247,8 +298,66 @@ describe('DownloadManager and a link that is a page', () => {
       await until(
         () =>
           statusOf(downloads, second.id) === DownloadStatus.Failed &&
-          downloads.find(second.id).failure === PageFailure.Unreadable,
+          downloads.find(second.id).failure === PageFailure.VideoUnavailable,
       );
+    });
+
+    // A reader that answers the post only once its read was stopped: yt-dlp keeps its answer while
+    // its run's folder is removed, which a stop does not end.
+    function answersAfterItsStop(post: PagePost) {
+      let reading = false;
+      const reader: PageReader = {
+        read: (_url, signal) =>
+          new Promise((resolve) => {
+            reading = true;
+            signal.addEventListener(
+              'abort',
+              () => {
+                resolve(post);
+              },
+              { once: true },
+            );
+          }),
+        readTitle: () => Promise.resolve(undefined),
+      };
+      return { reader, reading: () => reading };
+    }
+    const twoPictures = (url: string): PagePost => ({
+      title: 'Golden hour',
+      items: [
+        { id: 'one', place: 1, media: { title: undefined, formats: [asImage(url)] } },
+        { id: 'two', place: 2, media: { title: undefined, formats: [asImage(url)] } },
+      ],
+    });
+
+    it('opens nothing of a post removed while it is read', async () => {
+      const site = await host({ body: page, contentType: 'text/html' });
+      const photos = await host({ body: picture, contentType: 'image/jpeg' });
+      const { reader, reading } = answersAfterItsStop(twoPictures(photos.url));
+      const downloads = await open({ pageReader: reader });
+
+      const [added] = downloads.add({ urls: [site.url] });
+      await until(reading);
+      await downloads.remove(added!.id);
+
+      expect(downloads.snapshot().downloads).toEqual([]);
+      expect(photos.asked).toEqual([]);
+    });
+
+    it('opens nothing of a post paused while it is read, and keeps its row', async () => {
+      const site = await host({ body: page, contentType: 'text/html' });
+      const photos = await host({ body: picture, contentType: 'image/jpeg' });
+      const { reader, reading } = answersAfterItsStop(twoPictures(photos.url));
+      const downloads = await open({ pageReader: reader });
+
+      const [added] = downloads.add({ urls: [site.url] });
+      await until(reading);
+      await downloads.pause(added!.id);
+
+      expect(downloads.snapshot().downloads.map((row) => [row.id, row.status])).toEqual([
+        [added!.id, DownloadStatus.Paused],
+      ]);
+      expect(photos.asked).toEqual([]);
     });
 
     it('keeps which item a download is across a restart', async () => {

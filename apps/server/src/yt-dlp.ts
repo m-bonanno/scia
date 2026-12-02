@@ -558,7 +558,11 @@ export class YtDlp implements PageReader {
     }
     // A post's line is what names it (`POST_TITLE`), named as its read names it; any other page's,
     // its title alone. A last line that is not the post's own leaves a list no one video.
-    if (post !== undefined && namingSchema.safeParse(printed).data?._type !== 'playlist') {
+    const naming = namingSchema.safeParse(printed).data;
+    if (
+      post !== undefined &&
+      (naming?._type !== 'playlist' || !isPostReader(naming.extractor_key))
+    ) {
       throw new PageError(PageFailure.Playlist, 'The page is not one video.');
     }
     const title = isPostSite(url) ? nameOfPrinted(printed) : printed;
