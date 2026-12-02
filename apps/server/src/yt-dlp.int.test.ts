@@ -13,7 +13,14 @@ import {
   silentLogger,
   until,
 } from './testing/scratch.ts';
+import { isPagePost, type PageMedia, type PagePost } from './page-reader.ts';
 import { YtDlp, type YtDlpOptions } from './yt-dlp.ts';
+
+// What a read of one page found: never a post of several, which its own specs ask for.
+function one(found: PageMedia | PagePost | undefined): PageMedia | undefined {
+  if (found !== undefined && isPagePost(found)) throw new Error('A post of several items.');
+  return found;
+}
 
 // Every program the adapter starts runs as it would; a spec reads what it was given.
 const spawned = vi.hoisted(() => [] as { command: string; env: NodeJS.ProcessEnv | undefined }[]);
@@ -114,7 +121,7 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
   }
 
   it('reads the formats of a page, with what the site calls the video', async () => {
-    const media = await reader().read('https://site.example/video/1', never);
+    const media = one(await reader().read('https://site.example/video/1', never));
 
     expect(media?.title).toBe('A video');
     expect(media?.formats.map((format) => [format.url, format.height, format.protocol])).toEqual([
@@ -131,7 +138,7 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
   });
 
   it('takes a page whose one video has no list of formats as that one format', async () => {
-    const media = await reader().read('https://site.example/one-url', never);
+    const media = one(await reader().read('https://site.example/one-url', never));
 
     expect(media?.formats).toEqual([
       expect.objectContaining({
@@ -144,7 +151,7 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
   });
 
   it('takes from a site only what a format of a video is: a count of lines, a container of a video, the headers that are the site’s', async () => {
-    const media = await reader().read('https://site.example/odd', never);
+    const media = one(await reader().read('https://site.example/odd', never));
     const byUrl = new Map(media?.formats.map((format) => [format.url, format]));
 
     expect(byUrl.get('https://cdn.example/negative.mp4')?.height).toBeNull();
@@ -177,7 +184,7 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
   });
 
   it('reads a sound offered apart from its picture, in a container of sound, with its bitrate and the preference of its language', async () => {
-    const media = await reader().read('https://site.example/apart', never);
+    const media = one(await reader().read('https://site.example/apart', never));
     const byUrl = new Map(media?.formats.map((format) => [format.url, format]));
 
     expect(byUrl.get('https://cdn.example/sound.m4a')).toMatchObject({
@@ -314,7 +321,7 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
     it('keeps what a read answered, and says in the log that its folder stayed', async () => {
       const logger = recordingLogger();
 
-      const media = await reader({ logger }).read(`${HOLDS}?answers`, never);
+      const media = one(await reader({ logger }).read(`${HOLDS}?answers`, never));
 
       expect(media?.formats.length).toBeGreaterThan(0);
       await stayed(logger);
@@ -474,7 +481,7 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
   });
 
   it('reads a container however the site spells it', async () => {
-    const media = await reader().read('https://site.example/capitals', never);
+    const media = one(await reader().read('https://site.example/capitals', never));
     expect(media?.formats.map((format) => format.ext)).toEqual(['mp4']);
     expect(await reader().read('https://site.example/mp3-in-capitals', never)).toBeUndefined();
   });
@@ -546,7 +553,7 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
     });
 
     it('takes the picture of a post, at its largest, named after its caption’s first line', async () => {
-      const found = await reader().read(`${POST}/instagram-picture/`, never);
+      const found = one(await reader().read(`${POST}/instagram-picture/`, never));
 
       expect(found?.title).toBe('Sunset over the bay 🌅');
       expect(found?.formats).toEqual([
@@ -575,7 +582,7 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
 
     it('takes a picture over http or https only', async () => {
       expect(
-        (await reader().read(`${POST}/instagram-picture-plain/`, never))?.formats[0],
+        one(await reader().read(`${POST}/instagram-picture-plain/`, never))?.formats[0],
       ).toMatchObject({ url: 'http://scontent.example/v/t51/photo_n.jpg', protocol: 'http' });
       for (const path of ['instagram-picture-data', 'instagram-picture-garbled']) {
         expect(await failureOf(reader().read(`${POST}/${path}/`, never)), path).toBe(
@@ -585,7 +592,7 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
     });
 
     it('reads a video post as a video, named after its caption, and never takes its cover', async () => {
-      const found = await reader().read(`${POST}/instagram-video/`, never);
+      const found = one(await reader().read(`${POST}/instagram-video/`, never));
 
       expect(found?.title).toBe('Dancing with the class');
       expect(found?.formats.map((format) => format.ext)).not.toContain('jpg');
@@ -617,6 +624,79 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
         PageFailure.SignIn,
       );
       expect(given().args).toContain('--ignore-no-formats-error');
+    });
+
+    it('reads a post of several items into its items, each with its place, and fails one alone', async () => {
+      const found = await reader().read(`${POST}/instagram-carousel/`, never);
+
+      expect(found).toEqual({
+        title: 'Golden hour 🌄',
+        items: [
+          {
+            id: 'DxAmpleItem1',
+            place: 1,
+            media: {
+              title: 'Golden hour 🌄',
+              formats: [
+                expect.objectContaining({
+                  url: 'https://scontent.example/v/t51/one_n.jpg?stp=dst-jpg_e35_full',
+                  ext: 'jpg',
+                  headers: { Referer: 'https://www.instagram.com/' },
+                }),
+              ],
+            },
+          },
+          {
+            id: 'DxAmpleItem2',
+            place: 2,
+            media: {
+              title: 'Golden hour 🌄',
+              formats: [
+                expect.objectContaining({ url: 'https://cdn.example/two.mp4', ext: 'mp4' }),
+              ],
+            },
+          },
+          { id: 'DxAmpleItem3', place: 3, failure: PageFailure.FormatUnsupported },
+        ],
+      });
+    });
+
+    it('reads an item that says less than it should by its place in the list, and fails one it cannot take alone', async () => {
+      const found = await reader().read(`${POST}/instagram-list-of-odd-items/`, never);
+
+      expect(found).toMatchObject({
+        items: [
+          { id: '1', place: 1, failure: PageFailure.Unreadable },
+          { id: '2', place: 2, media: { formats: [expect.objectContaining({ ext: 'jpg' })] } },
+          { id: 'DxAmpleItem3', place: 3 },
+          { id: 'DxAmpleItem4', place: 4, failure: PageFailure.Unreadable },
+        ],
+      });
+      expect(await failureOf(reader().read(`${POST}/instagram-list-empty/`, never))).toBe(
+        PageFailure.Unreadable,
+      );
+    });
+
+    it('reads a list of Instagram that is no post as a list, at its read and at its title', async () => {
+      expect(await failureOf(reader().read(`${POST}/instagram-profile/`, never))).toBe(
+        PageFailure.Playlist,
+      );
+      expect(await failureOf(reader().readTitle(`${POST}/instagram-profile/`, never))).toBe(
+        PageFailure.Playlist,
+      );
+      for (const path of ['instagram-two-lines', 'instagram-last-line-no-object']) {
+        expect(await failureOf(reader().readTitle(`${POST}/${path}/`, never)), path).toBe(
+          PageFailure.Playlist,
+        );
+      }
+    });
+
+    it('names the ready row of a post of several items after the post', async () => {
+      expect(await reader().readTitle(`${POST}/instagram-carousel/`, never)).toBe('Golden hour 🌄');
+      // A list of any other site is still no one video.
+      expect(await failureOf(reader().readTitle('https://site.example/playlist', never))).toBe(
+        PageFailure.Playlist,
+      );
     });
 
     it('names the ready row of a post as its read does', async () => {

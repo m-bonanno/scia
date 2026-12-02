@@ -1,13 +1,13 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DownloadStatus, PageFailure } from '@scia/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DownloadManager, type ManagerDeps } from './download-manager.ts';
 import { HttpSource } from './http-source.ts';
 import { PageError, type PageFormat } from './media-choice.ts';
-import type { PageMedia, PageReader } from './page-reader.ts';
+import type { PageMedia, PagePost, PageReader } from './page-reader.ts';
 import { JsonStateStore } from './state-store.ts';
 import {
   type RangeServer,
@@ -24,7 +24,7 @@ const page = Buffer.from('<!doctype html><title>A video</title><video src="/x"><
 const video = randomBytes(3 * MIB + 11);
 
 // A reader of sites that answers as it is told, and counts what it was asked.
-function aReader(answer: (url: string) => Promise<PageMedia | undefined>) {
+function aReader(answer: (url: string) => Promise<PageMedia | PagePost | undefined>) {
   const asked: string[] = [];
   const reader: PageReader = {
     read: (url) => {
@@ -155,6 +155,253 @@ describe('DownloadManager and a link that is a page', () => {
     expect(files.asked.every((request) => request.referer === 'https://www.instagram.com/')).toBe(
       true,
     );
+  });
+
+  describe('a post of several items (#208)', () => {
+    const picture = randomBytes(MIB + 3);
+    const clip = randomBytes(2 * MIB + 5);
+    const asImage = (url: string) =>
+      formatAt(url, { ext: 'jpg', vcodec: undefined, acodec: undefined, height: null });
+
+    it('downloads each item into a folder named after the post, in one group, each named by its place', async () => {
+      const site = await host({ body: page, contentType: 'text/html' });
+      const photos = await host({ body: picture, contentType: 'image/jpeg' });
+      const videos = await host({ body: clip });
+      const { reader, asked } = aReader(async () => ({
+        title: 'Golden hour',
+        items: [
+          { id: 'one', place: 1, media: { title: undefined, formats: [asImage(photos.url)] } },
+          { id: 'two', place: 2, media: { title: undefined, formats: [formatAt(videos.url)] } },
+        ],
+      }));
+      const downloads = await open({ pageReader: reader });
+
+      downloads.add({ urls: [site.url] });
+      await until(
+        () =>
+          downloads.snapshot().downloads.length === 2 &&
+          downloads.snapshot().downloads.every((row) => row.status === DownloadStatus.Completed),
+      );
+
+      const folder = inDownloads('Golden hour');
+      expect((await readdir(folder)).sort()).toEqual(['01 Golden hour.jpg', '02 Golden hour.mp4']);
+      expect(Buffer.compare(await readFile(join(folder, '01 Golden hour.jpg')), picture)).toBe(0);
+      expect(Buffer.compare(await readFile(join(folder, '02 Golden hour.mp4')), clip)).toBe(0);
+      const { downloads: rows, groups } = downloads.snapshot();
+      expect(groups).toEqual([{ id: rows[0]!.group, name: 'Golden hour' }]);
+      expect(rows.map((row) => row.group)).toEqual([rows[0]!.group, rows[0]!.group]);
+      expect(rows.map((row) => row.media)).toEqual([
+        { ext: 'jpg', height: null },
+        { ext: 'mp4', height: 1080 },
+      ]);
+      // Read once: each item keeps what that read chose.
+      expect(asked).toEqual([site.url]);
+    });
+
+    it('fails an item that cannot be taken alone, and reads the post again for it, keeping its item and its name', async () => {
+      const site = await host({ body: page, contentType: 'text/html' });
+      const photos = await host({ body: picture, contentType: 'image/jpeg' });
+      const videos = await host({ body: clip });
+      let protectedVideo = true;
+      const { reader, asked } = aReader(async () => ({
+        title: 'Golden hour',
+        items: [
+          { id: 'one', place: 1, media: { title: undefined, formats: [asImage(photos.url)] } },
+          protectedVideo
+            ? { id: 'two', place: 2, failure: PageFailure.Drm }
+            : { id: 'two', place: 2, media: { title: undefined, formats: [formatAt(videos.url)] } },
+        ],
+      }));
+      const downloads = await open({ pageReader: reader });
+
+      downloads.add({ urls: [site.url] });
+      await until(() => downloads.snapshot().downloads[0]?.status === DownloadStatus.Completed);
+      const [, second] = downloads.snapshot().downloads;
+      expect(second).toMatchObject({ status: DownloadStatus.Failed, failure: PageFailure.Drm });
+
+      protectedVideo = false;
+      downloads.resume(second!.id);
+      await until(() => statusOf(downloads, second!.id) === DownloadStatus.Completed);
+
+      expect(asked).toEqual([site.url, site.url]);
+      const folder = inDownloads('Golden hour');
+      expect(Buffer.compare(await readFile(join(folder, '02 Golden hour.mp4')), clip)).toBe(0);
+    });
+
+    it('makes a post of one item a row of its own, in the post’s folder, the first free name beside a file of it; and names a post with no title', async () => {
+      const site = await host({ body: page, contentType: 'text/html' });
+      const photos = await host({ body: picture, contentType: 'image/jpeg' });
+      let title: string | undefined = 'Golden hour';
+      const { reader } = aReader(async () => ({
+        title,
+        items: [
+          { id: 'one', place: 1, media: { title: undefined, formats: [asImage(photos.url)] } },
+        ],
+      }));
+      await mkdir(inDownloads(''), { recursive: true });
+      await writeFile(inDownloads('Golden hour'), 'a file of that name');
+      const downloads = await open({ pageReader: reader });
+
+      const [first] = downloads.add({ urls: [site.url] });
+      await until(() => downloads.snapshot().downloads[0]?.status === DownloadStatus.Completed);
+      expect(downloads.snapshot().downloads[0]?.group).toBeNull();
+      expect(downloads.snapshot().groups).toEqual([]);
+      expect(await readdir(inDownloads('Golden hour (1)'))).toEqual(['01 Golden hour.jpg']);
+      await downloads.remove(downloads.snapshot().downloads[0]!.id);
+      expect(first).toBeDefined();
+
+      title = undefined;
+      downloads.add({ urls: [`${site.url}?again`] });
+      await until(() => downloads.snapshot().downloads[0]?.status === DownloadStatus.Completed);
+      expect(await readdir(inDownloads('video'))).toEqual(['01 video.jpg']);
+    });
+
+    it('fails an item still refused when it is read again with its own code', async () => {
+      const site = await host({ body: page, contentType: 'text/html' });
+      const photos = await host({ body: picture, contentType: 'image/jpeg' });
+      const { reader, asked } = aReader(async () => ({
+        title: 'Golden hour',
+        items: [
+          { id: 'one', place: 1, media: { title: undefined, formats: [asImage(photos.url)] } },
+          { id: 'two', place: 2, failure: PageFailure.Drm },
+        ],
+      }));
+      const downloads = await open({ pageReader: reader });
+
+      downloads.add({ urls: [site.url] });
+      await until(() => downloads.snapshot().downloads[1]?.status === DownloadStatus.Failed);
+      const second = downloads.snapshot().downloads[1]!;
+      downloads.resume(second.id);
+      await until(
+        () => asked.length === 2 && statusOf(downloads, second.id) === DownloadStatus.Failed,
+      );
+
+      expect(downloads.find(second.id).failure).toBe(PageFailure.Drm);
+    });
+
+    it('fails an item no longer in the post alone', async () => {
+      const site = await host({ body: page, contentType: 'text/html' });
+      const photos = await host({ body: picture, contentType: 'image/jpeg' });
+      let items: PagePost['items'] = [
+        { id: 'one', place: 1, media: { title: undefined, formats: [asImage(photos.url)] } },
+        { id: 'two', place: 2, failure: PageFailure.Drm },
+      ];
+      const { reader } = aReader(async () => ({ title: 'Golden hour', items }));
+      const downloads = await open({ pageReader: reader });
+
+      downloads.add({ urls: [site.url] });
+      await until(() => downloads.snapshot().downloads[1]?.status === DownloadStatus.Failed);
+      const second = downloads.snapshot().downloads[1]!;
+
+      items = items.slice(0, 1);
+      downloads.resume(second.id);
+      await until(
+        () =>
+          statusOf(downloads, second.id) === DownloadStatus.Failed &&
+          downloads.find(second.id).failure === PageFailure.VideoUnavailable,
+      );
+    });
+
+    // A reader that answers the post only once its read was stopped: yt-dlp keeps its answer while
+    // its run's folder is removed, which a stop does not end.
+    function answersAfterItsStop(post: PagePost) {
+      let reading = false;
+      const reader: PageReader = {
+        read: (_url, signal) =>
+          new Promise((resolve) => {
+            reading = true;
+            signal.addEventListener(
+              'abort',
+              () => {
+                resolve(post);
+              },
+              { once: true },
+            );
+          }),
+        readTitle: () => Promise.resolve(undefined),
+      };
+      return { reader, reading: () => reading };
+    }
+    const twoPictures = (url: string): PagePost => ({
+      title: 'Golden hour',
+      items: [
+        { id: 'one', place: 1, media: { title: undefined, formats: [asImage(url)] } },
+        { id: 'two', place: 2, media: { title: undefined, formats: [asImage(url)] } },
+      ],
+    });
+
+    it('opens nothing of a post removed while it is read', async () => {
+      const site = await host({ body: page, contentType: 'text/html' });
+      const photos = await host({ body: picture, contentType: 'image/jpeg' });
+      const { reader, reading } = answersAfterItsStop(twoPictures(photos.url));
+      const downloads = await open({ pageReader: reader });
+
+      const [added] = downloads.add({ urls: [site.url] });
+      await until(reading);
+      await downloads.remove(added!.id);
+
+      expect(downloads.snapshot().downloads).toEqual([]);
+      expect(photos.asked).toEqual([]);
+    });
+
+    it('opens nothing of a post paused while it is read, and keeps its row', async () => {
+      const site = await host({ body: page, contentType: 'text/html' });
+      const photos = await host({ body: picture, contentType: 'image/jpeg' });
+      const { reader, reading } = answersAfterItsStop(twoPictures(photos.url));
+      const downloads = await open({ pageReader: reader });
+
+      const [added] = downloads.add({ urls: [site.url] });
+      await until(reading);
+      await downloads.pause(added!.id);
+
+      expect(downloads.snapshot().downloads.map((row) => [row.id, row.status])).toEqual([
+        [added!.id, DownloadStatus.Paused],
+      ]);
+      expect(photos.asked).toEqual([]);
+    });
+
+    it('keeps which item a download is across a restart', async () => {
+      const stateFile = join(folder.path, 'data', 'state.json');
+      const site = await host({ body: page, contentType: 'text/html' });
+      const photos = await host({ body: picture, contentType: 'image/jpeg' });
+      const { reader } = aReader(async () => ({
+        title: 'Golden hour',
+        items: [
+          { id: 'one', place: 1, failure: PageFailure.Drm },
+          { id: 'two', place: 2, media: { title: undefined, formats: [asImage(photos.url)] } },
+        ],
+      }));
+      const first = await open({ pageReader: reader });
+      first.add({ urls: [site.url] });
+      await until(() => first.snapshot().downloads[1]?.status === DownloadStatus.Completed);
+      await first.close();
+      manager = undefined;
+
+      const loaded = await new JsonStateStore(stateFile).load();
+
+      expect(loaded?.downloads.map((record) => record.postItem)).toEqual([
+        { id: 'one', place: 1 },
+        { id: 'two', place: 2 },
+      ]);
+    });
+
+    it('loads a state written before posts: no download is an item of one', async () => {
+      const stateFile = join(folder.path, 'data', 'state.json');
+      const downloads = await open();
+      downloads.add({ urls: ['http://127.0.0.1:9/never.html'] });
+      await downloads.pause(downloads.snapshot().downloads[0]!.id);
+      await downloads.close();
+      manager = undefined;
+      const state = JSON.parse(await readFile(stateFile, 'utf8')) as {
+        downloads: Record<string, unknown>[];
+      };
+      delete state.downloads[0]!.postItem;
+      await writeFile(stateFile, JSON.stringify(state));
+
+      const loaded = await new JsonStateStore(stateFile).load();
+
+      expect(loaded?.downloads[0]?.postItem).toBeNull();
+    });
   });
 
   // googlevideo holds a range longer than about 11 MiB to about twice the video's bitrate; yt-dlp

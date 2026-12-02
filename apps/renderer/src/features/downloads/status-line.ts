@@ -12,7 +12,7 @@ import { directLinkFailedMessage, linkNotUnlockedMessage, SERVICE_NAME } from '@
 
 // Said of a link that was a page, when its site's video was not downloaded. Each sentence is
 // true of every cause its code covers: "does not show this to Scia" is a private, removed or
-// country-limited video, or a post's picture (#451), alike.
+// country-limited video, a post's picture (#451), or an item gone from a post (#208), alike.
 const PAGE_NOT_DOWNLOADED: Readonly<Record<PageFailure, string>> = {
   [PageFailure.Drm]:
     'The video on this page is protected. Scia does not download protected videos.',
@@ -31,8 +31,8 @@ const PAGE_NOT_DOWNLOADED: Readonly<Record<PageFailure, string>> = {
   // in another container, so what Retry takes may have more lines than the pair it replaces.
   [PageFailure.NotJoined]:
     'Scia could not join the picture and sound of the best version of this video. Try again: Scia looks for another version on the page.',
-  // A list of videos, of tracks, of episodes, or a post of several pictures and videos whose items
-  // have no link of their own (#208): the sentence names none of them, and no remedy.
+  // A list of videos, of tracks, of episodes, or a list of a site's pages that is no post (#208):
+  // the sentence names none of them, and no remedy.
   [PageFailure.Playlist]:
     'This page holds several items, not one. Scia cannot download them from this link yet.',
   // Recording a live stream comes later (#121).

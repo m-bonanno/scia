@@ -40,7 +40,7 @@
 
 ### Videos, services and albums
 
-- 🎬 **The video a page plays**, read by yt-dlp: one file, an HLS stream, or a picture and its sound joined into one mp4. An Instagram post that is a picture downloads its picture.
+- 🎬 **The video a page plays**, read by yt-dlp: one file, an HLS stream, or a picture and its sound joined into one mp4. An Instagram post that is a picture downloads its picture, and one of several pictures and videos downloads them all into a folder.
 - 🔗 **AllDebrid**, connected with a code or a key: file hosts' links and folders, magnets, and the magnets of your account.
 - 🖼️ **Bunkr albums**, every file into a folder named after the album.
 - 📂 **A link of several files is one row**: a magnet, the files chosen from a host's folder or an album, opened into its files when you want them, and paused, resumed, retried or removed as one.
