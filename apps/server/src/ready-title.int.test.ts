@@ -203,6 +203,8 @@ describe('the title of a video’s page added ready (#285)', () => {
 
     const log = logger.lines.join('\n');
     expect(log).toContain(PageFailure.VideoUnavailable);
+    expect(log).toContain('"event":"ready_title_read","id"');
+    expect(log).toContain('"title":true');
     expect(log).not.toContain('Secret holiday');
     expect(log).not.toContain('pqr1');
     expect(log).not.toContain('pqr2');
@@ -282,7 +284,7 @@ describe('the title of a video’s page added ready (#285)', () => {
     const { reader, titles } = aReader();
     const downloads = await open({ pageReader: reader });
 
-    await downloads.offer([pageOf('c7'), pageOf('c8')]);
+    await downloads.offer([pageOf('qx7'), pageOf('qx8')]);
     titles[0]?.fail(new PageError(PageFailure.SiteBusy, 'Nothing in time.'));
     titles[1]?.fail(new PageError(PageFailure.SiteBusy, 'Nothing in time.'));
     await until(() => titles.length === 4);
@@ -308,7 +310,7 @@ describe('the title of a video’s page added ready (#285)', () => {
       .map((line) => JSON.parse(line) as { title?: unknown; id?: unknown });
     expect(read.map(({ title }) => title)).toEqual([false]);
     expect(typeof read[0]?.id).toBe('string');
-    expect(logger.lines.join('\n')).not.toMatch(/c7|c8/);
+    expect(logger.lines.join('\n')).not.toMatch(/qx7|qx8/);
   });
 
   it('asks no second time for a row started or removed while its second try waits (#399)', async () => {
