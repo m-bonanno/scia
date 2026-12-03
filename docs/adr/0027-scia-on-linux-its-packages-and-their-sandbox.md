@@ -1,6 +1,6 @@
 # ADR 0027 — Scia on Linux: its packages, their sandbox, their smoke test
 
-- **Status**: accepted
+- **Status**: accepted; "on every PR" amended by #380 (ADR 0008's amendment of that number): a PR of docs alone skips the packages' smoke test with the Windows jobs
 - **Date**: 2026-11-30
 
 ## Context

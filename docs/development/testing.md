@@ -39,7 +39,7 @@ A spec that holds on one system and not on the other is a bug of the spec or of 
 
 **No retries.** A spec that fails in CI without a cause in the change is not run again until it passes. It is filed as an issue with its log (or the log is added to its issue), then fixed, or put in quarantine until it is ([ADR 0019](../adr/0019-specs-in-quarantine.md), #186). On a PR that does not touch it, the run is started again once, so that the PR's own checks are read; that is not a review round (`review-flow.md`, "What is blocking").
 
-- **Quarantine** is `[flaky #N]` at the end of the spec's name, `N` its issue, in the `unit`, `integration` and `feature` projects. The gates and `npm test` pass it over (`testNamePattern` in `vitest.config.ts`); `npm run test:quarantine` runs those specs alone; CI runs them on every PR in "Quarantine (report only)", on both systems — not a required check, never a gate.
+- **Quarantine** is `[flaky #N]` at the end of the spec's name, `N` its issue, in the `unit`, `integration` and `feature` projects. The gates and `npm test` pass it over (`testNamePattern` in `vitest.config.ts`); `npm run test:quarantine` runs those specs alone; CI runs them on every PR that changes more than docs (#380) in "Quarantine (report only)", on both systems — not a required check, never a gate.
 - The renderer's specs and the E2E suite have no quarantine: a flaky one is fixed, or skipped with its issue's number beside it.
 - A spec leaves the quarantine only with its fix, in the PR that closes its issue, after `npm run test:quarantine` and the job are read green.
 - The roadmap does not count a quarantined spec as holding what it tests.

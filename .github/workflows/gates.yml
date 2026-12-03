@@ -124,7 +124,8 @@ jobs:
         run: npm run build
 
   # The specs in quarantine, `[flaky #N]` in their name (docs/development/testing.md, "No retries";
-  # #186; ADR 0019): run on both systems, on a PR only, reported, and never blocking. Not a required check.
+  # #186; ADR 0019): run on both systems, only on a PR that changes more than docs, reported, and
+  # never blocking. Not a required check.
   quarantine:
     name: Quarantine (report only)
     needs: changes
@@ -182,9 +183,9 @@ jobs:
           if-no-files-found: ignore
 
   # The installer of the commit, installed silently, started, used, quit and uninstalled
-  # (apps/desktop/e2e/installer.smoke.test.ts): on a PR and in a burn-in. Not in a release's gates:
-  # the release smokes its own installer, with its own version, before it attaches the files
-  # (release.yml), and would only build one twice.
+  # (apps/desktop/e2e/installer.smoke.test.ts): on a PR that changes more than docs and in a
+  # burn-in. Not in a release's gates: the release smokes its own installer, with its own version,
+  # before it attaches the files (release.yml), and would only build one twice.
   smoke:
     name: Installer smoke (Windows)
     needs: changes
@@ -230,7 +231,7 @@ jobs:
 
   # The Linux packages of the commit, the AppImage run and the .deb installed, each started, checked
   # sandboxed, used, quit and removed (apps/desktop/e2e/linux-packages.smoke.test.ts, docs/adr/0027):
-  # on a PR and in a burn-in, as the installer's smoke above.
+  # on a PR that changes more than docs and in a burn-in, as the installer's smoke above.
   linux-smoke:
     name: Packages smoke (Linux)
     needs: changes
