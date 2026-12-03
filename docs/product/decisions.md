@@ -259,6 +259,12 @@ The owner's decisions on what Scia does and when, by date, each with its issue. 
   - how many reports a line of Windows needs: "Uno" — one report that shows the line working on a beta ticks it, and a later report of a problem opens it again. It changes the rule of 24 November 2026 (#327) for a line of Windows of the gate: a report alone ticks it, and a line ticked on a report — not one ticked on other proof — is opened again by a report of a problem, where #327 leaves a ticked item ticked until its bug confirms it broken;
   - what a report must carry: "Screenshot" — a screenshot of what the line asks for, with Scia's version and Windows' version. The Beta report form asks for all three. A run on Linux never proves a line of Windows.
 
+## 3 December 2026
+
+- #455, an update a quit could not install, said at the next start ([comment on #455](https://github.com/m-bonanno/scia/issues/455#issuecomment-7376493077)):
+  - which failed installs are said: "Tutti e due" — the one after "Restart now" and the one at a plain quit; the next start, even days later, says that the version was not installed and how to install it by hand.
+  - whether Scia keeps trying that version: "Sì, alle chiusure" — for the rest of that run the update button shows the manual steps and no "Restart now"; later quits still try to install it, and a new failure is said again at the next start.
+
 ## Undated in the roadmap
 
 The roadmap gave these without a date; the issue holds it.

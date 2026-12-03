@@ -21,6 +21,7 @@ describe('SupportScia', () => {
       updateOffered: vi.fn(async () => null),
       onUpdateChanged: vi.fn(() => () => undefined),
       restartToUpdate: vi.fn(async () => 'nothing'),
+      showUpdateFile: vi.fn(async (): Promise<unknown> => false),
       openCodePage: vi.fn(async () => undefined),
       openSupportPage,
     };

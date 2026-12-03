@@ -42,12 +42,21 @@ class SciaNsisUpdater extends NsisUpdater {
     super(undefined, app);
     this.stagingUserIdPromise.value = Promise.resolve(NO_STAGING_ID);
   }
+
+  downloadedFile(): string | undefined {
+    return this.downloadedUpdateHelper?.file ?? undefined;
+  }
 }
 
 class SciaDebUpdater extends DebUpdater {
   constructor(app?: AppAdapter) {
     super(undefined, app);
     this.stagingUserIdPromise.value = Promise.resolve(NO_STAGING_ID);
+  }
+
+  // Not `installerPath`, which LinuxUpdater escapes for a shell (#455).
+  downloadedFile(): string | undefined {
+    return this.downloadedUpdateHelper?.file ?? undefined;
   }
 
   // Replaces electron-updater's (6.8.11, out/DebUpdater.js:27-62): with no graphical prompt it
@@ -83,6 +92,10 @@ class SciaAppImageUpdater extends AppImageUpdater {
     super(undefined, app);
     this.stagingUserIdPromise.value = Promise.resolve(NO_STAGING_ID);
     this.#relaunch = relaunch;
+  }
+
+  downloadedFile(): string | undefined {
+    return this.downloadedUpdateHelper?.file ?? undefined;
   }
 
   // Replaces electron-updater's (6.8.11, out/AppImageUpdater.js:71-111): it deletes the running
@@ -121,9 +134,13 @@ class SciaAppImageUpdater extends AppImageUpdater {
   }
 }
 
-const UPDATER_OF_KIND: Readonly<
-  Record<UpdaterKind, (deps: UpdaterDeps) => NsisUpdater | DebUpdater | AppImageUpdater>
-> = {
+// Every Scia updater: electron-updater's of its kind, and the file it downloaded as it is on the
+// disk.
+type SciaUpdater = (NsisUpdater | DebUpdater | AppImageUpdater) & {
+  downloadedFile(): string | undefined;
+};
+
+const UPDATER_OF_KIND: Readonly<Record<UpdaterKind, (deps: UpdaterDeps) => SciaUpdater>> = {
   [UpdaterKind.Nsis]: ({ app }) => new SciaNsisUpdater(app),
   [UpdaterKind.Deb]: ({ app }) => new SciaDebUpdater(app),
   [UpdaterKind.AppImage]: ({ app, relaunch }) => new SciaAppImageUpdater(relaunch, app),
@@ -142,7 +159,10 @@ export function configuredUpdater(
   log: UpdaterLog,
   kind: UpdaterKind,
   deps: UpdaterDeps,
-): AppUpdater & { install(isSilent?: boolean, isForceRunAfter?: boolean): boolean } {
+): AppUpdater & {
+  install(isSilent?: boolean, isForceRunAfter?: boolean): boolean;
+  downloadedFile(): string | undefined;
+} {
   const updater = UPDATER_OF_KIND[kind](deps);
   // What it does goes to main's log. Its errors go there through its `error` event, below, on
   // their first line: electron-updater writes an answer's headers and body into them.
@@ -178,7 +198,7 @@ export function createUpdater(
   log: UpdaterLog,
   kind: UpdaterKind,
   deps: UpdaterDeps,
-): Pick<UpdatesOptions, 'check' | 'fetch' | 'install'> {
+): Pick<UpdatesOptions, 'check' | 'fetch' | 'install' | 'downloadedFile'> {
   const updater = configuredUpdater(log, kind, deps);
   return {
     check: async (betas) => {
@@ -205,5 +225,6 @@ export function createUpdater(
       const how = restart ? INSTALL_AND_RESTART : INSTALL_AT_QUIT;
       return updater.install(how.silent, how.runAfter);
     },
+    downloadedFile: () => updater.downloadedFile(),
   };
 }

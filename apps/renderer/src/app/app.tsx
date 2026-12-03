@@ -1,4 +1,5 @@
 import { ApiErrorCode, MAX_URLS_PER_REQUEST, type Settings } from '@scia/contracts';
+import { isUpdateState, type UpdateState } from '@scia/contracts/bridge';
 import { DownloadStatus, isUnderWay } from '@scia/core';
 import {
   type CSSProperties,
@@ -51,6 +52,7 @@ import {
   FOLDER_NOT_OPENED,
   magnetActionMessage,
   pastedNotTakenMessage,
+  updateNotInstalledNotice,
 } from '@/lib/messages.ts';
 import { wearTheme } from '@/lib/theme.ts';
 import { TitleBar } from './title-bar.tsx';
@@ -86,6 +88,10 @@ function inBatches(items: readonly string[]): string[][] {
   return batches;
 }
 
+// Nothing offered, nothing a quit could not install: before main answers, and for an answer
+// that is not one.
+const NO_UPDATE: UpdateState = { offered: null, notInstalled: null };
+
 export function App(): ReactNode {
   const live = useLive();
   const [filter, setFilter] = useState<Filter>(Filter.All);
@@ -116,9 +122,11 @@ export function App(): ReactNode {
 
   // The update a quit would install, as main says it: asked at the start, whenever main says it
   // changed, and whenever the settings are learned — a beta is offered only while its switch is on.
-  // Only the last ask is kept.
-  const [offered, setOffered] = useState<string | null>(null);
+  // Only the last ask is kept. With it, the update a quit before could not install (#455): said
+  // once as a notice, and its offer installs by hand.
+  const [update, setUpdate] = useState<UpdateState>(NO_UPDATE);
   const offerAsked = useRef(0);
+  const toldNotInstalled = useRef<string | null>(null);
   const askOffer = useCallback(() => {
     const shell = bridge();
     if (shell === undefined) return;
@@ -126,12 +134,18 @@ export function App(): ReactNode {
     const mine = offerAsked.current;
     const keep = (answer: unknown) => {
       if (mine !== offerAsked.current) return;
-      setOffered(typeof answer === 'string' && answer !== '' ? answer : null);
+      setUpdate(isUpdateState(answer) ? answer : NO_UPDATE);
     };
     shell.updateOffered().then(keep, () => {
       keep(null);
     });
   }, []);
+  useEffect(() => {
+    const { notInstalled } = update;
+    if (notInstalled === null || toldNotInstalled.current === notInstalled) return;
+    toldNotInstalled.current = notInstalled;
+    tell(updateNotInstalledNotice(notInstalled));
+  }, [update, tell]);
   useEffect(() => {
     const shell = bridge();
     if (shell === undefined) return undefined;
@@ -533,9 +547,11 @@ export function App(): ReactNode {
           shell === undefined ? undefined : (
             <UpdateOffer
               version={shell.version}
-              offered={offered}
+              offered={update.offered}
+              notInstalled={update.offered !== null && update.offered === update.notInstalled}
               downloading={live.downloads.some((download) => isUnderWay(download.status))}
               onRestart={() => shell.restartToUpdate()}
+              onShowFile={() => shell.showUpdateFile()}
               onGone={askOffer}
               home={() => field.current}
             />

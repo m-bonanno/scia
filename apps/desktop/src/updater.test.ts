@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { AppImageUpdater, DebUpdater, NsisUpdater } from 'electron-updater';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { UpdaterKind } from './engine/updater-kind.ts';
-import { inside, madeUpdater, withInstaller } from './testing/updater.ts';
+import { inside, madeUpdater, withDownloaded, withInstaller } from './testing/updater.ts';
 
 const NO_STAGING_ID = '00000000-0000-0000-0000-000000000000';
 
@@ -43,6 +43,36 @@ describe('configuredUpdater', () => {
     const { updater } = madeUpdater(UpdaterKind.Nsis, folder);
 
     expect(updater).toHaveProperty('disableWebInstaller', true);
+  });
+});
+
+describe('the downloaded file', () => {
+  it.each([UpdaterKind.Nsis, UpdaterKind.AppImage, UpdaterKind.Deb])(
+    'is none for the %s updater before a download',
+    (kind) => {
+      expect(madeUpdater(kind, folder).updater.downloadedFile()).toBeUndefined();
+    },
+  );
+
+  // The .deb's installerPath is escaped for a shell (electron-updater's LinuxUpdater): the file
+  // shown to the person is the one on the disk (#455).
+  it.each([UpdaterKind.Nsis, UpdaterKind.AppImage, UpdaterKind.Deb])(
+    'is the file on the disk for the %s updater, never a path escaped for a shell',
+    (kind) => {
+      const file = join(folder, 'a cache (1)', 'Scia-1.1.0.deb');
+      const { updater } = madeUpdater(kind, folder);
+      withDownloaded(updater, file);
+
+      expect(updater.downloadedFile()).toBe(file);
+    },
+  );
+
+  it("differs from the .deb updater's installerPath where a shell would read the path apart", () => {
+    const file = join(folder, 'a cache', 'Scia-1.1.0.deb');
+    const { updater } = madeUpdater(UpdaterKind.Deb, folder);
+    withDownloaded(updater, file);
+
+    expect(Reflect.get(updater, 'installerPath')).not.toBe(file);
   });
 });
 

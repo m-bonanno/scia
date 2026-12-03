@@ -49,6 +49,7 @@ describe('resolveRuntimeLayout', () => {
     expect(layout.logsDir).toBe(join('profile', 'Scia', 'logs'));
     expect(layout.noticesPath).toBe(join('profile', 'Scia', 'notices.json'));
     expect(layout.themePath).toBe(join('profile', 'Scia', 'theme.json'));
+    expect(layout.updateRecordPath).toBe(join('profile', 'Scia', 'update-not-installed.json'));
     expect(layout.keysDir).toBe(join('profile', 'Scia', 'keys'));
   });
 
