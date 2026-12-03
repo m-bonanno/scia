@@ -260,6 +260,10 @@ The owner's decisions on what Scia does and when, by date, each with its issue. 
   - how many reports a line of Windows needs: "Uno" — one report that shows the line working on a beta ticks it, and a later report of a problem opens it again. It changes the rule of 24 November 2026 (#327) for a line of Windows of the gate: a report alone ticks it, and a line ticked on a report — not one ticked on other proof — is opened again by a report of a problem, where #327 leaves a ticked item ticked until its bug confirms it broken;
   - what a report must carry: "Screenshot" — a screenshot of what the line asks for, with Scia's version and Windows' version. The Beta report form asks for all three. A run on Linux never proves a line of Windows.
 
+## 3 December 2026
+
+- #380, how #456 is proven in CI before its merge: "Sì, i 6 branch" — six throwaway branches `test/380-*` and three PRs into the throwaway bases, never merged, closed and deleted once read; an exception for #380 alone to `CLAUDE.md`'s one throwaway branch per session, which stands as it was. The workflow's first real dispatch, and a PR of docs alone into `develop`, are read right after the merge.
+
 ## Undated in the roadmap
 
 The roadmap gave these without a date; the issue holds it.
