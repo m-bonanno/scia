@@ -35,8 +35,8 @@ jobs:
     strategy:
       # Every run is counted: one that fails does not stop the others.
       fail-fast: false
-      # Three runs of five jobs are 15 of the 20 jobs a free account runs at once: a PR's checks
-      # still find room during a burn-in.
+      # Three runs of five long jobs are 15 of the 20 jobs a free account runs at once, beside each
+      # run's `Changed paths`, which ends in seconds: a PR's checks still find room during a burn-in.
       max-parallel: 3
       matrix:
         run: ${{ fromJSON(needs.plan.outputs.runs) }}

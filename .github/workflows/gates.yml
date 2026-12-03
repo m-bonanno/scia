@@ -27,10 +27,33 @@ concurrency:
   group: gates-${{ github.event.pull_request.number || github.run_id }}-${{ inputs.run }}
   cancel-in-progress: true
 
-# Every job's name below but the quarantine's and the Linux packages' smoke (until its burn-in and
-# the owner's word, docs/adr/0027) is a required check of develop and main (docs/development/git-flow.md,
-# "Repository settings"): renaming one blocks every PR until the branch protection changes with it.
+# Every job's name below but the quarantine's and the changed paths' is a required check of develop
+# and main (docs/development/git-flow.md, "Repository settings"): renaming one blocks every PR until
+# the branch protection changes with it. A job skipped by its `if` passes its required check.
 jobs:
+  # Whether a PR changed anything but docs (scripts/runtime-paths.mjs, #380): a PR of docs alone
+  # skips the jobs that read only the app — Windows, E2E, the packages, the quarantine. Every job
+  # that needs it runs unless it said `false`, so a failure here runs them all; a caller of this
+  # workflow is no pull request, and runs them all too.
+  changes:
+    name: Changed paths
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      runtime: ${{ steps.paths.outputs.runtime }}
+    steps:
+      # The merge commit a PR's run tests, and its parents: its first is the base.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: Paths
+        id: paths
+        run: node scripts/runtime-paths.mjs >> "$GITHUB_OUTPUT"
+
   checks:
     name: Format, lint, types, tests, build
     runs-on: ubuntu-latest
@@ -65,6 +88,8 @@ jobs:
   # run once, above.
   windows:
     name: Windows tests, build
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.runtime != 'false' }}
     runs-on: windows-latest
     timeout-minutes: 20
     env:
@@ -99,10 +124,12 @@ jobs:
         run: npm run build
 
   # The specs in quarantine, `[flaky #N]` in their name (docs/development/testing.md, "No retries";
-  # #186; ADR 0019): run on both systems, on a PR only, reported, and never blocking. Not a required check.
+  # #186; ADR 0019): run on both systems, only on a PR that changes more than docs, reported, and
+  # never blocking. Not a required check.
   quarantine:
     name: Quarantine (report only)
-    if: github.event_name == 'pull_request'
+    needs: changes
+    if: ${{ github.event_name == 'pull_request' && !cancelled() && needs.changes.outputs.runtime != 'false' }}
     strategy:
       fail-fast: false
       matrix:
@@ -129,35 +156,17 @@ jobs:
   # (docs/development/testing.md, "E2E").
   e2e:
     name: E2E (Windows)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.runtime != 'false' }}
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      # Electron is pinned in apps/desktop/package.json: the key changes with that file.
-      - name: Cache Electron's download
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/AppData/Local/electron/Cache
-          key: electron-${{ runner.os }}-${{ hashFiles('apps/desktop/package.json') }}
-      - name: Install
-        run: npm ci
-      # Fetched here, from the cache when it holds it, rather than at the first spec's start, inside
-      # its time limit: npm ci can leave the binary to the first use (.claude/gotchas.md, Tooling).
-      - name: Electron's binary
-        run: node node_modules/electron/install.js
-      - name: Build
-        run: npm run build
-      # The yt-dlp the app ships, at the version and checksum apps/desktop/src/engine/runtime-layout.ts
-      # fixes: the app reads pages with it, and the spec of its update publishes it again, from a
-      # local host, as a newer release (ADR 0011).
-      - name: yt-dlp
-        run: node apps/desktop/scripts/fetch-tools.ts
+      # Shared with E2E files (e2e-files.yml): the install, the build and the shipped yt-dlp.
+      - name: The app
+        uses: ./.github/actions/e2e-app
       - name: E2E
         run: npm run test:e2e
         env:
@@ -174,12 +183,13 @@ jobs:
           if-no-files-found: ignore
 
   # The installer of the commit, installed silently, started, used, quit and uninstalled
-  # (apps/desktop/e2e/installer.smoke.test.ts): on a PR and in a burn-in. Not in a release's gates:
-  # the release smokes its own installer, with its own version, before it attaches the files
-  # (release.yml), and would only build one twice.
+  # (apps/desktop/e2e/installer.smoke.test.ts): on a PR that changes more than docs and in a
+  # burn-in. Not in a release's gates: the release smokes its own installer, with its own version,
+  # before it attaches the files (release.yml), and would only build one twice.
   smoke:
     name: Installer smoke (Windows)
-    if: github.event_name == 'pull_request' || inputs.smoke
+    needs: changes
+    if: ${{ (github.event_name == 'pull_request' || inputs.smoke) && !cancelled() && needs.changes.outputs.runtime != 'false' }}
     runs-on: windows-latest
     timeout-minutes: 25
     defaults:
@@ -221,10 +231,11 @@ jobs:
 
   # The Linux packages of the commit, the AppImage run and the .deb installed, each started, checked
   # sandboxed, used, quit and removed (apps/desktop/e2e/linux-packages.smoke.test.ts, docs/adr/0027):
-  # on a PR and in a burn-in, as the installer's smoke above.
+  # on a PR that changes more than docs and in a burn-in, as the installer's smoke above.
   linux-smoke:
     name: Packages smoke (Linux)
-    if: github.event_name == 'pull_request' || inputs.smoke
+    needs: changes
+    if: ${{ (github.event_name == 'pull_request' || inputs.smoke) && !cancelled() && needs.changes.outputs.runtime != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
