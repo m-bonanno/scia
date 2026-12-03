@@ -5,7 +5,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { UpdateOffer } from './update-offer.tsx';
 
 // What the note says while something downloads, and still says once nothing does (#159, #257).
-const NOTE = '1.0.0-beta.18 installs when you quit Scia. Pause your downloads to restart now.';
+const NOTE =
+  '1.0.0-\u2060beta.18 installs when you quit Scia. Pause your downloads to restart now.';
 
 function offer(overrides: Partial<Parameters<typeof UpdateOffer>[0]> = {}) {
   const props = {
@@ -52,7 +53,9 @@ describe('UpdateOffer', () => {
     const { props } = offer();
 
     await userEvent.click(screen.getByRole('button', { name: 'Update to 1.0.0-beta.18' }));
-    const question = screen.getByRole('dialog', { name: 'Restart now to install 1.0.0-beta.18?' });
+    const question = screen.getByRole('dialog', {
+      name: 'Restart now to install 1.0.0-\u2060beta.18?',
+    });
     expect(screen.getByRole('button', { name: 'Update to 1.0.0-beta.18' })).toHaveAttribute(
       'aria-expanded',
       'true',
@@ -145,7 +148,7 @@ describe('UpdateOffer', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Restart now' }));
 
     expect(screen.getByRole('dialog')).toHaveTextContent(
-      'Scia could not restart now. 1.0.0-beta.18 installs when you quit Scia.',
+      'Scia could not restart now. 1.0.0-\u2060beta.18 installs when you quit Scia.',
     );
     // Pausing is no remedy when the engine is what did not answer.
     expect(screen.getByRole('dialog')).not.toHaveTextContent('Pause');
@@ -288,7 +291,7 @@ describe('UpdateOffer', () => {
     it('hears Escape after a press on its text', async () => {
       offer();
       await userEvent.click(screen.getByRole('button', { name: 'Update to 1.0.0-beta.18' }));
-      await userEvent.click(screen.getByText('Restart now to install 1.0.0-beta.18?'));
+      await userEvent.click(screen.getByText('Restart now to install 1.0.0-\u2060beta.18?'));
 
       await userEvent.keyboard('{Escape}');
 
@@ -506,9 +509,9 @@ describe('UpdateOffer', () => {
 
   describe('an update a quit before could not install (#455)', () => {
     const SAID =
-      'Scia could not install 1.0.0\u2011beta.18. Its file is downloaded: install it yourself from its folder.';
+      'Scia could not install 1.0.0-\u2060beta.18. Its file is downloaded: install it yourself from its folder.';
     const NOT_SHOWN =
-      'Scia could not open the folder. Download 1.0.0\u2011beta.18 from github.com/m-bonanno/scia/releases.';
+      'Scia could not open the folder. Download 1.0.0-\u2060beta.18 from github.com/m-bonanno/scia/releases.';
 
     it('says it was not installed and offers its folder, not a restart', async () => {
       offer({ notInstalled: true });
@@ -556,6 +559,29 @@ describe('UpdateOffer', () => {
       expect(await screen.findByRole('status')).toHaveTextContent(NOT_SHOWN);
     });
 
+    // Two asks of the same thing: an answer for a popover closed meanwhile says nothing.
+    it('says nothing of an answer that comes back once the popover closed', async () => {
+      let answer: (shown: unknown) => void = () => undefined;
+      offer({
+        notInstalled: true,
+        onShowFile: () =>
+          new Promise<unknown>((resolve) => {
+            answer = resolve;
+          }),
+      });
+      await userEvent.click(screen.getByRole('button', { name: 'Update to 1.0.0-beta.18' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Show in folder' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+
+      await act(async () => {
+        answer(false);
+        await Promise.resolve();
+      });
+      await userEvent.click(screen.getByRole('button', { name: 'Update to 1.0.0-beta.18' }));
+
+      expect(screen.getByRole('status')).toHaveTextContent('');
+    });
+
     it('goes back with "Close", and the focus with it', async () => {
       offer({ notInstalled: true });
       await userEvent.click(screen.getByRole('button', { name: 'Update to 1.0.0-beta.18' }));
@@ -578,10 +604,12 @@ describe('UpdateOffer', () => {
         </>,
       );
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      // The focus the popover held goes to the button that stays.
+      expect(screen.getByRole('button', { name: 'Update to 1.0.0-beta.19' })).toHaveFocus();
       await userEvent.click(screen.getByRole('button', { name: 'Update to 1.0.0-beta.19' }));
 
       expect(
-        screen.getByRole('dialog', { name: 'Restart now to install 1.0.0-beta.19?' }),
+        screen.getByRole('dialog', { name: 'Restart now to install 1.0.0-\u2060beta.19?' }),
       ).toBeVisible();
     });
   });

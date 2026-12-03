@@ -60,7 +60,7 @@ import { supportPageOpener } from './engine/support-page.ts';
 import { trayShown } from './engine/tray-host.ts';
 import { HIDDEN_TO_TRAY_NOTICE, trayTooltip } from './engine/tray-presentation.ts';
 import { RelaunchBy, relaunchOf } from './engine/relaunch.ts';
-import { keepNotInstalled, readNotInstalled } from './engine/update-record.ts';
+import { keepNotInstalled, oneWriteAtATime, readNotInstalled } from './engine/update-record.ts';
 import { updaterKind } from './engine/updater-kind.ts';
 import { Updates, updatesApply } from './engine/updates.ts';
 import { themeOfEngine } from './engine/window-theme.ts';
@@ -186,7 +186,7 @@ async function boot(): Promise<void> {
   const startingTheme = await theme.read();
   // The update a quit before could not install (#455): said in the window of this start. Read here
   // for the same reason; clearing it is not waited for.
-  const updateRecord = new JsonFile(layout.updateRecordPath);
+  const updateRecord = oneWriteAtATime(new JsonFile(layout.updateRecordPath));
   const notInstalled = await readNotInstalled(updateRecord, app.getVersion(), log);
 
   let port = 0;
@@ -485,6 +485,7 @@ async function boot(): Promise<void> {
     try {
       return new Updates({
         version: updating.version,
+        isFile,
         ...(notInstalled === undefined ? {} : { notInstalled }),
         // Waited for by the quit whose install failed, within its bound.
         keep: (record) =>
@@ -632,8 +633,8 @@ async function boot(): Promise<void> {
   // path from the page. True once the file manager was asked; it says nothing of what it then did.
   window.answer(BridgeChannel.UpdateShowFile, async () => {
     const file = await updates?.fileToShow();
-    if (file === undefined || !(await isFile(file))) {
-      log.info('update_file_not_shown', { found: file !== undefined });
+    if (file === undefined) {
+      log.info('update_file_not_shown', {});
       return false;
     }
     shell.showItemInFolder(file);

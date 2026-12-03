@@ -39,6 +39,7 @@ function updating(overrides: Partial<UpdatesOptions> = {}) {
     version: '1.0.0',
     keep: async () => undefined,
     downloadedFile: () => undefined,
+    isFile: async () => true,
     betas: async () => false,
     check: async (betas) => {
       checks.push(betas);
@@ -1038,5 +1039,70 @@ describe('Updates, an install that failed (#455)', () => {
     );
     betas = false;
     expect(await beta.updates.fileToShow()).toBeUndefined();
+  });
+
+  it('restarts for nothing when a quit before could not install and nothing is downloaded', async () => {
+    const { updates } = updating({ notInstalled: '1.1.0' });
+
+    expect(await updates.restart(async () => 0)).toBe(UpdateRestart.Nothing);
+  });
+
+  it('shows no file when nothing is offered, also with no record and a download made', async () => {
+    const file = '/home/someone/.cache/scia-updater/pending/Scia-1.1.0-beta.2.deb';
+    let betas = true;
+    const { updates } = await downloaded(
+      { betas: async () => betas, downloadedFile: () => file },
+      '1.1.0-beta.2',
+    );
+    betas = false;
+
+    expect(await updates.fileToShow()).toBeUndefined();
+  });
+
+  it('shows only a file that is on the disk', async () => {
+    const file = '/home/someone/.cache/scia-updater/pending/Scia-1.1.0.deb';
+    const asked: string[] = [];
+    const { updates } = await downloaded({
+      notInstalled: '1.1.0',
+      downloadedFile: () => file,
+      isFile: async (path) => {
+        asked.push(path);
+        return false;
+      },
+    });
+
+    expect(await updates.fileToShow()).toBeUndefined();
+    expect(asked).toEqual([file]);
+  });
+
+  // The betas switch is asked of the engine: a newer version may be downloaded meanwhile, and its
+  // file is not the version the popover names.
+  it('shows no file once a newer version was downloaded while the switch was asked', async () => {
+    let answerBetas: (on: boolean) => void = () => undefined;
+    let waiting = false;
+    const run = await downloaded(
+      {
+        notInstalled: '1.1.0-beta.2',
+        downloadedFile: () => '/cache/Scia.deb',
+        betas: () =>
+          waiting
+            ? new Promise<boolean>((resolve) => {
+                answerBetas = resolve;
+              })
+            : Promise.resolve(true),
+      },
+      '1.1.0-beta.2',
+    );
+    waiting = true;
+    const shown = run.updates.fileToShow();
+    await settle();
+    waiting = false;
+    run.answering('1.1.0-beta.3');
+    await elapse(run.timers);
+    run.fetches[1]!.finish();
+    await settle();
+    answerBetas(true);
+
+    expect(await shown).toBeUndefined();
   });
 });

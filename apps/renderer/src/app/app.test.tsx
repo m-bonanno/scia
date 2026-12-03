@@ -2972,7 +2972,7 @@ describe('App, its version and an update', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Update to 1.0.0-beta.18' }));
 
     expect(screen.getByRole('dialog')).toHaveAccessibleName(
-      '1.0.0-beta.18 installs when you quit Scia. Pause your downloads to restart now.',
+      '1.0.0-\u2060beta.18 installs when you quit Scia. Pause your downloads to restart now.',
     );
     expect(shell.restartToUpdate).not.toHaveBeenCalled();
   });
@@ -2987,13 +2987,34 @@ describe('App, its version and an update', () => {
     render(<App />);
 
     const said =
-      'Scia could not install 1.0.0\u2011beta.18. Install it yourself from the update button.';
+      'Scia could not install 1.0.0-\u2060beta.18. Download it from github.com/m-bonanno/scia/releases and install it yourself.';
     expect(await screen.findByText(said)).toBeVisible();
     offered.mockResolvedValue({ offered: '1.0.0-beta.18', notInstalled: '1.0.0-beta.18' });
     change();
     await screen.findByRole('button', { name: 'Update to 1.0.0-beta.18' });
 
     expect(screen.getAllByText(said)).toHaveLength(1);
+  });
+
+  it('does not say it again once the person dismissed it', async () => {
+    const offered = vi.fn(async (): Promise<unknown> => ({
+      offered: null,
+      notInstalled: '1.0.0-beta.18',
+    }));
+    const { change } = aShell({ updateOffered: offered });
+    render(<App />);
+    const said = /^Scia could not install 1\.0\.0/;
+    await screen.findByText(said);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    offered.mockClear();
+    change();
+    await vi.waitFor(() => {
+      expect(offered).toHaveBeenCalled();
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(screen.queryByText(said)).not.toBeInTheDocument();
   });
 
   it('offers to install by hand, not to restart, what a quit before could not install', async () => {

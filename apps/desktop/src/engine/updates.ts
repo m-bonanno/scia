@@ -66,6 +66,8 @@ export interface UpdatesOptions {
   readonly keep: (record: NotInstalled) => Promise<void>;
   // The file electron-updater downloaded, as it is on the disk; none before a download.
   readonly downloadedFile: () => string | undefined;
+  // Whether a path is a file on the disk: only one is shown to the person.
+  readonly isFile: (path: string) => Promise<boolean>;
   // Whether the person follows the betas, as the engine keeps it. Rejects when the engine does
   // not say within its bound.
   readonly betas: () => Promise<boolean>;
@@ -195,8 +197,12 @@ export class Updates {
   // installs it by hand.
   async fileToShow(): Promise<string | undefined> {
     const offered = await this.offered();
+    // Read again after the wait: a newer version may have been downloaded meanwhile.
     if (offered === undefined || offered !== this.#options.notInstalled) return undefined;
-    return this.#options.downloadedFile();
+    if (this.#ready !== offered) return undefined;
+    const file = this.#options.downloadedFile();
+    if (file === undefined || !(await this.#options.isFile(file))) return undefined;
+    return file;
   }
 
   // The version the next quit the person asks for would install: downloaded and checked, and a

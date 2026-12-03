@@ -40,22 +40,27 @@ export async function readNotInstalled(
   running: string,
   log: RecordLog,
 ): Promise<string | undefined> {
+  const clear = () => {
+    store.write(null).then(
+      () => {
+        log.info('update_record_cleared', {});
+      },
+      (error: unknown) => {
+        log.warn('update_record_not_cleared', { code: failureCode(error) });
+      },
+    );
+  };
   let held: unknown;
   try {
     held = await store.read();
   } catch (error) {
     log.warn('update_record_not_read', { code: failureCode(error) });
+    // What is not JSON is cleared, or it would be said at every start.
+    if (error instanceof SyntaxError) clear();
     return undefined;
   }
   if (held === undefined || held === null) return undefined;
-  store.write(null).then(
-    () => {
-      log.info('update_record_cleared', {});
-    },
-    (error: unknown) => {
-      log.warn('update_record_not_cleared', { code: failureCode(error) });
-    },
-  );
+  clear();
   if (!isNotInstalled(held) || held.from !== running) return undefined;
   log.info('update_not_installed_before', { version: held.version });
   return held.version;
@@ -98,4 +103,18 @@ export function keepNotInstalled(
       },
     );
   });
+}
+
+// The start clears the record while a quit soon after may keep one: JsonFile writes beside, under
+// one `.tmp`, so its writes go one at a time, each once the one before has ended.
+export function oneWriteAtATime(store: RecordStore): RecordStore {
+  let last: Promise<unknown> = Promise.resolve();
+  return {
+    read: () => store.read(),
+    write: (value) => {
+      const write = last.then(() => store.write(value));
+      last = write.catch(() => undefined);
+      return write;
+    },
+  };
 }

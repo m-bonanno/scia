@@ -98,8 +98,8 @@ describe('Quit', () => {
     expect(calls.slice(-3)).toEqual(['finish false', 'relaunch', 'exit']);
   });
 
-  it('ends when its last step fails', async () => {
-    const { quit, calls, engineStops } = quitting({
+  it('ends, and says so, when its last step fails', async () => {
+    const { quit, calls, lines, engineStops } = quitting({
       finish: () => Promise.reject(new Error('no')),
     });
 
@@ -108,6 +108,7 @@ describe('Quit', () => {
     await engineStops();
 
     expect(calls.slice(-2)).toEqual(['finish false', 'exit']);
+    expect(lines).toContainEqual({ event: 'quit_finish_failed', data: { error: 'no' } });
   });
 
   it('ends, installing nothing, when the update cannot be decided', async () => {

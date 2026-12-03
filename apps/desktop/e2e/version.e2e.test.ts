@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { until, useRun } from './scia.ts';
@@ -47,14 +47,17 @@ describe('the real app names its version', () => {
     await writeFile(record, JSON.stringify({ version: '1.0.0-beta.70', from: '0.0.0' }));
     const scia = await run.launch(profile);
 
-    const notice = scia.page.getByText(/^Scia could not install 1\.0\.0.beta\.70\./);
+    const notice = scia.page.getByText(
+      /^Scia could not install 1\.0\.0-.?beta\.70\. Download it from/,
+    );
     await notice.waitFor();
     const answer = await scia.page.evaluate(() =>
       (window as unknown as { scia: { updateOffered(): Promise<unknown> } }).scia.updateOffered(),
     );
     expect(answer).toEqual({ offered: null, notInstalled: '1.0.0-beta.70' });
     // Cleared once read, without the start waiting for it: the start after says nothing of it.
-    await until(async () => JSON.parse(await readFile(record, 'utf8')) === null);
+    // Main's log says so; the file is not read meanwhile, which a rename onto it would meet (#346).
+    await until(async () => (await profile.log()).includes('update_record_cleared'));
     await scia.quit();
 
     const again = await run.launch(profile);

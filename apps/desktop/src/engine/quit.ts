@@ -62,7 +62,12 @@ export class Quit {
           if (install) this.#steps.log.info('update_not_installed', { reason: 'session_end' });
           return;
         }
-        const owed = await this.#steps.finish(install).catch(() => false);
+        const owed = await this.#steps.finish(install).catch((error: unknown) => {
+          this.#steps.log.info('quit_finish_failed', {
+            error: error instanceof Error ? error.message : String(error),
+          });
+          return false;
+        });
         if (owed) this.#steps.relaunch();
       })
       .finally(() => {

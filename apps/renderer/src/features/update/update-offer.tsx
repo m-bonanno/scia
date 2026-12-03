@@ -68,6 +68,9 @@ export function UpdateOffer({
   const first = useRef<HTMLButtonElement>(null);
   // The focus was on the button or in its question: when they leave, it goes home.
   const holdsFocus = useRef(false);
+  // Each ask to show the file has its turn: an answer for an ask the popover closed on, or for an
+  // earlier version, says nothing.
+  const showTurn = useRef(0);
   const panelId = useId();
   const textId = useId();
 
@@ -89,6 +92,7 @@ export function UpdateOffer({
     if (restarting) return;
     setAsked(Asked.Closed);
     setNotShown(false);
+    showTurn.current += 1;
     if (refocus) opener.current?.focus();
   };
 
@@ -100,6 +104,7 @@ export function UpdateOffer({
       if (event.target instanceof Node && wrapper.current?.contains(event.target) === true) return;
       setAsked(Asked.Closed);
       setNotShown(false);
+      showTurn.current += 1;
     };
     document.addEventListener('pointerdown', away);
     document.addEventListener('focusin', away);
@@ -122,6 +127,14 @@ export function UpdateOffer({
     holdsFocus.current = false;
     home()?.focus();
   }, [offered, home]);
+
+  // A newer offer ends the asks of the one before, and closes the question under the focus: the
+  // focus goes to the button that stays.
+  useLayoutEffect(() => {
+    showTurn.current += 1;
+    if (offered === null || !holdsFocus.current) return;
+    if (wrapper.current?.contains(document.activeElement) !== true) opener.current?.focus();
+  }, [offered]);
 
   if (offered === null) {
     return (
@@ -158,12 +171,17 @@ export function UpdateOffer({
 
   const showFile = () => {
     setNotShown(false);
+    showTurn.current += 1;
+    const turn = showTurn.current;
+    const answered = (shown: boolean) => {
+      if (turn === showTurn.current) setNotShown(!shown);
+    };
     onShowFile().then(
       (shown) => {
-        setNotShown(shown !== true);
+        answered(shown === true);
       },
       () => {
-        setNotShown(true);
+        answered(false);
       },
     );
   };

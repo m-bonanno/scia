@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   keepNotInstalled,
+  oneWriteAtATime,
   readNotInstalled,
   type RecordStore,
   UPDATE_RECORD_LIMIT_MS,
@@ -62,7 +63,14 @@ describe('readNotInstalled', () => {
   });
 
   it('answers nothing, and clears, what is not a record', async () => {
-    for (const held of [{ version: '1.1.0' }, 'x', { version: 1, from: '1.0.0' }, []]) {
+    for (const held of [
+      { version: '1.1.0' },
+      'x',
+      { version: 1, from: '1.0.0' },
+      [],
+      { version: '', from: '1.0.0' },
+      { version: '1.1.0', from: '' },
+    ]) {
       const { store, writes } = storeOf(held);
       expect(await readNotInstalled(store, '1.0.0', logOf().log)).toBeUndefined();
       await settle();
@@ -90,6 +98,23 @@ describe('readNotInstalled', () => {
     expect(lines).toEqual([
       { level: 'warn', event: 'update_record_not_read', data: { code: 'EACCES' } },
     ]);
+  });
+
+  // A file another program wrote, or a write cut in half: said once, never at every start.
+  it('clears a record that is not one at all', async () => {
+    const { store, writes } = storeOf(undefined, {
+      read: () => Promise.reject(new SyntaxError('Unexpected end of JSON input')),
+    });
+    const { log, lines } = logOf();
+
+    expect(await readNotInstalled(store, '1.0.0', log)).toBeUndefined();
+    await settle();
+    expect(writes).toEqual([null]);
+    expect(lines).toContainEqual({
+      level: 'warn',
+      event: 'update_record_not_read',
+      data: { code: 'SyntaxError' },
+    });
   });
 
   // A start never waits on the clearing write: another program may hold the file a while.
@@ -158,6 +183,27 @@ describe('keepNotInstalled', () => {
     });
   });
 
+  it('says only that it gave up when the write lands after its bound', async () => {
+    const { store, writeWith } = storeOf(undefined);
+    let land: () => void = () => undefined;
+    writeWith(
+      () =>
+        new Promise<void>((resolve) => {
+          land = resolve;
+        }),
+    );
+    const { log, lines } = logOf();
+    const { wait, timers } = waiting();
+
+    const kept = keepNotInstalled(store, record, { wait, log });
+    timers[0]?.run();
+    await kept;
+    land();
+    await settle();
+
+    expect(lines.map(({ event }) => event)).toEqual(['update_record_not_kept']);
+  });
+
   // Quitting never hangs (apps/desktop/CLAUDE.md).
   it('gives the write up at its bound', async () => {
     const { store, writeWith } = storeOf(undefined);
@@ -180,5 +226,37 @@ describe('keepNotInstalled', () => {
       event: 'update_record_not_kept',
       data: { version: '1.1.0', code: 'timeout' },
     });
+  });
+});
+
+describe('oneWriteAtATime', () => {
+  // The start clears the record and a quit soon after may keep one: two writes at once would share
+  // JsonFile's `.tmp`.
+  it('starts a write only once the one before has ended, whatever became of it', async () => {
+    const started: unknown[] = [];
+    const ends: ((failed: boolean) => void)[] = [];
+    const store = oneWriteAtATime({
+      read: async () => 'held',
+      write: (value) =>
+        new Promise<void>((resolve, reject) => {
+          started.push(value);
+          ends.push((failed) => {
+            if (failed) reject(new Error('no'));
+            else resolve();
+          });
+        }),
+    });
+
+    const first = store.write(null);
+    const second = store.write({ version: '1.1.0', from: '1.0.0' });
+    await settle();
+    expect(started).toEqual([null]);
+    ends[0]?.(true);
+    await expect(first).rejects.toThrow('no');
+    await settle();
+    expect(started).toEqual([null, { version: '1.1.0', from: '1.0.0' }]);
+    ends[1]?.(false);
+    await second;
+    expect(await store.read()).toBe('held');
   });
 });
