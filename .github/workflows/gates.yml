@@ -5,7 +5,7 @@ name: Gates
 # commit (docs/adr/0008-the-delivery-pipeline.md).
 on:
   pull_request:
-    branches: [main, develop]
+    branches: [main, develop, 'test/380-base*']
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_call:
     inputs:
