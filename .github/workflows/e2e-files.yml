@@ -38,24 +38,9 @@ jobs:
             [[ "$file" =~ ^apps/desktop/e2e/[A-Za-z0-9._-]+\.e2e\.test\.ts$ ]] || { echo "::error::not an E2E file: $file"; exit 1; }
             test -f "$file" || { echo "::error::no such file on this branch: $file"; exit 1; }
           done
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      # The steps of gates.yml's E2E job, its cache under the same key.
-      - name: Cache Electron's download
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/AppData/Local/electron/Cache
-          key: electron-${{ runner.os }}-${{ hashFiles('apps/desktop/package.json') }}
-      - name: Install
-        run: npm ci
-      - name: Electron's binary
-        run: node node_modules/electron/install.js
-      - name: Build
-        run: npm run build
-      - name: yt-dlp
-        run: node apps/desktop/scripts/fetch-tools.ts
+      # The steps of gates.yml's E2E job before its specs, shared with it.
+      - name: The app
+        uses: ./.github/actions/e2e-app
       - name: E2E
         env:
           FILES: ${{ inputs.files }}

@@ -163,29 +163,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      # Electron is pinned in apps/desktop/package.json: the key changes with that file.
-      - name: Cache Electron's download
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/AppData/Local/electron/Cache
-          key: electron-${{ runner.os }}-${{ hashFiles('apps/desktop/package.json') }}
-      - name: Install
-        run: npm ci
-      # Fetched here, from the cache when it holds it, rather than at the first spec's start, inside
-      # its time limit: npm ci can leave the binary to the first use (.claude/gotchas.md, Tooling).
-      - name: Electron's binary
-        run: node node_modules/electron/install.js
-      - name: Build
-        run: npm run build
-      # The yt-dlp the app ships, at the version and checksum apps/desktop/src/engine/runtime-layout.ts
-      # fixes: the app reads pages with it, and the spec of its update publishes it again, from a
-      # local host, as a newer release (ADR 0011).
-      - name: yt-dlp
-        run: node apps/desktop/scripts/fetch-tools.ts
+      # Shared with E2E files (e2e-files.yml): the install, the build and the shipped yt-dlp.
+      - name: The app
+        uses: ./.github/actions/e2e-app
       - name: E2E
         run: npm run test:e2e
         env:
