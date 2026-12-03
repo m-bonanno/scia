@@ -4,17 +4,28 @@ import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } f
 import { FOCUS_RING, PRIMARY_BUTTON, QUIET_BUTTON_ON_TONAL } from '@/components/button-styles.ts';
 import { swallowHeldEnter } from '@/components/held-enter.ts';
 import { cn } from '@/lib/cn.ts';
-import { updateNotRestarted, updateQuestion, updateWhileDownloading } from '@/lib/messages.ts';
+import {
+  updateFileNotShown,
+  updateNotInstalled,
+  updateNotRestarted,
+  updateQuestion,
+  updateWhileDownloading,
+} from '@/lib/messages.ts';
 
 interface UpdateOfferProps {
   // The version Scia is.
   readonly version: string;
   // The version a quit would install, as main says it; null when there is none.
   readonly offered: string | null;
+  // A quit before could not install the version offered (#455): no restart is offered for it,
+  // its file is.
+  readonly notInstalled: boolean;
   // Something runs or waits in the list: Scia does not restart then (the owner, #133).
   readonly downloading: boolean;
   // Asks main to restart and install; resolves to what main did (`UpdateRestart`).
   readonly onRestart: () => Promise<unknown>;
+  // Asks main to show the downloaded file; resolves to true once main asked the file manager.
+  readonly onShowFile: () => Promise<unknown>;
   // Main had nothing to restart for: the offer is gone, and the page asks again.
   readonly onGone: () => void;
   // Where the focus goes when the button and its question leave under it: the page's field.
@@ -30,6 +41,8 @@ const Asked = {
   Restarting: 'restarting',
   // Main did not restart, or did not answer.
   NotRestarted: 'not-restarted',
+  // A quit before could not install it: its folder, not a restart (#455).
+  NotInstalled: 'not-installed',
 } as const;
 type Asked = (typeof Asked)[keyof typeof Asked];
 
@@ -39,12 +52,16 @@ type Asked = (typeof Asked)[keyof typeof Asked];
 export function UpdateOffer({
   version,
   offered,
+  notInstalled,
   downloading,
   onRestart,
+  onShowFile,
   onGone,
   home,
 }: UpdateOfferProps): ReactNode {
   const [asked, setAsked] = useState<Asked>(Asked.Closed);
+  // Main could not show the file: said in the popover until it closes.
+  const [notShown, setNotShown] = useState(false);
   const [shownFor, setShownFor] = useState(offered);
   const wrapper = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
@@ -59,7 +76,9 @@ export function UpdateOffer({
   // note.
   if (shownFor !== offered) {
     setShownFor(offered);
-    if (offered === null) setAsked(Asked.Closed);
+    setNotShown(false);
+    // What a quit could not install gives way to a newer version: its question starts closed.
+    if (offered === null || notInstalled || asked === Asked.NotInstalled) setAsked(Asked.Closed);
   } else if (asked === Asked.Question && downloading) {
     setAsked(Asked.Waiting);
   }
@@ -69,6 +88,7 @@ export function UpdateOffer({
   const close = (refocus: boolean) => {
     if (restarting) return;
     setAsked(Asked.Closed);
+    setNotShown(false);
     if (refocus) opener.current?.focus();
   };
 
@@ -79,6 +99,7 @@ export function UpdateOffer({
     const away = (event: Event) => {
       if (event.target instanceof Node && wrapper.current?.contains(event.target) === true) return;
       setAsked(Asked.Closed);
+      setNotShown(false);
     };
     document.addEventListener('pointerdown', away);
     document.addEventListener('focusin', away);
@@ -135,13 +156,27 @@ export function UpdateOffer({
       .catch(notRestarted);
   };
 
+  const showFile = () => {
+    setNotShown(false);
+    onShowFile().then(
+      (shown) => {
+        setNotShown(shown !== true);
+      },
+      () => {
+        setNotShown(true);
+      },
+    );
+  };
+
   const waits = asked === Asked.Waiting || asked === Asked.NotRestarted;
   const text =
-    asked === Asked.NotRestarted
-      ? updateNotRestarted(offered)
-      : asked === Asked.Waiting
-        ? updateWhileDownloading(offered)
-        : updateQuestion(offered);
+    asked === Asked.NotInstalled
+      ? updateNotInstalled(offered)
+      : asked === Asked.NotRestarted
+        ? updateNotRestarted(offered)
+        : asked === Asked.Waiting
+          ? updateWhileDownloading(offered)
+          : updateQuestion(offered);
 
   return (
     <div
@@ -167,7 +202,7 @@ export function UpdateOffer({
         aria-controls={open ? panelId : undefined}
         onClick={() => {
           if (open) close(false);
-          else setAsked(Asked.Question);
+          else setAsked(notInstalled ? Asked.NotInstalled : Asked.Question);
         }}
         className={cn(
           'group inline-flex h-6 items-center gap-1.5 rounded-md bg-tonal px-2 text-xs font-medium text-foreground transition-colors hover:bg-border',
@@ -191,9 +226,40 @@ export function UpdateOffer({
           tabIndex={-1}
           className="absolute top-full left-0 z-20 mt-2 flex w-72 animate-row-in flex-col gap-3 rounded-xl bg-tonal p-4 text-sm text-foreground"
         >
-          <p id={textId}>{text}</p>
+          <div>
+            <p id={textId}>{text}</p>
+            {/* In the page while the popover says the update was not installed, empty or not: a
+                region drawn with its sentence is not heard. */}
+            {asked === Asked.NotInstalled && (
+              <p role="status" className={notShown ? 'mt-2' : undefined}>
+                {notShown ? updateFileNotShown(offered) : ''}
+              </p>
+            )}
+          </div>
           <div className="flex justify-end gap-2">
-            {waits ? (
+            {asked === Asked.NotInstalled ? (
+              <>
+                <button
+                  ref={first}
+                  type="button"
+                  aria-describedby={textId}
+                  className={QUIET_BUTTON_ON_TONAL}
+                  onClick={() => {
+                    close(true);
+                  }}
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  aria-describedby={textId}
+                  className={PRIMARY_BUTTON}
+                  onClick={showFile}
+                >
+                  Show in folder
+                </button>
+              </>
+            ) : waits ? (
               <button
                 ref={first}
                 type="button"

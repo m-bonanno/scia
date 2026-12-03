@@ -12,8 +12,9 @@ export interface QuitSteps {
   // Asks the engine to stop and write its state; resolves once it has, within its own bound.
   readonly stopEngine: () => Promise<void>;
   // The quit's last step once the engine has stopped: starts the installer when the quit installs,
-  // and answers whether Scia is owed a start.
-  readonly finish: (install: boolean) => boolean;
+  // and answers whether Scia is owed a start — once what a failed install keeps for the next start
+  // is written, within its bound (#455).
+  readonly finish: (install: boolean) => Promise<boolean>;
   readonly relaunch: () => void;
   readonly exit: () => void;
   readonly log: { info(message: string, details?: object): void };
@@ -61,7 +62,8 @@ export class Quit {
           if (install) this.#steps.log.info('update_not_installed', { reason: 'session_end' });
           return;
         }
-        if (this.#steps.finish(install)) this.#steps.relaunch();
+        const owed = await this.#steps.finish(install).catch(() => false);
+        if (owed) this.#steps.relaunch();
       })
       .finally(() => {
         this.#end();

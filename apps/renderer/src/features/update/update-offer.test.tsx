@@ -14,6 +14,8 @@ function offer(overrides: Partial<Parameters<typeof UpdateOffer>[0]> = {}) {
     downloading: false,
     onRestart: vi.fn(async (): Promise<unknown> => UpdateRestart.Restarting),
     onGone: vi.fn(),
+    notInstalled: false,
+    onShowFile: vi.fn(async (): Promise<unknown> => true),
     home: () => screen.queryByRole('textbox', { name: 'Links to download' }),
     ...overrides,
   };
@@ -91,8 +93,10 @@ describe('UpdateOffer', () => {
         <UpdateOffer
           version="1.0.0-beta.17"
           offered="1.0.0-beta.18"
+          notInstalled={false}
           downloading={false}
           onRestart={vi.fn(async () => UpdateRestart.Restarting)}
+          onShowFile={vi.fn(async () => true)}
           onGone={vi.fn()}
           home={() => null}
         />
@@ -347,8 +351,10 @@ describe('UpdateOffer', () => {
       const props = {
         version: '1.0.0-beta.17',
         offered: '1.0.0-beta.18',
+        notInstalled: false,
         downloading: false,
         onRestart: vi.fn(async () => UpdateRestart.Restarting),
+        onShowFile: vi.fn(async () => true),
         onGone: vi.fn(),
         home: () => screen.queryByRole('textbox', { name: 'Links to download' }),
       };
@@ -388,7 +394,9 @@ describe('UpdateOffer', () => {
     const base = {
       version: '1.0.0-beta.17',
       offered: '1.0.0-beta.18' as string | null,
+      notInstalled: false,
       downloading: false,
+      onShowFile: vi.fn(async (): Promise<unknown> => true),
       onGone: vi.fn(),
       home: () => screen.queryByRole('textbox', { name: 'Links to download' }),
     };
@@ -493,6 +501,88 @@ describe('UpdateOffer', () => {
       rerender(page({ ...base, onRestart, offered: null }));
 
       expect(screen.getByRole('button', { name: 'Elsewhere' })).toHaveFocus();
+    });
+  });
+
+  describe('an update a quit before could not install (#455)', () => {
+    const SAID =
+      'Scia could not install 1.0.0\u2011beta.18. Its file is downloaded: install it yourself from its folder.';
+    const NOT_SHOWN =
+      'Scia could not open the folder. Download 1.0.0\u2011beta.18 from github.com/m-bonanno/scia/releases.';
+
+    it('says it was not installed and offers its folder, not a restart', async () => {
+      offer({ notInstalled: true });
+
+      await userEvent.click(screen.getByRole('button', { name: 'Update to 1.0.0-beta.18' }));
+
+      expect(screen.getByRole('dialog', { name: SAID })).toBeVisible();
+      expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
+      expect(screen.getByRole('button', { name: 'Show in folder' })).toBeVisible();
+      expect(screen.queryByRole('button', { name: 'Restart now' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Later' })).not.toBeInTheDocument();
+    });
+
+    it('says the same while something downloads: no restart is offered to wait for', async () => {
+      offer({ notInstalled: true, downloading: true });
+
+      await userEvent.click(screen.getByRole('button', { name: 'Update to 1.0.0-beta.18' }));
+
+      expect(screen.getByRole('dialog', { name: SAID })).toBeVisible();
+      expect(screen.queryByText(NOTE)).not.toBeInTheDocument();
+    });
+
+    it('asks main to show the file, and stays open with the focus where it was', async () => {
+      const { props } = offer({ notInstalled: true });
+      await userEvent.click(screen.getByRole('button', { name: 'Update to 1.0.0-beta.18' }));
+
+      await userEvent.click(screen.getByRole('button', { name: 'Show in folder' }));
+
+      expect(props.onShowFile).toHaveBeenCalledOnce();
+      expect(screen.getByRole('dialog', { name: SAID })).toBeVisible();
+      expect(screen.getByRole('button', { name: 'Show in folder' })).toHaveFocus();
+      expect(screen.getByRole('status')).toHaveTextContent('');
+      expect(props.onRestart).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['main could not show it', async (): Promise<unknown> => false],
+      ['main failed', async (): Promise<unknown> => Promise.reject(new Error('no'))],
+    ])('says where to get it when %s', async (_case, onShowFile) => {
+      offer({ notInstalled: true, onShowFile });
+      await userEvent.click(screen.getByRole('button', { name: 'Update to 1.0.0-beta.18' }));
+
+      await userEvent.click(screen.getByRole('button', { name: 'Show in folder' }));
+
+      expect(await screen.findByRole('status')).toHaveTextContent(NOT_SHOWN);
+    });
+
+    it('goes back with "Close", and the focus with it', async () => {
+      offer({ notInstalled: true });
+      await userEvent.click(screen.getByRole('button', { name: 'Update to 1.0.0-beta.18' }));
+
+      await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Update to 1.0.0-beta.18' })).toHaveFocus();
+    });
+
+    it('offers the next version as ever, its question closed', async () => {
+      const { rerender, props } = offer({ notInstalled: true });
+      await userEvent.click(screen.getByRole('button', { name: 'Update to 1.0.0-beta.18' }));
+
+      rerender(
+        <>
+          <input aria-label="Links to download" />
+          <UpdateOffer {...props} offered="1.0.0-beta.19" notInstalled={false} />
+          <p>Something that takes no focus</p>
+        </>,
+      );
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Update to 1.0.0-beta.19' }));
+
+      expect(
+        screen.getByRole('dialog', { name: 'Restart now to install 1.0.0-beta.19?' }),
+      ).toBeVisible();
     });
   });
 });

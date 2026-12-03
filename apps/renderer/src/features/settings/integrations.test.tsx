@@ -684,6 +684,7 @@ describe('IntegrationsSection', () => {
         updateOffered: vi.fn(async () => null),
         onUpdateChanged: vi.fn(() => () => undefined),
         restartToUpdate: vi.fn(async () => 'nothing'),
+        showUpdateFile: vi.fn(async (): Promise<unknown> => false),
       };
     }
     // The engine is asked what became of the code at its pace: the spec moves the clock.

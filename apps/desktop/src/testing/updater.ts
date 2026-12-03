@@ -19,6 +19,11 @@ export function withInstaller(updater: object, path: string): void {
   Object.defineProperty(updater, 'installerPath', { get: () => path });
 }
 
+// The file electron-updater downloaded, as its helper keeps it once a download is checked.
+export function withDownloaded(updater: object, file: string): void {
+  Object.assign(updater, { downloadedUpdateHelper: { file } });
+}
+
 export interface Made {
   readonly updater: ReturnType<typeof configuredUpdater>;
   // main's log, as the updater writes it: `updater_error` for what failed.

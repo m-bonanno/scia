@@ -6,11 +6,14 @@ export const BridgeChannel = {
   OpenGroupFolder: 'groups.openFolder',
   ChooseDownloadFolder: 'settings.chooseDownloadFolder',
   ThemeChanged: 'settings.themeChanged',
-  // The version of an update the next quit would install, or none.
+  // What main says of the update: `UpdateState`.
   UpdateOffered: 'updates.offered',
   // Sent by main to the page, with nothing in it: what may be offered changed; the page asks.
   UpdateChanged: 'updates.changed',
   RestartToUpdate: 'updates.restart',
+  // Shows the downloaded file of an update that was not installed in the system's file manager;
+  // the page names nothing. Answers true when main asked the file manager to show it.
+  UpdateShowFile: 'updates.showFile',
   OpenCodePage: 'integrations.openCodePage',
   OpenSupportPage: 'support.openPage',
 } as const;
@@ -19,6 +22,10 @@ export type BridgeChannel = (typeof BridgeChannel)[keyof typeof BridgeChannel];
 // Where a person can support Scia (#271). The page asks main to open it and names nothing: main
 // opens this address alone, in the person's browser.
 export const SUPPORT_PAGE = 'https://ko-fi.com/notsosnake';
+
+// Where every release of Scia is, its packages with it: an update a quit could not install is
+// downloaded from there by hand when main cannot show its file (#455).
+export const RELEASES_PAGE = 'https://github.com/m-bonanno/scia/releases';
 
 // What main answers to `chooseDownloadFolder`: what became of the folder. Anything that is not
 // about the folder — the system's dialog failing, an engine that fails or is silent — is a
@@ -43,6 +50,23 @@ export const UpdateRestart = {
   Nothing: 'nothing',
 } as const;
 export type UpdateRestart = (typeof UpdateRestart)[keyof typeof UpdateRestart];
+
+// What main answers to `updateOffered`: the version the next quit would install, and the version
+// whose install failed at the last quit (#455) — each a version, or null.
+export interface UpdateState {
+  readonly offered: string | null;
+  readonly notInstalled: string | null;
+}
+
+function isVersionOrNull(value: unknown): value is string | null {
+  return value === null || (typeof value === 'string' && value !== '');
+}
+
+export function isUpdateState(value: unknown): value is UpdateState {
+  if (typeof value !== 'object' || value === null) return false;
+  const state = value as Record<string, unknown>;
+  return isVersionOrNull(state.offered) && isVersionOrNull(state.notInstalled);
+}
 
 export function isFolderChange(value: unknown): value is FolderChange {
   return Object.values(FolderChange).some((change) => change === value);

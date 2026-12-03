@@ -1,4 +1,5 @@
 import { SELF_UPDATING_PLATFORMS, UpdateRestart } from '@scia/contracts/bridge';
+import type { NotInstalled } from './update-record.ts';
 
 // How often a running Scia looks for a new version, and how soon again after a look that failed
 // (docs/adr/0007-automatic-updates.md).
@@ -56,6 +57,15 @@ export interface UpdatesLog {
 }
 
 export interface UpdatesOptions {
+  // The version Scia is.
+  readonly version: string;
+  // The version a quit before could not install, read at the start (engine/update-record.ts).
+  readonly notInstalled?: string;
+  // Keeps what a quit could not install, for the next start to say; resolves within its bound,
+  // whatever became of it.
+  readonly keep: (record: NotInstalled) => Promise<void>;
+  // The file electron-updater downloaded, as it is on the disk; none before a download.
+  readonly downloadedFile: () => string | undefined;
   // Whether the person follows the betas, as the engine keeps it. Rejects when the engine does
   // not say within its bound.
   readonly betas: () => Promise<boolean>;
@@ -67,7 +77,8 @@ export interface UpdatesOptions {
   readonly fetch: (signal: AbortSignal) => Promise<void>;
   // Asks for the installer of what was downloaded to start, silent and detached, and Scia to be
   // started after it for a restart; true if it was asked — whether it then ran, electron-updater
-  // says only as an error.
+  // says only as an error. On Linux the install itself has ended by then: false is an update not
+  // installed (ADR 0029).
   readonly install: (restart: boolean) => boolean;
   // What may be offered to the person changed: a version was downloaded, or is no longer what a
   // quit would install.
@@ -146,21 +157,46 @@ export class Updates {
 
   // The quit's last step, once the engine has stopped: starts the installer when the quit installs,
   // and answers whether Scia still has to be started again — a restart was granted and no
-  // installer was asked to run it.
-  finish(install: boolean): boolean {
+  // installer was asked to run it. An install that could not be asked is kept for the next start
+  // to say (#455), before Scia ends or starts again.
+  async finish(install: boolean): Promise<boolean> {
     const restart = this.#restartFor !== undefined;
+    const version = this.#ready;
     if (!install) {
-      if (restart)
-        this.#options.log.warn('update_restart_without_install', { version: this.#ready });
+      if (restart) this.#options.log.warn('update_restart_without_install', { version });
       return restart;
     }
     const asked = this.#options.install(restart);
-    this.#options.log.info('update_installing', {
-      version: this.#ready,
-      asked,
-      ...(restart ? { restart: true } : {}),
+    if (asked) {
+      this.#options.log.info('update_installing', {
+        version,
+        asked,
+        ...(restart ? { restart: true } : {}),
+      });
+      return false;
+    }
+    this.#options.log.warn('update_not_installed', {
+      version,
+      reason: 'installer_failed',
+      restart,
     });
-    return restart && !asked;
+    if (version !== undefined) {
+      await this.#options.keep({ version, from: this.#options.version });
+    }
+    return restart;
+  }
+
+  // The version a quit before could not install, for the whole of this run.
+  notInstalled(): string | undefined {
+    return this.#options.notInstalled;
+  }
+
+  // The downloaded file of that version, while it is what a quit would install: the person
+  // installs it by hand.
+  async fileToShow(): Promise<string | undefined> {
+    const offered = await this.offered();
+    if (offered === undefined || offered !== this.#options.notInstalled) return undefined;
+    return this.#options.downloadedFile();
   }
 
   // The version the next quit the person asks for would install: downloaded and checked, and a
@@ -182,7 +218,10 @@ export class Updates {
   // engine does not say: the update then installs at the next quit, as ever.
   async restart(unfinished: () => Promise<number>): Promise<UpdateRestart> {
     const version = await this.offered();
-    if (version === undefined) return UpdateRestart.Nothing;
+    // A restart could not install it before: the page offers none, and none is granted (#455).
+    if (version === undefined || version === this.#options.notInstalled) {
+      return UpdateRestart.Nothing;
+    }
     let running: number;
     try {
       running = await unfinished();

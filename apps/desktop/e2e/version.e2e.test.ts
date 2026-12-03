@@ -1,5 +1,7 @@
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { useRun } from './scia.ts';
+import { until, useRun } from './scia.ts';
 
 describe('the real app names its version', () => {
   const run = useRun();
@@ -15,13 +17,52 @@ describe('the real app names its version', () => {
     const answers = await page.evaluate(async () => {
       const shell = (
         window as unknown as {
-          scia: { updateOffered(): Promise<unknown>; restartToUpdate(): Promise<unknown> };
+          scia: {
+            updateOffered(): Promise<unknown>;
+            restartToUpdate(): Promise<unknown>;
+            showUpdateFile(): Promise<unknown>;
+          };
         }
       ).scia;
-      return { offered: await shell.updateOffered(), restart: await shell.restartToUpdate() };
+      return {
+        offered: await shell.updateOffered(),
+        restart: await shell.restartToUpdate(),
+        shown: await shell.showUpdateFile(),
+      };
     });
 
-    expect(answers).toEqual({ offered: null, restart: 'nothing' });
+    expect(answers).toEqual({
+      offered: { offered: null, notInstalled: null },
+      restart: 'nothing',
+      shown: false,
+    });
     expect(await page.getByRole('button', { name: /^Update to/ }).count()).toBe(0);
+  });
+
+  // A quit whose install failed keeps it (#455): the next start of the same version says so, once.
+  it('says at the start that a quit before could not install an update, and only then', async () => {
+    const profile = await run.profile();
+    const record = join(profile.path, 'update-not-installed.json');
+    // A build that does not update itself is 0.0.0 (apps/desktop/package.json).
+    await writeFile(record, JSON.stringify({ version: '1.0.0-beta.70', from: '0.0.0' }));
+    const scia = await run.launch(profile);
+
+    const notice = scia.page.getByText(/^Scia could not install 1\.0\.0.beta\.70\./);
+    await notice.waitFor();
+    const answer = await scia.page.evaluate(() =>
+      (window as unknown as { scia: { updateOffered(): Promise<unknown> } }).scia.updateOffered(),
+    );
+    expect(answer).toEqual({ offered: null, notInstalled: '1.0.0-beta.70' });
+    // Cleared once read, without the start waiting for it: the start after says nothing of it.
+    await until(async () => JSON.parse(await readFile(record, 'utf8')) === null);
+    await scia.quit();
+
+    const again = await run.launch(profile);
+    await again.page.getByRole('banner').waitFor();
+    expect(
+      await again.page.evaluate(() =>
+        (window as unknown as { scia: { updateOffered(): Promise<unknown> } }).scia.updateOffered(),
+      ),
+    ).toEqual({ offered: null, notInstalled: null });
   });
 });

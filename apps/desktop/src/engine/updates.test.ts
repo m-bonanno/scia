@@ -36,6 +36,9 @@ function updating(overrides: Partial<UpdatesOptions> = {}) {
   let answer: string | undefined = '1.1.0';
   let installs = 0;
   const updates = new Updates({
+    version: '1.0.0',
+    keep: async () => undefined,
+    downloadedFile: () => undefined,
     betas: async () => false,
     check: async (betas) => {
       checks.push(betas);
@@ -603,7 +606,7 @@ describe('Updates', () => {
       const { updates, lines, installs } = await ready();
       await updates.atQuit({ askedByPerson: true });
 
-      updates.finish(true);
+      await updates.finish(true);
 
       expect(installs()).toBe(1);
       expect(lines).toContainEqual({
@@ -733,7 +736,7 @@ describe('Updates, offered to the person', () => {
 
       expect(await updates.restart(async () => 0)).toBe(UpdateRestart.Restarting);
       expect(await updates.atQuit({ askedByPerson: true })).toBe(true);
-      updates.finish(true);
+      await updates.finish(true);
 
       expect(restarts).toEqual([true]);
     });
@@ -773,7 +776,7 @@ describe('Updates, offered to the person', () => {
       await updates.restart(async () => 1);
 
       expect(await updates.atQuit({ askedByPerson: true })).toBe(true);
-      updates.finish(true);
+      await updates.finish(true);
 
       expect(restarts).toEqual([false]);
     });
@@ -791,7 +794,7 @@ describe('Updates, offered to the person', () => {
         await updates.atQuit({ askedByPerson: true });
         return 0;
       });
-      updates.finish(true);
+      await updates.finish(true);
 
       expect(answer).toBe(UpdateRestart.Nothing);
       expect(restarts).toEqual([false]);
@@ -863,7 +866,7 @@ describe('Updates, a restart granted', () => {
 
     expect(fetches).toHaveLength(1);
     expect(await updates.atQuit({ askedByPerson: true })).toBe(true);
-    updates.finish(true);
+    await updates.finish(true);
     expect(restarts).toEqual([true]);
   });
 
@@ -902,21 +905,21 @@ describe('Updates, the end of the quit', () => {
     const { updates } = await granted();
     await updates.restart(async () => 0);
 
-    expect(updates.finish(true)).toBe(false);
+    expect(await updates.finish(true)).toBe(false);
   });
 
   it('owes a start of Scia when a restart was granted and the installer could not be asked', async () => {
     const { updates } = await granted({ install: () => false });
     await updates.restart(async () => 0);
 
-    expect(updates.finish(true)).toBe(true);
+    expect(await updates.finish(true)).toBe(true);
   });
 
   it('owes a start of Scia when a restart was granted and the quit installs nothing', async () => {
     const { updates, lines } = await granted();
     await updates.restart(async () => 0);
 
-    expect(updates.finish(false)).toBe(true);
+    expect(await updates.finish(false)).toBe(true);
     expect(lines).toContainEqual({
       level: 'warn',
       event: 'update_restart_without_install',
@@ -927,7 +930,113 @@ describe('Updates, the end of the quit', () => {
   it('owes nothing at a quit with no restart asked', async () => {
     const { updates } = await granted();
 
-    expect(updates.finish(true)).toBe(false);
-    expect(updates.finish(false)).toBe(false);
+    expect(await updates.finish(true)).toBe(false);
+    expect(await updates.finish(false)).toBe(false);
+  });
+});
+
+describe('Updates, an install that failed (#455)', () => {
+  async function downloaded(overrides: Partial<UpdatesOptions> = {}, version = '1.1.0') {
+    const run = updating(overrides);
+    run.answering(version);
+    run.updates.engineSays({ idle: true });
+    run.updates.start();
+    await settle();
+    run.fetches[0]!.finish();
+    await settle();
+    return run;
+  }
+
+  it('keeps what it could not install, and the version Scia is, before Scia starts again', async () => {
+    const kept: object[] = [];
+    let landed: () => void = () => undefined;
+    const { updates, lines } = await downloaded({
+      install: () => false,
+      keep: (record) =>
+        new Promise<void>((resolve) => {
+          kept.push(record);
+          landed = resolve;
+        }),
+    });
+    await updates.restart(async () => 0);
+    let owed: boolean | undefined;
+
+    const finished = updates.finish(true).then((answer) => {
+      owed = answer;
+    });
+    await settle();
+    expect(kept).toEqual([{ version: '1.1.0', from: '1.0.0' }]);
+    expect(owed).toBeUndefined();
+    landed();
+    await finished;
+
+    expect(owed).toBe(true);
+    expect(lines).toContainEqual({
+      level: 'warn',
+      event: 'update_not_installed',
+      data: { version: '1.1.0', reason: 'installer_failed', restart: true },
+    });
+    expect(lines.map(({ event }) => event)).not.toContain('update_installing');
+  });
+
+  it('keeps it at a plain quit too, and owes no start', async () => {
+    const kept: object[] = [];
+    const { updates } = await downloaded({
+      install: () => false,
+      keep: async (record) => {
+        kept.push(record);
+      },
+    });
+    await updates.atQuit({ askedByPerson: true });
+
+    expect(await updates.finish(true)).toBe(false);
+    expect(kept).toEqual([{ version: '1.1.0', from: '1.0.0' }]);
+  });
+
+  it('keeps nothing when the install was asked', async () => {
+    const kept: object[] = [];
+    const { updates } = await downloaded({
+      keep: async (record) => {
+        kept.push(record);
+      },
+    });
+    await updates.atQuit({ askedByPerson: true });
+    await updates.finish(true);
+
+    expect(kept).toEqual([]);
+  });
+
+  it('says which version a quit before could not install', () => {
+    expect(updating({ notInstalled: '1.1.0' }).updates.notInstalled()).toBe('1.1.0');
+    expect(updating().updates.notInstalled()).toBeUndefined();
+  });
+
+  // The loop of #455: no restart for what a restart could not install.
+  it('restarts for nothing a quit before could not install, and for a newer version as ever', async () => {
+    const failed = await downloaded({ notInstalled: '1.1.0' });
+    expect(await failed.updates.restart(async () => 0)).toBe(UpdateRestart.Nothing);
+
+    const newer = await downloaded({ notInstalled: '1.1.0' }, '1.2.0');
+    expect(await newer.updates.restart(async () => 0)).toBe(UpdateRestart.Restarting);
+  });
+
+  it('shows the downloaded file only of the version a quit before could not install, while offered', async () => {
+    const file = '/home/someone/.cache/scia-updater/pending/Scia-1.1.0.deb';
+    const failed = await downloaded({ notInstalled: '1.1.0', downloadedFile: () => file });
+    expect(await failed.updates.fileToShow()).toBe(file);
+
+    const newer = await downloaded({ notInstalled: '1.1.0', downloadedFile: () => file }, '1.2.0');
+    expect(await newer.updates.fileToShow()).toBeUndefined();
+
+    const nothing = updating({ notInstalled: '1.1.0', downloadedFile: () => file });
+    expect(await nothing.updates.fileToShow()).toBeUndefined();
+
+    let betas = true;
+    const beta = await downloaded(
+      { notInstalled: '1.1.0-beta.2', betas: async () => betas, downloadedFile: () => file },
+      '1.1.0-beta.2',
+    );
+    betas = false;
+    expect(await beta.updates.fileToShow()).toBeUndefined();
   });
 });

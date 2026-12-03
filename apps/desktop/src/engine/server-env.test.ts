@@ -10,6 +10,7 @@ const layout = {
   downloadDir: 'downloads',
   noticesPath: 'notices.json',
   themePath: 'theme.json',
+  updateRecordPath: 'update-not-installed.json',
   keysDir: 'keys',
   ytDlp: undefined,
 };

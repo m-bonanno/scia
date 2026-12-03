@@ -5,7 +5,7 @@ import {
   SERVICE_NAME,
   type SettingsPatch,
 } from '@scia/contracts';
-import { SUPPORT_PAGE } from '@scia/contracts/bridge';
+import { RELEASES_PAGE, SUPPORT_PAGE } from '@scia/contracts/bridge';
 import {
   BundleFailure,
   MagnetFailure,
@@ -420,6 +420,28 @@ export function updateQuestion(version: string): string {
 // (#257).
 export function updateWhileDownloading(version: string): string {
   return `${version} installs when you quit Scia. Pause your downloads to restart now.`;
+}
+
+// A version never wraps at its hyphen: a non-breaking one (U+2011) where it is in a sentence.
+function unbroken(version: string): string {
+  return version.replaceAll('-', '\u2011');
+}
+
+// A quit could not install the update (#455): no password agent, the prompt dismissed, a refused
+// password, a held lock — "could not" is true of each. Said once at the next start, as a notice,
+// and in the offer's popover, which shows the downloaded file (the product designer, #455).
+export function updateNotInstalledNotice(version: string): string {
+  return `Scia could not install ${unbroken(version)}. Install it yourself from the update button.`;
+}
+
+export function updateNotInstalled(version: string): string {
+  return `Scia could not install ${unbroken(version)}. Its file is downloaded: install it yourself from its folder.`;
+}
+
+// Main could not show the file: none, or gone. The place is how a person types it.
+const releasesPage = new URL(RELEASES_PAGE);
+export function updateFileNotShown(version: string): string {
+  return `Scia could not open the folder. Download ${unbroken(version)} from ${releasesPage.host}${releasesPage.pathname}.`;
 }
 
 // Main did not restart: a download began meanwhile, or the engine did not say what it was doing.

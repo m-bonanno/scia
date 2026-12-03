@@ -111,6 +111,7 @@ describe('App', () => {
       updateOffered: vi.fn(async () => null),
       onUpdateChanged: vi.fn(() => () => undefined),
       restartToUpdate: vi.fn(async () => 'nothing'),
+      showUpdateFile: vi.fn(async (): Promise<unknown> => false),
       openCodePage: vi.fn(async () => undefined),
       openSupportPage: vi.fn(async () => undefined),
     };
@@ -463,6 +464,7 @@ describe('App', () => {
       updateOffered: vi.fn(async () => null),
       onUpdateChanged: vi.fn(() => () => undefined),
       restartToUpdate: vi.fn(async () => 'nothing'),
+      showUpdateFile: vi.fn(async (): Promise<unknown> => false),
       openCodePage: vi.fn(async () => undefined),
       openSupportPage: vi.fn(async () => undefined),
     };
@@ -1154,6 +1156,7 @@ describe('App', () => {
         updateOffered: vi.fn(async () => null),
         onUpdateChanged: vi.fn(() => () => undefined),
         restartToUpdate: vi.fn(async () => 'nothing'),
+        showUpdateFile: vi.fn(async (): Promise<unknown> => false),
         openCodePage: vi.fn(async () => undefined),
         openSupportPage: vi.fn(async () => undefined),
       };
@@ -2835,6 +2838,7 @@ describe('App, its version and an update', () => {
         return () => undefined;
       }),
       restartToUpdate: vi.fn(async (): Promise<unknown> => 'restarting'),
+      showUpdateFile: vi.fn(async (): Promise<unknown> => false),
       openCodePage: vi.fn(async () => undefined),
       openSupportPage: vi.fn(async () => undefined),
       ...overrides,
@@ -2864,14 +2868,17 @@ describe('App, its version and an update', () => {
     });
     expect(screen.queryByRole('button', { name: /^Update to/ })).not.toBeInTheDocument();
 
-    offered.mockResolvedValue('1.0.0-beta.18');
+    offered.mockResolvedValue({ offered: '1.0.0-beta.18', notInstalled: null });
     change();
 
     expect(await screen.findByRole('button', { name: 'Update to 1.0.0-beta.18' })).toBeVisible();
   });
 
   it('asks again what is offered once it learns the settings: a beta goes with its switch', async () => {
-    const offered = vi.fn(async (): Promise<unknown> => '1.0.0-beta.18');
+    const offered = vi.fn(async (): Promise<unknown> => ({
+      offered: '1.0.0-beta.18',
+      notInstalled: null,
+    }));
     aShell({ updateOffered: offered });
     render(<App />);
     expect(await screen.findByRole('button', { name: 'Update to 1.0.0-beta.18' })).toBeVisible();
@@ -2908,14 +2915,18 @@ describe('App, its version and an update', () => {
 
     // The last ask is answered first; every earlier one after it, with a version.
     answers.at(-1)?.(null);
-    for (const answer of answers.slice(0, -1)) answer('1.0.0-beta.18');
+    for (const answer of answers.slice(0, -1))
+      answer({ offered: '1.0.0-beta.18', notInstalled: null });
 
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(screen.queryByRole('button', { name: /^Update to/ })).not.toBeInTheDocument();
   });
 
   it('hands the focus to the field when the offer leaves under it', async () => {
-    const offered = vi.fn(async (): Promise<unknown> => '1.0.0-beta.18');
+    const offered = vi.fn(async (): Promise<unknown> => ({
+      offered: '1.0.0-beta.18',
+      notInstalled: null,
+    }));
     const { change } = aShell({ updateOffered: offered });
     render(<App />);
     const button = await screen.findByRole('button', { name: 'Update to 1.0.0-beta.18' });
@@ -2940,7 +2951,9 @@ describe('App, its version and an update', () => {
   });
 
   it('asks main to restart when the person says so', async () => {
-    const { shell } = aShell({ updateOffered: vi.fn(async () => '1.0.0-beta.18') });
+    const { shell } = aShell({
+      updateOffered: vi.fn(async () => ({ offered: '1.0.0-beta.18', notInstalled: null })),
+    });
     render(<App />);
     await userEvent.click(await screen.findByRole('button', { name: 'Update to 1.0.0-beta.18' }));
 
@@ -2951,7 +2964,9 @@ describe('App, its version and an update', () => {
 
   it('says the update waits for the quit while a download runs', async () => {
     live.downloads = [aDownload({ status: DownloadStatus.Downloading })];
-    const { shell } = aShell({ updateOffered: vi.fn(async () => '1.0.0-beta.18') });
+    const { shell } = aShell({
+      updateOffered: vi.fn(async () => ({ offered: '1.0.0-beta.18', notInstalled: null })),
+    });
     render(<App />);
 
     await userEvent.click(await screen.findByRole('button', { name: 'Update to 1.0.0-beta.18' }));
@@ -2962,10 +2977,63 @@ describe('App, its version and an update', () => {
     expect(shell.restartToUpdate).not.toHaveBeenCalled();
   });
 
-  it.each([{ version: '9' }, '', 18])(
-    'offers nothing for an answer of main that is not a version: %j',
+  // #455: a quit whose install failed is said at the next start, once, whatever is offered.
+  it('says once that a quit before could not install an update', async () => {
+    const offered = vi.fn(async (): Promise<unknown> => ({
+      offered: null,
+      notInstalled: '1.0.0-beta.18',
+    }));
+    const { change } = aShell({ updateOffered: offered });
+    render(<App />);
+
+    const said =
+      'Scia could not install 1.0.0\u2011beta.18. Install it yourself from the update button.';
+    expect(await screen.findByText(said)).toBeVisible();
+    offered.mockResolvedValue({ offered: '1.0.0-beta.18', notInstalled: '1.0.0-beta.18' });
+    change();
+    await screen.findByRole('button', { name: 'Update to 1.0.0-beta.18' });
+
+    expect(screen.getAllByText(said)).toHaveLength(1);
+  });
+
+  it('offers to install by hand, not to restart, what a quit before could not install', async () => {
+    const { shell } = aShell({
+      updateOffered: vi.fn(async () => ({
+        offered: '1.0.0-beta.18',
+        notInstalled: '1.0.0-beta.18',
+      })),
+      showUpdateFile: vi.fn(async (): Promise<unknown> => true),
+    });
+    render(<App />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Update to 1.0.0-beta.18' }));
+
+    expect(screen.queryByRole('button', { name: 'Restart now' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Show in folder' }));
+
+    expect(shell.showUpdateFile).toHaveBeenCalledOnce();
+    expect(shell.restartToUpdate).not.toHaveBeenCalled();
+  });
+
+  it('offers a newer version as ever after one a quit could not install', async () => {
+    aShell({
+      updateOffered: vi.fn(async () => ({
+        offered: '1.0.0-beta.19',
+        notInstalled: '1.0.0-beta.18',
+      })),
+    });
+    render(<App />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Update to 1.0.0-beta.19' }));
+
+    expect(screen.getByRole('button', { name: 'Restart now' })).toBeVisible();
+  });
+
+  it.each([{ version: '9' }, '', 18, '1.0.0-beta.18', { offered: '', notInstalled: null }])(
+    'offers nothing for an answer of main that is not what it says of the update: %j',
     async (notAVersion) => {
-      const offered = vi.fn(async (): Promise<unknown> => '1.0.0-beta.18');
+      const offered = vi.fn(async (): Promise<unknown> => ({
+        offered: '1.0.0-beta.18',
+        notInstalled: null,
+      }));
       const { change } = aShell({ updateOffered: offered });
       render(<App />);
       expect(await screen.findByRole('button', { name: 'Update to 1.0.0-beta.18' })).toBeVisible();

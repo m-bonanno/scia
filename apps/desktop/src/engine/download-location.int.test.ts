@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { isFolder } from './download-location.ts';
+import { isFile, isFolder } from './download-location.ts';
 
 let root: string;
 
@@ -24,5 +24,18 @@ describe('isFolder', () => {
     expect(await isFolder(folder)).toBe(true);
     expect(await isFolder(file)).toBe(false);
     expect(await isFolder(join(root, 'gone'))).toBe(false);
+  });
+});
+
+describe('isFile', () => {
+  it('says a file on the disk is one, and a folder or nothing is not', async () => {
+    const folder = join(root, 'scia-updater');
+    await mkdir(folder);
+    const file = join(folder, 'Scia-1.1.0.deb');
+    await writeFile(file, 'a package');
+
+    expect(await isFile(file)).toBe(true);
+    expect(await isFile(folder)).toBe(false);
+    expect(await isFile(join(root, 'gone'))).toBe(false);
   });
 });
