@@ -1,0 +1,73 @@
+name: E2E files
+
+# The built app and only the E2E files named, started by hand on a branch: the runs that show an
+# E2E spec's holds failing (docs/development/testing.md, "A hold seen failing in CI"; #380). Not a
+# gate, and called by nothing: `gh workflow run e2e-files.yml --ref <branch> -f files="<paths>"`.
+on:
+  workflow_dispatch:
+    inputs:
+      files:
+        description: 'The E2E files to run, separated by spaces (apps/desktop/e2e/<name>.e2e.test.ts)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: E2E files (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Before anything is built: the input reaches the shell through the environment alone, and
+      # each word must be an E2E file of the branch.
+      - name: Refuse what is not an E2E file
+        env:
+          FILES: ${{ inputs.files }}
+        run: |
+          read -ra files <<< "$FILES"
+          [ "${#files[@]}" -gt 0 ] || { echo "::error::no file named"; exit 1; }
+          for file in "${files[@]}"; do
+            [[ "$file" =~ ^apps/desktop/e2e/[A-Za-z0-9._-]+\.e2e\.test\.ts$ ]] || { echo "::error::not an E2E file: $file"; exit 1; }
+            test -f "$file" || { echo "::error::no such file on this branch: $file"; exit 1; }
+          done
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      # The steps of gates.yml's E2E job, its cache under the same key.
+      - name: Cache Electron's download
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/AppData/Local/electron/Cache
+          key: electron-${{ runner.os }}-${{ hashFiles('apps/desktop/package.json') }}
+      - name: Install
+        run: npm ci
+      - name: Electron's binary
+        run: node node_modules/electron/install.js
+      - name: Build
+        run: npm run build
+      - name: yt-dlp
+        run: node apps/desktop/scripts/fetch-tools.ts
+      - name: E2E
+        env:
+          FILES: ${{ inputs.files }}
+          SCIA_CAPTURES: ${{ runner.temp }}/captures
+        # Split into words on purpose: scripts/electron-runs.mjs quotes and checks each one again.
+        run: npm run test:e2e -- $FILES
+      # The captures of docs/design/ the files named take, as gates.yml's E2E job uploads them: a PR
+      # of docs alone that retakes them runs no E2E job of its own.
+      - name: Captures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: captures
+          path: ${{ runner.temp }}/captures
+          if-no-files-found: ignore

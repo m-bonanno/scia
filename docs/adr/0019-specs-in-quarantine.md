@@ -1,6 +1,6 @@
 # ADR 0019 — Specs in quarantine run in a job of their own, which reports and never blocks
 
-- **Status**: accepted
+- **Status**: accepted; "on every PR" amended by #380 (ADR 0008's amendment of that number): a PR of docs alone skips the quarantine with the Windows jobs
 - **Date**: 2026-11-21
 - **Amends**: [ADR 0008](./0008-the-delivery-pipeline.md), on what a quarantine is and on a red job being a red gate
 

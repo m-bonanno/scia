@@ -27,10 +27,33 @@ concurrency:
   group: gates-${{ github.event.pull_request.number || github.run_id }}-${{ inputs.run }}
   cancel-in-progress: true
 
-# Every job's name below but the quarantine's and the Linux packages' smoke (until its burn-in and
-# the owner's word, docs/adr/0027) is a required check of develop and main (docs/development/git-flow.md,
-# "Repository settings"): renaming one blocks every PR until the branch protection changes with it.
+# Every job's name below but the quarantine's and the changed paths' is a required check of develop
+# and main (docs/development/git-flow.md, "Repository settings"): renaming one blocks every PR until
+# the branch protection changes with it. A job skipped by its `if` passes its required check.
 jobs:
+  # Whether a PR changed anything but docs (scripts/runtime-paths.mjs, #380): a PR of docs alone
+  # skips the jobs that read only the app — Windows, E2E, the packages, the quarantine. Every job
+  # that needs it runs unless it said `false`, so a failure here runs them all; a caller of this
+  # workflow is no pull request, and runs them all too.
+  changes:
+    name: Changed paths
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      runtime: ${{ steps.paths.outputs.runtime }}
+    steps:
+      # The merge commit a PR's run tests, and its parents: its first is the base.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: Paths
+        id: paths
+        run: node scripts/runtime-paths.mjs >> "$GITHUB_OUTPUT"
+
   checks:
     name: Format, lint, types, tests, build
     runs-on: ubuntu-latest
@@ -65,6 +88,8 @@ jobs:
   # run once, above.
   windows:
     name: Windows tests, build
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.runtime != 'false' }}
     runs-on: windows-latest
     timeout-minutes: 20
     env:
@@ -102,7 +127,8 @@ jobs:
   # #186; ADR 0019): run on both systems, on a PR only, reported, and never blocking. Not a required check.
   quarantine:
     name: Quarantine (report only)
-    if: github.event_name == 'pull_request'
+    needs: changes
+    if: ${{ github.event_name == 'pull_request' && !cancelled() && needs.changes.outputs.runtime != 'false' }}
     strategy:
       fail-fast: false
       matrix:
@@ -129,6 +155,8 @@ jobs:
   # (docs/development/testing.md, "E2E").
   e2e:
     name: E2E (Windows)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.runtime != 'false' }}
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -179,7 +207,8 @@ jobs:
   # (release.yml), and would only build one twice.
   smoke:
     name: Installer smoke (Windows)
-    if: github.event_name == 'pull_request' || inputs.smoke
+    needs: changes
+    if: ${{ (github.event_name == 'pull_request' || inputs.smoke) && !cancelled() && needs.changes.outputs.runtime != 'false' }}
     runs-on: windows-latest
     timeout-minutes: 25
     defaults:
@@ -224,7 +253,8 @@ jobs:
   # on a PR and in a burn-in, as the installer's smoke above.
   linux-smoke:
     name: Packages smoke (Linux)
-    if: github.event_name == 'pull_request' || inputs.smoke
+    needs: changes
+    if: ${{ (github.event_name == 'pull_request' || inputs.smoke) && !cancelled() && needs.changes.outputs.runtime != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
