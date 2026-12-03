@@ -1,6 +1,6 @@
 # ADR 0015 — A restart the person asks for, to install an update
 
-- **Status**: accepted
+- **Status**: accepted; a restart whose install could not be done amended by #455 (said at the next start, no restart offered again for it in that run)
 - **Date**: 2026-11-21
 - **Amends**: [ADR 0007](./0007-automatic-updates.md), decision 4 ("after the install at quit, Scia stays closed"), for a restart the person asks for. Everything else of ADR 0007 holds.
 
@@ -37,3 +37,4 @@ The owner's earlier rule holds: an update never installs with a download running
 - **After "Restart now" the installed Scia starts on its own profile** — the one of the shortcut, with no arguments. A Scia started with `--user-data-dir` (a scratch run) restarts as the installed app on the person's own profile; only a scratch run is ever started that way.
 - **A build that does not update itself** — not packaged, or at `0.0.0`, or on a system with no installer — offers nothing and answers `nothing` to a restart: it shows only its version.
 - **What the popover says when main refuses is true of both causes**: "Scia could not restart now. … installs when you quit Scia." — a download began meanwhile, or the engine did not say.
+- _Amended by #455, 3 December 2026:_ on the `.deb`, a restart whose install could not be done (`pkexec` exiting at once) started Scia again on its old version, said nothing, and offered "Restart now" for the same version, in a loop. The failure is kept for the next start, which says it in a notice; that version's popover then offers its file ("Show in folder", a new member of the update's on the bridge, `showUpdateFile()`) instead of a restart, and main grants none for it in that run ([ADR 0029](./0029-scia-updates-itself-on-linux.md), decision 4, amended).

@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { BridgeChannel, UpdateRestart } from '@scia/contracts/bridge';
+import { BridgeChannel, UpdateRestart, type UpdateState } from '@scia/contracts/bridge';
 import {
   DEFAULT_API_PORT,
   type Download,
@@ -24,7 +24,12 @@ import {
 } from './engine/connected-services.ts';
 import { activityOf, downloadActivity, unfinished } from './engine/download-activity.ts';
 import { chooseDownloadFolder, oneAtATime } from './engine/download-folder.ts';
-import { completedDownloadPath, groupFolderPath, isFolder } from './engine/download-location.ts';
+import {
+  completedDownloadPath,
+  groupFolderPath,
+  isFile,
+  isFolder,
+} from './engine/download-location.ts';
 import { codePageAddress } from './engine/integration-code.ts';
 import { EndedBatch } from './engine/ended-batch.ts';
 import { type Ended, EndedDownloads, Ending } from './engine/ended-downloads.ts';
@@ -55,6 +60,7 @@ import { supportPageOpener } from './engine/support-page.ts';
 import { trayShown } from './engine/tray-host.ts';
 import { HIDDEN_TO_TRAY_NOTICE, trayTooltip } from './engine/tray-presentation.ts';
 import { RelaunchBy, relaunchOf } from './engine/relaunch.ts';
+import { keepNotInstalled, oneWriteAtATime, readNotInstalled } from './engine/update-record.ts';
 import { updaterKind } from './engine/updater-kind.ts';
 import { Updates, updatesApply } from './engine/updates.ts';
 import { themeOfEngine } from './engine/window-theme.ts';
@@ -178,6 +184,10 @@ async function boot(): Promise<void> {
   // before anything exists that could ask for a quit.
   const theme = new RememberedTheme(new JsonFile(layout.themePath), log);
   const startingTheme = await theme.read();
+  // The update a quit before could not install (#455): said in the window of this start. Read here
+  // for the same reason; clearing it is not waited for.
+  const updateRecord = oneWriteAtATime(new JsonFile(layout.updateRecordPath));
+  const notInstalled = await readNotInstalled(updateRecord, app.getVersion(), log);
 
   let port = 0;
   // A quit the person asked for — the tray's Quit, or a close with nothing left to download —
@@ -474,6 +484,20 @@ async function boot(): Promise<void> {
     }
     try {
       return new Updates({
+        version: updating.version,
+        isFile,
+        ...(notInstalled === undefined ? {} : { notInstalled }),
+        // Waited for by the quit whose install failed, within its bound.
+        keep: (record) =>
+          keepNotInstalled(updateRecord, record, {
+            wait: (ms, run) => {
+              const timer = setTimeout(run, ms);
+              return () => {
+                clearTimeout(timer);
+              };
+            },
+            log,
+          }),
         betas: () => betasOfEngine(engine(), ENGINE_ANSWER_LIMIT_MS),
         // The AppImage replaced in place is started once this process has ended: started now,
         // it would meet this Scia's single-instance lock.
@@ -540,7 +564,7 @@ async function boot(): Promise<void> {
     installs: (askedByPerson) => updates?.atQuit({ askedByPerson }) ?? Promise.resolve(false),
     stopEngine: () => supervisor.stop(),
     // A restart the person was granted starts Scia again, by the installer or by itself.
-    finish: (install) => updates?.finish(install) === true,
+    finish: async (install) => (await updates?.finish(install)) === true,
     relaunch,
     exit: () => {
       app.exit(0);
@@ -599,8 +623,24 @@ async function boot(): Promise<void> {
 
   window.answer(BridgeChannel.ThemeChanged, wearTheme);
 
-  // The version a quit would install, for the page to offer beside the name (#133).
-  window.answer(BridgeChannel.UpdateOffered, async () => (await updates?.offered()) ?? null);
+  // The version a quit would install, for the page to offer beside the name (#133), and the one a
+  // quit before could not install (#455).
+  window.answer(BridgeChannel.UpdateOffered, async (): Promise<UpdateState> => ({
+    offered: (await updates?.offered()) ?? null,
+    notInstalled: notInstalled ?? null,
+  }));
+  // The person installs by hand what a quit could not: main shows the updater's own file, never a
+  // path from the page. True once the file manager was asked; it says nothing of what it then did.
+  window.answer(BridgeChannel.UpdateShowFile, async () => {
+    const file = await updates?.fileToShow();
+    if (file === undefined) {
+      log.info('update_file_not_shown', {});
+      return false;
+    }
+    shell.showItemInFolder(file);
+    log.info('update_file_shown', {});
+    return true;
+  });
   // A restart the person asked for goes the way of any quit they ask for: the engine stops and
   // writes its state, then the installer starts — and starts Scia again after it.
   window.answer(BridgeChannel.RestartToUpdate, async () => {

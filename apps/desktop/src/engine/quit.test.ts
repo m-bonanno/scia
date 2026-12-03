@@ -4,9 +4,15 @@ import { Quit } from './quit.ts';
 // Lets every promise that can settle, settle.
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
-function quitting(options: { installs?: () => Promise<boolean>; owedAStart?: boolean } = {}) {
+function quitting(
+  options: {
+    installs?: () => Promise<boolean>;
+    owedAStart?: boolean;
+    finish?: () => Promise<boolean>;
+  } = {},
+) {
   const calls: string[] = [];
-  const lines: { event: string; data: object | undefined }[] = [];
+  const lines: { level?: 'warn'; event: string; data: object | undefined }[] = [];
   let stopped: () => void = () => undefined;
   const quit = new Quit({
     settle: () => {
@@ -24,7 +30,7 @@ function quitting(options: { installs?: () => Promise<boolean>; owedAStart?: boo
     },
     finish: (install) => {
       calls.push(`finish ${String(install)}`);
-      return options.owedAStart ?? false;
+      return options.finish?.() ?? Promise.resolve(options.owedAStart ?? false);
     },
     relaunch: () => {
       calls.push('relaunch');
@@ -35,6 +41,9 @@ function quitting(options: { installs?: () => Promise<boolean>; owedAStart?: boo
     log: {
       info: (event, data) => {
         lines.push({ event, data });
+      },
+      warn: (event, data) => {
+        lines.push({ level: 'warn', event, data });
       },
     },
   });
@@ -69,6 +78,44 @@ describe('Quit', () => {
     await engineStops();
 
     expect(calls.slice(-3)).toEqual(['finish false', 'relaunch', 'exit']);
+  });
+
+  // What a failed install keeps for the next start is written before Scia starts again or ends
+  // (#455).
+  it('waits for its last step before Scia starts again and ends', async () => {
+    let finished: (owed: boolean) => void = () => undefined;
+    const { quit, calls, engineStops } = quitting({
+      finish: () =>
+        new Promise<boolean>((resolve) => {
+          finished = resolve;
+        }),
+    });
+
+    quit.asked(true);
+    await settle();
+    await engineStops();
+    expect(calls.at(-1)).toBe('finish false');
+
+    finished(true);
+    await settle();
+    expect(calls.slice(-3)).toEqual(['finish false', 'relaunch', 'exit']);
+  });
+
+  it('ends, and says so, when its last step fails', async () => {
+    const { quit, calls, lines, engineStops } = quitting({
+      finish: () => Promise.reject(Object.assign(new Error('/home/x'), { code: 'EACCES' })),
+    });
+
+    quit.asked(true);
+    await settle();
+    await engineStops();
+
+    expect(calls.slice(-2)).toEqual(['finish false', 'exit']);
+    expect(lines).toContainEqual({
+      level: 'warn',
+      event: 'quit_finish_failed',
+      data: { code: 'EACCES' },
+    });
   });
 
   it('ends, installing nothing, when the update cannot be decided', async () => {

@@ -35,6 +35,14 @@ export async function isFolder(path: string): Promise<boolean> {
   );
 }
 
+// The downloaded update main shows by hand is shown only while it is a file on the disk (#455).
+export async function isFile(path: string): Promise<boolean> {
+  return stat(path).then(
+    (found) => found.isFile(),
+    () => false,
+  );
+}
+
 // Where a group's files are, asked of the engine by the group's id: the page names a group, never
 // a path. Rejects when the engine says nothing within `limitMs`, and for what is not a folder now:
 // a file that took the folder's name is never run by "Open folder".

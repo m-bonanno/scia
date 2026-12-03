@@ -263,6 +263,9 @@ The owner's decisions on what Scia does and when, by date, each with its issue. 
 ## 3 December 2026
 
 - #380, how #456 is proven in CI before its merge: "Sì, i 6 branch" — six throwaway branches `test/380-*` and three PRs into the throwaway bases, never merged, closed and deleted once read; an exception for #380 alone to `CLAUDE.md`'s one throwaway branch per session, which stands as it was. The team's plan, not the owner's words: the workflow's first real dispatch, and a PR of docs alone into `develop`, are read after the merge, in #461.
+- #455, an update a quit could not install, said at the next start ([comment on #455](https://github.com/m-bonanno/scia/issues/455#issuecomment-7376493077)):
+  - which failed installs are said: "Tutti e due" — the one after "Restart now" and the one at a plain quit; the next start, even days later, says that the version was not installed and how to install it by hand.
+  - whether Scia keeps trying that version: "Sì, alle chiusure" — for the rest of that run the update button shows the manual steps and no "Restart now"; later quits still try to install it, and a new failure is said again at the next start.
 
 ## Undated in the roadmap
 

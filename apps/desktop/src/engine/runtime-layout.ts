@@ -12,6 +12,8 @@ export interface RuntimeLayout {
   readonly noticesPath: string;
   // The theme the engine said last, for the window of the next start (engine/remembered-theme.ts).
   readonly themePath: string;
+  // The update a quit could not install, for the next start to say (engine/update-record.ts).
+  readonly updateRecordPath: string;
   // The keys of the connected services, each sealed by the system (engine/key-vault.ts).
   readonly keysDir: string;
   // yt-dlp, which reads the page of a video (docs/adr/0009), and what the engine needs to bring it
@@ -82,6 +84,7 @@ export function resolveRuntimeLayout(input: LayoutInput): RuntimeLayout {
     logsDir: join(input.userDataDir, 'logs'),
     noticesPath: join(input.userDataDir, 'notices.json'),
     themePath: join(input.userDataDir, 'theme.json'),
+    updateRecordPath: join(input.userDataDir, 'update-not-installed.json'),
     keysDir: join(input.userDataDir, 'keys'),
     downloadDir: input.scratchProfile ? join(input.userDataDir, 'downloads') : input.downloadsDir,
   };

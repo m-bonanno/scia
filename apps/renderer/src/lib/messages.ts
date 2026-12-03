@@ -5,7 +5,7 @@ import {
   SERVICE_NAME,
   type SettingsPatch,
 } from '@scia/contracts';
-import { SUPPORT_PAGE } from '@scia/contracts/bridge';
+import { RELEASES_PAGE, SUPPORT_PAGE } from '@scia/contracts/bridge';
 import {
   BundleFailure,
   MagnetFailure,
@@ -412,17 +412,44 @@ export function errorMessage(error: unknown): string {
 // Scia installs an update at a quit the person asks for (docs/adr/0007-automatic-updates.md), and
 // restarts for it only while nothing downloads (#133).
 export function updateQuestion(version: string): string {
-  return `Restart now to install ${version}?`;
+  return `Restart now to install ${unbroken(version)}?`;
 }
 
 // A paused download holds no restart back (isUnderWay), so pausing is the way to restart now (#159).
 // The note stays open after the last download ends: it says nothing of whether Scia downloads now
 // (#257).
 export function updateWhileDownloading(version: string): string {
-  return `${version} installs when you quit Scia. Pause your downloads to restart now.`;
+  return `${unbroken(version)} installs when you quit Scia. Pause your downloads to restart now.`;
+}
+
+// A version never wraps at its hyphen: Geist's own hyphen, then a word joiner, which forbids the
+// break after it (Geist draws no U+2011; the product designer, #455).
+const WORD_JOINER = '\u2060';
+function unbroken(version: string): string {
+  return version.replaceAll('-', `-${WORD_JOINER}`);
+}
+
+// A quit could not install the update (#455): no password agent, the prompt dismissed, a refused
+// password, a held lock — "could not" is true of each. Said once at the next start, as a notice,
+// before Scia knows whether it is offered again: its remedy is the releases page, true offline and
+// with no update button. The popover of that version shows its downloaded file (the product
+// designer, #455).
+const releasesPage = new URL(RELEASES_PAGE);
+const releasesPlace = `${releasesPage.host}${releasesPage.pathname}`;
+export function updateNotInstalledNotice(version: string): string {
+  return `Scia could not install ${unbroken(version)}. Download it from ${releasesPlace} and install it yourself.`;
+}
+
+export function updateNotInstalled(version: string): string {
+  return `Scia could not install ${unbroken(version)}. Its file is downloaded: install it yourself from its folder.`;
+}
+
+// Main could not show the file: none, or gone. The place is how a person types it.
+export function updateFileNotShown(version: string): string {
+  return `Scia could not open the folder. Download ${unbroken(version)} from ${releasesPlace}.`;
 }
 
 // Main did not restart: a download began meanwhile, or the engine did not say what it was doing.
 export function updateNotRestarted(version: string): string {
-  return `Scia could not restart now. ${version} installs when you quit Scia.`;
+  return `Scia could not restart now. ${unbroken(version)} installs when you quit Scia.`;
 }
