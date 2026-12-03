@@ -2,6 +2,7 @@ import { UpdateRestart } from '@scia/contracts/bridge';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import type { ReactNode } from 'react';
 import { UpdateOffer } from './update-offer.tsx';
 
 // What the note says while something downloads, and still says once nothing does (#159, #257).
@@ -611,6 +612,37 @@ describe('UpdateOffer', () => {
       expect(
         screen.getByRole('dialog', { name: 'Restart now to install 1.0.0-\u2060beta.19?' }),
       ).toBeVisible();
+    });
+  });
+
+  describe('a newer version offered', () => {
+    function newer(props: Parameters<typeof UpdateOffer>[0], rerender: (ui: ReactNode) => void) {
+      rerender(
+        <>
+          <input aria-label="Links to download" />
+          <UpdateOffer {...props} offered="1.0.0-beta.19" />
+          <p>Something that takes no focus</p>
+        </>,
+      );
+    }
+
+    it('leaves a focus that is elsewhere where it is', async () => {
+      const { rerender, props } = offer();
+      await userEvent.click(screen.getByRole('textbox', { name: 'Links to download' }));
+
+      newer(props, rerender);
+
+      expect(screen.getByRole('textbox', { name: 'Links to download' })).toHaveFocus();
+    });
+
+    it('leaves the focus in a question that stays open', async () => {
+      const { rerender, props } = offer();
+      await userEvent.click(screen.getByRole('button', { name: 'Update to 1.0.0-beta.18' }));
+      expect(screen.getByRole('button', { name: 'Later' })).toHaveFocus();
+
+      newer(props, rerender);
+
+      expect(screen.getByRole('button', { name: 'Later' })).toHaveFocus();
     });
   });
 });
