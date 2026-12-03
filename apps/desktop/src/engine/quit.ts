@@ -1,3 +1,5 @@
+import { failureCode } from './failure-code.ts';
+
 // Why Windows ends the session (Electron's `WindowSessionEndEvent`): "close-app" is an installer,
 // or the Restart Manager, that needs the app's files.
 export type SessionEndReason = 'shutdown' | 'close-app' | 'critical' | 'logoff';
@@ -17,7 +19,10 @@ export interface QuitSteps {
   readonly finish: (install: boolean) => Promise<boolean>;
   readonly relaunch: () => void;
   readonly exit: () => void;
-  readonly log: { info(message: string, details?: object): void };
+  readonly log: {
+    info(message: string, details?: object): void;
+    warn(message: string, details?: object): void;
+  };
 }
 
 // Scia's one way out (apps/desktop/CLAUDE.md, "Quitting never hangs"). A quit asked by the person
@@ -63,9 +68,7 @@ export class Quit {
           return;
         }
         const owed = await this.#steps.finish(install).catch((error: unknown) => {
-          this.#steps.log.info('quit_finish_failed', {
-            error: error instanceof Error ? error.message : String(error),
-          });
+          this.#steps.log.warn('quit_finish_failed', { code: failureCode(error) });
           return false;
         });
         if (owed) this.#steps.relaunch();

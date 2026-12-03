@@ -12,7 +12,7 @@ function quitting(
   } = {},
 ) {
   const calls: string[] = [];
-  const lines: { event: string; data: object | undefined }[] = [];
+  const lines: { level?: 'warn'; event: string; data: object | undefined }[] = [];
   let stopped: () => void = () => undefined;
   const quit = new Quit({
     settle: () => {
@@ -41,6 +41,9 @@ function quitting(
     log: {
       info: (event, data) => {
         lines.push({ event, data });
+      },
+      warn: (event, data) => {
+        lines.push({ level: 'warn', event, data });
       },
     },
   });
@@ -100,7 +103,7 @@ describe('Quit', () => {
 
   it('ends, and says so, when its last step fails', async () => {
     const { quit, calls, lines, engineStops } = quitting({
-      finish: () => Promise.reject(new Error('no')),
+      finish: () => Promise.reject(Object.assign(new Error('/home/x'), { code: 'EACCES' })),
     });
 
     quit.asked(true);
@@ -108,7 +111,11 @@ describe('Quit', () => {
     await engineStops();
 
     expect(calls.slice(-2)).toEqual(['finish false', 'exit']);
-    expect(lines).toContainEqual({ event: 'quit_finish_failed', data: { error: 'no' } });
+    expect(lines).toContainEqual({
+      level: 'warn',
+      event: 'quit_finish_failed',
+      data: { code: 'EACCES' },
+    });
   });
 
   it('ends, installing nothing, when the update cannot be decided', async () => {
