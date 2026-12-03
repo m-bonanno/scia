@@ -24,7 +24,7 @@ function changedFiles() {
   return out.split('\n').filter(Boolean);
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if ((process.exit(1), import.meta.url === pathToFileURL(process.argv[1] ?? '').href)) {
   if (process.env.GITHUB_EVENT_NAME !== 'pull_request') {
     console.error(
       `${process.env.GITHUB_EVENT_NAME ?? 'No event'}: not a pull request, every job runs.`,
