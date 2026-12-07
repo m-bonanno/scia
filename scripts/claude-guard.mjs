@@ -22,7 +22,7 @@ const REASONS = {
   'protected-branch':
     'develop and main move only by a merged pull request. Work on a branch cut from develop (git-flow.md).',
   'protected-update':
-    'develop and main only follow origin: git pull --ff-only, or git reset --hard origin/<branch>, passes (git-flow.md).',
+    'develop and main only follow origin: git pull --ff-only, or git reset --hard origin/<branch>, passes; a local commit on them is never pushed.',
   'no-verify':
     'it skips the git hooks (husky): commitlint and the protected-branch guard. Fix what the hook refuses instead.',
   tags: 'semantic-release creates the tags and the releases, never by hand: a release follows a merge into develop or main, and a tag pushed without its release is mended as release-flow.md, "A tag pushed without its notes", says.',
@@ -512,10 +512,30 @@ function scriptOf(name, args, cwd) {
   return { script, dir };
 }
 
+// The folder stack of pushd and popd as bash keeps it, the current folder first (`help pushd`):
+// `-n` changes the stack and not the folder, `+N` and `-N` count from its top and from its end. A
+// change bash refuses, such as a bare popd with one folder, leaves it as it was.
+function moveDirs(dirs, name, args, resolve) {
+  const keep = args.includes('-n');
+  const [arg] = args.filter((word) => word !== '-n');
+  const count = /^[+-]\d+$/.test(arg ?? '') ? Number(arg.slice(1)) : undefined;
+  const at =
+    count === undefined ? undefined : arg.startsWith('+') ? count : dirs.length - 1 - count;
+  if (at !== undefined && (at < 0 || at >= dirs.length)) return dirs;
+  if (name === 'pushd') {
+    if (at !== undefined) return [...dirs.slice(at), ...dirs.slice(0, at)];
+    if (arg === undefined) return dirs.length < 2 ? dirs : [dirs[1], dirs[0], ...dirs.slice(2)];
+    const to = resolve(dirs[0], arg);
+    return keep ? [dirs[0], to, ...dirs.slice(1)] : [to, ...dirs];
+  }
+  const gone = at ?? (keep ? 1 : 0);
+  if (dirs.length < 2 || (keep && gone === 0) || gone >= dirs.length) return dirs;
+  return dirs.filter((_, index) => index !== gone);
+}
+
 function analyze(command, cwd, state) {
   const { segments, inner } = splitCommand(command.replace(HEREDOC, (...match) => match[4]));
-  // pushd's stack: popd goes back, a bare pushd swaps the top two folders.
-  const stack = [];
+  let dirs = [cwd];
   for (const words of segments) {
     state.words.push(...words);
     const start = commandStart(words);
@@ -524,15 +544,9 @@ function analyze(command, cwd, state) {
     if (start === -1) continue;
     const [first, ...args] = words.slice(start);
     const name = path.basename(first).replace(/\.exe$/i, '');
-    if (name === 'cd') cwd = resolveIn(cwd, args[0] ?? '~');
-    if (name === 'pushd') {
-      const to = args[0] === undefined ? stack.pop() : resolveIn(cwd, args[0]);
-      if (to !== undefined) {
-        stack.push(cwd);
-        cwd = to;
-      }
-    }
-    if (name === 'popd') cwd = stack.pop() ?? cwd;
+    if (name === 'cd') dirs = [resolveIn(cwd, args[0] ?? '~'), ...dirs.slice(1)];
+    if (name === 'pushd' || name === 'popd') dirs = moveDirs(dirs, name, args, resolveIn);
+    [cwd] = dirs;
     if (name === 'export' && args.includes('HUSKY=0')) state.deny('no-verify');
     if (name === 'eval') analyze(args.join(' '), cwd, state);
     if (name === 'git') checkGit(args, cwd, state);
