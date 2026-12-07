@@ -1474,6 +1474,66 @@ describe('DownloadManager', () => {
       expect(second.asked).toEqual([]);
     });
 
+    it('resumes one asked to resume while its pause still stops it, and starts it once the pause has ended (#462)', async () => {
+      const [running, other] = await Promise.all([host(UNFINISHED), host(UNFINISHED)]);
+      const downloads = await openWithGroup([
+        { id: 'running', url: running.url },
+        { id: 'other', url: other.url },
+      ]);
+      await until(() => downloads.find('running').downloadedBytes > 0);
+
+      // Paused at once, both: the resume comes while the running one has not stopped yet.
+      const paused = downloads.pauseMany(['running', 'other']);
+      expect(downloads.resumeMany(['running', 'other'])).toBe(2);
+      await paused;
+
+      // One at a time (`openWithGroup`): the one that ran runs again, the other waits its turn.
+      expect(statusesOf(downloads)).toEqual({
+        running: DownloadStatus.Downloading,
+        other: DownloadStatus.Queued,
+      });
+    });
+
+    it('pauses one resumed while its pause still stops it, when it is paused again before that pause has ended (#462)', async () => {
+      const [running, other] = await Promise.all([host(UNFINISHED), host(UNFINISHED)]);
+      const downloads = await openWithGroup([
+        { id: 'running', url: running.url },
+        { id: 'other', url: other.url },
+      ]);
+      await until(() => downloads.find('running').downloadedBytes > 0);
+
+      const paused = downloads.pauseMany(['running', 'other']);
+      downloads.resumeMany(['running', 'other']);
+      // Read before and after, while a run is on: the page hears the pause when it is said.
+      const before = downloads.nextChange(-1);
+      const again = downloads.pause('running');
+      const after = downloads.nextChange(-1);
+      expect(await after).toBeGreaterThan(await before);
+      await Promise.all([paused, again]);
+
+      expect((await again).status).toBe(DownloadStatus.Paused);
+      expect(statusesOf(downloads)).toEqual({
+        running: DownloadStatus.Paused,
+        other: DownloadStatus.Downloading,
+      });
+    });
+
+    it('refuses to resume one whose own pause still stops it, however often it is paused (#462)', async () => {
+      const running = await host(UNFINISHED);
+      const downloads = await openWithGroup([{ id: 'running', url: running.url }]);
+      await until(() => downloads.find('running').downloadedBytes > 0);
+
+      const first = downloads.pause('running');
+      const second = downloads.pause('running');
+      // A second run on the same part file would start, and the first would end it unseen.
+      expect(() => downloads.resume('running')).toThrow(
+        'Only a paused or failed download resumes.',
+      );
+      await Promise.all([first, second]);
+
+      expect(downloads.find('running').status).toBe(DownloadStatus.Paused);
+    });
+
     it('resumes the paused ones and retries the failed ones, each passing over the other', async () => {
       const [one, two] = await Promise.all([host(UNFINISHED), host(UNFINISHED)]);
       const gone = await host({ status: 404 });
