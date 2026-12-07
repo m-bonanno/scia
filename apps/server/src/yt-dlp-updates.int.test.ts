@@ -107,6 +107,11 @@ describe('YtDlpUpdates against a host that publishes releases as yt-dlp does', (
     await folder.remove();
   });
 
+  // While a build is held its host says nothing: a silence bound longer than any spec, so that
+  // the spec's hold is the one clock, not a stall of the worker past two seconds (#311).
+  const patient = () =>
+    new YtDlpReleases({ address: host.address, userAgent: 'Scia/test', silenceMs: 60_000 });
+
   async function open(options: Partial<YtDlpUpdatesOptions> = {}): Promise<YtDlpUpdates> {
     const updates = await YtDlpUpdates.open({
       shipped: { path: shipped, version: SHIPPED },
@@ -483,7 +488,7 @@ describe('YtDlpUpdates against a host that publishes releases as yt-dlp does', (
     );
     host.latest = NEWER;
     const letGo = host.holdBuilds();
-    const updates = await open();
+    const updates = await open({ releases: patient() });
     updates.start(downloads);
     await until(midway);
     downloads.set(true);
@@ -507,7 +512,7 @@ describe('YtDlpUpdates against a host that publishes releases as yt-dlp does', (
     );
     host.latest = NEWER;
     const letGo = host.holdBuilds();
-    const updates = await open();
+    const updates = await open({ releases: patient() });
     updates.start(downloads);
     await until(midway);
     await updates.close();
