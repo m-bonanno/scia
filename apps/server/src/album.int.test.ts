@@ -36,6 +36,9 @@ const DOWNLOAD_PAGE = 'https://dl.bunkr.cr';
 describe('a Bunkr album', () => {
   const source = new HttpSource('scia-test');
   const film = randomBytes(MIB + 11);
+  // Half a MiB of the film sent, the rest held until the spec lets its host go on: one that sent
+  // 64 KiB every 5 ms ended before a loaded spec paused it or cut its link (#311).
+  const HELD = { holdAfterBytes: 512 * 1024 } as const;
   const notes = randomBytes(5000);
   const photo = randomBytes(70_000);
   let folder: Awaited<ReturnType<typeof scratchFolder>>;
@@ -354,7 +357,7 @@ describe('a Bunkr album', () => {
         id: '101',
         slug: 'Day-1-AbCd',
         original: 'Day 1.mp4',
-        link: await fileServer(film, { chunkDelayMs: 5 }),
+        link: await fileServer(film, HELD),
       },
     ];
     const on = await bunkr({ albums: { x: { title: 'Slow', files } } });
@@ -362,13 +365,14 @@ describe('a Bunkr album', () => {
     downloads.add({ urls: [`${on.url}/a/x`] });
     await until(() => downloads.snapshot().downloads[0]?.fileName === 'Day 1.mp4');
     const [file] = downloads.snapshot().downloads;
-    await until(() => downloads.find(file!.id).downloadedBytes > MIB / 4);
+    await until(() => downloads.find(file!.id).downloadedBytes > 0);
 
     await downloads.pause(file!.id);
     const kept = downloads.find(file!.id).downloadedBytes;
     expect(existsSync(inDownloads('Slow', 'Day 1.mp4.scia'))).toBe(true);
     const [filmHost] = hosts;
     const askedBefore = filmHost?.ranges.length ?? 0;
+    filmHost?.release();
     downloads.resume(file!.id);
     await until(() => downloads.find(file!.id).status === DownloadStatus.Completed);
 
@@ -387,13 +391,13 @@ describe('a Bunkr album', () => {
   });
 
   it('says that the link the site gave stopped working partway, and goes on from the bytes at a retry, with a new link', async () => {
-    const file = await fileServer(film, { chunkDelayMs: 5 });
+    const file = await fileServer(film, HELD);
     const [fileHost] = hosts;
     const files: SimulatedFile[] = [{ id: '1', slug: 'a', original: 'a.bin', link: file }];
     const on = await bunkr({ albums: { x: { title: 'Expiring', files } } });
     const downloads = await open(on);
     downloads.add({ urls: [`${on.url}/a/x`] });
-    await until(() => (downloads.snapshot().downloads[0]?.downloadedBytes ?? 0) > MIB / 4);
+    await until(() => (downloads.snapshot().downloads[0]?.downloadedBytes ?? 0) > 0);
     const [row] = downloads.snapshot().downloads;
 
     fileHost?.expireLinks(403);
@@ -403,6 +407,7 @@ describe('a Bunkr album', () => {
     const kept = downloads.find(row!.id).downloadedBytes;
     expect(kept).toBeGreaterThan(0);
     const askedBefore = fileHost?.asked.length ?? 0;
+    fileHost?.release();
     downloads.resume(row!.id);
     await until(() => downloads.find(row!.id).status === DownloadStatus.Completed);
     expect(Buffer.compare(await readFile(inDownloads('Expiring', 'a.bin')), film)).toBe(0);
@@ -424,13 +429,14 @@ describe('a Bunkr album', () => {
 
   it('goes on with the files of an album after the engine stops and starts again', async () => {
     const files: SimulatedFile[] = [
-      { id: '1', slug: 'a', original: 'a.bin', link: await fileServer(film, { chunkDelayMs: 5 }) },
+      { id: '1', slug: 'a', original: 'a.bin', link: await fileServer(film, HELD) },
     ];
     const on = await bunkr({ albums: { x: { title: 'Again', files } } });
     const first = await open(on);
     first.add({ urls: [`${on.url}/a/x`] });
-    await until(() => (first.snapshot().downloads[0]?.downloadedBytes ?? 0) > MIB / 4);
+    await until(() => (first.snapshot().downloads[0]?.downloadedBytes ?? 0) > 0);
     await first.close();
+    hosts[0]?.release();
 
     const second = await open(on);
 

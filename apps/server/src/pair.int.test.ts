@@ -21,6 +21,10 @@ import {
 } from './testing/range-server.ts';
 import { scratchFolder, silentLogger, until } from './testing/scratch.ts';
 
+// A body its host sends half a MiB of on each connection, then holds until the spec lets it go: one
+// that sent its pieces 5 ms apart ended before a loaded spec acted on it (#311).
+const HELD = { holdAfterBytes: 512 * 1024 } as const;
+
 // Made by testing/pair/generate.mjs: three seconds of picture and of sound, apart.
 const FIXTURES = join(import.meta.dirname, 'testing', 'pair');
 const fixture = (name: string) => readFile(join(FIXTURES, name));
@@ -236,7 +240,7 @@ describe('DownloadManager and a picture and a sound offered apart (docs/adr/0021
       await fixture('picture.mp4'),
       Buffer.from(boxOf('free', new Uint8Array(3 * 1024 * 1024))),
     ]);
-    const picture = await host({ body: pictureBytes, chunkBytes: 16 * 1024, chunkDelayMs: 5 });
+    const picture = await host({ body: pictureBytes, chunkBytes: 16 * 1024, ...HELD });
     const sound = await host({ body: await fixture('sound.m4a') });
     const pageReader = reader(() => ({
       title: 'Paused',
@@ -244,7 +248,14 @@ describe('DownloadManager and a picture and a sound offered apart (docs/adr/0021
     }));
     let downloads = await open({ pageReader });
     const [added] = downloads.add({ urls: [site.url] });
-    await until(() => downloads.find(added!.id).downloadedBytes > 256 * 1024);
+    // Every segment of the picture holds bytes when the pause comes: one that held none would be
+    // asked again from where it began, as it should be, and the spec reads no range twice.
+    await until(() => {
+      const ofPicture = downloads
+        .find(added!.id)
+        .segments.filter(({ start }) => start < pictureBytes.byteLength);
+      return ofPicture.length > 1 && ofPicture.every(({ downloaded }) => downloaded > 0);
+    });
     await downloads.pause(added!.id);
     await until(() => statusOf(downloads, added!.id) === DownloadStatus.Paused);
     const kept = downloads.find(added!.id).downloadedBytes;
@@ -257,6 +268,7 @@ describe('DownloadManager and a picture and a sound offered apart (docs/adr/0021
     // The sound's address is kept for the restart, in the state and nowhere else.
     expect(await readFile(join(folder.path, 'data', 'state.json'), 'utf8')).toContain(sound.url);
 
+    picture.release();
     downloads = await open({ pageReader });
     expect(downloads.find(added!.id).downloadedBytes).toBe(kept);
     downloads.resume(added!.id);
@@ -284,7 +296,7 @@ describe('DownloadManager and a picture and a sound offered apart (docs/adr/0021
       await fixture('sound.m4a'),
       Buffer.from(boxOf('free', new Uint8Array(3 * MIB))),
     ]);
-    const picture = await host({ body: pictureBytes, chunkBytes: 16 * 1024, chunkDelayMs: 5 });
+    const picture = await host({ body: pictureBytes, chunkBytes: 16 * 1024, ...HELD });
     const sound = await host({ body: soundBytes });
     const pageReader = reader(() => ({
       title: 'Sized',
@@ -309,6 +321,7 @@ describe('DownloadManager and a picture and a sound offered apart (docs/adr/0021
     await downloads.close();
     manager = undefined;
     const askedBefore = picture.ranges.length;
+    picture.release();
 
     let read = 0;
     const counting: PageReader = {
@@ -605,7 +618,7 @@ describe('DownloadManager and a picture and a sound offered apart (docs/adr/0021
         Buffer.from(boxOf('free', new Uint8Array(2 * 1024 * 1024))),
       ]),
       chunkBytes: 16 * 1024,
-      chunkDelayMs: 5,
+      ...HELD,
     });
     const sound = await host({ body: await fixture('sound.m4a') });
     const downloads = await open({
@@ -754,7 +767,7 @@ describe('DownloadManager and a picture and a sound offered apart (docs/adr/0021
         Buffer.from(boxOf('free', new Uint8Array(2 * 1024 * 1024))),
       ]),
       chunkBytes: 16 * 1024,
-      chunkDelayMs: 5,
+      ...HELD,
     });
     const sound = await host({ body: await fixture('sound.m4a') });
     const named = await host({ body: Buffer.from('a file'), fileName: 'clip.mp4.scia.picture' });
@@ -769,6 +782,7 @@ describe('DownloadManager and a picture and a sound offered apart (docs/adr/0021
 
     const [file] = downloads.add({ urls: [named.url] });
     await until(() => statusOf(downloads, file!.id) === DownloadStatus.Completed);
+    picture.release();
     await until(() => statusOf(downloads, pair!.id) === DownloadStatus.Completed, 30_000);
 
     expect(downloads.find(file!.id).fileName).not.toBe('clip.mp4.scia.picture');

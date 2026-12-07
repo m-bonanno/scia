@@ -72,6 +72,10 @@ const body = randomBytes(4 * MIB + 7);
 // or clear. At 64 KiB every 5 ms it ended 80 ms after its first byte, and a pause that came late
 // came after its last (#302).
 const UNFINISHED = { chunkBytes: 16 * 1024, chunkDelayMs: 100, fileName: 'slow.bin' } as const;
+// A download that stays unfinished until the spec lets its host go on: a host that sent 64 KiB every
+// 5 ms completed before a loaded spec paused or removed it (#311). Half of each connection's MiB is
+// sent, past the 256 KiB a task gathers before it counts them.
+const HELD = { holdAfterBytes: 512 * 1024 } as const;
 
 describe('DownloadManager', () => {
   const source = new HttpSource('scia-test');
@@ -500,36 +504,41 @@ describe('DownloadManager', () => {
   it('frees every connection at once when the limit is lifted, without stopping the download', async () => {
     const { url } = await host({ fileName: 'Film.mkv' });
     const downloads = await open();
-    // Four megabytes are four ranges, a connection each, a second apart: three of them are
-    // waiting to open when the limit is lifted, the last for three seconds.
-    downloads.updateSettings({ speedLimitBytesPerSecond: 64 * 1024 });
+    // Four megabytes are four ranges, a connection each, two seconds apart: three of them are
+    // waiting to open when the limit is lifted, the last for six seconds. The bound is a third of
+    // that: it tells "at once" from "a turn of the limit", and leaves the rest of the download, its
+    // last sync and its rename, room on a loaded runner, where 1.5 s of a 3 s turn read 1757 (#311).
+    downloads.updateSettings({ speedLimitBytesPerSecond: 32 * 1024 });
 
     const [added] = downloads.add({ urls: [url] });
     await until(() => downloads.find(added!.id).downloadedBytes > 0);
-    const liftedAt = Date.now();
+    const liftedAt = performance.now();
     expect(downloads.updateSettings({ speedLimitBytesPerSecond: null })).toMatchObject({
       speedLimitBytesPerSecond: null,
     });
     await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
 
-    expect(Date.now() - liftedAt).toBeLessThan(1500);
+    expect(performance.now() - liftedAt).toBeLessThan(2000);
     expect(Buffer.compare(await readFile(inDownloads('Film.mkv')), body)).toBe(0);
   });
 
   it('does not keep a paused download waiting on the limit, and resumes it byte for byte', async () => {
     const { url } = await host({ fileName: 'Film.mkv' });
     const downloads = await open();
-    // Four connections, a second apart: three are waiting to open when the pause comes, the
-    // last for three seconds, and the first for the four seconds before its next read.
-    downloads.updateSettings({ speedLimitBytesPerSecond: 64 * 1024 });
+    // Four connections, two seconds apart: three are waiting to open when the pause comes, the
+    // last for six seconds, and the first for the eight seconds before its next read. The bound is
+    // a third of the shortest of those: it tells a pause that waits on none from one that waits on
+    // the limit, and leaves the pause's own work — the sync of the part file, its close — room on
+    // a loaded runner, where it took 634 ms against a bound of 500 (#311).
+    downloads.updateSettings({ speedLimitBytesPerSecond: 32 * 1024 });
 
     const [added] = downloads.add({ urls: [url] });
     await until(() => downloads.find(added!.id).downloadedBytes > 0);
-    const askedAt = Date.now();
+    const askedAt = performance.now();
     await downloads.pause(added!.id);
 
     expect(statusOf(downloads, added!.id)).toBe(DownloadStatus.Paused);
-    expect(Date.now() - askedAt).toBeLessThan(500);
+    expect(performance.now() - askedAt).toBeLessThan(2000);
 
     downloads.updateSettings({ speedLimitBytesPerSecond: null });
     downloads.resume(added!.id);
@@ -1139,15 +1148,17 @@ describe('DownloadManager', () => {
     const { url } = await host({ chunkBytes: 16 * 1024, chunkDelayMs: 20, fileName: 'once.bin' });
     const partPath = inDownloads(`once.bin${PART_SUFFIX}`);
     // The first sync of the part file refused, as a write the system lost is said once; the rest
-    // land. The state's own file is told apart by what it is on the disk.
+    // land. The state's own file is told apart by what it is on the disk: by its inode as a bigint,
+    // since NTFS's file ids pass 2^53 and two files made one after the other read as one number
+    // (#311).
     const probe = await openFile(join(folder.path, 'probe'), 'w');
     await probe.close();
     const handles = Object.getPrototypeOf(probe) as FileHandle;
     const datasync = Reflect.get(handles, 'datasync');
     let refusedOnce = false;
     const once = vi.spyOn(handles, 'datasync').mockImplementation(function (this: FileHandle) {
-      const part = existsSync(partPath) ? statSync(partPath).ino : undefined;
-      if (!refusedOnce && part !== undefined && fstatSync(this.fd).ino === part) {
+      const part = existsSync(partPath) ? statSync(partPath, { bigint: true }).ino : undefined;
+      if (!refusedOnce && part !== undefined && fstatSync(this.fd, { bigint: true }).ino === part) {
         refusedOnce = true;
         return Promise.reject(Object.assign(new Error('EIO'), { code: 'EIO' }));
       }
@@ -1179,8 +1190,8 @@ describe('DownloadManager', () => {
     const handles = Object.getPrototypeOf(probe) as FileHandle;
     const datasync = Reflect.get(handles, 'datasync');
     const refused = vi.spyOn(handles, 'datasync').mockImplementation(function (this: FileHandle) {
-      const part = existsSync(partPath) ? statSync(partPath).ino : undefined;
-      if (part !== undefined && fstatSync(this.fd).ino === part) {
+      const part = existsSync(partPath) ? statSync(partPath, { bigint: true }).ino : undefined;
+      if (part !== undefined && fstatSync(this.fd, { bigint: true }).ino === part) {
         return Promise.reject(Object.assign(new Error('EIO'), { code: 'EIO' }));
       }
       return datasync.call(this);
@@ -1256,10 +1267,10 @@ describe('DownloadManager', () => {
   });
 
   it('pauses, keeps the bytes, and resumes to the same file', async () => {
-    const { url } = await host({ chunkDelayMs: 5 });
+    const held = await host(HELD);
     const downloads = await open();
-    const [added] = downloads.add({ urls: [url] });
-    await until(() => downloads.find(added!.id).downloadedBytes > MIB);
+    const [added] = downloads.add({ urls: [held.url] });
+    await until(() => downloads.find(added!.id).downloadedBytes > 0);
 
     const paused = await downloads.pause(added!.id);
 
@@ -1268,19 +1279,21 @@ describe('DownloadManager', () => {
     expect(paused.bytesPerSecond).toBe(0);
     expect(existsSync(inDownloads('sample.bin.scia'))).toBe(true);
 
+    held.release();
     downloads.resume(added!.id);
     await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
     expect(Buffer.compare(await readFile(inDownloads('sample.bin')), body)).toBe(0);
   });
 
   it('goes on after the engine stops and starts again', async () => {
-    const { url } = await host({ chunkDelayMs: 5 });
+    const held = await host(HELD);
     const first = await open();
-    const [added] = first.add({ urls: [url] });
-    await until(() => first.find(added!.id).downloadedBytes > MIB);
+    const [added] = first.add({ urls: [held.url] });
+    await until(() => first.find(added!.id).downloadedBytes > 0);
     await first.close();
     const keptAtTheStop = first.find(added!.id).downloadedBytes;
 
+    held.release();
     const second = await open();
 
     // The stop's last save comes after the runs ended: the next start finds what they kept (#359).
@@ -1290,7 +1303,7 @@ describe('DownloadManager', () => {
   });
 
   it('removes a running download with its unfinished bytes', async () => {
-    const { url } = await host({ chunkDelayMs: 5 });
+    const { url } = await host(HELD);
     const downloads = await open();
     const [added] = downloads.add({ urls: [url] });
     await until(() => downloads.find(added!.id).downloadedBytes > 0);
