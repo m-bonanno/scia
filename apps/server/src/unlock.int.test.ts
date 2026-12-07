@@ -27,6 +27,10 @@ import {
 } from './testing/range-server.ts';
 import { scratchFolder, until } from './testing/scratch.ts';
 
+// A body its host sends half a MiB of on each connection, then holds until the spec lets it go: one
+// that sent its pieces 5 ms apart ended before a loaded spec acted on it (#311).
+const HELD = { holdAfterBytes: 512 * 1024 } as const;
+
 const MIB = 1024 * 1024;
 const body = randomBytes(4 * MIB + 7);
 // Made up: no account anywhere has this key, and no hoster has this address.
@@ -912,13 +916,14 @@ describe('a link that goes through a service', () => {
   );
 
   it('asks the service once for a download that is paused and resumed', async () => {
-    const host = await fileHost({ fileName: 'Film.mkv', chunkDelayMs: 5 });
+    const host = await fileHost({ fileName: 'Film.mkv', ...HELD });
     const alldebrid = await serviceWith({ links: { [LINK]: { direct: host.url } } });
     const downloads = await open(await connected(alldebrid));
     const [added] = downloads.add({ urls: [LINK] });
     await until(() => downloads.find(added!.id).downloadedBytes > 0);
 
     await downloads.pause(added!.id);
+    host.release();
     downloads.resume(added!.id);
     await finished(downloads, added!.id, DownloadStatus.Completed);
 
@@ -927,13 +932,14 @@ describe('a link that goes through a service', () => {
   });
 
   it('goes on with the link it was given after the engine stops and starts again', async () => {
-    const host = await fileHost({ fileName: 'Film.mkv', chunkDelayMs: 5 });
+    const host = await fileHost({ fileName: 'Film.mkv', ...HELD });
     const alldebrid = await serviceWith({ links: { [LINK]: { direct: host.url } } });
     const vault = new MemoryVault();
     const first = await open(await connected(alldebrid, vault));
     const [added] = first.add({ urls: [LINK] });
     await until(() => first.find(added!.id).downloadedBytes > 0);
     await first.close();
+    host.release();
 
     const second = await open(await connected(alldebrid, vault));
     const done = await finished(second, added!.id, DownloadStatus.Completed);
