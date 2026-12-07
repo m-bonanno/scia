@@ -22,6 +22,9 @@ const MIB = 1024 * 1024;
 const FAKE_YT_DLP = join(import.meta.dirname, 'testing', 'fake-yt-dlp.mjs');
 const page = Buffer.from('<!doctype html><title>A video</title><video src="/x"></video>');
 const video = randomBytes(3 * MIB + 11);
+// A body its host sends half a MiB of on each connection, then holds until the spec lets it go: one
+// that sent 64 KiB every 5 ms ended before a loaded spec paused it (#311).
+const HELD = { holdAfterBytes: 512 * 1024 } as const;
 
 // A reader of sites that answers as it is told, and counts what it was asked.
 function aReader(answer: (url: string) => Promise<PageMedia | PagePost | undefined>) {
@@ -541,7 +544,7 @@ describe('DownloadManager and a link that is a page', () => {
 
   it('keeps the video it chose across a pause and a restart, and does not read the page again', async () => {
     const site = await host({ body: page, contentType: 'text/html' });
-    const files = await host({ body: video, chunkDelayMs: 5 });
+    const files = await host({ body: video, ...HELD });
     const { reader, asked } = aReader(async () => ({
       title: 'Kept',
       formats: [formatAt(files.url)],
@@ -551,6 +554,7 @@ describe('DownloadManager and a link that is a page', () => {
     await until(() => downloads.find(added!.id).downloadedBytes > 0);
     await downloads.pause(added!.id);
     await downloads.close();
+    files.release();
 
     const again = await open({ pageReader: reader });
     expect(again.find(added!.id).media).toEqual({ ext: 'mp4', height: 1080 });
@@ -563,7 +567,7 @@ describe('DownloadManager and a link that is a page', () => {
 
   it('goes on with a page it fetches as it stands after a pause, without asking the reader again', async () => {
     const bigPage = Buffer.concat([page, randomBytes(2 * MIB)]);
-    const site = await host({ body: bigPage, contentType: 'text/html', chunkDelayMs: 5 });
+    const site = await host({ body: bigPage, contentType: 'text/html', ...HELD });
     const files = await host({ body: video });
     let known = false;
     const { reader, asked } = aReader(async () =>
@@ -575,6 +579,7 @@ describe('DownloadManager and a link that is a page', () => {
     await downloads.pause(added!.id);
 
     known = true;
+    site.release();
     downloads.resume(added!.id);
     await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
 
@@ -646,7 +651,7 @@ describe('DownloadManager and a link that is a page', () => {
   it('goes on with the container its name carries when the page is read again, or says it cannot', async () => {
     const site = await host({ body: page, contentType: 'text/html' });
     // The first address stops answering in the middle: the download has a name and bytes.
-    const going = await startRangeServer({ body: video, chunkDelayMs: 5 });
+    const going = await startRangeServer({ body: video, ...HELD });
     const smaller = randomBytes(MIB + 5);
     const files = await host({ body: smaller });
     let offered: PageFormat[] = [formatAt(going.url)];
@@ -710,7 +715,7 @@ describe('DownloadManager and a link that is a page', () => {
   it('reads the page again for a video whose stored description is refused, and never fetches the page into its file', async () => {
     const stateFile = join(folder.path, 'data', 'state.json');
     const site = await host({ body: page, contentType: 'text/html' });
-    const files = await host({ body: video, chunkDelayMs: 5 });
+    const files = await host({ body: video, ...HELD });
     const { reader, asked } = aReader(async () => ({
       title: 'Clip',
       formats: [formatAt(files.url)],
@@ -727,6 +732,7 @@ describe('DownloadManager and a link that is a page', () => {
     };
     state.downloads[0]!.video.media.ext = 'exe';
     await writeFile(stateFile, JSON.stringify(state));
+    files.release();
 
     const again = await open({ pageReader: reader });
     again.resume(added!.id);

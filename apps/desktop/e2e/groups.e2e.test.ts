@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { DownloadStatus } from '@scia/core';
 import type { Page } from 'playwright-core';
 import { describe, expect, it } from 'vitest';
-import { allCompleted, downloadsOf, paste, rowOf, type Scia, until, useRun } from './scia.ts';
+import { downloadsOf, paste, rowOf, type Scia, until, useRun } from './scia.ts';
 import { captureTo, viewportOf } from './under-notices.ts';
 import { ALBUM, FILES, slowAlbum } from './album.ts';
 
@@ -14,6 +14,32 @@ function groupOf(page: Page) {
     .getByRole('row')
     .filter({ has: page.getByRole('button', { name: 'Files', exact: true }) })
     .filter({ has: page.getByTitle(ALBUM, { exact: true }) });
+}
+
+// Waits for every download to complete, within a limit under the spec's own, and says otherwise
+// what each had every few seconds of the wait: a run that timed out on Windows said nothing of
+// where it stood (#462).
+async function untilAllCompleted(page: Page, limitMs: number): Promise<void> {
+  const seen: string[] = [];
+  const started = performance.now();
+  let last = -Infinity;
+  await until(async () => {
+    const downloads = await downloadsOf(page);
+    const at = performance.now();
+    if (at - last >= 5000) {
+      last = at;
+      const each = downloads.map((d) => `${d.fileName} ${d.status} ${String(d.downloadedBytes)}`);
+      seen.push(`${String(Math.round((at - started) / 1000))} s: ${each.join(', ')}`);
+    }
+    return (
+      downloads.length > 0 &&
+      downloads.every((download) => download.status === DownloadStatus.Completed)
+    );
+  }, limitMs).catch((error: unknown) => {
+    throw new Error(`Not every download completed in ${String(limitMs)} ms:\n${seen.join('\n')}`, {
+      cause: error,
+    });
+  });
 }
 
 async function statuses(page: Page): Promise<string[]> {
@@ -91,7 +117,7 @@ describe('the real app, with a link that opens into several files (#214)', () =>
     });
     await group.getByText('Paused', { exact: true }).waitFor();
     await group.getByRole('button', { name: 'Resume', exact: true }).click();
-    await until(() => allCompleted(page), 120_000);
+    await untilAllCompleted(page, 75_000);
 
     // (4) Its folder, asked of main by the group's id: main's answer to the system written down.
     await scia.app.evaluate(({ shell }) => {

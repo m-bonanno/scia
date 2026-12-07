@@ -80,21 +80,36 @@ describe('YtDlpReleases against a host that answers as github.com does', () => {
   });
 
   it('stops when told to, midway through a build, and removes what it wrote', async () => {
-    host.pieceDelayMs = 50;
+    // Held after its first piece: a build sent in pieces 50 ms apart was whole before a loaded
+    // spec stopped it (#311).
+    const letGo = host.holdBuilds();
     const path = join(folder.path, 'yt-dlp.exe.part');
     const stop = new AbortController();
     const saving = releases().save('2026.11.18', 'yt-dlp.exe', path, 1024 * 1024, stop.signal);
     await until(async () => ((await stat(path).catch(() => undefined))?.size ?? 0) > 0);
     stop.abort();
     await expect(saving).rejects.toThrow();
+    letGo();
     expect(existsSync(path)).toBe(false);
   });
 
   it('waits on a host as long as it keeps sending, however long the whole takes', async () => {
+    // Sending slowly is the case: 24 pieces 100 ms apart, the whole longer than the silence
+    // bound, each gap a twentieth of it. The host and the reader share one event loop, so a stall
+    // longer than the bound less a gap fires it whatever the host does: 300 ms of slack read as
+    // silence on a loaded machine (#311), and 1.9 s are left.
+    const long = Buffer.alloc(24 * 64 * 1024, 9);
+    host.releases.set('2026.11.18', { 'yt-dlp.exe': long, 'SHA2-256SUMS': Buffer.from('sums') });
     host.pieceDelayMs = 100;
     const path = join(folder.path, 'yt-dlp.exe.part');
-    const sum = await releases(400).save('2026.11.18', 'yt-dlp.exe', path, 1024 * 1024, never);
-    expect(sum).toBe(createHash('sha256').update(build).digest('hex'));
+    const sum = await releases(2_000).save(
+      '2026.11.18',
+      'yt-dlp.exe',
+      path,
+      2 * 1024 * 1024,
+      never,
+    );
+    expect(sum).toBe(createHash('sha256').update(long).digest('hex'));
   });
 
   it('gives a build up when its host goes silent midway', async () => {

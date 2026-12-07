@@ -1,9 +1,17 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { TYPE_LABEL_NAMES, bodyFileOf } from './open-pr.mjs';
+import { fileURLToPath } from 'node:url';
+
+// Loaded here rather than imported, so that a module that fails to load makes the guard ask: an
+// import that throws would end the process before it answers, and Claude Code then runs the command.
+let openPr;
+try {
+  openPr = await import('./open-pr.mjs');
+} catch (error) {
+  openPr = { error };
+}
 
 // Scia's guard. Claude Code runs it before each shell command of a session (.claude/settings.json):
 // it refuses what docs/development/ forbids and asks the owner for what is the owner's to do. It reads
@@ -13,9 +21,11 @@ import { TYPE_LABEL_NAMES, bodyFileOf } from './open-pr.mjs';
 const REASONS = {
   'protected-branch':
     'develop and main move only by a merged pull request. Work on a branch cut from develop (git-flow.md).',
+  'protected-update':
+    'develop and main only follow origin: git pull --ff-only, or git reset --hard origin/<branch>, passes; a local commit on them is never pushed.',
   'no-verify':
     'it skips the git hooks (husky): commitlint and the protected-branch guard. Fix what the hook refuses instead.',
-  tags: 'semantic-release creates the tags and the releases, never a hand (release-flow.md).',
+  tags: 'semantic-release creates the tags and the releases, never by hand: a release follows a merge into develop or main, and a tag pushed without its release is mended as release-flow.md, "A tag pushed without its notes", says.',
   'owner-tag':
     'a tag is deleted by hand only when semantic-release pushed it and never released it, on the owner\'s word (release-flow.md, "A tag pushed without its notes").',
   'merge-head':
@@ -25,6 +35,8 @@ const REASONS = {
   'pr-review':
     'the owner approves a pull request by their own hand (#76); the team posts its reviews as comments.',
   'owner-close': "closing or reopening a pull request is the owner's call.",
+  folder:
+    'the guard cannot tell which folder this cd, pushd or popd leaves the shell in: cd <folder>, pushd <folder>, pushd and popd bare or with +N or -N, it follows.',
   'body-file':
     'write the body to .claude/pr-bodies/<branch>.md and pass --body-file (git-flow.md, "A pull request").',
   'issue-assignee':
@@ -62,11 +74,21 @@ const ATTRIBUTION =
 // Group 1, a backslash, or 2, a quote, makes the delimiter quoted; 3 is the delimiter, 4 the rest of
 // the line that opens the heredoc, which is still a command, and 5 the body.
 const HEREDOC =
-  /<<-?[\t ]*(\\?)(['"]?)([A-Za-z_][A-Za-z0-9_]*)\2([^\n]*)\n((?:[\s\S]*?\n)??)\t*\3(?=\n|$)/g;
+  /<<-?[\t ]*(\\?)(['"]?)([A-Za-z_][\w.-]*)\2([^\n]*)\n((?:[\s\S]*?\n)??)\t*\3(?=\n|$)/g;
 
 // The escapes of an ANSI-C quoted word ($'…') that can make a line of a message; any other stays as written.
 const ANSI_C = { n: '\n', t: '\t', r: '\r', '\\': '\\', "'": "'", '"': '"' };
-const WRAPPERS = new Set(['builtin', 'command', 'env', 'exec', 'nohup', 'sudo', 'time', 'xargs']);
+// Each wrapper, with its short options that take the next word as their value.
+const WRAPPERS = new Map([
+  ['builtin', ''],
+  ['command', ''],
+  ['env', 'uCS'],
+  ['exec', 'a'],
+  ['nohup', ''],
+  ['sudo', 'ugpUCDhrtT'],
+  ['time', 'fo'],
+  ['xargs', 'aEdIiLlnPs'],
+]);
 const SHELLS = new Set(['bash', 'dash', 'ksh', 'sh', 'zsh']);
 const PACKAGE_RUNNERS = new Set(['npm', 'pnpm', 'yarn']);
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
@@ -85,7 +107,26 @@ const GIT_WRITES_MESSAGE = new Set([
 const GIT_ON_PROTECTED = new Set(['am', 'cherry-pick', 'commit', 'rebase', 'revert']);
 const GIT_RUNS_HOOKS = new Set([...GIT_ON_PROTECTED, 'merge', 'pull', 'push']);
 // Short options of `git commit` that take a value: an `n` after one of them is part of that value.
-const COMMIT_SHORT_WITH_VALUE = new Set(['m', 'F', 'C', 'c', 't', 'u', 'S']);
+// The first take the next word when the option ends its own; -u and -S take only what is attached.
+const COMMIT_SHORT_WITH_VALUE = new Set(['m', 'F', 'C', 'c', 't']);
+const COMMIT_SHORT_ATTACHED = new Set(['u', 'S']);
+const COMMIT_LONG_WITH_VALUE = new Set([
+  '--message',
+  '--file',
+  '--reuse-message',
+  '--reedit-message',
+  '--template',
+  '--author',
+  '--date',
+  '--cleanup',
+  '--fixup',
+  '--squash',
+  '--trailer',
+  '--pathspec-from-file',
+]);
+// git takes any prefix of a long option that names it alone: --no-ver is --no-verbose's too.
+const NO_VERIFY = '--no-verify';
+const skipsVerify = (arg) => arg.length >= '--no-veri'.length && NO_VERIFY.startsWith(arg);
 const GH_API_WITH_VALUE = new Set([
   '-X',
   '--method',
@@ -271,8 +312,7 @@ function checkGit(args, cwd, state) {
 
   const branch = state.branches.get(repo) ?? state.branchOf(repo);
 
-  if (rest.includes('--no-verify') || (hooksOff && GIT_RUNS_HOOKS.has(sub)))
-    state.deny('no-verify');
+  if (rest.some(skipsVerify) || (hooksOff && GIT_RUNS_HOOKS.has(sub))) state.deny('no-verify');
   if (sub === 'commit' && skipsHooks(rest)) state.deny('no-verify');
   if (sub === 'config' && positionals(rest).some((arg) => /^core\.hookspath$/i.test(arg))) {
     state.deny('no-verify');
@@ -307,21 +347,30 @@ function checkGit(args, cwd, state) {
   if (!isProtected(branch)) return;
   if (GIT_ON_PROTECTED.has(sub)) state.deny('protected-branch');
   if ((sub === 'merge' || sub === 'pull') && !rest.includes('--ff-only'))
-    state.deny('protected-branch');
+    state.deny('protected-update');
   if (
     sub === 'reset' &&
     ![`origin/${branch}`, '@{u}', '@{upstream}'].includes(positionals(rest)[0])
   ) {
-    state.deny('protected-branch');
+    state.deny('protected-update');
   }
 }
 
 function skipsHooks(rest) {
-  for (const arg of rest) {
+  for (let i = 0; i < rest.length; i++) {
+    const arg = rest[i];
+    if (arg === '--') return false;
+    if (COMMIT_LONG_WITH_VALUE.has(arg)) i++;
     if (!/^-[^-]/.test(arg)) continue;
-    for (const letter of arg.slice(1)) {
+    const letters = arg.slice(1);
+    for (const [at, letter] of [...letters].entries()) {
       if (letter === 'n') return true;
-      if (COMMIT_SHORT_WITH_VALUE.has(letter)) break;
+      if (COMMIT_SHORT_ATTACHED.has(letter)) break;
+      if (COMMIT_SHORT_WITH_VALUE.has(letter)) {
+        // The value is the rest of the word, or the next word when the option ends it.
+        if (at === letters.length - 1) i++;
+        break;
+      }
     }
   }
   return false;
@@ -339,7 +388,8 @@ function checkPush(rest, branch, state) {
     // A push that deletes a tag (--delete, or an empty source) is the owner's word; any other is a tag by hand.
     if (isTag(target) && (deletes || source === '')) state.ask('owner-tag');
     else if (isTag(source) || isTag(target)) state.deny('tags');
-    if (isProtected(target === 'HEAD' ? branch : target)) state.deny('protected-branch');
+    if (isProtected(['HEAD', '@'].includes(target) ? branch : target))
+      state.deny('protected-branch');
   }
 }
 
@@ -364,7 +414,7 @@ function checkPr(rest, action, cwd, state) {
   }
   if (action === 'create') {
     const labels = valuesOf(rest, '--label', '-l').flatMap((value) => value.split(','));
-    const typed = labels.some((label) => TYPE_LABEL_NAMES.has(label.trim()));
+    const typed = labels.some((label) => openPr.TYPE_LABEL_NAMES.has(label.trim()));
     if (!hasFlag(rest, '--assignee', '-a') || !typed) state.deny('pr-assignee');
   }
 }
@@ -386,6 +436,8 @@ function checkApi(rest, action, cwd, state) {
   if (!writes) return;
 
   state.writes = true;
+  // A field's value is a message of its own: `body=<text>` read without its name.
+  state.texts.push(...fields.map((field) => field.replace(/^[\w.[\]-]+=/, '')));
   for (const field of typed) {
     const file = /=@(.+)$/.exec(field)?.[1];
     if (file) state.files.push([cwd, file]);
@@ -401,6 +453,8 @@ function checkApi(rest, action, cwd, state) {
     state.ask('owner-tag');
   else if (TAG_ENDPOINT.test(endpoint) || tagRef) state.deny('tags');
   if (SETTINGS_ENDPOINT.test(endpoint.replace(/^\//, ''))) state.ask('owner-settings');
+  if (/\/pulls\/\d+\/merge\/?$/.test(endpoint)) state.deny('merge-head');
+  if (/\/pulls\/\d+\/reviews(\/|$)/.test(endpoint)) state.deny('pr-review');
 }
 
 const GH = new Map([
@@ -421,28 +475,101 @@ const GH = new Map([
   ['api', checkApi],
 ]);
 
+// Where the command a segment runs starts: past its assignments, its wrappers and their options.
+function commandStart(words) {
+  let wrapper = null;
+  for (let i = 0; i < words.length; i++) {
+    const word = words[i];
+    if (wrapper !== null && word.startsWith('-')) {
+      const last = word.length === 2 && word[1];
+      if (last && wrapper.includes(last)) i++;
+      continue;
+    }
+    if (ASSIGNMENT.test(word)) continue;
+    if (WRAPPERS.has(word)) {
+      wrapper = WRAPPERS.get(word);
+      continue;
+    }
+    return i;
+  }
+  return -1;
+}
+
+// The script a package runner is told to run, and the folder it runs in: `npm [opts] run <s>`,
+// `npm --prefix <dir> run <s>`, and `yarn <s>` or `pnpm <s>` with no `run`.
+const RUNNER_DIR = new Set(['--prefix', '-C', '--dir', '--cwd']);
+function scriptOf(name, args, cwd) {
+  const named = [];
+  let dir = cwd;
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--') break;
+    if (RUNNER_DIR.has(args[i])) dir = resolveIn(cwd, args[++i] ?? '');
+    else if (!args[i].startsWith('-')) named.push(args[i]);
+  }
+  const script = ['run', 'run-script'].includes(named[0])
+    ? named[1]
+    : name === 'npm'
+      ? undefined
+      : named[0];
+  return { script, dir };
+}
+
+// The folder stack of pushd and popd as bash keeps it, the current folder first (`help pushd`):
+// a bare pushd swaps the top two, `pushd <folder>` adds one, `+N` and `-N` count from the top and
+// from the end; a bare popd takes the top off. Undefined for any other form (`-n`, two folders, a
+// folder given to popd), which the guard does not follow. A count out of the stack, which bash
+// refuses, leaves it as it was: slice would count a negative one from the end.
+function moveDirs(dirs, name, args, resolve) {
+  if (args.length > 1) return undefined;
+  const [arg] = args;
+  const count = /^[+-]\d+$/.test(arg ?? '') ? Number(arg.slice(1)) : undefined;
+  const at =
+    count === undefined ? undefined : arg.startsWith('+') ? count : dirs.length - 1 - count;
+  if (arg !== undefined && at === undefined && (name === 'popd' || /^[-+]/.test(arg)))
+    return undefined;
+  if (at !== undefined && (at < 0 || at >= dirs.length)) return dirs;
+  if (name === 'pushd') {
+    if (at !== undefined) return [...dirs.slice(at), ...dirs.slice(0, at)];
+    if (arg === undefined) return dirs.length < 2 ? dirs : [dirs[1], dirs[0], ...dirs.slice(2)];
+    return [resolve(dirs[0], arg), ...dirs];
+  }
+  if (dirs.length < 2) return dirs;
+  return dirs.filter((_, index) => index !== (at ?? 0));
+}
+
 function analyze(command, cwd, state) {
   const { segments, inner } = splitCommand(command.replace(HEREDOC, (...match) => match[4]));
+  let dirs = [cwd];
   for (const words of segments) {
     state.words.push(...words);
-    const start = words.findIndex((word) => !ASSIGNMENT.test(word) && !WRAPPERS.has(word));
+    const start = commandStart(words);
     if (words.slice(0, start === -1 ? words.length : start).includes('HUSKY=0'))
       state.deny('no-verify');
     if (start === -1) continue;
     const [first, ...args] = words.slice(start);
     const name = path.basename(first).replace(/\.exe$/i, '');
-    if (name === 'cd') cwd = resolveIn(cwd, args[0] ?? '~');
+    if (name === 'cd' && args[0] === '-') state.ask('folder');
+    else if (name === 'cd') dirs = [resolveIn(cwd, args[0] ?? '~'), ...dirs.slice(1)];
+    if (name === 'pushd' || name === 'popd') {
+      const moved = moveDirs(dirs, name, args, resolveIn);
+      if (moved === undefined) state.ask('folder');
+      else dirs = moved;
+    }
+    [cwd] = dirs;
     if (name === 'export' && args.includes('HUSKY=0')) state.deny('no-verify');
     if (name === 'eval') analyze(args.join(' '), cwd, state);
     if (name === 'git') checkGit(args, cwd, state);
+    const runs = PACKAGE_RUNNERS.has(name) ? scriptOf(name, args, cwd) : {};
     const opensPr =
-      (PACKAGE_RUNNERS.has(name) &&
-        ['run', 'run-script'].includes(args[0]) &&
-        args[1] === 'pr:open') ||
-      (name === 'node' && /(^|[/\\])open-pr\.mjs$/.test(args[0]));
+      runs.script === 'pr:open' || (name === 'node' && /(^|[/\\])open-pr\.mjs$/.test(args[0]));
     if (opensPr) {
+      // open-pr.mjs reads the body from the top of the repository, wherever it is started.
+      const top = state.topOf(runs.dir ?? cwd);
       state.writes = true;
-      state.files.push([cwd, bodyFileOf(cwd, state.branches.get(cwd) ?? state.branchOf(cwd))]);
+      state.files.push([
+        top,
+        openPr.bodyFileOf(top, state.branches.get(top) ?? state.branchOf(top)),
+      ]);
     }
     if (name === 'gh') {
       // `gh pr -R <repo> merge 1`: --repo's value is neither the group nor the action.
@@ -456,10 +583,13 @@ function analyze(command, cwd, state) {
   for (const command of inner) analyze(command, cwd, state);
 }
 
-export function decide(command, { cwd, branchOf, readText }) {
+export function decide(command, { cwd, branchOf, readText, topOf = (dir) => dir }) {
+  if (openPr.error) throw new Error(`could not load open-pr.mjs: ${openPr.error.message}`);
   const verdicts = [];
   const state = {
     branchOf,
+    topOf,
+    texts: [],
     branches: new Map(),
     words: [],
     files: [],
@@ -476,7 +606,10 @@ export function decide(command, { cwd, branchOf, readText }) {
   if (state.writes) {
     const files = state.files.map(([dir, file]) => readText(resolveIn(dir, file)));
     const values = state.words.map((word) => word.replace(/^--[\w-]+=/, ''));
-    if ([command, ...state.words, ...values, ...files].some((text) => ATTRIBUTION.test(text))) {
+    // printf and echo -e turn a written \n into a line of the message.
+    const lines = state.words.map((word) => word.replaceAll('\\n', '\n'));
+    const texts = [command, ...state.words, ...values, ...lines, ...state.texts, ...files];
+    if (texts.some((text) => ATTRIBUTION.test(text))) {
       state.deny('attribution');
     }
   }
@@ -508,6 +641,17 @@ export function currentBranch(dir) {
   }
 }
 
+export function currentTop(dir) {
+  try {
+    return execFileSync('git', ['-C', dir, 'rev-parse', '--show-toplevel'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+  } catch {
+    return dir;
+  }
+}
+
 export function readText(file) {
   try {
     return readFileSync(file, 'utf8');
@@ -516,7 +660,16 @@ export function readText(file) {
   }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+// Started as a script, through a symlink too: the path it was started by is read to its file.
+const realOf = (file) => {
+  try {
+    return realpathSync(file);
+  } catch {
+    return file;
+  }
+};
+
+if (process.argv[1] && realOf(process.argv[1]) === realOf(fileURLToPath(import.meta.url))) {
   let input = '';
   process.stdin.setEncoding('utf8');
   for await (const chunk of process.stdin) input += chunk;
@@ -530,7 +683,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const cwd = data?.cwd || process.env.CLAUDE_PROJECT_DIR || process.cwd();
   let verdict;
   try {
-    verdict = decide(command, { cwd, branchOf: currentBranch, readText });
+    verdict = decide(command, { cwd, branchOf: currentBranch, topOf: currentTop, readText });
   } catch (error) {
     verdict = {
       kind: 'ask',

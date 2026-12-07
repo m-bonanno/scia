@@ -10,6 +10,10 @@ export interface RangeServerOptions {
   readonly announcesLength?: boolean;
   readonly chunkBytes?: number;
   readonly chunkDelayMs?: number;
+  // Sends this many bytes of each body, then holds the rest until `release()`: a download a spec
+  // keeps unfinished while it acts, however slow the machine (#311). A host that only sends
+  // slowly loses to a slow spec (.claude/gotchas/specs.md).
+  readonly holdAfterBytes?: number;
   readonly fileName?: string;
   // Cuts this many transfers, each after `dropAfterBytes` of its body.
   readonly drops?: number;
@@ -57,6 +61,8 @@ export interface RangeServer {
   expireLinks(answer: number | 'page'): void;
   // The bytes of bodies sent on a link, by its path and query.
   sentOn(link: string): number;
+  // Lets every held body go on, and holds none from now on.
+  release(): void;
   close(): Promise<void>;
 }
 
@@ -66,10 +72,17 @@ async function send(
   options: RangeServerOptions,
   mayDrop: () => boolean,
   onSent: (count: number) => void,
+  held: () => Promise<void> | undefined,
 ): Promise<void> {
   const chunkBytes = options.chunkBytes ?? 64 * 1024;
   let sent = 0;
+  const closed = new Promise((resolve) => response.once('close', resolve));
   while (sent < body.length && !response.destroyed) {
+    const hold = sent >= (options.holdAfterBytes ?? Infinity) ? held() : undefined;
+    if (hold !== undefined) {
+      if ((await Promise.race([hold.then(() => 'released'), closed])) !== 'released') return;
+      continue;
+    }
     if (sent >= (options.dropAfterBytes ?? 0) && mayDrop()) {
       response.destroy();
       return;
@@ -99,6 +112,14 @@ export async function startRangeServer(options: RangeServerOptions): Promise<Ran
   const expired = new Map<string, number | 'page'>();
   const answering = new Map<ServerResponse, string>();
   const sent = new Map<string, number>();
+  let release: (() => void) | undefined;
+  let holding: Promise<void> | undefined =
+    options.holdAfterBytes === undefined
+      ? undefined
+      : new Promise<void>((resolve) => {
+          release = resolve;
+        });
+  const held = () => holding;
 
   const server = createServer((request, response) => {
     const link = request.url ?? '';
@@ -159,7 +180,7 @@ export async function startRangeServer(options: RangeServerOptions): Promise<Ran
       if (options.announcesLength !== false)
         headers['content-length'] = String(options.body.length);
       response.writeHead(200, headers);
-      void send(response, options.body, options, mayDrop, counted);
+      void send(response, options.body, options, mayDrop, counted, held);
       return;
     }
     const start = Number(range[1]);
@@ -174,7 +195,7 @@ export async function startRangeServer(options: RangeServerOptions): Promise<Ran
       'content-length': String(slice.length),
       'content-range': `bytes ${String(start)}-${String(start + slice.length - 1)}/${String(options.body.length)}`,
     });
-    void send(response, slice, options, mayDrop, counted);
+    void send(response, slice, options, mayDrop, counted, held);
   });
 
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -190,6 +211,10 @@ export async function startRangeServer(options: RangeServerOptions): Promise<Ran
       }
     },
     sentOn: (link) => sent.get(link) ?? 0,
+    release: () => {
+      holding = undefined;
+      release?.();
+    },
     close: () =>
       new Promise((resolve) => {
         server.closeAllConnections();
