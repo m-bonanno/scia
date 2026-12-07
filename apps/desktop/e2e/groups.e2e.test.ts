@@ -62,76 +62,80 @@ async function oneAtATime(page: Page): Promise<void> {
 describe('the real app, with a link that opens into several files (#214)', () => {
   const run = useRun();
 
-  it('draws them as one row that opens into theirs, acts on them all at once, and opens their folder', async () => {
-    const profile = await run.profile();
-    const { site, link } = await slowAlbum(run, 12 * MIB, 300);
-    const scia = await run.launch(profile, { args: [`--bunkr=${site.url}`] });
-    const { page } = scia;
-    await oneAtATime(page);
+  it(
+    'draws them as one row that opens into theirs, acts on them all at once, and opens their folder',
+    { repeats: 7 },
+    async () => {
+      const profile = await run.profile();
+      const { site, link } = await slowAlbum(run, 12 * MIB, 300);
+      const scia = await run.launch(profile, { args: [`--bunkr=${site.url}`] });
+      const { page } = scia;
+      await oneAtATime(page);
 
-    await paste(page, link);
+      await paste(page, link);
 
-    // (1) One row, closed, saying how many of the three are done; no file's row.
-    const group = groupOf(page);
-    await group.waitFor();
-    const disclosure = group.getByRole('button', { name: 'Files', exact: true });
-    expect(await disclosure.getAttribute('aria-expanded')).toBe('false');
-    await group.getByText(/^\d of 3 done$/).waitFor({ state: 'attached' });
-    for (const name of FILES) expect(await rowOf(page, name).count()).toBe(0);
+      // (1) One row, closed, saying how many of the three are done; no file's row.
+      const group = groupOf(page);
+      await group.waitFor();
+      const disclosure = group.getByRole('button', { name: 'Files', exact: true });
+      expect(await disclosure.getAttribute('aria-expanded')).toBe('false');
+      await group.getByText(/^\d of 3 done$/).waitFor({ state: 'attached' });
+      for (const name of FILES) expect(await rowOf(page, name).count()).toBe(0);
 
-    // (2) Opened, its three files' rows under its own; closed again, they are gone.
-    await disclosure.click();
-    const filesOf = page.getByRole('rowgroup', { name: `Files of ${ALBUM}` });
-    const files = filesOf.getByRole('row');
-    await until(async () => (await files.count()) === FILES.length);
-    expect(await disclosure.getAttribute('aria-expanded')).toBe('true');
-    for (const name of FILES) {
-      expect(await filesOf.getByTitle(name, { exact: true }).count()).toBe(1);
-    }
-    await disclosure.click();
-    await until(async () => (await files.count()) === 0);
-    expect(await disclosure.getAttribute('aria-expanded')).toBe('false');
+      // (2) Opened, its three files' rows under its own; closed again, they are gone.
+      await disclosure.click();
+      const filesOf = page.getByRole('rowgroup', { name: `Files of ${ALBUM}` });
+      const files = filesOf.getByRole('row');
+      await until(async () => (await files.count()) === FILES.length);
+      expect(await disclosure.getAttribute('aria-expanded')).toBe('true');
+      for (const name of FILES) {
+        expect(await filesOf.getByTitle(name, { exact: true }).count()).toBe(1);
+      }
+      await disclosure.click();
+      await until(async () => (await files.count()) === 0);
+      expect(await disclosure.getAttribute('aria-expanded')).toBe('false');
 
-    // (3) The group's Pause, with one file running and two waiting, pauses all three.
-    await until(async () =>
-      (await downloadsOf(page)).some(
-        (download) =>
-          download.status === DownloadStatus.Downloading && download.downloadedBytes > 0,
-      ),
-    );
-    const before = await statuses(page);
-    expect(before).toEqual([
-      DownloadStatus.Downloading,
-      DownloadStatus.Queued,
-      DownloadStatus.Queued,
-    ]);
-    await group.getByRole('button', { name: 'Pause', exact: true }).click();
-    const paused = () =>
-      statuses(page).then((now) => now.every((status) => status === DownloadStatus.Paused));
-    await until(paused).catch(async () => {
-      throw new Error(
-        `Before the Pause: ${before.join(', ')}; now: ${(await statuses(page)).join(', ')}`,
+      // (3) The group's Pause, with one file running and two waiting, pauses all three.
+      await until(async () =>
+        (await downloadsOf(page)).some(
+          (download) =>
+            download.status === DownloadStatus.Downloading && download.downloadedBytes > 0,
+        ),
       );
-    });
-    await group.getByText('Paused', { exact: true }).waitFor();
-    await group.getByRole('button', { name: 'Resume', exact: true }).click();
-    await untilAllCompleted(page, 75_000);
+      const before = await statuses(page);
+      expect(before).toEqual([
+        DownloadStatus.Downloading,
+        DownloadStatus.Queued,
+        DownloadStatus.Queued,
+      ]);
+      await group.getByRole('button', { name: 'Pause', exact: true }).click();
+      const paused = () =>
+        statuses(page).then((now) => now.every((status) => status === DownloadStatus.Paused));
+      await until(paused).catch(async () => {
+        throw new Error(
+          `Before the Pause: ${before.join(', ')}; now: ${(await statuses(page)).join(', ')}`,
+        );
+      });
+      await group.getByText('Paused', { exact: true }).waitFor();
+      await group.getByRole('button', { name: 'Resume', exact: true }).click();
+      await untilAllCompleted(page, 75_000);
 
-    // (4) Its folder, asked of main by the group's id: main's answer to the system written down.
-    await scia.app.evaluate(({ shell }) => {
-      const opened: string[] = [];
-      Object.assign(globalThis, { opened });
-      shell.openPath = (path) => {
-        opened.push(path);
-        return Promise.resolve('');
-      };
-    });
-    await group.getByRole('button', { name: 'Open folder' }).click();
-    const opened = () =>
-      scia.app.evaluate(() => (globalThis as unknown as { opened: string[] }).opened);
-    await until(async () => (await opened()).length > 0);
-    expect(await opened()).toEqual([join(profile.downloads, ALBUM)]);
-  });
+      // (4) Its folder, asked of main by the group's id: main's answer to the system written down.
+      await scia.app.evaluate(({ shell }) => {
+        const opened: string[] = [];
+        Object.assign(globalThis, { opened });
+        shell.openPath = (path) => {
+          opened.push(path);
+          return Promise.resolve('');
+        };
+      });
+      await group.getByRole('button', { name: 'Open folder' }).click();
+      const opened = () =>
+        scia.app.evaluate(() => (globalThis as unknown as { opened: string[] }).opened);
+      await until(async () => (await opened()).length > 0);
+      expect(await opened()).toEqual([join(profile.downloads, ALBUM)]);
+    },
+  );
 
   // The captures of docs/design/ of a group running, closed and open (#214).
   describe('takes the captures', () => {
