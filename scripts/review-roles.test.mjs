@@ -395,6 +395,13 @@ describe('reviewOf, the lockfile', () => {
     expect(review.why).toBe(
       'package-lock.json moves a, b, c, d, e and 2 more, which the installer packs',
     );
+    expect(
+      reviewOf({
+        title: 'chore: x',
+        files: [file('package-lock.json', 4)],
+        packed: packed.slice(0, 5),
+      }).why,
+    ).toBe('package-lock.json moves a, b, c, d, e, which the installer packs');
   });
 
   it('leaves standard a lockfile that moves only the tools', () => {

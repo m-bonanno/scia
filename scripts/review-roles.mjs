@@ -157,8 +157,7 @@ export function reviewOf({ title, base, files, add = [], packed = [] }) {
   const all = inOrder([
     { role: 'tech-lead', why: 'always' },
     ...(few ? [] : byArea),
-    // What the installer packs runs in the engine and in main: the backend engineer's, as
-    // apps/desktop/package.json is.
+    // What the installer packs is the backend engineer's, as apps/desktop/package.json is.
     ...(packed.length > 0 ? [{ role: 'backend-engineer', why: 'package-lock.json' }] : []),
     ...(product ? [{ role: 'product-manager', why: product }] : []),
     ...add.map((role) => ({ role, why: 'added by hand' })),
