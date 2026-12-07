@@ -324,6 +324,34 @@ describe('a fixed sleep in a spec (docs/development/testing.md)', () => {
     expect(await flagsOf(ENGINE_SPEC, code)).toEqual([SLEEP]);
   });
 
+  it.each([
+    ['await new Promise((resolve) => globalThis.setTimeout(resolve, 50));'],
+    [
+      "import * as timers from 'node:timers';\nawait new Promise((resolve) => timers['setTimeout'](resolve, 50));",
+    ],
+    [
+      'await new Promise<void>((resolve) => setTimeout((done: () => void) => done(), 50, resolve));',
+    ],
+    [
+      'await new Promise<void>((resolve) => {\n  setTimeout(() => {\n    [1].forEach(() => resolve());\n  }, 50);\n});',
+    ],
+    ["import { promisify } from 'node:util';\nexport const sleep = promisify(setTimeout);"],
+    ["import * as timers from 'node:timers/promises';\nawait timers['setTimeout'](50);"],
+  ])('flags a sleep #400 found the rule blind to: %s', async (code) => {
+    expect(await flagsOf(ENGINE_SPEC, code)).toEqual([SLEEP]);
+  });
+
+  it.each([
+    [
+      'declare const read: Promise<void>;\nexport const ended = new Promise<boolean>((resolve) => {\n  setTimeout(() => resolve(false), 50);\n  void read.then(() => resolve(true));\n});',
+    ],
+    [
+      'declare const x: Promise<number>;\nawait Promise.race([x, new Promise((resolve) => setTimeout(() => resolve(-1), 1000))]);',
+    ],
+  ])('leaves a deadline that resolves a value alone (#400): %s', async (code) => {
+    expect(await flagsOf(ENGINE_SPEC, code)).toEqual([]);
+  });
+
   it('flags a page left to wait', async () => {
     const code =
       'declare const page: { waitForTimeout(ms: number): Promise<void> };\nawait page.waitForTimeout(50);';
