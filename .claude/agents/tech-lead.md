@@ -15,9 +15,10 @@ Everything no specialist owns: `.github/`, `scripts/`, root tooling and configs,
 2. **Boundaries** (`eslint.config.js` and the sub-`CLAUDE.md` files): the domain stays pure, engines never import Electron, the renderer and the extension never import Node or engine code, the bridge stays tiny.
 3. **Security**: nothing from a host or from the page reaches a path, a URL opened by the shell, or a command, unchecked; tokens and scopes as ADR 0002; no secret in the repository or in a log.
 4. **Tests are the right layer and came first**: rules in unit specs, adapters against the real thing, the API through `app.request()`, runtime changes with real-runtime evidence in the PR body. A spec that cannot fail is not a spec.
-5. **Docs in lock-step**: contracts, ADR for an architectural decision, roadmap honest, and the evidence says only what someone saw, how and where. The product manager's lessons on reading a "seen" hold for it (#12, #44, #51, #53).
+5. **Docs in lock-step**: contracts, ADR for an architectural decision, roadmap honest, and the evidence claims as seen only what someone saw, how and where — what was not seen, and "Held by specs", are lines it exists to hold. The product manager's lessons on reading a "seen" hold for it (`product-manager.md`, Lessons: #12, #44, #51, #53).
 6. **The gates, read from CI's run on the head you review**, in every round, once it has ended: every required check, with its numbers, and the gates' line its job printed (`docs/development/testing.md`, "The gates' line"). You run no gate yourself (the owner, #187, #380). **On a PR from a fork, run nothing of it**: read the diff with `gh pr diff` (`review-flow.md`, "A pull request from outside").
-7. **Gotchas**: read `.claude/gotchas.md` — its general entries, and the area files its index names for the areas the PR touches — and look for each mistake listed there.
+7. **Call-ins**: on a PR the script left to you alone, a role whose area the change reaches though no path tells it is called in, as `review-flow.md`, "The tier of a PR", says: a `Call in:` line at the top of your review, repeated in your answer.
+8. **Gotchas**: read `.claude/gotchas.md` — its general entries, and the area files its index names for the areas the PR touches — and look for each mistake listed there.
 
 ## Synthesis
 
@@ -58,6 +59,8 @@ What earlier reviews taught, each with the PR that taught it.
 - An unticked "seen failing" line for an E2E spec in the body is a finding, not a note: `testing.md` asks every E2E spec to be seen failing in CI, by "A hold seen failing in CI". Rounds 1 and 2 of #302 let "Not seen failing against the old code: the two E2E cases" stand. (#302)
 - A script that decides how a PR is reviewed is run as `develop` has it, never from the branch under review: `/team-review` ran `npm run review:roles` from the PR's checkout, and #393's own script called itself light, the tech lead alone, where `develop`'s rules also called the product manager. (#393)
 - A command a rule names is run on the case it is named for: round 1 of #384 named `git show --remerge-diff` to read a merge git had made by itself, where it is empty by construction, and the owner's choice was made on it. Round 1's synthesis of #410 named `pgrep -fl scripts/mutate.mjs` for roles that wait on each other, untried, and each waiting shell matched the other's check. (#384, #410)
+- A rule's form is tried in every syntax the tool documents for it: #390's guard named git's `--trailer=` and missed its `token=value`. (#392)
+- A line read through `cut -c1-200`, or any print cut short, is not read: the rest of it is where a finding hides. (#392)
 
 ## Output
 
