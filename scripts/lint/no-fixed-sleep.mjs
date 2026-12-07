@@ -6,7 +6,8 @@
 // (`const { setTimeout: s } = timers`), a `resolve` handed on before its timer (`const done =
 // resolve`, `resolve.bind(null)`), and a sleep in a helper a spec calls, whose polling interval is a
 // wait by design. A `resolve` called in a function nested in a timer's callback is read as the
-// timer's, even when that function waits for a state of its own.
+// timer's, even when that function waits for a state of its own; and any call `resolve` is handed
+// to outside a timer, `console.log(resolve)` too, is read as another road to it.
 
 const TIMERS = new Set(['timers/promises', 'node:timers/promises']);
 
@@ -87,13 +88,14 @@ const isRoad = (identifier) =>
   isCallOf(identifier.parent, identifier) ||
   (identifier.parent.type === 'CallExpression' && identifier.parent.arguments.includes(identifier));
 
-// `Promise.race([x, new Promise(…)])`: the timer's half of a race bounds the other half.
-const inRace = (promise) =>
-  promise.parent.type === 'ArrayExpression' &&
-  promise.parent.parent.type === 'CallExpression' &&
-  promise.parent.parent.callee.type === 'MemberExpression' &&
-  promise.parent.parent.callee.object.name === 'Promise' &&
-  nameOf(promise.parent.parent.callee.property) === 'race';
+// `Promise.race([x, new Promise(…)])`, `Promise.race([x, sleep(1000, -1)])`: the timer's half of a
+// race bounds the other half.
+const inRace = (node) =>
+  node.parent.type === 'ArrayExpression' &&
+  node.parent.parent.type === 'CallExpression' &&
+  node.parent.parent.callee.type === 'MemberExpression' &&
+  node.parent.parent.callee.object.name === 'Promise' &&
+  nameOf(node.parent.parent.callee.property) === 'race';
 
 export default {
   meta: {
@@ -120,7 +122,8 @@ export default {
             const sleep = sleepOf(identifier, importedName);
             if (sleep === undefined) continue;
             const call = isCallOf(sleep.parent, sleep) ? sleep.parent : undefined;
-            if (call === undefined || !isTurn(call.arguments[0])) report(call ?? sleep);
+            if (call !== undefined && (isTurn(call.arguments[0]) || inRace(call))) continue;
+            report(call ?? sleep);
           }
         }
       },
@@ -146,8 +149,10 @@ export default {
         );
         if (byTimer && !byOther) report(promise);
       },
-      // `promisify(setTimeout)`: Node's own sleep, made by hand.
-      'CallExpression[callee.name="promisify"]'(call) {
+      // `promisify(setTimeout)`, `util.promisify(setTimeout)`: Node's own sleep, made by hand.
+      'CallExpression:matches([callee.name="promisify"], [callee.property.name="promisify"])'(
+        call,
+      ) {
         const [made] = call.arguments;
         if (made && isSetTimeout(made)) report(call);
       },

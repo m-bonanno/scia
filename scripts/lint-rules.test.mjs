@@ -345,6 +345,13 @@ describe('a fixed sleep in a spec (docs/development/testing.md)', () => {
     ["import { promisify } from 'node:util';\nexport const sleep = promisify(setTimeout);"],
     ["import * as timers from 'node:timers/promises';\nawait timers['setTimeout'](50);"],
     ["import { 'setTimeout' as pause } from 'node:timers/promises';\nawait pause(50);"],
+    ["import util from 'node:util';\nexport const sleep = util.promisify(setTimeout);"],
+    [
+      'declare const act: () => Promise<void>;\nawait Promise.all([act(), new Promise((resolve) => setTimeout(resolve, 50))]);',
+    ],
+    [
+      'declare const rx: { race(all: unknown[]): Promise<unknown> };\nawait rx.race([new Promise((resolve) => setTimeout(resolve, 50))]);',
+    ],
   ])('flags a sleep #400 found the rule blind to: %s', async (code) => {
     expect(await flagsOf(ENGINE_SPEC, code)).toEqual([SLEEP]);
   });
@@ -355,6 +362,18 @@ describe('a fixed sleep in a spec (docs/development/testing.md)', () => {
     ],
     [
       'declare const x: Promise<number>;\nawait Promise.race([x, new Promise((resolve) => setTimeout(() => resolve(-1), 1000))]);',
+    ],
+    [
+      'declare const read: Promise<void>;\nexport const ended = new Promise<void>((resolve) => {\n  setTimeout(resolve, 50);\n  void read.then(resolve);\n});',
+    ],
+    [
+      "import { setTimeout as sleep } from 'node:timers/promises';\ndeclare const x: Promise<number>;\nawait Promise.race([x, sleep(1000, -1)]);",
+    ],
+    [
+      "declare const child: { on(event: 'exit', listener: () => void): void };\nsetTimeout(() => {\n  void new Promise<void>((resolve) => {\n    child.on('exit', () => resolve());\n  });\n}, 50);",
+    ],
+    [
+      'declare const other: () => void;\nawait new Promise<void>((resolve) => setTimeout((done: () => void) => other(), 50, resolve));',
     ],
   ])('leaves a deadline that resolves a value alone (#400): %s', async (code) => {
     expect(await flagsOf(ENGINE_SPEC, code)).toEqual([]);
