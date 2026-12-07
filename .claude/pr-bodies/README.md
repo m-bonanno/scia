@@ -1,1 +1,1 @@
-PR bodies are written here, one file per branch (`<branch>.md`), and read by `npm run pr:open` (`scripts/open-pr.mjs`). They are scratch files: only this README is tracked.
+PR bodies are written here, one file per branch (`<branch>.md`), and read by `npm run pr:open` (`scripts/open-pr.mjs`) for a work branch's PR; `develop.md` and `main.md`, the bodies of a release and of its back-merge, are read by `gh pr create` ([`git-flow.md`](../../docs/development/git-flow.md), "The two PRs that have no issue"). They are scratch files: only this README is tracked.
