@@ -518,7 +518,7 @@ function scriptOf(name, args, cwd) {
 // a bare pushd swaps the top two, `pushd <folder>` adds one, `+N` and `-N` count from the top and
 // from the end; a bare popd takes the top off. Undefined for any other form (`-n`, two folders, a
 // folder given to popd), which the guard does not follow. A count out of the stack, which bash
-// refuses, leaves it as it was, as slice and filter do.
+// refuses, leaves it as it was: slice would count a negative one from the end.
 function moveDirs(dirs, name, args, resolve) {
   if (args.length > 1) return undefined;
   const [arg] = args;
@@ -527,6 +527,7 @@ function moveDirs(dirs, name, args, resolve) {
     count === undefined ? undefined : arg.startsWith('+') ? count : dirs.length - 1 - count;
   if (arg !== undefined && at === undefined && (name === 'popd' || /^[-+]/.test(arg)))
     return undefined;
+  if (at !== undefined && (at < 0 || at >= dirs.length)) return dirs;
   if (name === 'pushd') {
     if (at !== undefined) return [...dirs.slice(at), ...dirs.slice(0, at)];
     if (arg === undefined) return dirs.length < 2 ? dirs : [dirs[1], dirs[0], ...dirs.slice(2)];

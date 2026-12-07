@@ -845,6 +845,13 @@ describe('the roads of #392', () => {
     expectDeny('protected-branch', `pushd ${work}; popd +0; git commit -m x`, { cwd: DEV });
     expectAllow(`pushd ${work}; popd +1; git commit -m x`, { cwd: DEV });
     expectDeny('protected-branch', `pushd ${work}; popd -1; git commit -m x`, { cwd: DEV });
+    for (const count of ['-3', '-4', '+3']) {
+      expectDeny(
+        'protected-update',
+        `pushd ${work}; pushd ${other}; pushd +2; pushd ${count}; git reset --hard HEAD~1`,
+        { cwd: DEV },
+      );
+    }
     expectDeny('protected-branch', `pushd ${work}; cd ${other}; popd; git commit -m x`, {
       cwd: DEV,
     });
