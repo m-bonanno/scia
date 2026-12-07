@@ -172,20 +172,24 @@ describe('checkMerge', () => {
     expect(checkMerge(repo)).toMatchObject({ outcome: 'changed', files: [accented] });
   });
 
-  it('reads a path git would take for pathspec magic, one that starts with a colon', () => {
-    const colon = ':odd.md';
-    git('checkout', '-q', 'develop');
-    write(colon, 'one\ntwo\nthree\nfour\nfive\n');
-    commit('a path with a colon');
-    git('checkout', '-q', '-B', 'feature', 'develop');
-    onBothSides(
-      () => edit(colon, 'two', 'TWO'),
-      () => write(colon, 'one\nTWO\nthree\nfour\nFIVE\n'),
-    );
-    expect(mergeDevelop()).toBe(true);
+  // Windows allows no `:` in a file's name: such a path exists on Linux and macOS alone.
+  it.skipIf(process.platform === 'win32')(
+    'reads a path git would take for pathspec magic, one that starts with a colon',
+    () => {
+      const colon = ':odd.md';
+      git('checkout', '-q', 'develop');
+      write(colon, 'one\ntwo\nthree\nfour\nfive\n');
+      commit('a path with a colon');
+      git('checkout', '-q', '-B', 'feature', 'develop');
+      onBothSides(
+        () => edit(colon, 'two', 'TWO'),
+        () => write(colon, 'one\nTWO\nthree\nfour\nFIVE\n'),
+      );
+      expect(mergeDevelop()).toBe(true);
 
-    expect(checkMerge(repo)).toMatchObject({ outcome: 'changed', files: [colon] });
-  });
+      expect(checkMerge(repo)).toMatchObject({ outcome: 'changed', files: [colon] });
+    },
+  );
 
   it(`leaves ${GOTCHAS} to conflict, and sends the conflict resolved by hand to the tech lead`, () => {
     onBothSides(

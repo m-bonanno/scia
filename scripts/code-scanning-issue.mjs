@@ -83,7 +83,10 @@ export function issueStep({ alerts, issue, owner, scan }) {
   // An area label the previous list told and this one does not: one the owner set by hand is
   // never among them, unless the previous list told it too.
   const areasNow = areasOf(alerts.map(pathOf));
-  const unlabel = areasOf(pathsIn(issue.body)).filter((label) => !areasNow.includes(label));
+  // Only a label the issue still carries: GitHub answers 404 for one taken off by hand.
+  const unlabel = areasOf(pathsIn(issue.body)).filter(
+    (label) => !areasNow.includes(label) && issue.labels.includes(label),
+  );
   return { kind: 'edit', number: issue.number, body, labels, unlabel, comment };
 }
 
@@ -92,7 +95,9 @@ export function listingIssue(issues) {
   const ours = issues
     .filter((issue) => issue.user.login === BOT && issue.body?.includes(MARKER))
     .sort((a, b) => a.number - b.number);
-  return ours[0] === undefined ? undefined : { number: ours[0].number, body: ours[0].body };
+  if (ours[0] === undefined) return undefined;
+  const { number, body, labels = [] } = ours[0];
+  return { number, body, labels };
 }
 
 const jsonLines = (text) =>
@@ -135,7 +140,7 @@ export function main({ env = process.env, gh, log = console.log }) {
         `repos/${repo}/issues?state=open&per_page=100`,
         '--jq',
         // The bodies of every open issue would outgrow execFileSync's buffer of 1 MiB.
-        `.[] | select(.pull_request == null and .user.login == "${BOT}") | {number, body, user: {login: .user.login}} | tojson`,
+        `.[] | select(.pull_request == null and .user.login == "${BOT}") | {number, body, labels: [.labels[].name], user: {login: .user.login}} | tojson`,
       ]),
     ),
   );

@@ -9,7 +9,7 @@ const alert = (number, rule, path, line, severity = 'high') => ({
 });
 
 const redos = alert(1, 'js/polynomial-redos', 'packages/core/src/hls.ts', 70);
-const hash = alert(5, 'js/insufficient-password-hash', 'apps/server/src/app.ts', 81);
+const hash = alert(15, 'js/insufficient-password-hash', 'apps/server/src/app.ts', 81);
 const workflow = alert(7, 'actions/untrusted-checkout', '.github/workflows/gates.yml', 12, null);
 
 const scan = 'the scan of 2026-11-30 on `abc1234`';
@@ -32,8 +32,8 @@ describe('issueStep', () => {
     expect(body.startsWith(MARKER)).toBe(true);
     expect(body.split('\n').filter((line) => line.startsWith('| ['))).toEqual([
       '| [#1](https://github.com/o/r/security/code-scanning/1) | `js/polynomial-redos` | high | `packages/core/src/hls.ts:70` |',
-      '| [#5](https://github.com/o/r/security/code-scanning/5) | `js/insufficient-password-hash` | high | `apps/server/src/app.ts:81` |',
       '| [#7](https://github.com/o/r/security/code-scanning/7) | `actions/untrusted-checkout` | warning | `.github/workflows/gates.yml:12` |',
+      '| [#15](https://github.com/o/r/security/code-scanning/15) | `js/insufficient-password-hash` | high | `apps/server/src/app.ts:81` |',
     ]);
   });
 
@@ -64,10 +64,10 @@ describe('issueStep', () => {
     const issue = { number: 400, body: bodyOf([redos]) };
 
     expect(step([redos, hash], issue)).toMatchObject({
-      comment: `The alerts changed with ${scan}. New: #5.`,
+      comment: `The alerts changed with ${scan}. New: #15.`,
     });
     expect(step([redos], { number: 400, body: bodyOf([redos, hash]) })).toMatchObject({
-      comment: `The alerts changed with ${scan}. No longer open: #5.`,
+      comment: `The alerts changed with ${scan}. No longer open: #15.`,
     });
   });
 
@@ -85,7 +85,11 @@ describe('issueStep', () => {
   });
 
   it('takes off the area label of an area whose alerts have all gone, and no other', () => {
-    const issue = { number: 400, body: bodyOf([hash, workflow]) };
+    const issue = {
+      number: 400,
+      body: bodyOf([hash, workflow]),
+      labels: ['bug', 'area:engine', 'area:ci'],
+    };
 
     expect(step([workflow], issue)).toMatchObject({
       labels: ['bug', 'area:ci'],
@@ -93,6 +97,12 @@ describe('issueStep', () => {
     });
     expect(step([hash], issue)).toMatchObject({ unlabel: ['area:ci'] });
     expect(step([redos, workflow], issue)).toMatchObject({ unlabel: [] });
+  });
+
+  it('leaves alone an area label the issue no longer carries: the owner took it off by hand', () => {
+    const issue = { number: 400, body: bodyOf([hash, workflow]), labels: ['bug', 'area:ci'] };
+
+    expect(step([workflow], issue)).toMatchObject({ unlabel: [] });
   });
 
   it('closes the issue once no alert is left', () => {
@@ -111,10 +121,14 @@ describe('listingIssue', () => {
     const issues = [
       { number: 383, user: { login: 'owner' }, body: `the issue that asked for it: ${MARKER}` },
       { number: 390, user: bot, body: 'another workflow’s issue' },
-      { number: 400, user: bot, body: bodyOf([redos]) },
+      { number: 400, user: bot, body: bodyOf([redos]), labels: ['bug', 'area:engine'] },
     ];
 
-    expect(listingIssue(issues)).toEqual({ number: 400, body: bodyOf([redos]) });
+    expect(listingIssue(issues)).toEqual({
+      number: 400,
+      body: bodyOf([redos]),
+      labels: ['bug', 'area:engine'],
+    });
   });
 
   it('keeps to the oldest when two were opened, and finds none among no issues', () => {
@@ -123,7 +137,7 @@ describe('listingIssue', () => {
       { number: 400, user: bot, body: bodyOf([redos]) },
     ];
 
-    expect(listingIssue(issues)).toEqual({ number: 400, body: bodyOf([redos]) });
+    expect(listingIssue(issues)).toEqual({ number: 400, body: bodyOf([redos]), labels: [] });
     expect(listingIssue([])).toBeUndefined();
   });
 });
@@ -131,7 +145,12 @@ describe('listingIssue', () => {
 describe('main', () => {
   const env = { REPO: 'o/r', OWNER: 'owner' };
   const lines = (items) => items.map((item) => JSON.stringify(item)).join('\n');
-  const ours = (number, body) => ({ number, body, user: { login: 'github-actions[bot]' } });
+  const ours = (number, body, labels = ['bug', 'area:engine', 'area:ci']) => ({
+    number,
+    body,
+    labels,
+    user: { login: 'github-actions[bot]' },
+  });
 
   // The workflow's run, with GitHub's API answered here: what it reads, and each write it makes.
   function run({
@@ -141,8 +160,10 @@ describe('main', () => {
   }) {
     const reads = [];
     const writes = [];
+    const calls = [];
     const gh = (args, input) => {
       if (args.includes('--method')) {
+        calls.push(args);
         writes.push({
           method: args[args.indexOf('--method') + 1],
           path: args[3],
@@ -157,7 +178,7 @@ describe('main', () => {
       return lines(issues);
     };
     main({ env, gh, log: () => undefined });
-    return { reads, writes };
+    return { reads, writes, calls };
   }
 
   it("reads develop's open alerts, its last analysis, and the open issues of the workflow's bot alone", () => {
@@ -182,11 +203,13 @@ describe('main', () => {
     expect(reads[2][4]).toContain(
       'select(.pull_request == null and .user.login == "github-actions[bot]")',
     );
+    expect(reads[2][4]).toContain('labels: [.labels[].name]');
   });
 
   it('opens the issue, labelled and assigned to the owner', () => {
-    const { writes } = run({ alerts: [hash] });
+    const { writes, calls } = run({ alerts: [hash] });
 
+    expect(calls).toEqual([['api', '--method', 'POST', 'repos/o/r/issues', '--input', '-']]);
     expect(writes).toEqual([
       {
         method: 'POST',
@@ -216,7 +239,7 @@ describe('main', () => {
         method: 'POST',
         path: 'repos/o/r/issues/400/comments',
         payload: {
-          body: 'The alerts changed with the scan of 2026-11-30 on `abc1234`. No longer open: #5.',
+          body: 'The alerts changed with the scan of 2026-11-30 on `abc1234`. No longer open: #15.',
         },
       },
     ]);
