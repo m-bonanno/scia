@@ -1501,6 +1501,22 @@ describe('DownloadManager', () => {
       });
     });
 
+    it('refuses to resume one whose own pause still stops it, however often it is paused (#462)', async () => {
+      const running = await host(UNFINISHED);
+      const downloads = await openWithGroup([{ id: 'running', url: running.url }]);
+      await until(() => downloads.find('running').downloadedBytes > 0);
+
+      const first = downloads.pause('running');
+      const second = downloads.pause('running');
+      // A second run on the same part file would start, and the first would end it unseen.
+      expect(() => downloads.resume('running')).toThrow(
+        'Only a paused or failed download resumes.',
+      );
+      await Promise.all([first, second]);
+
+      expect(downloads.find('running').status).toBe(DownloadStatus.Paused);
+    });
+
     it('resumes the paused ones and retries the failed ones, each passing over the other', async () => {
       const [one, two] = await Promise.all([host(UNFINISHED), host(UNFINISHED)]);
       const gone = await host({ status: 404 });
