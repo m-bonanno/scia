@@ -6,6 +6,7 @@ import {
   TEST_REPORT,
   commitOf,
   gatesLineOf,
+  main,
   npmRun,
   publish,
   runGates,
@@ -273,5 +274,74 @@ describe('npmRun', () => {
     await npmRun({ script: 'lint', args: [] }, spawn);
 
     expect(environment).toMatchObject({ NO_COLOR: '1', FORCE_COLOR: '0' });
+  });
+});
+
+describe('main', () => {
+  // A run of the gates with nothing started: git, the gates and the report answered here.
+  async function runWith({ env = {}, outcome = { ok: true }, report } = {}) {
+    const lines = [];
+    const removed = [];
+    const asked = [];
+    const git = (...args) => {
+      asked.push(args.join(' '));
+      if (args[0] === 'rev-parse') return 'abc1234';
+      return '';
+    };
+    let clock = 0;
+    const code = await main({
+      root,
+      env,
+      git,
+      run: () => Promise.resolve(outcome),
+      now: () => (clock += 61_000),
+      readReport: () => report,
+      remove: (file) => removed.push(file),
+      publishLine: (line) => lines.push(line),
+    });
+    return { code, lines, removed, asked };
+  }
+
+  it("names the pull request's head from SCIA_GATES_HEAD, and the commit tested as its merge", async () => {
+    const { lines } = await runWith({ env: { SCIA_GATES_HEAD: 'fedcba9876543210' } });
+
+    expect(lines).toEqual([
+      "`npm run gates` green on `fedcba9` merged into its base as `abc1234`, Vitest's own count of workers, 61 s — Vitest wrote no report of its counts",
+    ]);
+  });
+
+  it('names the commit tested alone outside a pull request, and the workers it was told', async () => {
+    const { lines } = await runWith({ env: { SCIA_TEST_WORKERS: '2' } });
+
+    expect(lines[0]).toMatch(/^`npm run gates` green on `abc1234`, SCIA_TEST_WORKERS=2, 61 s/);
+  });
+
+  it("takes away an earlier run's report before the gates, and reads this run's counts", async () => {
+    const report = { testResults: [fileOf('a.test.ts', ['passed'])] };
+    const { lines, removed } = await runWith({ report });
+
+    expect(removed).toEqual([path.join(root, TEST_REPORT)]);
+    expect(lines[0]).toMatch(/Test Files 1 passed \(1\); Tests 1 passed \(1\)$/);
+  });
+
+  it('exits 1 when a gate is red, and 0 when every gate is green', async () => {
+    expect((await runWith({ outcome: { ok: false, failed: 'lint' } })).code).toBe(1);
+    expect((await runWith()).code).toBe(0);
+  });
+
+  it('says the run was of changes not committed when git status lists any', async () => {
+    const lines = [];
+    await main({
+      root,
+      env: {},
+      git: (...args) => (args[0] === 'rev-parse' ? 'abc1234' : ' M a.ts'),
+      run: () => Promise.resolve({ ok: true }),
+      now: () => 0,
+      readReport: () => undefined,
+      remove: () => undefined,
+      publishLine: (line) => lines.push(line),
+    });
+
+    expect(lines[0]).toContain('`abc1234` with changes not committed');
   });
 });

@@ -34,6 +34,14 @@ function numbersIn(body) {
   return [...body.matchAll(/^\| \[#(\d+)\]/gm)].map((match) => Number(match[1]));
 }
 
+// The paths of the alerts a body of this script lists, from its Where column.
+function pathsIn(body) {
+  return [...body.matchAll(/^\| \[#\d+\].*\| `([^`]+):\d+` \|$/gm)].map((match) => match[1]);
+}
+
+const areasOf = (paths) =>
+  labelsOf({ title: TITLE, paths }).filter((label) => label.startsWith('area:'));
+
 const named = (numbers) => numbers.map((number) => `#${String(number)}`).join(', ');
 
 // What becomes of the issue: opened, edited, closed, or left as it is.
@@ -72,7 +80,14 @@ export function issueStep({ alerts, issue, owner, scan }) {
           ...(came.length > 0 ? [`New: ${named(came)}.`] : []),
           ...(went.length > 0 ? [`No longer open: ${named(went)}.`] : []),
         ].join(' ');
-  return { kind: 'edit', number: issue.number, body, labels, comment };
+  // An area label the previous list told and this one does not: one the owner set by hand is
+  // never among them, unless the previous list told it too.
+  const areasNow = areasOf(alerts.map(pathOf));
+  // Only a label the issue still carries: GitHub answers 404 for one taken off by hand.
+  const unlabel = areasOf(pathsIn(issue.body)).filter(
+    (label) => !areasNow.includes(label) && issue.labels.includes(label),
+  );
+  return { kind: 'edit', number: issue.number, body, labels, unlabel, comment };
 }
 
 // The open issue this workflow opened: by its author and its mark, the oldest if there are two.
@@ -80,21 +95,22 @@ export function listingIssue(issues) {
   const ours = issues
     .filter((issue) => issue.user.login === BOT && issue.body?.includes(MARKER))
     .sort((a, b) => a.number - b.number);
-  return ours[0] === undefined ? undefined : { number: ours[0].number, body: ours[0].body };
+  if (ours[0] === undefined) return undefined;
+  const { number, body, labels = [] } = ours[0];
+  return { number, body, labels };
 }
 
-const gh = (args, input) =>
-  execFileSync('gh', args, { encoding: 'utf8', ...(input === undefined ? {} : { input }) }).trim();
 const jsonLines = (text) =>
   text
     .split('\n')
     .filter((line) => line !== '')
     .map((line) => JSON.parse(line));
-const send = (method, path, payload) =>
-  gh(['api', '--method', method, path, '--input', '-'], JSON.stringify(payload));
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const repo = process.env.REPO;
+// The workflow's run, with GitHub's API handed in as `gh(args, input)`, so that a spec can hold it.
+export function main({ env = process.env, gh, log = console.log }) {
+  const repo = env.REPO;
+  const send = (method, path, payload) =>
+    gh(['api', '--method', method, path, '--input', '-'], JSON.stringify(payload));
   const alerts = jsonLines(
     gh([
       'api',
@@ -124,42 +140,49 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
         `repos/${repo}/issues?state=open&per_page=100`,
         '--jq',
         // The bodies of every open issue would outgrow execFileSync's buffer of 1 MiB.
-        `.[] | select(.pull_request == null and .user.login == "${BOT}") | {number, body, user: {login: .user.login}} | tojson`,
+        `.[] | select(.pull_request == null and .user.login == "${BOT}") | {number, body, labels: [.labels[].name], user: {login: .user.login}} | tojson`,
       ]),
     ),
   );
-  const step = issueStep({ alerts, issue, owner: process.env.OWNER, scan });
-  console.log(`${String(alerts.length)} alerts open on develop, read from ${scan}.`);
+  const step = issueStep({ alerts, issue, owner: env.OWNER, scan });
+  log(`${String(alerts.length)} alerts open on develop, read from ${scan}.`);
+  const at = (number) => `repos/${repo}/issues/${String(number)}`;
   switch (step.kind) {
     case 'open': {
       const { title, body, labels, assignees } = step;
       const opened = JSON.parse(
         send('POST', `repos/${repo}/issues`, { title, body, labels, assignees }),
       );
-      console.log(`Opened ${opened.html_url}`);
+      log(`Opened ${opened.html_url}`);
       break;
     }
     case 'edit':
-      send('PATCH', `repos/${repo}/issues/${String(step.number)}`, { body: step.body });
-      send('POST', `repos/${repo}/issues/${String(step.number)}/labels`, { labels: step.labels });
-      if (step.comment !== undefined) {
-        send('POST', `repos/${repo}/issues/${String(step.number)}/comments`, {
-          body: step.comment,
-        });
+      send('PATCH', at(step.number), { body: step.body });
+      send('POST', `${at(step.number)}/labels`, { labels: step.labels });
+      for (const label of step.unlabel) {
+        send('DELETE', `${at(step.number)}/labels/${encodeURIComponent(label)}`, {});
       }
-      console.log(`Edited #${String(step.number)}. ${step.comment ?? 'The same alerts, moved.'}`);
+      if (step.comment !== undefined) {
+        send('POST', `${at(step.number)}/comments`, { body: step.comment });
+      }
+      log(`Edited #${String(step.number)}. ${step.comment ?? 'The same alerts, moved.'}`);
       break;
     case 'close':
-      send('POST', `repos/${repo}/issues/${String(step.number)}/comments`, { body: step.comment });
-      send('PATCH', `repos/${repo}/issues/${String(step.number)}`, {
-        state: 'closed',
-        state_reason: 'completed',
-      });
-      console.log(`Closed #${String(step.number)}.`);
+      send('POST', `${at(step.number)}/comments`, { body: step.comment });
+      send('PATCH', at(step.number), { state: 'closed', state_reason: 'completed' });
+      log(`Closed #${String(step.number)}.`);
       break;
     default:
-      console.log(
-        issue === undefined ? 'No issue to open.' : `#${String(issue.number)} is up to date.`,
-      );
+      log(issue === undefined ? 'No issue to open.' : `#${String(issue.number)} is up to date.`);
   }
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  main({
+    gh: (args, input) =>
+      execFileSync('gh', args, {
+        encoding: 'utf8',
+        ...(input === undefined ? {} : { input }),
+      }).trim(),
+  });
 }
