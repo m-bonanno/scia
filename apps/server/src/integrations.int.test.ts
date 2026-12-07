@@ -641,11 +641,16 @@ describe('Integrations', () => {
       const integrations = await open();
       service.misbehave({ slowMs: 200, times: 1 });
 
-      const asked = integrations.startCode(IntegrationId.AllDebrid);
+      // Its refusal heard from the start: it may come while the key is still being connected,
+      // and a rejection heard only afterwards is reported as unhandled (#311).
+      const asked = integrations.startCode(IntegrationId.AllDebrid).then(
+        () => undefined,
+        (error: unknown) => error,
+      );
       await until(() => service.requests.length > 0);
       await integrations.connect(IntegrationId.AllDebrid, KEY);
 
-      await expect(asked).rejects.toBeInstanceOf(CodeConflictError);
+      expect(await asked).toBeInstanceOf(CodeConflictError);
       expect(integrations.code(IntegrationId.AllDebrid)).toBeUndefined();
       expect(await integrations.list()).toEqual([
         { id: 'alldebrid', connected: true, account: ada, failure: null, keyNotRead: false },

@@ -100,7 +100,10 @@ describe('DownloadTask against a real HTTP host', () => {
   });
 
   it('goes on after a pause from the bytes it already has', async () => {
-    const { url } = await host({ chunkDelayMs: 5 });
+    // Half a MiB of each range sent, the rest held: a host that sent 64 KiB every 5 ms could end
+    // before a loaded spec paused (#311).
+    const held = await host({ holdAfterBytes: 512 * 1024 });
+    const { url } = held;
     const first = task(url);
     const pause = new AbortController();
     const running = first.run(pause.signal);
@@ -113,6 +116,7 @@ describe('DownloadTask against a real HTTP host', () => {
     expect(keptBytes).toBeGreaterThan(0);
     expect(isComplete(kept)).toBe(false);
 
+    held.release();
     let fetchedAfter = 0;
     const second = task(url, { segments: kept, onBytes: (count) => (fetchedAfter += count) });
     await second.run(new AbortController().signal);
