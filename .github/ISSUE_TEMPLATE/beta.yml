@@ -74,5 +74,5 @@ body:
     id: update-log
     attributes:
       label: The update's lines of the log
-      description: Only when you installed a stable over the previous one. Paste the lines that hold `update_` from `logs/main.log` — on Windows in `%APPDATA%\Scia`, on Linux in `~/.config/Scia`. Check they show nothing private.
+      description: Only when you installed a stable over the previous one. Paste the lines that hold `boot` or `update_` from `logs/main.log` — on Windows in `%APPDATA%\Scia`, on Linux in `~/.config/Scia`. The `boot` lines show the version before and after, also when you ran the installer yourself; the `update_` lines show only an update Scia installed itself. Check they show nothing private.
       render: text
