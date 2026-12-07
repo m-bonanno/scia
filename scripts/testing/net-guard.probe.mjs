@@ -20,6 +20,9 @@ const CURL_MAX_SECONDS = 3;
 // on Windows a program can take seconds to start, and a refused connection to this computer is
 // tried again for about two seconds before it is refused (#402).
 const PROGRAM_LIMIT_MS = 10_000;
+// A case that starts a program outlasts the program's limit, so that the probe, not Vitest, ends the
+// program and says what it printed and how long it took.
+const STARTS_A_PROGRAM = { timeout: PROGRAM_LIMIT_MS * 2 };
 
 function outcomeOf(open) {
   return new Promise((resolve) => {
@@ -101,7 +104,7 @@ describe('the network guard of a mutation run', () => {
     }
   });
 
-  it('refuses in a Node process a spec starts', async () => {
+  it('refuses in a Node process a spec starts', STARTS_A_PROGRAM, async () => {
     const node = await printedBy(process.execPath, [
       '--input-type=module',
       '--eval',
@@ -109,7 +112,7 @@ describe('the network guard of a mutation run', () => {
         ".then(() => console.log('answered'), (error) => console.log(error.message));",
     ]);
 
-    expect(node.printed).toMatch(REFUSED);
+    expect(node.printed, `${String(node.ms)} ms`).toMatch(REFUSED);
   });
 
   // Whatever proxy the shell that started the run names, in either case, the run's own is the one
@@ -138,7 +141,7 @@ describe('the network guard of a mutation run', () => {
   // probe sees: only that each is refused.
   it(
     'refuses a program that is not Node: one that reads a proxy, over http and https, and git',
-    { timeout: PROGRAM_LIMIT_MS * 2 },
+    STARTS_A_PROGRAM,
     async () => {
       const curlTo = (scheme) =>
         printedBy('curl', [
@@ -184,29 +187,33 @@ describe('the network guard of a mutation run', () => {
     }
   });
 
-  it('lets a host on this computer answer, Node and a program that is not', async () => {
-    const server = http.createServer((_, response) => response.end('here'));
-    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-    try {
-      const { port } = server.address();
-      const answer = await fetch(`http://127.0.0.1:${String(port)}/`);
-      expect(await answer.text()).toBe('here');
-      expect(await outcomeOf(() => net.connect(port, 'localhost'))).toBe('connected');
-      // A socket given no host connects to this computer.
-      expect(await outcomeOf(() => net.connect(port))).toBe('connected');
-      const curl = await printedBy('curl', [
-        '-sS',
-        '--max-time',
-        String(CURL_MAX_SECONDS),
-        `http://127.0.0.1:${String(port)}/`,
-      ]);
-      expect({ code: curl.code, printed: curl.printed }, `${String(curl.ms)} ms`).toEqual({
-        code: 0,
-        printed: 'here',
-      });
-    } finally {
-      server.closeAllConnections();
-      await new Promise((resolve) => server.close(resolve));
-    }
-  });
+  it(
+    'lets a host on this computer answer, Node and a program that is not',
+    STARTS_A_PROGRAM,
+    async () => {
+      const server = http.createServer((_, response) => response.end('here'));
+      await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+      try {
+        const { port } = server.address();
+        const answer = await fetch(`http://127.0.0.1:${String(port)}/`);
+        expect(await answer.text()).toBe('here');
+        expect(await outcomeOf(() => net.connect(port, 'localhost'))).toBe('connected');
+        // A socket given no host connects to this computer.
+        expect(await outcomeOf(() => net.connect(port))).toBe('connected');
+        const curl = await printedBy('curl', [
+          '-sS',
+          '--max-time',
+          String(CURL_MAX_SECONDS),
+          `http://127.0.0.1:${String(port)}/`,
+        ]);
+        expect({ code: curl.code, printed: curl.printed }, `${String(curl.ms)} ms`).toEqual({
+          code: 0,
+          printed: 'here',
+        });
+      } finally {
+        server.closeAllConnections();
+        await new Promise((resolve) => server.close(resolve));
+      }
+    },
+  );
 });

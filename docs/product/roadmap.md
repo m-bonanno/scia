@@ -184,4 +184,4 @@ After `v1.0.0` too, not ordered: live streams (#121), streams that change partwa
 
 ## Specs in quarantine
 
-Held by no gate until their issue is fixed ([ADR 0019](../adr/0019-specs-in-quarantine.md), #195). The two put there by #195 are back in the gates (#43, #162), and so is the network guard's spec, `scripts/testing/net-guard.int.test.mjs`, in quarantine from 30 November 2026 (#430) until #402: its probe's programs, run one after the other, passed a case's five seconds on CI's Windows runner. None is in quarantine now.
+Held by no gate until their issue is fixed ([ADR 0019](../adr/0019-specs-in-quarantine.md), #195). The two put there by #195 are back in the gates (#43, #162), and so is the network guard's spec, `scripts/testing/net-guard.int.test.mjs`, in quarantine from 30 November 2026 (#430) until #402: on CI's Windows runner its probe's programs, run one after the other, passed a case's five seconds, and the probe ended curl before curl's own limit did. None is in quarantine now.
