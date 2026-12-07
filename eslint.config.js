@@ -21,7 +21,10 @@ const RAW_COLOUR =
   'A raw colour: use a token of src/themes.css, named for Tailwind in src/styles.css (apps/renderer/CLAUDE.md, "Tokens, never raw colours"). An id or an issue number spelled in hex digits (`#add`, `#138`) reads as one too.';
 
 // A class or a value stands alone in its text when no letter, digit or `-` touches it: Tailwind's
-// `_` (its space inside an arbitrary value) and `!` (its important mark) do not.
+// `_` (its space inside an arbitrary value) and `!` (its important mark) do not. Nor does `/`, so a
+// path such as `/icons/fill-white.svg` reads as a palette class: the trade kept for a rule that
+// reads text, as the hex digits of an id are (#400). A named colour (`white` in a style, `bg-[red]`)
+// is left to the review: a word of the copy would be flagged with it.
 const ALONE_BEFORE = String.raw`(?<![\da-z-])`;
 const ALONE_AFTER = String.raw`(?![\da-z-])`;
 
@@ -32,7 +35,9 @@ const RENDERER_SYNTAX = [
   ),
   ...inText(String.raw`/\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\(/`, RAW_COLOUR),
   // Tailwind's own palette, each utility of the Tailwind this repository installs (4.3.5) that takes
-  // one, its masks among them: a class the page's tokens did not name.
+  // one, its masks among them: a class the page's tokens did not name. Listed by hand: Tailwind
+  // gives its class list only through an untyped API of a package no package.json declares, so a
+  // bump of Tailwind reads its new utilities here (#400).
   ...inText(
     `/${ALONE_BEFORE}(?:bg|text|border(?:-(?:[xytrblse]|bs|be))?|outline|ring(?:-offset)?|inset-ring|shadow|inset-shadow|text-shadow|drop-shadow|fill|stroke|from|via|to|decoration|accent|caret|divide|placeholder|scrollbar-(?:thumb|track)|mask-(?:[trblxy]|linear|radial|conic)-(?:from|to))-(?:white|black|(?:slate|gray|zinc|neutral|stone|mauve|olive|mist|taupe|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\\d{2,3})${ALONE_AFTER}/`,
     RAW_COLOUR,
@@ -52,7 +57,8 @@ const SEPARATOR =
   'A hard-coded `\\` separator: build the path with `path.join`, since CI runs every spec on Linux and on Windows (docs/development/testing.md, "Writing a spec").';
 
 // A path built with `\`: beside a template's `${…}`, beside a `+`, or given to `join` and `split`.
-// A Windows path that is a value, such as a setting's folder, is left alone.
+// A Windows path that is a value, such as a setting's folder, is left alone. A `RegExp` built in a
+// template (`${x}\\d+`) is flagged too: its escape reads as a separator (#400).
 const SPEC_SYNTAX = [
   { selector: String.raw`TemplateElement[tail=false][value.cooked=/\\$/]`, message: SEPARATOR },
   {
@@ -73,7 +79,9 @@ const SPEC_SYNTAX = [
   },
 ];
 
-// `join(tmpdir(), 'scia')`: a name known in advance, which `mkdtemp`'s own prefix is not.
+// `join(tmpdir(), 'scia')`: a name known in advance, which `mkdtemp`'s own prefix is not. A prefix
+// built apart from its `mkdtemp` is flagged too; `${tmpdir()}/scia` and a name held in a constant
+// are left to the review (#400).
 const FIXED_TEMP_FOLDER = [
   {
     selector: [

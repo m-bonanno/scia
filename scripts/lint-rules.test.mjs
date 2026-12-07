@@ -196,6 +196,12 @@ describe('raw colours in the renderer (apps/renderer/CLAUDE.md)', () => {
     expect(await flagsOf(COMPONENT, asText('(#138)'))).toEqual([RAW_COLOUR]);
   });
 
+  it('flags a path whose name reads as a palette class, and leaves a named colour to the review (#400)', async () => {
+    expect(await flagsOf(COMPONENT, asText('/icons/fill-white.svg'))).toEqual([RAW_COLOUR]);
+    expect(await flagsOf(COMPONENT, 'export const s = { color: "white" };')).toEqual([]);
+    expect(await flagsOf(COMPONENT, asText('bg-[red]'))).toEqual([]);
+  });
+
   it.each([
     ['bg-surface text-muted-foreground'],
     ['text-accent-foreground outline-ring'],
@@ -265,6 +271,7 @@ describe('a hard-coded `\\` separator in a spec (docs/development/testing.md)', 
     ["export const p = (name: string) => 'C:\\\\' + name;"],
     ["export const p = (parts: string[]) => parts.join('\\\\');"],
     ["export const p = (key: string) => key.split('\\\\');"],
+    ['export const r = (x: string) => new RegExp(`${x}\\\\d+`);'],
   ])('flags %s', async (code) => {
     expect(await flagsOf(ENGINE_SPEC, code)).toEqual([SEPARATOR]);
   });
@@ -503,6 +510,18 @@ describe('a folder of a fixed name in the system’s temporary folder (#371)', (
       "import { tmpdir } from 'node:os';\nimport { join } from 'node:path';\nexport const f = (id: string) => join(tmpdir(), `scia-${id}`);";
 
     expect(await flagsOf(ENGINE, code)).toEqual([]);
+  });
+
+  it('flags a prefix built apart from its mkdtemp, and leaves a name in a constant to the review (#400)', async () => {
+    const apart =
+      "import { mkdtempSync } from 'node:fs';\nimport { tmpdir } from 'node:os';\nimport { join } from 'node:path';\nconst prefix = join(tmpdir(), 'scia-');\nexport const f = mkdtempSync(prefix);";
+    const held =
+      "import { tmpdir } from 'node:os';\nimport { join } from 'node:path';\nconst NAME = 'scia';\nexport const f = join(tmpdir(), NAME);";
+    const templated = "import { tmpdir } from 'node:os';\nexport const f = `${tmpdir()}/scia`;";
+
+    expect(await flagsOf(ENGINE, apart)).toEqual([TEMP_FOLDER]);
+    expect(await flagsOf(ENGINE, held)).toEqual([]);
+    expect(await flagsOf(ENGINE, templated)).toEqual([]);
   });
 });
 
