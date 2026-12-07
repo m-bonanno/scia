@@ -35,6 +35,8 @@ const REASONS = {
   'pr-review':
     'the owner approves a pull request by their own hand (#76); the team posts its reviews as comments.',
   'owner-close': "closing or reopening a pull request is the owner's call.",
+  folder:
+    'the guard cannot tell which folder this cd, pushd or popd leaves the shell in: cd <folder>, pushd <folder>, pushd and popd bare or with +N or -N, it follows.',
   'body-file':
     'write the body to .claude/pr-bodies/<branch>.md and pass --body-file (git-flow.md, "A pull request").',
   'issue-assignee':
@@ -513,24 +515,25 @@ function scriptOf(name, args, cwd) {
 }
 
 // The folder stack of pushd and popd as bash keeps it, the current folder first (`help pushd`):
-// `-n` changes the stack and not the folder, `+N` and `-N` count from its top and from its end. A
-// change bash refuses, such as a bare popd with one folder, leaves it as it was.
+// a bare pushd swaps the top two, `pushd <folder>` adds one, `+N` and `-N` count from the top and
+// from the end; a bare popd takes the top off. Undefined for any other form (`-n`, two folders, a
+// folder given to popd), which the guard does not follow. A count out of the stack, which bash
+// refuses, leaves it as it was, as slice and filter do.
 function moveDirs(dirs, name, args, resolve) {
-  const keep = args.includes('-n');
-  const [arg] = args.filter((word) => word !== '-n');
+  if (args.length > 1) return undefined;
+  const [arg] = args;
   const count = /^[+-]\d+$/.test(arg ?? '') ? Number(arg.slice(1)) : undefined;
   const at =
     count === undefined ? undefined : arg.startsWith('+') ? count : dirs.length - 1 - count;
-  if (at !== undefined && (at < 0 || at >= dirs.length)) return dirs;
+  if (arg !== undefined && at === undefined && (name === 'popd' || /^[-+]/.test(arg)))
+    return undefined;
   if (name === 'pushd') {
     if (at !== undefined) return [...dirs.slice(at), ...dirs.slice(0, at)];
     if (arg === undefined) return dirs.length < 2 ? dirs : [dirs[1], dirs[0], ...dirs.slice(2)];
-    const to = resolve(dirs[0], arg);
-    return keep ? [dirs[0], to, ...dirs.slice(1)] : [to, ...dirs];
+    return [resolve(dirs[0], arg), ...dirs];
   }
-  const gone = at ?? (keep ? 1 : 0);
-  if (dirs.length < 2 || (keep && gone === 0) || gone >= dirs.length) return dirs;
-  return dirs.filter((_, index) => index !== gone);
+  if (dirs.length < 2) return dirs;
+  return dirs.filter((_, index) => index !== (at ?? 0));
 }
 
 function analyze(command, cwd, state) {
@@ -544,8 +547,13 @@ function analyze(command, cwd, state) {
     if (start === -1) continue;
     const [first, ...args] = words.slice(start);
     const name = path.basename(first).replace(/\.exe$/i, '');
-    if (name === 'cd') dirs = [resolveIn(cwd, args[0] ?? '~'), ...dirs.slice(1)];
-    if (name === 'pushd' || name === 'popd') dirs = moveDirs(dirs, name, args, resolveIn);
+    if (name === 'cd' && args[0] === '-') state.ask('folder');
+    else if (name === 'cd') dirs = [resolveIn(cwd, args[0] ?? '~'), ...dirs.slice(1)];
+    if (name === 'pushd' || name === 'popd') {
+      const moved = moveDirs(dirs, name, args, resolveIn);
+      if (moved === undefined) state.ask('folder');
+      else dirs = moved;
+    }
     [cwd] = dirs;
     if (name === 'export' && args.includes('HUSKY=0')) state.deny('no-verify');
     if (name === 'eval') analyze(args.join(' '), cwd, state);

@@ -834,19 +834,31 @@ describe('the roads of #392', () => {
     expectDeny('protected-branch', 'popd && git commit -m x', { cwd: DEV });
   });
 
-  it("reads pushd's and popd's own options as bash does", () => {
+  it("reads pushd's and popd's counts as bash does, and asks for any other form", () => {
     const work = `'${WORK}'`;
-    expectDeny('protected-update', `pushd -n ${work}; git reset --hard HEAD~1`, { cwd: DEV });
-    expectAllow(`pushd -n ${work}; pushd +1; git commit -m x`, { cwd: DEV });
+    const other = `'${path.resolve('/other')}'`;
     expectDeny('protected-update', `pushd ${work}; pushd +1; git reset --hard HEAD~1`, {
       cwd: DEV,
     });
     expectAllow(`pushd ${work}; pushd +1; pushd -0; git commit -m x`, { cwd: DEV });
     expectDeny('protected-branch', `pushd ${work}; pushd +5; popd; git commit -m x`, { cwd: DEV });
-    expectAllow(`pushd ${work}; popd -n; git commit -m x`, { cwd: DEV });
     expectDeny('protected-branch', `pushd ${work}; popd +0; git commit -m x`, { cwd: DEV });
     expectAllow(`pushd ${work}; popd +1; git commit -m x`, { cwd: DEV });
     expectDeny('protected-branch', `pushd ${work}; popd -1; git commit -m x`, { cwd: DEV });
+    expectDeny('protected-branch', `pushd ${work}; cd ${other}; popd; git commit -m x`, {
+      cwd: DEV,
+    });
+    expectAllow(`pushd ${other}; pushd ${work}; pushd; pushd; git commit -m x`, { cwd: DEV });
+    expectAllow(`pushd ${work}; pushd ${other}; pushd; popd; popd; git status`, { cwd: DEV });
+    for (const command of [
+      `pushd -n ${work}`,
+      `pushd ${work} ${other}`,
+      `pushd ${work}; popd ${work}`,
+      'popd -n',
+      'cd -',
+    ]) {
+      expectAsk('folder', `${command}; git status`, { cwd: DEV });
+    }
   });
 
   it('refuses --no-verify written as any prefix git takes for it', () => {
