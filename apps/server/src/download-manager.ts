@@ -832,6 +832,13 @@ export class DownloadManager {
       record.status = DownloadStatus.Paused;
       this.#changed();
     } else {
+      // A list's pause is stopping it, and a resume queued it meanwhile: the stop keeps that queue
+      // (#462), so this pause says Paused itself. Any other run being stopped still says it runs,
+      // so that no resume starts a second run beside it.
+      if (running.intent === StopIntent.Pause && record.status === DownloadStatus.Queued) {
+        record.status = DownloadStatus.Paused;
+        this.#changed();
+      }
       await this.#stop(running, StopIntent.Pause);
     }
     return this.#view(record);
@@ -2007,7 +2014,9 @@ export class DownloadManager {
   #settle(record: DownloadRecord, running: Running, error: unknown): void {
     if (running.intent === StopIntent.Remove) return;
     if (running.intent === StopIntent.Pause) {
-      record.status = DownloadStatus.Paused;
+      // A list's pause says Paused before its runs stop, and a resume may come meanwhile: the
+      // download it queued again stays queued (#462).
+      if (record.status !== DownloadStatus.Queued) record.status = DownloadStatus.Paused;
     } else if (running.intent === StopIntent.Shutdown) {
       record.status = DownloadStatus.Queued;
     } else {
