@@ -248,7 +248,14 @@ describe('DownloadManager and a picture and a sound offered apart (docs/adr/0021
     }));
     let downloads = await open({ pageReader });
     const [added] = downloads.add({ urls: [site.url] });
-    await until(() => downloads.find(added!.id).downloadedBytes > 256 * 1024);
+    // Every segment of the picture holds bytes when the pause comes: one that held none would be
+    // asked again from where it began, as it should be, and the spec reads no range twice.
+    await until(() => {
+      const ofPicture = downloads
+        .find(added!.id)
+        .segments.filter(({ start }) => start < pictureBytes.byteLength);
+      return ofPicture.length > 1 && ofPicture.every(({ downloaded }) => downloaded > 0);
+    });
     await downloads.pause(added!.id);
     await until(() => statusOf(downloads, added!.id) === DownloadStatus.Paused);
     const kept = downloads.find(added!.id).downloadedBytes;
