@@ -89,7 +89,7 @@ const isRoad = (identifier) =>
   (identifier.parent.type === 'CallExpression' && identifier.parent.arguments.includes(identifier));
 
 // `Promise.race([x, new Promise(…)])`, `Promise.race([x, sleep(1000, -1)])`: the timer's half of a
-// race bounds the other half.
+// race bounds the other half. A race of sleeps alone passes with it, left to the review.
 const inRace = (node) =>
   node.parent.type === 'ArrayExpression' &&
   node.parent.parent.type === 'CallExpression' &&
