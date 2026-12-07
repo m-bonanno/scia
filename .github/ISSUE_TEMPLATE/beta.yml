@@ -10,7 +10,7 @@ body:
 
         **Do not paste private links or links with tokens** (personal download addresses, debrid service keys): name the kind of site or service instead.
 
-        **On Windows, your report can tick a line of [the gate of v1.0.0](https://github.com/m-bonanno/scia/blob/develop/docs/product/roadmap.md#the-gate-of-v100) by itself**: nobody in the team has a Windows computer. For that it needs a screenshot that shows what the line asks for, Scia's version and Windows' version.
+        **On Windows, your report can tick a line of [the gate of v1.0.0](https://github.com/m-bonanno/scia/blob/develop/docs/product/roadmap.md#the-gate-of-v100) by itself**: nobody in the team has a Windows computer. For that it needs a screenshot that shows what the line asks for, Scia's version and Windows' version. What a screenshot cannot show — a shutdown during a download, a click on a notification, an install over a previous version — you describe in "What you saw", with a screenshot of Scia's state after it that still shows Scia's version and Windows' version.
   - type: input
     id: version
     attributes:
@@ -69,4 +69,10 @@ body:
     id: screenshot
     attributes:
       label: Screenshot
-      description: Drop a screenshot here of what you tried — the window, the tray, the notification, the installer. On Windows a report needs one, showing what the line asks for, to tick a line of the gate. Check it shows nothing private.
+      description: Drop a screenshot here of what you tried — the window, the tray, the notification, the installer. On Windows a report needs one, showing what the line asks for, to tick a line of the gate; for what a screenshot cannot show, one of Scia's state after it. Check it shows nothing private.
+  - type: textarea
+    id: update-log
+    attributes:
+      label: The update's lines of the log
+      description: Only when you installed a stable over the previous one. Paste the lines that hold `update_` from `logs/main.log` — on Windows in `%APPDATA%\Scia`, on Linux in `~/.config/Scia`. Check they show nothing private.
+      render: text
