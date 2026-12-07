@@ -2,6 +2,7 @@
 name: refine-ticket
 description: Refine a development ticket — or brainstorm a raw idea — into a validated, self-contained REQUIREMENTS document — the "what", verified against the codebase. Invoke manually only.
 license: MIT
+disable-model-invocation: true
 metadata:
   version: "1.24"
 ---
