@@ -1491,7 +1491,11 @@ describe('DownloadManager', () => {
 
       const paused = downloads.pauseMany(['running', 'other']);
       downloads.resumeMany(['running', 'other']);
+      // Read before and after, while a run is on: the page hears the pause when it is said.
+      const before = downloads.nextChange(-1);
       const again = downloads.pause('running');
+      const after = downloads.nextChange(-1);
+      expect(await after).toBeGreaterThan(await before);
       await Promise.all([paused, again]);
 
       expect((await again).status).toBe(DownloadStatus.Paused);

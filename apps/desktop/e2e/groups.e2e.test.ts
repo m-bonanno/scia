@@ -35,8 +35,10 @@ async function untilAllCompleted(page: Page, limitMs: number): Promise<void> {
       downloads.length > 0 &&
       downloads.every((download) => download.status === DownloadStatus.Completed)
     );
-  }, limitMs).catch(() => {
-    throw new Error(`Not every download completed in ${String(limitMs)} ms:\n${seen.join('\n')}`);
+  }, limitMs).catch((error: unknown) => {
+    throw new Error(`Not every download completed in ${String(limitMs)} ms:\n${seen.join('\n')}`, {
+      cause: error,
+    });
   });
 }
 
