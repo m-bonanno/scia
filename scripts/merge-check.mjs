@@ -15,12 +15,22 @@ function gitIn(cwd) {
 // The branch's own change, without the lines of develop around it: an entry appended next to
 // develop's own appended entry keeps its id, where three lines of context would change it.
 function ownChangeId(git, range, file) {
-  const diff = git(['diff', '--no-ext-diff', '--no-color', '-U0', ...range, '--', file]);
+  const diff = git([
+    'diff',
+    '--no-ext-diff',
+    '--no-color',
+    '-U0',
+    ...range,
+    '--',
+    `:(literal)${file}`,
+  ]);
   return git(['patch-id', '--stable'], diff).split(' ')[0] ?? '';
 }
 
 // The files whose own change the merge changed: where a line can be left twice, or put back. Beyond
-// develop, a merge git makes by itself changes only files the branch changed.
+// develop, a merge git makes by itself changes only files the branch changed, or the name develop
+// gave one of them: such a file is named under the branch's name, its own diff gone, and the read
+// shows it deleted, not where the branch's lines went.
 function filesChanged(git, before, after) {
   const files = git(['diff', '--no-ext-diff', '--name-only', '-z', ...before])
     .split('\0')
