@@ -2,7 +2,7 @@
 
 Vendored from [eai-org/agent-toolkit](https://github.com/eai-org/agent-toolkit) at commit `d0e27a01cb9d9b383f29a65546d1015c038a995c` (27 November 2026), MIT: [`LICENSE`](./LICENSE). `grill-me` is Matt Pocock's, MIT, edited by the toolkit: [`grill-me/LICENSE-grill-me`](./grill-me/LICENSE-grill-me). Why they are here and where the phase sits in the flow: [`review-flow.md`](../../docs/development/review-flow.md), "Before the code: the plan phase" (the owner, 27 November 2026, #413).
 
-Each `SKILL.md` is the toolkit's text, unchanged, under a block `## In Scia` placed right after its title. Prettier leaves the vendored folders alone, so that an update diffs cleanly: the `## In Scia` blocks are kept in Prettier's style by hand. That block, and the rules below, win over the toolkit's text wherever the two differ, and `CLAUDE.md` and its sub-files win over both. A skill is a prompt that runs with the session's permissions: it is updated only by a PR that names the new commit, reads the new text in full, and keeps each `## In Scia` block.
+Each `SKILL.md` is the toolkit's text, unchanged but for the one frontmatter line "What loads into every session" names (below), under a block `## In Scia` placed right after its title. Prettier leaves the vendored folders alone, so that an update diffs cleanly: the `## In Scia` blocks are kept in Prettier's style by hand. That block, and the rules below, win over the toolkit's text wherever the two differ, and `CLAUDE.md` and its sub-files win over both. A skill is a prompt that runs with the session's permissions: it is updated only by a PR that names the new commit, reads the new text in full, and keeps each `## In Scia` block and that frontmatter line.
 
 ## In Scia: rules for every skill here
 
