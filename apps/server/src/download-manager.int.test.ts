@@ -1481,6 +1481,26 @@ describe('DownloadManager', () => {
       });
     });
 
+    it('pauses one resumed while its pause still stops it, when it is paused again before that pause has ended (#462)', async () => {
+      const [running, other] = await Promise.all([host(UNFINISHED), host(UNFINISHED)]);
+      const downloads = await openWithGroup([
+        { id: 'running', url: running.url },
+        { id: 'other', url: other.url },
+      ]);
+      await until(() => downloads.find('running').downloadedBytes > 0);
+
+      const paused = downloads.pauseMany(['running', 'other']);
+      downloads.resumeMany(['running', 'other']);
+      const again = downloads.pause('running');
+      await Promise.all([paused, again]);
+
+      expect((await again).status).toBe(DownloadStatus.Paused);
+      expect(statusesOf(downloads)).toEqual({
+        running: DownloadStatus.Paused,
+        other: DownloadStatus.Downloading,
+      });
+    });
+
     it('resumes the paused ones and retries the failed ones, each passing over the other', async () => {
       const [one, two] = await Promise.all([host(UNFINISHED), host(UNFINISHED)]);
       const gone = await host({ status: 404 });

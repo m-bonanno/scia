@@ -832,6 +832,12 @@ export class DownloadManager {
       record.status = DownloadStatus.Paused;
       this.#changed();
     } else {
+      // A list's pause is stopping it, and a resume queued it meanwhile: the stop keeps that queue
+      // (#462), so this pause says Paused itself.
+      if (running.intent === StopIntent.Pause) {
+        record.status = DownloadStatus.Paused;
+        this.#changed();
+      }
       await this.#stop(running, StopIntent.Pause);
     }
     return this.#view(record);
