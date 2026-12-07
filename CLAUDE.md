@@ -92,7 +92,7 @@ Full detail: [`docs/development/git-flow.md`](./docs/development/git-flow.md).
 - **Never commit or push to `main` or `develop`.** The husky `pre-commit`/`pre-push` hooks refuse it.
 - **Conventional commits**, lower-case subject (commitlint), on commits **and** PR titles.
 - **A work branch is squash-merged** into `develop`. `develop` → `main`, and `main` back into `develop` after it, are **merge commits**.
-- **`Closes #N`** in every PR body but those two, written from [`.github/PULL_REQUEST_TEMPLATE.md`](./.github/PULL_REQUEST_TEMPLATE.md) to `.claude/pr-bodies/<branch>.md`; `npm run pr:open -- "<title>"` opens the PR with it, labelled and assigned.
+- **`Closes #N`** in every PR body but those two, written from [`.github/PULL_REQUEST_TEMPLATE.md`](./.github/PULL_REQUEST_TEMPLATE.md) to `.claude/pr-bodies/<branch>.md`; for a work branch's PR, `npm run pr:open -- "<title>"` opens it with that body, labelled and assigned.
 - **No AI attribution — ever.** No "Generated with Claude Code", no `Co-Authored-By: Claude`, no AI mention in commits, PR bodies, code or docs.
 
 ## The team — review and merge

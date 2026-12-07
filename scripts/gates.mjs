@@ -142,23 +142,37 @@ function reportIn(file) {
   }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const root = fileURLToPath(new URL('..', import.meta.url));
-  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+// A run of the gates, with what it reads and starts handed in, so that a spec can hold it.
+export async function main({
+  root,
+  env = process.env,
+  git,
+  run = () => runGates(npmRun),
+  now = () => performance.now(),
+  readReport = reportIn,
+  remove = (file) => rmSync(file, { force: true }),
+  publishLine = publish,
+}) {
   const { head, mergedAs } = commitOf({
     tested: git('rev-parse', '--short', 'HEAD'),
-    prHead: process.env.SCIA_GATES_HEAD,
+    prHead: env.SCIA_GATES_HEAD,
   });
   const dirty = git('status', '--porcelain') !== '';
   const reportFile = path.join(root, TEST_REPORT);
   // A report left by an earlier run would give this run its counts.
-  rmSync(reportFile, { force: true });
-  const startedAt = performance.now();
-  const outcome = await runGates(npmRun);
-  const seconds = Math.round((performance.now() - startedAt) / 1000);
-  const report = reportIn(reportFile);
+  remove(reportFile);
+  const startedAt = now();
+  const outcome = await run();
+  const seconds = Math.round((now() - startedAt) / 1000);
+  const report = readReport(reportFile);
   const counts = report && testCountsOf(report, root);
-  const workers = process.env.SCIA_TEST_WORKERS;
-  publish(gatesLineOf({ outcome, head, mergedAs, dirty, workers, seconds, counts }));
-  process.exitCode = outcome.ok ? 0 : 1;
+  const workers = env.SCIA_TEST_WORKERS;
+  publishLine(gatesLineOf({ outcome, head, mergedAs, dirty, workers, seconds, counts }));
+  return outcome.ok ? 0 : 1;
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+  process.exitCode = await main({ root, git });
 }

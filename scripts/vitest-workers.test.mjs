@@ -39,4 +39,18 @@ describe('the Vitest configurations', () => {
       expect((await testConfigOf(file))?.maxWorkers, file).toBe(2);
     }
   });
+
+  it('list the Electron projects only when SCIA_E2E asks for them: a bare run starts no app (#218)', async () => {
+    const names = async () =>
+      ((await testConfigOf('vitest.config.ts'))?.projects ?? [])
+        .filter((project) => typeof project === 'object')
+        .map((project) => project.test?.name);
+
+    vi.stubEnv('SCIA_E2E', '');
+    expect(await names()).not.toEqual(expect.arrayContaining(['e2e']));
+    expect(await names()).not.toEqual(expect.arrayContaining(['smoke']));
+
+    vi.stubEnv('SCIA_E2E', '1');
+    expect(await names()).toEqual(expect.arrayContaining(['e2e', 'smoke']));
+  });
 });
