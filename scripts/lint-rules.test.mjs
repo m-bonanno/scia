@@ -196,6 +196,12 @@ describe('raw colours in the renderer (apps/renderer/CLAUDE.md)', () => {
     expect(await flagsOf(COMPONENT, asText('(#138)'))).toEqual([RAW_COLOUR]);
   });
 
+  it('flags a path whose name reads as a palette class, and leaves a named colour to the review (#400)', async () => {
+    expect(await flagsOf(COMPONENT, asText('/icons/fill-white.svg'))).toEqual([RAW_COLOUR]);
+    expect(await flagsOf(COMPONENT, 'export const s = { color: "white" };')).toEqual([]);
+    expect(await flagsOf(COMPONENT, asText('bg-[red]'))).toEqual([]);
+  });
+
   it.each([
     ['bg-surface text-muted-foreground'],
     ['text-accent-foreground outline-ring'],
@@ -265,6 +271,7 @@ describe('a hard-coded `\\` separator in a spec (docs/development/testing.md)', 
     ["export const p = (name: string) => 'C:\\\\' + name;"],
     ["export const p = (parts: string[]) => parts.join('\\\\');"],
     ["export const p = (key: string) => key.split('\\\\');"],
+    ['export const r = (x: string) => new RegExp(`${x}\\\\d+`);'],
   ])('flags %s', async (code) => {
     expect(await flagsOf(ENGINE_SPEC, code)).toEqual([SEPARATOR]);
   });
@@ -322,6 +329,68 @@ describe('a fixed sleep in a spec (docs/development/testing.md)', () => {
     ["import * as timers from 'node:timers/promises';\nexport const pause = timers.setTimeout;"],
   ])('flags %s', async (code) => {
     expect(await flagsOf(ENGINE_SPEC, code)).toEqual([SLEEP]);
+  });
+
+  it.each([
+    ['await new Promise((resolve) => globalThis.setTimeout(resolve, 50));'],
+    [
+      "import * as timers from 'node:timers';\nawait new Promise((resolve) => timers['setTimeout'](resolve, 50));",
+    ],
+    [
+      'await new Promise<void>((resolve) => setTimeout((done: () => void) => done(), 50, resolve));',
+    ],
+    [
+      'await new Promise<void>((resolve) => {\n  setTimeout(() => {\n    [1].forEach(() => resolve());\n  }, 50);\n});',
+    ],
+    ["import { promisify } from 'node:util';\nexport const sleep = promisify(setTimeout);"],
+    ["import * as timers from 'node:timers/promises';\nawait timers['setTimeout'](50);"],
+    ["import { 'setTimeout' as pause } from 'node:timers/promises';\nawait pause(50);"],
+    ["import util from 'node:util';\nexport const sleep = util.promisify(setTimeout);"],
+  ])('flags a sleep #400 found the rule blind to: %s', async (code) => {
+    expect(await flagsOf(ENGINE_SPEC, code)).toEqual([SLEEP]);
+  });
+
+  it.each([
+    [
+      'declare const read: Promise<void>;\nexport const ended = new Promise<boolean>((resolve) => {\n  setTimeout(() => resolve(false), 50);\n  void read.then(() => resolve(true));\n});',
+    ],
+    [
+      'declare const x: Promise<number>;\nawait Promise.race([x, new Promise((resolve) => setTimeout(() => resolve(-1), 1000))]);',
+    ],
+    [
+      'declare const read: Promise<void>;\nexport const ended = new Promise<void>((resolve) => {\n  setTimeout(resolve, 50);\n  void read.then(resolve);\n});',
+    ],
+    [
+      "import { setTimeout as sleep } from 'node:timers/promises';\ndeclare const x: Promise<number>;\nawait Promise.race([x, sleep(1000, -1)]);",
+    ],
+  ])('leaves a deadline that resolves a value alone (#400): %s', async (code) => {
+    expect(await flagsOf(ENGINE_SPEC, code)).toEqual([]);
+  });
+
+  // These hold conditions of the rule's new roads, and pass against the rule before #400 too.
+  it.each([
+    [
+      'declare const act: () => Promise<void>;\nawait Promise.all([act(), new Promise((resolve) => setTimeout(resolve, 50))]);',
+    ],
+    [
+      'declare const rx: { race(all: unknown[]): Promise<unknown> };\nawait rx.race([new Promise((resolve) => setTimeout(resolve, 50))]);',
+    ],
+  ])('flags a sleep that is no race of Promise: %s', async (code) => {
+    expect(await flagsOf(ENGINE_SPEC, code)).toEqual([SLEEP]);
+  });
+
+  it.each([
+    [
+      "declare const child: { on(event: 'exit', listener: () => void): void };\nsetTimeout(() => {\n  void new Promise<void>((resolve) => {\n    child.on('exit', () => resolve());\n  });\n}, 50);",
+    ],
+    [
+      'declare const other: () => void;\nawait new Promise<void>((resolve) => setTimeout((done: () => void) => other(), 50, resolve));',
+    ],
+    [
+      "import { promisify } from 'node:util';\nimport { execFile } from 'node:child_process';\nexport const run = promisify(execFile);",
+    ],
+  ])("leaves alone what only looks like a timer's road: %s", async (code) => {
+    expect(await flagsOf(ENGINE_SPEC, code)).toEqual([]);
   });
 
   it('flags a page left to wait', async () => {
@@ -475,6 +544,18 @@ describe('a folder of a fixed name in the system’s temporary folder (#371)', (
       "import { tmpdir } from 'node:os';\nimport { join } from 'node:path';\nexport const f = (id: string) => join(tmpdir(), `scia-${id}`);";
 
     expect(await flagsOf(ENGINE, code)).toEqual([]);
+  });
+
+  it('flags a prefix built apart from its mkdtemp, and leaves a name in a constant to the review (#400)', async () => {
+    const apart =
+      "import { mkdtempSync } from 'node:fs';\nimport { tmpdir } from 'node:os';\nimport { join } from 'node:path';\nconst prefix = join(tmpdir(), 'scia-');\nexport const f = mkdtempSync(prefix);";
+    const held =
+      "import { tmpdir } from 'node:os';\nimport { join } from 'node:path';\nconst NAME = 'scia';\nexport const f = join(tmpdir(), NAME);";
+    const templated = "import { tmpdir } from 'node:os';\nexport const f = `${tmpdir()}/scia`;";
+
+    expect(await flagsOf(ENGINE, apart)).toEqual([TEMP_FOLDER]);
+    expect(await flagsOf(ENGINE, held)).toEqual([]);
+    expect(await flagsOf(ENGINE, templated)).toEqual([]);
   });
 });
 
