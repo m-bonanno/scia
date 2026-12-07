@@ -172,6 +172,21 @@ describe('checkMerge', () => {
     expect(checkMerge(repo)).toMatchObject({ outcome: 'changed', files: [accented] });
   });
 
+  it('reads a path git would take for pathspec magic, one that starts with a colon', () => {
+    const colon = ':odd.md';
+    git('checkout', '-q', 'develop');
+    write(colon, 'one\ntwo\nthree\nfour\nfive\n');
+    commit('a path with a colon');
+    git('checkout', '-q', '-B', 'feature', 'develop');
+    onBothSides(
+      () => edit(colon, 'two', 'TWO'),
+      () => write(colon, 'one\nTWO\nthree\nfour\nFIVE\n'),
+    );
+    expect(mergeDevelop()).toBe(true);
+
+    expect(checkMerge(repo)).toMatchObject({ outcome: 'changed', files: [colon] });
+  });
+
   it(`leaves ${GOTCHAS} to conflict, and sends the conflict resolved by hand to the tech lead`, () => {
     onBothSides(
       () => edit(GOTCHAS, '- → Second.\n', '- → Second.\n- → The branch’s own.\n'),
