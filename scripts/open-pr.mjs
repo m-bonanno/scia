@@ -83,29 +83,53 @@ export function checkTitle(title, root) {
   return { ok: run.status === 0, report: `${run.stdout}${run.stderr}`.trim() };
 }
 
-function refuse(reason) {
-  console.error(reason);
-  process.exit(1);
-}
-
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+// pr:open, with what it reads and starts handed in, so that a spec can hold it. It answers the
+// process's exit code.
+export function main({
+  argv,
+  root,
+  git,
+  gh,
+  check = checkTitle,
+  exists = existsSync,
+  error = console.error,
+}) {
   const { values, positionals } = parseArgs({
+    args: argv,
     allowPositionals: true,
     options: { label: { type: 'string', multiple: true } },
   });
-  if (positionals.length !== 1) refuse('Usage: npm run pr:open -- "<title>" [--label <name>]…');
+  if (positionals.length !== 1) {
+    error('Usage: npm run pr:open -- "<title>" [--label <name>]…');
+    return 1;
+  }
   const [title] = positionals;
-  const root = fileURLToPath(new URL('..', import.meta.url));
 
-  const verdict = checkTitle(title, root);
-  if (!verdict.ok) refuse(verdict.report);
+  const verdict = check(title, root);
+  if (!verdict.ok) {
+    error(verdict.report);
+    return 1;
+  }
 
-  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
   const bodyFile = bodyFileOf(root, git('branch', '--show-current'));
-  if (!existsSync(bodyFile)) refuse(`No body at ${bodyFile}: write it from the template first.`);
+  if (!exists(bodyFile)) {
+    error(`No body at ${bodyFile}: write it from the template first.`);
+    return 1;
+  }
 
   git('fetch', '--quiet', 'origin', BASE);
+  // Three dots: what the branch changed since it left develop, not what develop did since.
   const paths = git('diff', '--name-only', `origin/${BASE}...HEAD`).split('\n').filter(Boolean);
-  const labels = labelsOf({ title, paths, extra: values.label });
-  execFileSync('gh', createArgs({ title, bodyFile, labels }), { cwd: root, stdio: 'inherit' });
+  gh(createArgs({ title, bodyFile, labels: labelsOf({ title, paths, extra: values.label }) }));
+  return 0;
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  process.exitCode = main({
+    argv: process.argv.slice(2),
+    root,
+    git: (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim(),
+    gh: (args) => execFileSync('gh', args, { cwd: root, stdio: 'inherit' }),
+  });
 }
