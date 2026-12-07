@@ -2007,7 +2007,9 @@ export class DownloadManager {
   #settle(record: DownloadRecord, running: Running, error: unknown): void {
     if (running.intent === StopIntent.Remove) return;
     if (running.intent === StopIntent.Pause) {
-      record.status = DownloadStatus.Paused;
+      // A list's pause says Paused before its runs stop, and a resume may come meanwhile: the
+      // download it queued again stays queued (#462).
+      if (record.status !== DownloadStatus.Queued) record.status = DownloadStatus.Paused;
     } else if (running.intent === StopIntent.Shutdown) {
       record.status = DownloadStatus.Queued;
     } else {
