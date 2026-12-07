@@ -14,6 +14,12 @@ import { describe, expect, it } from 'vitest';
 const RESERVED = '192.0.2.1';
 const REFUSED = /^net-guard refused 192\.0\.2\.1$/;
 const NOT_REFUSED_WITHIN_MS = 2000;
+// curl ends itself after this long, with its own code: a code of ours would hide curl's.
+const CURL_MAX_SECONDS = 3;
+// A program not ended by itself by then is ended, and said with no code. Well past curl's own end:
+// on Windows a program can take seconds to start, and a refused connection to this computer is
+// tried again for about two seconds before it is refused (#402).
+const PROGRAM_LIMIT_MS = 10_000;
 
 function outcomeOf(open) {
   return new Promise((resolve) => {
@@ -41,18 +47,20 @@ function fetched(input) {
   );
 }
 
-// What a program prints, and its code, once it has ended; ended at the limit if it has not.
+// What a program prints, its code and how long it took, once it has ended; ended at the limit if it
+// has not.
 function printedBy(command, args) {
   return new Promise((resolve) => {
+    const began = performance.now();
     const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'] });
     let printed = '';
     for (const stream of [child.stdout, child.stderr]) {
       stream.setEncoding('utf8').on('data', (chunk) => (printed += chunk));
     }
-    const timer = setTimeout(() => child.kill(), NOT_REFUSED_WITHIN_MS * 2);
+    const timer = setTimeout(() => child.kill(), PROGRAM_LIMIT_MS);
     child.once('close', (code) => {
       clearTimeout(timer);
-      resolve({ code, printed: printed.trim() });
+      resolve({ code, printed: printed.trim(), ms: Math.round(performance.now() - began) });
     });
   });
 }
@@ -125,20 +133,42 @@ describe('the network guard of a mutation run', () => {
     });
   });
 
-  it('refuses a program that is not Node: one that reads a proxy, over http and https, and git', async () => {
-    const git = await printedBy('git', ['ls-remote', `http://${RESERVED}/scia.git`]);
+  // Side by side, and given room past the programs' own limit: one after the other, the three passed
+  // a case's five seconds on CI's Windows runner (#402). How long a refusal takes is not what the
+  // probe sees: only that each is refused.
+  it(
+    'refuses a program that is not Node: one that reads a proxy, over http and https, and git',
+    { timeout: PROGRAM_LIMIT_MS * 2 },
+    async () => {
+      const curlTo = (scheme) =>
+        printedBy('curl', [
+          '-sS',
+          '--max-time',
+          String(CURL_MAX_SECONDS),
+          `${scheme}://${RESERVED}/`,
+        ]);
+      const [git, ...curls] = await Promise.all([
+        printedBy('git', ['ls-remote', `http://${RESERVED}/scia.git`]),
+        curlTo('http'),
+        curlTo('https'),
+      ]);
 
-    // Code 7 is curl's "could not connect": to the proxy, which every curl names — the one of
-    // this computer by itself, Ubuntu's after the host it was asked for ("via 127.0.0.1").
-    for (const scheme of ['http', 'https']) {
-      const curl = await printedBy('curl', ['-sS', '--max-time', '3', `${scheme}://${RESERVED}/`]);
-      expect(
-        { scheme, code: curl.code, viaThisComputer: curl.printed.includes('127.0.0.1') },
-        curl.printed,
-      ).toEqual({ scheme, code: 7, viaThisComputer: true });
-    }
-    expect(git.printed, git.printed).toMatch(/transport 'http' not allowed/);
-  });
+      // Code 7 is curl's "could not connect": to the proxy, which every curl names — the one of
+      // this computer by itself, Ubuntu's after the host it was asked for ("via 127.0.0.1").
+      for (const [scheme, curl] of [
+        ['http', curls[0]],
+        ['https', curls[1]],
+      ]) {
+        expect(
+          { scheme, code: curl.code, viaThisComputer: curl.printed.includes('127.0.0.1') },
+          `${String(curl.ms)} ms: ${curl.printed}`,
+        ).toEqual({ scheme, code: 7, viaThisComputer: true });
+      }
+      expect(git.printed, `${String(git.ms)} ms: ${git.printed}`).toMatch(
+        /transport 'http' not allowed/,
+      );
+    },
+  );
 
   it('lets a pipe on this computer answer', async () => {
     const pipe =
@@ -167,10 +197,13 @@ describe('the network guard of a mutation run', () => {
       const curl = await printedBy('curl', [
         '-sS',
         '--max-time',
-        '3',
+        String(CURL_MAX_SECONDS),
         `http://127.0.0.1:${String(port)}/`,
       ]);
-      expect(curl).toEqual({ code: 0, printed: 'here' });
+      expect({ code: curl.code, printed: curl.printed }, `${String(curl.ms)} ms`).toEqual({
+        code: 0,
+        printed: 'here',
+      });
     } finally {
       server.closeAllConnections();
       await new Promise((resolve) => server.close(resolve));
