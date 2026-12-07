@@ -33,8 +33,8 @@ const isSpec = (file) =>
 
 const isLight = (file) => isSpec(file) || file.endsWith('.md') || under('docs/', '.claude/')(file);
 
-// The lockfile moves what the installer packs, so a chore of it is not light; it is not heavy,
-// since the owner's answer on #397 made heavy two files of the installer, and not it.
+// The lockfile can move what the installer packs, so a chore of it is not light; it is heavy when it
+// does (packedOf, the owner's answer on #407).
 const isRuntime = (file) =>
   !isLight(file) && (under('apps/', 'packages/')(file) || file === 'package-lock.json');
 
@@ -77,13 +77,37 @@ const PRODUCT = among(
   'README.md',
 );
 
+// What the installer packs is every package a workspace needs at run time: the lockfile marks the
+// ones only the tools need `dev` (or `devOptional`). A workspace's own entry has no node_modules/.
+const isPacked = (entry) => entry !== undefined && !entry.dev && !entry.devOptional;
+const NAME = /(?:^|\/)node_modules\/((?:@[^/]+\/)?[^/]+)$/;
+
+export function packedOf(base, head) {
+  const before = base.packages ?? {};
+  const after = head.packages ?? {};
+  const names = new Set();
+  for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    const name = NAME.exec(key)?.[1];
+    if (!name) continue;
+    const [was, is] = [before[key], after[key]];
+    if (!isPacked(was) && !isPacked(is)) continue;
+    if (JSON.stringify(was) !== JSON.stringify(is)) names.add(name);
+  }
+  return [...names].sort();
+}
+
 const isBreaking = (title) => /^\w+(\([^)]*\))?!:/.test(title);
 
 const pathsOf = (file) => [file.path, file.previous].filter(Boolean);
 
-function tierOf({ release, type, files }) {
+function tierOf({ release, type, files, packed }) {
   const paths = files.flatMap(pathsOf);
   if (release) return { tier: 'heavy', why: 'a release into main' };
+  if (packed.length > 0)
+    return {
+      tier: 'heavy',
+      why: `package-lock.json moves ${packed.join(', ')}, which the installer packs`,
+    };
   for (const { what, holds } of HEAVY) {
     const path = paths.find((file) => !isLight(file) && holds(file));
     if (path) return { tier: 'heavy', why: `${path} is ${what}` };
@@ -97,14 +121,14 @@ function tierOf({ release, type, files }) {
 // A role named twice keeps its first reason.
 const inOrder = (roles) => ROLES.flatMap((name) => roles.find(({ role }) => role === name) ?? []);
 
-export function reviewOf({ title, base, files, add = [] }) {
+export function reviewOf({ title, base, files, add = [], packed = [] }) {
   const unknown = add.filter((role) => !ROLES.includes(role));
   if (unknown.length > 0)
     throw new Error(`No role ${unknown.join(', ')}. The roles: ${ROLES.join(', ')}.`);
 
   const type = typeOf(title);
   const release = base === 'main';
-  const { tier, why } = tierOf({ release, type, files });
+  const { tier, why } = tierOf({ release, type, files, packed });
   const weighed = files.filter((file) => pathsOf(file).some((path) => !isLight(path)));
   const lines = weighed.reduce((sum, file) => sum + file.additions + file.deletions, 0);
   const weighedPaths = files.flatMap(pathsOf).filter((path) => !isLight(path));
@@ -162,7 +186,9 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     }).trim();
   try {
     // `gh pr view` takes a number, a URL or a branch; the REST path takes the number alone.
-    const pr = JSON.parse(gh('pr', 'view', ...positionals, '--json', 'number,title,baseRefName'));
+    const pr = JSON.parse(
+      gh('pr', 'view', ...positionals, '--json', 'number,title,baseRefName,baseRefOid,headRefOid'),
+    );
     // The REST listing, unlike `gh pr view --json files`, goes past a hundred files.
     const files = gh(
       'api',
@@ -174,7 +200,36 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
       .split('\n')
       .filter(Boolean)
       .map((line) => JSON.parse(line));
-    const review = reviewOf({ title: pr.title, base: pr.baseRefName, files, add: values.add });
+    // The lockfile as the PR's diff sees it: at the merge base, and at the head.
+    const lockAt = (ref) =>
+      JSON.parse(
+        gh(
+          'api',
+          '-H',
+          'Accept: application/vnd.github.raw',
+          `repos/{owner}/{repo}/contents/package-lock.json?ref=${ref}`,
+        ),
+      );
+    const packed = files.some(({ path }) => path === 'package-lock.json')
+      ? packedOf(
+          lockAt(
+            gh(
+              'api',
+              `repos/{owner}/{repo}/compare/${pr.baseRefOid}...${pr.headRefOid}`,
+              '--jq',
+              '.merge_base_commit.sha',
+            ),
+          ),
+          lockAt(pr.headRefOid),
+        )
+      : [];
+    const review = reviewOf({
+      title: pr.title,
+      base: pr.baseRefName,
+      files,
+      add: values.add,
+      packed,
+    });
     console.log(messageOf(review));
   } catch (error) {
     console.error(error.message);

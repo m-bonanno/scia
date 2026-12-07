@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { messageOf, reviewOf } from './review-roles.mjs';
+import { messageOf, packedOf, reviewOf } from './review-roles.mjs';
 
 const file = (path, lines = 1) => ({ path, additions: lines, deletions: 0 });
 const rolesOf = (review) => review.roles.map(({ role }) => role);
@@ -314,5 +314,71 @@ describe('messageOf', () => {
     expect(messageOf(reviewOf({ title: 'ci: x', files: [file('scripts/gates.mjs')] }))).toBe(
       'light: a ci that touches no runtime path.\n- tech-lead: always',
     );
+  });
+});
+
+const lock = (packages) => ({
+  lockfileVersion: 3,
+  packages: { '': { name: 'scia' }, ...packages },
+});
+
+describe('packedOf', () => {
+  it('names a package the lockfile moves that the installer packs', () => {
+    const base = lock({ 'node_modules/ws': { version: '8.18.0' } });
+    const head = lock({ 'node_modules/ws': { version: '8.18.1' } });
+
+    expect(packedOf(base, head)).toEqual(['ws']);
+  });
+
+  it('names a packed package added or taken away, nested ones by their own name', () => {
+    const base = lock({ 'node_modules/gone': { version: '1.0.0' } });
+    const head = lock({ 'node_modules/a/node_modules/@scope/new': { version: '2.0.0' } });
+
+    expect(packedOf(base, head)).toEqual(['@scope/new', 'gone']);
+  });
+
+  it('leaves out a package only the tools use, and the workspaces themselves', () => {
+    const base = lock({
+      'node_modules/vitest': { version: '4.0.0', dev: true },
+      'node_modules/fsevents': { version: '2.3.2', devOptional: true },
+      'apps/desktop': { version: '0.0.0' },
+    });
+    const head = lock({
+      'node_modules/vitest': { version: '4.0.1', dev: true },
+      'node_modules/fsevents': { version: '2.3.3', devOptional: true },
+      'apps/desktop': { version: '0.0.1' },
+    });
+
+    expect(packedOf(base, head)).toEqual([]);
+  });
+
+  it('names a package that leaves the tools for what is packed', () => {
+    const base = lock({ 'node_modules/ms': { version: '2.1.3', dev: true } });
+    const head = lock({ 'node_modules/ms': { version: '2.1.3' } });
+
+    expect(packedOf(base, head)).toEqual(['ms']);
+  });
+});
+
+describe('reviewOf, the lockfile', () => {
+  it('makes heavy a lockfile that moves what the installer packs, whatever the title', () => {
+    for (const title of ['fix: x', 'chore: x', 'ci: x', 'chore(deps): x']) {
+      const review = reviewOf({ title, files: [file('package-lock.json', 4)], packed: ['ws'] });
+
+      expect(review, title).toMatchObject({
+        tier: 'heavy',
+        why: 'package-lock.json moves ws, which the installer packs',
+      });
+    }
+  });
+
+  it('leaves standard a lockfile that moves only the tools', () => {
+    const review = reviewOf({
+      title: 'chore: x',
+      files: [file('package-lock.json', 4)],
+      packed: [],
+    });
+
+    expect(review.tier).toBe('standard');
   });
 });
