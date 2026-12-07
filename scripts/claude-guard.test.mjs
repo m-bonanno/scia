@@ -761,7 +761,7 @@ describe('the roads of #392', () => {
     for (const command of [
       'cd docs && npm run pr:open -- "chore: x"',
       'cd docs && node ../scripts/open-pr.mjs "chore: x"',
-      `node ${path.join(WORK, 'scripts', 'open-pr.mjs')} "chore: x"`,
+      `node '${path.join(WORK, 'scripts', 'open-pr.mjs')}' "chore: x"`,
       'npm run --silent pr:open -- "chore: x"',
       'npm --silent run pr:open -- "chore: x"',
       'yarn pr:open "chore: x"',
@@ -771,10 +771,12 @@ describe('the roads of #392', () => {
       expectDeny('attribution', command, { files: opened });
       expectAllow(command);
     }
-    expectDeny('attribution', `npm --prefix ${WORK} run pr:open -- "chore: x"`, {
-      cwd: DEV,
-      files: opened,
-    });
+    for (const option of ['--prefix', '-C', '--dir', '--cwd']) {
+      expectDeny('attribution', `npm ${option} '${WORK}' run pr:open -- "chore: x"`, {
+        cwd: DEV,
+        files: opened,
+      });
+    }
     expectAllow('npm --silent run gates');
     expectAllow('yarn gates');
   });
@@ -785,8 +787,12 @@ describe('the roads of #392', () => {
     expectDeny('pr-review', 'gh api -X POST repos/o/r/pulls/1/reviews -f event=APPROVE');
     expectDeny('pr-review', 'gh api repos/o/r/pulls/1/reviews -f event=APPROVE');
     expectDeny('pr-review', 'gh api -X POST repos/o/r/pulls/1/reviews/9/events -f event=APPROVE');
+    expectDeny('merge-head', 'gh api -X PUT repos/o/r/pulls/470/merge');
+    expectDeny('pr-review', 'gh api -X POST repos/o/r/pulls/470/reviews -f event=APPROVE');
     expectAllow('gh api repos/o/r/pulls/1/reviews');
     expectAllow('gh api repos/o/r/pulls/1/merge');
+    expectAllow('gh api -X PUT repos/o/r/pulls/1/merge/extra');
+    expectAllow('gh api -X POST repos/o/r/pulls/x/merge');
   });
 
   it("reads a gh api field's value as a message", () => {
@@ -808,6 +814,8 @@ describe('the roads of #392', () => {
       'sudo -E -u me git push origin develop',
       'nohup -- git push origin develop',
       'time -p git push origin develop',
+      'time -o out git push origin develop',
+      'exec -a name git push origin develop',
       'xargs -n 1 git push origin develop',
     ]) {
       expectDeny('protected-branch', command);
@@ -815,9 +823,13 @@ describe('the roads of #392', () => {
     expectAllow('env -i git status');
   });
 
-  it('follows pushd as cd', () => {
-    expectDeny('protected-branch', `pushd ${DEV} && git commit -m x`);
-    expectAllow(`pushd ${WORK} && git commit -m x`, { cwd: DEV });
+  it('follows pushd and popd as a stack of folders', () => {
+    expectDeny('protected-branch', `pushd '${DEV}' && git commit -m x`);
+    expectAllow(`pushd '${WORK}' && git commit -m x`, { cwd: DEV });
+    expectDeny('protected-branch', `pushd '${WORK}' && popd && git commit -m x`, { cwd: DEV });
+    expectDeny('protected-update', `pushd '${WORK}'; popd; git reset --hard HEAD~1`, { cwd: DEV });
+    expectDeny('protected-branch', `pushd '${WORK}' && pushd && git commit -m x`, { cwd: DEV });
+    expectAllow(`pushd '${WORK}' && pushd && pushd && git commit -m x`, { cwd: DEV });
   });
 
   it('refuses --no-verify written as any prefix git takes for it', () => {
@@ -849,6 +861,32 @@ describe('the roads of #392', () => {
     expectAllow('git commit --message -n');
     expectAllow('git commit -F -n');
     expectDeny('no-verify', 'git commit -m x -n');
+    expectDeny('no-verify', 'git commit -mfoo -n');
+    expectAllow('git commit -m x -- -n');
+  });
+
+  it('reads -S and -u as taking a value only attached to them', () => {
+    expectDeny('no-verify', 'git commit -S -n -m x');
+    expectDeny('no-verify', 'git commit -u -n -m x');
+    expectAllow('git commit -Sn -m x');
+    expectAllow('git commit -uno -m x');
+  });
+
+  it.each([
+    '--message',
+    '--file',
+    '--reuse-message',
+    '--reedit-message',
+    '--template',
+    '--author',
+    '--date',
+    '--cleanup',
+    '--fixup',
+    '--squash',
+    '--trailer',
+    '--pathspec-from-file',
+  ])('reads the word after %s as its value', (option) => {
+    expectAllow(`git commit ${option} -n`);
   });
 
   it('says how to go on when it refuses a tag, or a merge on develop', () => {

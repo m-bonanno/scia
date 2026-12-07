@@ -105,7 +105,9 @@ const GIT_WRITES_MESSAGE = new Set([
 const GIT_ON_PROTECTED = new Set(['am', 'cherry-pick', 'commit', 'rebase', 'revert']);
 const GIT_RUNS_HOOKS = new Set([...GIT_ON_PROTECTED, 'merge', 'pull', 'push']);
 // Short options of `git commit` that take a value: an `n` after one of them is part of that value.
-const COMMIT_SHORT_WITH_VALUE = new Set(['m', 'F', 'C', 'c', 't', 'u', 'S']);
+// The first take the next word when the option ends its own; -u and -S take only what is attached.
+const COMMIT_SHORT_WITH_VALUE = new Set(['m', 'F', 'C', 'c', 't']);
+const COMMIT_SHORT_ATTACHED = new Set(['u', 'S']);
 const COMMIT_LONG_WITH_VALUE = new Set([
   '--message',
   '--file',
@@ -361,6 +363,7 @@ function skipsHooks(rest) {
     const letters = arg.slice(1);
     for (const [at, letter] of [...letters].entries()) {
       if (letter === 'n') return true;
+      if (COMMIT_SHORT_ATTACHED.has(letter)) break;
       if (COMMIT_SHORT_WITH_VALUE.has(letter)) {
         // The value is the rest of the word, or the next word when the option ends it.
         if (at === letters.length - 1) i++;
@@ -511,6 +514,8 @@ function scriptOf(name, args, cwd) {
 
 function analyze(command, cwd, state) {
   const { segments, inner } = splitCommand(command.replace(HEREDOC, (...match) => match[4]));
+  // pushd's stack: popd goes back, a bare pushd swaps the top two folders.
+  const stack = [];
   for (const words of segments) {
     state.words.push(...words);
     const start = commandStart(words);
@@ -519,7 +524,15 @@ function analyze(command, cwd, state) {
     if (start === -1) continue;
     const [first, ...args] = words.slice(start);
     const name = path.basename(first).replace(/\.exe$/i, '');
-    if (name === 'cd' || name === 'pushd') cwd = resolveIn(cwd, args[0] ?? '~');
+    if (name === 'cd') cwd = resolveIn(cwd, args[0] ?? '~');
+    if (name === 'pushd') {
+      const to = args[0] === undefined ? stack.pop() : resolveIn(cwd, args[0]);
+      if (to !== undefined) {
+        stack.push(cwd);
+        cwd = to;
+      }
+    }
+    if (name === 'popd') cwd = stack.pop() ?? cwd;
     if (name === 'export' && args.includes('HUSKY=0')) state.deny('no-verify');
     if (name === 'eval') analyze(args.join(' '), cwd, state);
     if (name === 'git') checkGit(args, cwd, state);
