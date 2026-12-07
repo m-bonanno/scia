@@ -296,7 +296,7 @@ describe('DownloadManager and a picture and a sound offered apart (docs/adr/0021
       await fixture('sound.m4a'),
       Buffer.from(boxOf('free', new Uint8Array(3 * MIB))),
     ]);
-    const picture = await host({ body: pictureBytes, chunkBytes: 16 * 1024, chunkDelayMs: 5 });
+    const picture = await host({ body: pictureBytes, chunkBytes: 16 * 1024, ...HELD });
     const sound = await host({ body: soundBytes });
     const pageReader = reader(() => ({
       title: 'Sized',
@@ -321,6 +321,7 @@ describe('DownloadManager and a picture and a sound offered apart (docs/adr/0021
     await downloads.close();
     manager = undefined;
     const askedBefore = picture.ranges.length;
+    picture.release();
 
     let read = 0;
     const counting: PageReader = {
