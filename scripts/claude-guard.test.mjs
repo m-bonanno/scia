@@ -18,8 +18,11 @@ const BRANCHES = {
 const branchOf = (dir) => BRANCHES[dir] ?? '';
 const inWork = (file) => path.join(WORK, file);
 
+// The top of the repository a directory is in, as `git rev-parse --show-toplevel` answers.
+const topOf = (dir) => (dir.startsWith(WORK) ? WORK : dir);
+
 const verdict = (command, { cwd = WORK, files = {} } = {}) =>
-  decide(command, { cwd, branchOf, readText: (file) => files[file] ?? null });
+  decide(command, { cwd, branchOf, topOf, readText: (file) => files[file] ?? null });
 
 // Every refusal and every question says why, and what to do instead, in a sentence.
 const expectDeny = (rule, command, options) => {
@@ -121,15 +124,15 @@ describe('protected branches', () => {
   it('refuses a commit, merge, rebase or reset on develop or main', () => {
     for (const command of [
       'git commit -m "chore: x"',
-      'git merge chore/1-work',
       'git rebase main',
       'git cherry-pick abc123',
       'git revert abc123',
       'git am patch.mbox',
-      'git reset --hard HEAD~1',
-      'git pull',
     ]) {
       expectDeny('protected-branch', command, { cwd: DEV });
+    }
+    for (const command of ['git merge chore/1-work', 'git reset --hard HEAD~1', 'git pull']) {
+      expectDeny('protected-update', command, { cwd: DEV });
     }
     expectDeny('protected-branch', 'git commit -m "chore: x"', { cwd: MAIN });
   });
@@ -334,7 +337,7 @@ describe('the hooks of git', () => {
 });
 
 describe('tags and releases', () => {
-  it('refuses a tag pushed or deleted by hand, and a release written by hand', () => {
+  it('refuses a tag pushed by hand, and a release written by hand', () => {
     for (const command of [
       'git push --tags',
       'git push --follow-tags origin chore/1-work',
@@ -414,11 +417,15 @@ describe('merging a pull request', () => {
   it("refuses a review on GitHub: the owner's approval is their own hand", () => {
     expectDeny('pr-review', 'gh pr review 375 --approve');
     expectDeny('pr-review', 'gh pr review 375 --comment -b "looks fine"');
+    expectAllow('gh pr comment 375 --body-file /tmp/review.md');
+    expectAllow('gh pr view 375 --json reviews');
   });
 
   it('asks the owner before a pull request is closed or reopened', () => {
     expectAsk('owner-close', 'gh pr close 400 --comment "Please open an issue first."');
     expectAsk('owner-close', 'gh pr reopen 400');
+    expectAllow('gh pr view 400 --json state');
+    expectAllow('gh issue close 400 --comment "Done in #401."');
   });
 
   it('refuses rather than asks when a command holds both', () => {
@@ -742,5 +749,113 @@ describe('hookOutput', () => {
         },
       });
     }
+  });
+});
+
+describe('the roads of #392', () => {
+  const opened = {
+    [path.join(WORK, '.claude', 'pr-bodies', 'chore', '1-work.md')]: `x\n${trailer}\n`,
+  };
+
+  it('reads the body pr:open takes from the top of the repository, wherever it is started', () => {
+    for (const command of [
+      'cd docs && npm run pr:open -- "chore: x"',
+      'cd docs && node ../scripts/open-pr.mjs "chore: x"',
+      `node ${path.join(WORK, 'scripts', 'open-pr.mjs')} "chore: x"`,
+      'npm run --silent pr:open -- "chore: x"',
+      'npm --silent run pr:open -- "chore: x"',
+      'yarn pr:open "chore: x"',
+      'pnpm pr:open "chore: x"',
+      'pnpm --silent pr:open "chore: x"',
+    ]) {
+      expectDeny('attribution', command, { files: opened });
+      expectAllow(command);
+    }
+    expectDeny('attribution', `npm --prefix ${WORK} run pr:open -- "chore: x"`, {
+      cwd: DEV,
+      files: opened,
+    });
+    expectAllow('npm --silent run gates');
+    expectAllow('yarn gates');
+  });
+
+  it("refuses a merge and a review through GitHub's API", () => {
+    expectDeny('merge-head', 'gh api -X PUT repos/o/r/pulls/1/merge -f sha=abc');
+    expectDeny('merge-head', 'gh api --method PUT /repos/o/r/pulls/1/merge');
+    expectDeny('pr-review', 'gh api -X POST repos/o/r/pulls/1/reviews -f event=APPROVE');
+    expectDeny('pr-review', 'gh api repos/o/r/pulls/1/reviews -f event=APPROVE');
+    expectDeny('pr-review', 'gh api -X POST repos/o/r/pulls/1/reviews/9/events -f event=APPROVE');
+    expectAllow('gh api repos/o/r/pulls/1/reviews');
+    expectAllow('gh api repos/o/r/pulls/1/merge');
+  });
+
+  it("reads a gh api field's value as a message", () => {
+    expectDeny('attribution', `gh api repos/o/r/issues/1/comments -f body='${trailer}'`);
+    expectDeny('attribution', `gh api repos/o/r/issues/1/comments -F 'body=${trailer}'`);
+    expectAllow('gh api repos/o/r/issues/1/comments -f body=Thanks');
+  });
+
+  it('reads @ as the branch a push is on', () => {
+    expectDeny('protected-branch', 'git push origin @', { cwd: DEV });
+    expectAllow('git push origin @');
+  });
+
+  it("reads a wrapper's own options, and its values", () => {
+    for (const command of [
+      'env -i git push origin develop',
+      'env -u HOME git push origin develop',
+      'sudo -u me git push origin develop',
+      'sudo -E -u me git push origin develop',
+      'nohup -- git push origin develop',
+      'time -p git push origin develop',
+      'xargs -n 1 git push origin develop',
+    ]) {
+      expectDeny('protected-branch', command);
+    }
+    expectAllow('env -i git status');
+  });
+
+  it('follows pushd as cd', () => {
+    expectDeny('protected-branch', `pushd ${DEV} && git commit -m x`);
+    expectAllow(`pushd ${WORK} && git commit -m x`, { cwd: DEV });
+  });
+
+  it('refuses --no-verify written as any prefix git takes for it', () => {
+    for (const option of ['--no-veri', '--no-verif', '--no-verify']) {
+      expectDeny('no-verify', `git commit ${option} -m x`);
+      expectDeny('no-verify', `git push ${option}`);
+    }
+    expectAllow('git commit --no-ver -m x');
+    expectAllow('git commit --no-verbose -m x');
+  });
+
+  it('reads a message piped into git commit -F -', () => {
+    // The two characters printf and echo -e read as a line's end.
+    const nl = ['\\', 'n'].join('');
+    expectDeny('attribution', `printf 'x${nl}${nl}${trailer}${nl}' | git commit -F -`);
+    expectDeny('attribution', `echo -e "x${nl}${nl}${trailer}" | git commit -F -`);
+    expectAllow(`printf 'x${nl}' | git commit -F -`);
+  });
+
+  it('reads a heredoc whose delimiter holds a dash, or a dot, as text', () => {
+    expectAllow("git commit -F - <<'END-X'\nx\ngit push origin develop\nEND-X");
+    expectAllow('cat <<END.X\ngit push origin develop\nEND.X');
+    expectDeny('heredoc', 'cat <<END-X\n`whoami`\nEND-X');
+  });
+
+  it("reads the value of a commit's option as a value, not as -n", () => {
+    expectAllow('git commit -m -n');
+    expectAllow('git commit -am -n');
+    expectAllow('git commit --message -n');
+    expectAllow('git commit -F -n');
+    expectDeny('no-verify', 'git commit -m x -n');
+  });
+
+  it('says how to go on when it refuses a tag, or a merge on develop', () => {
+    expect(verdict('git push origin v1.0.0').reason).toMatch(
+      /never by hand.*merge.*release-flow\.md/,
+    );
+    expect(verdict('git pull', { cwd: DEV }).reason).toMatch(/--ff-only.*reset --hard origin\//);
+    expect(verdict('git merge chore/1-work', { cwd: DEV }).reason).toMatch(/--ff-only/);
   });
 });
