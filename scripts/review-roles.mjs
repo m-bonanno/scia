@@ -78,8 +78,10 @@ const PRODUCT = among(
 );
 
 // What the installer packs is every package a workspace needs at run time: the lockfile marks the
-// ones only the tools need `dev` (or `devOptional`). A workspace's own entry has no node_modules/.
-const isPacked = (entry) => entry !== undefined && !entry.dev && !entry.devOptional;
+// ones only the tools need `dev`. `devOptional` is not one of them: npm keeps it in a production
+// install, where an optional dependency of a packed package needs it. A workspace's own entry has
+// no node_modules/.
+const isPacked = (entry) => entry !== undefined && !entry.dev;
 const NAME = /(?:^|\/)node_modules\/((?:@[^/]+\/)?[^/]+)$/;
 
 export function packedOf(base, head) {
@@ -90,11 +92,19 @@ export function packedOf(base, head) {
     const name = NAME.exec(key)?.[1];
     if (!name) continue;
     const [was, is] = [before[key], after[key]];
+    // The entry's every field: a new version, integrity or dependency moves what is packed.
     if (!isPacked(was) && !isPacked(is)) continue;
     if (JSON.stringify(was) !== JSON.stringify(is)) names.add(name);
   }
   return [...names].sort();
 }
+
+// A bump moves many packages at once: the first few are named, the rest counted.
+const NAMED = 5;
+const namesOf = (names) =>
+  names.length <= NAMED
+    ? names.join(', ')
+    : `${names.slice(0, NAMED).join(', ')} and ${String(names.length - NAMED)} more`;
 
 const isBreaking = (title) => /^\w+(\([^)]*\))?!:/.test(title);
 
@@ -106,7 +116,7 @@ function tierOf({ release, type, files, packed }) {
   if (packed.length > 0)
     return {
       tier: 'heavy',
-      why: `package-lock.json moves ${packed.join(', ')}, which the installer packs`,
+      why: `package-lock.json moves ${namesOf(packed)}, which the installer packs`,
     };
   for (const { what, holds } of HEAVY) {
     const path = paths.find((file) => !isLight(file) && holds(file));
@@ -147,6 +157,9 @@ export function reviewOf({ title, base, files, add = [], packed = [] }) {
   const all = inOrder([
     { role: 'tech-lead', why: 'always' },
     ...(few ? [] : byArea),
+    // What the installer packs runs in the engine and in main: the backend engineer's, as
+    // apps/desktop/package.json is.
+    ...(packed.length > 0 ? [{ role: 'backend-engineer', why: 'package-lock.json' }] : []),
     ...(product ? [{ role: 'product-manager', why: product }] : []),
     ...add.map((role) => ({ role, why: 'added by hand' })),
   ]);

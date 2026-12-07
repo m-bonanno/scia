@@ -340,16 +340,31 @@ describe('packedOf', () => {
   it('leaves out a package only the tools use, and the workspaces themselves', () => {
     const base = lock({
       'node_modules/vitest': { version: '4.0.0', dev: true },
-      'node_modules/fsevents': { version: '2.3.2', devOptional: true },
+      'node_modules/fsevents': { version: '2.3.2', dev: true, optional: true },
       'apps/desktop': { version: '0.0.0' },
     });
     const head = lock({
       'node_modules/vitest': { version: '4.0.1', dev: true },
-      'node_modules/fsevents': { version: '2.3.3', devOptional: true },
+      'node_modules/fsevents': { version: '2.3.3', dev: true, optional: true },
       'apps/desktop': { version: '0.0.1' },
     });
 
     expect(packedOf(base, head)).toEqual([]);
+  });
+
+  it('names a package marked devOptional, which a production install keeps', () => {
+    const base = lock({ 'node_modules/csstype': { version: '3.1.2', devOptional: true } });
+    const head = lock({ 'node_modules/csstype': { version: '3.1.3', devOptional: true } });
+
+    expect(packedOf(base, head)).toEqual(['csstype']);
+  });
+
+  it('names a package whose entry changed beside its version, its integrity', () => {
+    const base = lock({ 'node_modules/ws': { version: '8.0.0', integrity: 'sha512-a' } });
+    const head = lock({ 'node_modules/ws': { version: '8.0.0', integrity: 'sha512-b' } });
+
+    expect(packedOf(base, head)).toEqual(['ws']);
+    expect(packedOf(base, base)).toEqual([]);
   });
 
   it('names a package that leaves the tools for what is packed', () => {
@@ -369,7 +384,17 @@ describe('reviewOf, the lockfile', () => {
         tier: 'heavy',
         why: 'package-lock.json moves ws, which the installer packs',
       });
+      expect(review.roles.map(({ role }) => role)).toEqual(['tech-lead', 'backend-engineer']);
     }
+  });
+
+  it('names the first five packages a bump moves, and counts the rest', () => {
+    const packed = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+    const review = reviewOf({ title: 'chore: x', files: [file('package-lock.json', 4)], packed });
+
+    expect(review.why).toBe(
+      'package-lock.json moves a, b, c, d, e and 2 more, which the installer packs',
+    );
   });
 
   it('leaves standard a lockfile that moves only the tools', () => {
