@@ -344,6 +344,7 @@ describe('a fixed sleep in a spec (docs/development/testing.md)', () => {
     ],
     ["import { promisify } from 'node:util';\nexport const sleep = promisify(setTimeout);"],
     ["import * as timers from 'node:timers/promises';\nawait timers['setTimeout'](50);"],
+    ["import { 'setTimeout' as pause } from 'node:timers/promises';\nawait pause(50);"],
   ])('flags a sleep #400 found the rule blind to: %s', async (code) => {
     expect(await flagsOf(ENGINE_SPEC, code)).toEqual([SLEEP]);
   });
