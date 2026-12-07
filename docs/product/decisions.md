@@ -259,7 +259,7 @@ The owner's decisions on what Scia does and when, by date, each with its issue. 
 - #450, on the tech lead's round-1 point that the stand-in's new wordings were not all quoted from a real run, as `apps/server/CLAUDE.md` asks ([comment on #450](https://github.com/m-bonanno/scia/pull/450#issuecomment-7344279088)): "Sì, dal sorgente (Consigliato)" — a wording no page at hand can show (TikTok asks for a sign-in on every page; a private account cannot be reached with no session) may be quoted from the shipped yt-dlp's source, and its case in `fake-yt-dlp.mjs` names the source file it was read from.
 - #447, how the hand checks on Windows of `v1.0.0`'s gate are closed, the owner having no Windows computer any more: "Non ho più un PC Windows". Asked how they are closed: "Report dei beta tester" — by beta testers' reports, beside what CI proves. Asked then ([comment on #447](https://github.com/m-bonanno/scia/issues/447#issuecomment-7350998224)):
   - how many reports a line of Windows needs: "Uno" — one report that shows the line working on a beta ticks it, and a later report of a problem opens it again. It changes the rule of 24 November 2026 (#327) for a line of Windows of the gate: a report alone ticks it, and a line ticked on a report — not one ticked on other proof — is opened again by a report of a problem, where #327 leaves a ticked item ticked until its bug confirms it broken;
-  - what a report must carry: "Screenshot" — a screenshot of what the line asks for, with Scia's version and Windows' version. The Beta report form asks for all three. A run on Linux never proves a line of Windows.
+  - what a report must carry: "Screenshot" — a screenshot of what the line asks for, with Scia's version and Windows' version. The Beta report form asks for all three. A run on Linux never proves a line of Windows. Changed on 7 December 2026: a line a screenshot cannot show is described, and an install over the previous stable carries the log's lines (#407).
 
 ## 3 December 2026
 
@@ -271,7 +271,7 @@ The owner's decisions on what Scia does and when, by date, each with its issue. 
 
 ## 7 December 2026
 
-- #407, two questions from the review of #454, on the lines of Windows of `v1.0.0`'s gate that beta testers' reports tick (#447, 2 December 2026) ([comment on #407](https://github.com/m-bonanno/scia/issues/407#issuecomment-7494903829)):
+- #407, two questions from the review of #454, on the lines of Windows of `v1.0.0`'s gate that beta testers' reports tick. They change #447's entry of 2 December on what a report must carry ([comment on #407](https://github.com/m-bonanno/scia/issues/407#issuecomment-7494903829)):
   - a line a screenshot cannot show — a shutdown during a download, a click on a notification, an install over a previous version: "Sì, descrizione + screenshot" — a report may describe what the tester did and saw, with a screenshot of Scia's state after it ([the roadmap](./roadmap.md)'s key);
   - the install of a stable over the previous one on Windows: "Sì, le righe del log" — the Beta report form asks the tester for the update's lines of `logs/main.log`, besides the screenshot of Settings ([`release-flow.md`](../development/release-flow.md), "Releasing", step 4).
 
