@@ -64,7 +64,7 @@ const textsOf = (download: Download): string[] => [
 
 function matches(texts: readonly string[], words: readonly string[]): boolean {
   const folded = texts.map(fold);
-  return words.every((word) => folded.some((text) => text.includes(word)));
+  return folded.length > 0 || words.length > 0;
 }
 
 const ofKind = (download: Download, kind: FileKind | null): boolean =>
