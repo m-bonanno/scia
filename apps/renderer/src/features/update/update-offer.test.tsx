@@ -1,5 +1,5 @@
 import { UpdateRestart } from '@scia/contracts/bridge';
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
@@ -391,6 +391,42 @@ describe('UpdateOffer', () => {
 
       rerender(page({ ...props, offered: '1.0.0-beta.19' }));
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+  });
+
+  // The window losing the activation blurs the focused control and leaves it the document's focus.
+  describe('while the window is in the background', () => {
+    const page = (props: Parameters<typeof UpdateOffer>[0]) => (
+      <>
+        <input aria-label="Links to download" />
+        <UpdateOffer {...props} />
+      </>
+    );
+
+    it('hands the focus of its button to the field when the offer goes', () => {
+      const { props, rerender } = offer();
+      const button = screen.getByRole('button', { name: 'Update to 1.0.0-beta.18' });
+      act(() => {
+        button.focus();
+      });
+
+      fireEvent.blur(button);
+      rerender(page({ ...props, offered: null }));
+
+      expect(screen.getByRole('textbox', { name: 'Links to download' })).toHaveFocus();
+    });
+
+    it('hands the focus of its question to the button when a newer version closes it', async () => {
+      const { props, rerender } = offer({ notInstalled: true });
+      await userEvent.click(screen.getByRole('button', { name: 'Update to 1.0.0-beta.18' }));
+      const close = screen.getByRole('button', { name: 'Close' });
+      expect(close).toHaveFocus();
+
+      fireEvent.blur(close);
+      rerender(page({ ...props, offered: '1.0.0-beta.19', notInstalled: false }));
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Update to 1.0.0-beta.19' })).toHaveFocus();
     });
   });
 

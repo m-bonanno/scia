@@ -572,6 +572,34 @@ describe('DownloadList', () => {
       expect(rowNamed('Link c')).toHaveFocus();
     });
 
+    // The window losing the activation blurs the focused row and leaves it the document's focus.
+    it('hands it on as in front when a download or a magnet leaves while the window is in the background', () => {
+      const ongoing = (id: string) => aDownload({ id, fileName: `${id}.pdf` });
+      const magnet: Magnet = {
+        id: 'm',
+        name: 'Magnet m',
+        status: 'fetching',
+        totalBytes: null,
+        downloadedBytes: 0,
+        bytesPerSecond: 0,
+        failure: null,
+        createdAt: '2026-11-21T12:00:00.000Z',
+      };
+      const shown = (ids: string[], magnets: Magnet[]) =>
+        listOf(ids.map(ongoing), [], { filter: Filter.Active, magnets });
+      const { rerender } = render(shown(['one', 'two'], [magnet]));
+      act(() => {
+        rowNamed('Magnet m').focus();
+      });
+
+      fireEvent.blur(rowNamed('Magnet m'));
+      rerender(shown(['one', 'two'], []));
+      expect(rowNamed('one')).toHaveFocus();
+      fireEvent.blur(rowNamed('one'));
+      rerender(shown(['two'], []));
+      expect(rowNamed('two')).toHaveFocus();
+    });
+
     it('says the list emptied when its only row leaves', () => {
       const onEmptied = vi.fn();
       const { rerender } = render(list(['one'], onEmptied));

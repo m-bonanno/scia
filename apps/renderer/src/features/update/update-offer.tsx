@@ -3,6 +3,7 @@ import { CircleArrowUp } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { FOCUS_RING, PRIMARY_BUTTON, QUIET_BUTTON_ON_TONAL } from '@/components/button-styles.ts';
 import { swallowHeldEnter } from '@/components/held-enter.ts';
+import { isWindowBlur } from '@/components/window-blur.ts';
 import { cn } from '@/lib/cn.ts';
 import {
   updateFileNotShown,
@@ -204,6 +205,7 @@ export function UpdateOffer({
         holdsFocus.current = true;
       }}
       onBlur={(event) => {
+        if (isWindowBlur(event)) return;
         if (!event.currentTarget.contains(event.relatedTarget)) holdsFocus.current = false;
       }}
       onKeyDown={(event) => {
