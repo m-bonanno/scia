@@ -122,6 +122,64 @@ describe.runIf(process.platform === 'linux')(
       expect(exitCode).toBe(0);
     });
 
+    // The waiter outlives the Scia that started it: a Scia that ends by itself is not held by it
+    // (`unref`), and the waiter runs in a session of its own (`detached`), its standard streams on
+    // nothing of Scia's (`stdio: 'ignore'`). Read through /proc, which Linux has.
+    it('starts a waiter that outlives the Scia that started it, in a session of its own, on none of its streams', async () => {
+      const report = join(folder, 'waiter.json');
+      // The waiter: says its session and its streams, then lives on.
+      const WAITER =
+        "const fs = require('node:fs'); const stat = fs.readFileSync('/proc/self/stat', 'utf8'); fs.writeFileSync(process.argv[1], JSON.stringify({ pid: process.pid, session: Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[3]), streams: [0, 1, 2].map((fd) => fs.readlinkSync('/proc/self/fd/' + String(fd))) })); setTimeout(() => {}, 30_000);";
+      // The stand-in for Scia: starts the waiter, then has nothing left to do.
+      const standIn = spawn(
+        NODE,
+        [
+          '--input-type=module',
+          '-e',
+          'const { startDetached } = await import(process.argv[1]); startDetached(process.argv[2], process.argv.slice(3));',
+          '--',
+          join(import.meta.dirname, 'relaunch.ts'),
+          NODE,
+          '-e',
+          WAITER,
+          '--',
+          report,
+        ],
+        { stdio: ['pipe', 'pipe', 'pipe'] },
+      );
+      held.push(standIn);
+      let standInEnded = false;
+      standIn.once('exit', () => {
+        standInEnded = true;
+      });
+
+      // writeFileSync makes the file before it fills it: read until it parses.
+      let waiter: { pid: number; session: number; streams: string[] } | undefined;
+      await until(async () => {
+        try {
+          waiter = JSON.parse(await readFile(report, 'utf8')) as typeof waiter;
+          return true;
+        } catch {
+          return false;
+        }
+      }, 10_000);
+      held.push({
+        kill: () => {
+          try {
+            process.kill(waiter!.pid);
+          } catch {
+            // Already ended.
+          }
+        },
+      });
+
+      // Well before the waiter's 30 s: the stand-in did not wait for it.
+      await until(() => standInEnded, 10_000);
+      expect(() => process.kill(waiter!.pid, 0)).not.toThrow();
+      expect(waiter!.session).toBe(waiter!.pid);
+      expect(waiter!.streams).toEqual(['/dev/null', '/dev/null', '/dev/null']);
+    }, 30_000);
+
     it('answers that the waiter started', () => {
       const { pid } = scia(100);
       const { command, args } = waiter({ pid, start: theAppImage(), limitS: 5 });

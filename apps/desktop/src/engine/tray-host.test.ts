@@ -3,8 +3,10 @@ import {
   TRAY_HOST_ASKED_ON,
   TRAY_HOST_LIMIT_MS,
   TRAY_HOST_QUERY,
+  TrayHostUnanswered,
   trayHostShown,
   trayShown,
+  unansweredBecause,
 } from './tray-host.ts';
 
 const answering = (answer: string) => {
@@ -97,17 +99,73 @@ describe('trayShown', () => {
   });
 
   // The owner, 30 November 2026: cannot tell → "Esce (proposto)".
-  it('is no tray on Linux when the bus does not answer', async () => {
+  it('is no tray on Linux when the bus does not answer, and says why by its code', async () => {
+    expect(
+      await trayShown({
+        trayMade: true,
+        platform: 'linux',
+        askHost: () => Promise.reject(new TrayHostUnanswered('no_watcher')),
+      }),
+    ).toEqual({ shown: false, asked: 'no_answer', noAnswer: 'no_watcher' });
+  });
+
+  it('says a failure it was not told the cause of as failed', async () => {
     expect(
       await trayShown({
         trayMade: true,
         platform: 'linux',
         askHost: () => Promise.reject(new Error('no session bus')),
       }),
-    ).toEqual({ shown: false, asked: 'no_answer' });
+    ).toEqual({ shown: false, asked: 'no_answer', noAnswer: 'failed' });
   });
 
   it('asks only on the systems that may make a tray drawn nowhere', () => {
     expect(TRAY_HOST_ASKED_ON).toEqual(['linux']);
+  });
+});
+
+// What the log says of an ask gdbus did not answer: a fixed code, never gdbus's own words.
+describe('unansweredBecause', () => {
+  it('is no_gdbus when there is no such program', () => {
+    expect(unansweredBecause({ code: 'ENOENT' })).toBe('no_gdbus');
+  });
+
+  it('is too_late when the ask was ended at its limit', () => {
+    expect(unansweredBecause({ killed: true, stderr: '' })).toBe('too_late');
+  });
+
+  it('is no_bus when gdbus could not connect to the session bus', () => {
+    expect(
+      unansweredBecause({
+        code: 1,
+        stderr: 'Error connecting: Could not connect: No such file or directory\n',
+      }),
+    ).toBe('no_bus');
+  });
+
+  // GLib may print a warning of its own first.
+  it('is no_bus when a warning comes before the line that says so', () => {
+    expect(
+      unansweredBecause({
+        code: 1,
+        stderr:
+          '(gdbus:4242): GLib-WARNING **: 12:00:00.000: a warning\nError connecting: Could not connect: No such file or directory\n',
+      }),
+    ).toBe('no_bus');
+  });
+
+  it('is no_watcher when the bus has no StatusNotifierWatcher', () => {
+    expect(
+      unansweredBecause({
+        code: 1,
+        stderr:
+          'Error: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.kde.StatusNotifierWatcher was not provided by any .service files\n',
+      }),
+    ).toBe('no_watcher');
+  });
+
+  it('is failed for any other failure', () => {
+    expect(unansweredBecause({ code: 1, stderr: 'Error: something else\n' })).toBe('failed');
+    expect(unansweredBecause({ code: 1 })).toBe('failed');
   });
 });
