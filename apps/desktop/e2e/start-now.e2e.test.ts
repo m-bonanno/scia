@@ -26,8 +26,8 @@ async function oneAtOnce(profile: Profile): Promise<void> {
   );
 }
 
-async function statusOf(page: Page, fileName: string): Promise<DownloadStatus | undefined> {
-  return (await downloadsOf(page)).find((download) => download.fileName === fileName)?.status;
+async function statusOf(page: Page, id: string): Promise<DownloadStatus | undefined> {
+  return (await downloadsOf(page)).find((download) => download.id === id)?.status;
 }
 
 // Each download's name and status, said by a wait that ran out.
@@ -64,8 +64,15 @@ describe('a queued download started now (#492)', () => {
           download.downloadedBytes > 0,
       ),
     );
+    const [running] = await downloadsOf(page);
     await paste(page, secondHost.url);
-    const queued = rowOf(page, 'second.bin');
+    // A queued download has not asked its host yet: its row shows the name its link gives.
+    await until(async () => (await downloadsOf(page)).length === 2);
+    const waiting = (await downloadsOf(page)).find((download) => download.id !== running?.id);
+    if (running === undefined || waiting?.status !== DownloadStatus.Queued) {
+      throw new Error(`Not one running and one queued: ${await statusesOf(page)}`);
+    }
+    const queued = rowOf(page, waiting.fileName);
     await queued.getByText('Queued').waitFor();
 
     // The most downloads seen running at once, read from the engine from the press to the end.
@@ -84,21 +91,21 @@ describe('a queued download started now (#492)', () => {
     await queued.getByRole('button', { name: 'Start now' }).click();
     await until(
       async () =>
-        (await statusOf(page, 'second.bin')) === DownloadStatus.Downloading &&
-        (await statusOf(page, 'first.bin')) === DownloadStatus.Queued,
+        (await statusOf(page, waiting.id)) === DownloadStatus.Downloading &&
+        (await statusOf(page, running.id)) === DownloadStatus.Queued,
     ).catch(async (error: unknown) => {
       throw new Error(`Not sent back: ${await statusesOf(page)}`, { cause: error });
     });
     // The download sent back keeps its bytes.
-    const kept = (await downloadsOf(page)).find((download) => download.fileName === 'first.bin');
+    const kept = (await downloadsOf(page)).find((download) => download.id === running.id);
     expect(kept?.downloadedBytes).toBeGreaterThan(0);
 
     secondHost.release();
     firstHost.release();
     await until(
       async () =>
-        (await statusOf(page, 'first.bin')) === DownloadStatus.Completed &&
-        (await statusOf(page, 'second.bin')) === DownloadStatus.Completed,
+        (await statusOf(page, running.id)) === DownloadStatus.Completed &&
+        (await statusOf(page, waiting.id)) === DownloadStatus.Completed,
     );
     done.abort();
     await watched;
