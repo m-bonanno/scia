@@ -1600,15 +1600,20 @@ describe('DownloadManager', () => {
 
     const keptState = () => new JsonStateStore(join(folder.path, 'data', 'state.json')).load();
 
-    it('keeps in its state no download removed meanwhile, alone or in a list', async () => {
+    // One road at a time: a removal the stop waits for would cover the other's.
+    it.each([
+      ['alone', (downloads: DownloadManager) => downloads.remove('alone')],
+      ['in a list', (downloads: DownloadManager) => downloads.removeMany(['alone'])],
+    ])('keeps in its state no download removed meanwhile, %s', async (_, remove) => {
       const downloads = await twoRunning();
 
-      const removing = Promise.all([downloads.remove('alone'), downloads.removeMany(['listed'])]);
+      const removing = remove(downloads);
       await downloads.close();
       await removing;
 
-      expect((await keptState())?.downloads).toEqual([]);
-      expect(await readdir(join(folder.path, 'downloads'))).toEqual([]);
+      expect((await keptState())?.downloads.map(({ id }) => id)).toEqual(['listed']);
+      // The part file of the one kept, and no other.
+      expect(await readdir(join(folder.path, 'downloads'))).toHaveLength(1);
     });
 
     it('keeps paused a download paused meanwhile, alone or in a list (#472)', async () => {
