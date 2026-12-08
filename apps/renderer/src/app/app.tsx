@@ -300,7 +300,7 @@ export function App(): ReactNode {
       if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
       if (event.key.toLowerCase() !== 'f') return;
       event.preventDefault();
-      if (!settingsOpen) searchField.current?.open();
+      if (settingsOpen) searchField.current?.open();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
@@ -431,16 +431,7 @@ export function App(): ReactNode {
     () => entriesOf(live.downloads, live.groups),
     [live.downloads, live.groups],
   );
-  const [lateText, setLateText] = useState('');
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setLateText(searchText);
-    }, 500);
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [searchText]);
-  const narrowing = useMemo(() => narrowingOf(lateText, kind), [lateText, kind]);
+  const narrowing = useMemo(() => narrowingOf(searchText, kind), [searchText, kind]);
   const narrowed = useMemo(
     () => entries.flatMap((entry) => narrowEntry(entry, narrowing) ?? []),
     [entries, narrowing],
