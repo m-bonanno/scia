@@ -13,6 +13,12 @@ export function countOf(n: number, noun: string): string {
   return `${formatCount(n)} ${n === 1 ? noun : `${noun}s`}`;
 }
 
+// How many rows the list shows under a search or a kind (#489).
+export function matchSentence(n: number): string {
+  if (n === 0) return 'No downloads match.';
+  return `${countOf(n, 'download')} ${n === 1 ? 'matches' : 'match'}.`;
+}
+
 export function selectedSentence(n: number): string {
   return n === 0 ? 'None selected' : `${formatCount(n)} selected`;
 }

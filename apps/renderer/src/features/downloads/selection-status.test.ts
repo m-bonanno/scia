@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { formatCount } from '@/lib/format.ts';
-import { actionSentence, copiedSentence, countOf, selectedSentence } from './selection-status.ts';
+import {
+  actionSentence,
+  copiedSentence,
+  countOf,
+  matchSentence,
+  selectedSentence,
+} from './selection-status.ts';
 
 // Grouped as the locale groups it: `1,000` in en-US.
 const thousand = formatCount(1000);
@@ -59,5 +65,13 @@ describe('copiedSentence (#411)', () => {
   it('says how many names were copied', () => {
     expect(copiedSentence(1)).toBe('Copied 1 name.');
     expect(copiedSentence(3)).toBe('Copied 3 names.');
+  });
+});
+
+describe('matchSentence (#489)', () => {
+  it('says how many rows a search shows, one and none included', () => {
+    expect(matchSentence(12)).toBe('12 downloads match.');
+    expect(matchSentence(1)).toBe('1 download matches.');
+    expect(matchSentence(0)).toBe('No downloads match.');
   });
 });

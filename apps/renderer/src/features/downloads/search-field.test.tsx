@@ -1,0 +1,140 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { createRef, useState } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import { SearchField, type SearchFieldHandle } from './search-field.tsx';
+
+const handle = createRef<SearchFieldHandle>();
+
+// The text is the app's, as in the page.
+function Field({ initial = '', onText }: { initial?: string; onText?: (text: string) => void }) {
+  const [text, setText] = useState(initial);
+  return (
+    <>
+      <SearchField
+        ref={handle}
+        text={text}
+        onText={(next) => {
+          onText?.(next);
+          setText(next);
+        }}
+      />
+      <button type="button">Elsewhere</button>
+      <button
+        type="button"
+        onClick={() => {
+          setText('');
+        }}
+      >
+        Add a link
+      </button>
+    </>
+  );
+}
+
+const folded = () => screen.getByRole('button', { name: 'Search downloads' });
+const searchbox = () => screen.getByRole('searchbox', { name: 'Search downloads' });
+
+describe('SearchField (#489)', () => {
+  it('is folded at rest, into a button', () => {
+    render(<Field />);
+    expect(folded()).toBeVisible();
+    expect(screen.queryByRole('searchbox')).toBeNull();
+  });
+
+  it('opens at a press, the focus in it, with a placeholder that says what it searches', async () => {
+    render(<Field />);
+    await userEvent.click(folded());
+    expect(searchbox()).toHaveFocus();
+    expect(searchbox()).toHaveAttribute('placeholder', 'Search by name or site');
+  });
+
+  it('says what is typed', async () => {
+    const onText = vi.fn();
+    render(<Field onText={onText} />);
+    await userEvent.click(folded());
+    await userEvent.keyboard('ab');
+    expect(onText).toHaveBeenLastCalledWith('ab');
+  });
+
+  it('is cleared by its ×, the focus kept in it', async () => {
+    render(<Field initial="holiday" />);
+    await userEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(searchbox()).toHaveValue('');
+    expect(searchbox()).toHaveFocus();
+    expect(screen.queryByRole('button', { name: 'Clear search' })).toBeNull();
+  });
+
+  it('is emptied by Escape while it holds text, and stays open with the focus', async () => {
+    render(<Field />);
+    await userEvent.click(folded());
+    await userEvent.keyboard('cat');
+    const escape = fireEvent.keyDown(searchbox(), { key: 'Escape' });
+    expect(escape).toBe(false);
+    expect(searchbox()).toHaveValue('');
+    expect(searchbox()).toHaveFocus();
+  });
+
+  it('folds at Escape while empty, the focus going to its button', async () => {
+    render(<Field />);
+    await userEvent.click(folded());
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    expect(folded()).toHaveFocus();
+  });
+
+  it('folds when an empty field loses the focus, which stays where it went', async () => {
+    render(<Field />);
+    await userEvent.click(folded());
+    await userEvent.click(screen.getByRole('button', { name: 'Elsewhere' }));
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Elsewhere' })).toHaveFocus();
+  });
+
+  it('folds nothing when the window loses the activation', async () => {
+    render(<Field />);
+    await userEvent.click(folded());
+    fireEvent.blur(searchbox());
+    expect(searchbox()).toBeVisible();
+  });
+
+  it('never folds while it holds text', async () => {
+    render(<Field initial="cat" />);
+    await userEvent.click(searchbox());
+    await userEvent.click(screen.getByRole('button', { name: 'Elsewhere' }));
+    expect(searchbox()).toHaveValue('cat');
+  });
+
+  it('reached again by Tab while it holds text, is emptied by Escape and stays open', async () => {
+    render(<Field initial="cat" />);
+    screen.getByRole('button', { name: 'Elsewhere' }).focus();
+    await userEvent.tab({ shift: true });
+    await userEvent.tab({ shift: true });
+    expect(searchbox()).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    expect(searchbox()).toHaveValue('');
+    expect(searchbox()).toHaveFocus();
+  });
+
+  it('folds by itself when its text is emptied from elsewhere while the focus is elsewhere', async () => {
+    render(<Field initial="cat" />);
+    await userEvent.click(screen.getByRole('button', { name: 'Add a link' }));
+    expect(screen.queryByRole('searchbox')).toBeNull();
+  });
+
+  it('opens, focused and its text selected, when asked: folded or open', async () => {
+    render(<Field />);
+    act(() => {
+      handle.current?.open();
+    });
+    expect(searchbox()).toHaveFocus();
+    await userEvent.keyboard('cat');
+    screen.getByRole('button', { name: 'Elsewhere' }).focus();
+    act(() => {
+      handle.current?.open();
+    });
+    const box = searchbox() as HTMLInputElement;
+    expect(box).toHaveFocus();
+    expect([box.selectionStart, box.selectionEnd]).toEqual([0, 3]);
+  });
+});

@@ -3,7 +3,13 @@ import { DownloadStatus } from '@scia/core';
 
 export type ListEntry =
   | { kind: 'download'; download: Download }
-  | { kind: 'group'; group: Group; files: readonly Download[] };
+  | {
+      kind: 'group';
+      group: Group;
+      files: readonly Download[];
+      // The files drawn while it is open: every one, but under a search or a kind (#489).
+      shown: readonly Download[];
+    };
 
 // A group stands where its first file is in the engine's list. A download naming a group the page
 // was not told of stays a plain row: never a group with no name.
@@ -24,7 +30,7 @@ export function entriesOf(downloads: readonly Download[], groups: readonly Group
     }
     const first = [download];
     filesOf.set(group.id, first);
-    entries.push({ kind: 'group', group, files: first });
+    entries.push({ kind: 'group', group, files: first, shown: first });
   }
   return entries;
 }

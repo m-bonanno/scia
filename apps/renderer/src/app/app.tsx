@@ -1,6 +1,6 @@
 import { ApiErrorCode, MAX_URLS_PER_REQUEST, type Settings } from '@scia/contracts';
 import { isUpdateState, type UpdateState } from '@scia/contracts/bridge';
-import { DownloadStatus, isUnderWay } from '@scia/core';
+import { DownloadStatus, type FileKind, isUnderWay } from '@scia/core';
 import {
   type CSSProperties,
   type ReactNode,
@@ -25,7 +25,16 @@ import type { MagnetActions } from '@/features/downloads/magnet-row.tsx';
 import { FilterTabs, type FilterTabsHandle } from '@/features/downloads/filter-tabs.tsx';
 import { countByFilter, Filter, matchesEntry } from '@/features/downloads/filters.ts';
 import type { GroupActions } from '@/features/downloads/group-row.tsx';
+import { KindMenu, type KindMenuHandle } from '@/features/downloads/kind-menu.tsx';
 import { entriesOf } from '@/features/downloads/list-entries.ts';
+import {
+  bundleShown,
+  isNarrowed,
+  magnetShown,
+  narrowEntry,
+  narrowingOf,
+} from '@/features/downloads/narrowing.ts';
+import { SearchField, type SearchFieldHandle } from '@/features/downloads/search-field.tsx';
 import { barActions, type ByKind } from '@/features/downloads/bar-actions.ts';
 import { SelectionBar, type SelectionBarHandle } from '@/features/downloads/selection-bar.tsx';
 import { shownRows } from '@/features/downloads/selection.ts';
@@ -33,11 +42,12 @@ import {
   actionSentence,
   type BarAction,
   copiedSentence,
+  matchSentence,
   selectedSentence,
 } from '@/features/downloads/selection-status.ts';
 import { useSelection } from '@/features/downloads/use-selection.ts';
 import { removing, useListStatus } from '@/features/downloads/use-list-status.ts';
-import { useStatus } from '@/features/downloads/use-status.ts';
+import { SAY_LATER_MS, useStatus } from '@/features/downloads/use-status.ts';
 import { Notices } from '@/features/notices/notices.tsx';
 import { useNotices } from '@/features/notices/use-notices.ts';
 import { SettingsDialog, type SettingsLayer } from '@/features/settings/settings-dialog.tsx';
@@ -99,6 +109,11 @@ export function App(): ReactNode {
   // The magnets and links the person asked to remove: their leaving says nothing (#336).
   const removedByPerson = useRef(new Set<string>());
   const [filter, setFilter] = useState<Filter>(Filter.All);
+  // What narrows the list besides the filter (#489): in memory only.
+  const [searchText, setSearchText] = useState('');
+  const [kind, setKind] = useState<FileKind | null>(null);
+  const searchField = useRef<SearchFieldHandle>(null);
+  const kindMenu = useRef<KindMenuHandle>(null);
   const { notices, tell, dismiss } = useNotices();
   const [noticesHeight, setNoticesHeight] = useState(0);
   // Whether a press of the pointer is in this task: the focus it gives is not scrolled.
@@ -254,8 +269,11 @@ export function App(): ReactNode {
         else tell(pastedNotTakenMessage(sent, notTaken[sent], pasted.length));
       }
       const all = links.length + magnets.length;
+      // What was added is seen: a search or a kind could hide it, and its name is not known yet.
       if (refused.length < all) {
         setFilter((current) => (current === Filter.Completed ? Filter.All : current));
+        setSearchText('');
+        setKind(null);
       }
       if (refused.length === 0) return { taken: true };
       return { taken: false, refusal, left: refused.length < all ? refused.join(' ') : null };
@@ -275,6 +293,20 @@ export function App(): ReactNode {
       window.removeEventListener('paste', onPaste);
     };
   }, [add]);
+
+  // Ctrl/Cmd+F finds a download (#489); while Settings is open the list is out of reach.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+      if (event.key.toLowerCase() !== 'f') return;
+      event.preventDefault();
+      if (!settingsOpen) searchField.current?.open();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [settingsOpen]);
 
   const actions = useMemo((): RowActions => {
     const shell = bridge();
@@ -399,22 +431,35 @@ export function App(): ReactNode {
     () => entriesOf(live.downloads, live.groups),
     [live.downloads, live.groups],
   );
+  const narrowing = useMemo(() => narrowingOf(searchText, kind), [searchText, kind]);
+  const narrowed = useMemo(
+    () => entries.flatMap((entry) => narrowEntry(entry, narrowing) ?? []),
+    [entries, narrowing],
+  );
+  const shownMagnets = useMemo(
+    () => live.magnets.filter((magnet) => magnetShown(magnet, narrowing)),
+    [live.magnets, narrowing],
+  );
+  const shownBundles = useMemo(
+    () => live.bundles.filter((bundle) => bundleShown(bundle, narrowing)),
+    [live.bundles, narrowing],
+  );
   // Newest first: what was just added is what the eye looks for. A group's files keep their order.
   const visible = useMemo(
-    () => entries.filter((entry) => matchesEntry(filter, entry)).reverse(),
-    [entries, filter],
+    () => narrowed.filter((entry) => matchesEntry(filter, entry)).reverse(),
+    [narrowed, filter],
   );
   // The rows as the list draws them: what can be selected now. Kept in memory only.
   const rows = useMemo(
     () =>
       shownRows({
-        bundles: live.bundles,
-        magnets: live.magnets,
+        bundles: shownBundles,
+        magnets: shownMagnets,
         entries: visible,
         expanded,
         filter,
       }),
-    [live.bundles, live.magnets, visible, expanded, filter],
+    [shownBundles, shownMagnets, visible, expanded, filter],
   );
   // Said for the person's own gestures only: rows that leave by themselves say nothing, or "None
   // selected" would follow "Removed 5 from the list." as the removed rows leave.
@@ -478,7 +523,36 @@ export function App(): ReactNode {
   const focusFilter = useCallback(() => {
     filterTabs.current?.focus();
   }, []);
-  const counts = countByFilter(entries, live.magnets.length + live.bundles.length);
+  // The tabs count what the search and the kind leave; "Clear completed" clears every completed
+  // download, and counts them all.
+  const counts = countByFilter(narrowed, shownMagnets.length + shownBundles.length);
+  const completedAll = countByFilter(entries).completed;
+  const waitingShown = filter === Filter.Completed ? 0 : shownMagnets.length + shownBundles.length;
+  const rowsShown = visible.length + waitingShown;
+  const otherTab =
+    filter === Filter.Active && counts.completed > 0
+      ? { tab: Filter.Completed, count: counts.completed }
+      : filter === Filter.Completed && counts.active > 0
+        ? { tab: Filter.Active, count: counts.active }
+        : null;
+
+  // How many rows match, said once the typing pauses, after whatever was said before (#489).
+  // Read when the pause ends, not when it begins: the list changes under it four times a second.
+  const shownCount = useRef(rowsShown);
+  useLayoutEffect(() => {
+    shownCount.current = rowsShown;
+  });
+  const { follow } = status;
+  const searched = isNarrowed(narrowing);
+  useEffect(() => {
+    if (!searched) return undefined;
+    const pause = setTimeout(() => {
+      follow(matchSentence(shownCount.current));
+    }, SAY_LATER_MS);
+    return () => {
+      clearTimeout(pause);
+    };
+  }, [searchText, kind, searched, follow]);
 
   const liveRows = useMemo(
     () => ({
@@ -581,7 +655,7 @@ export function App(): ReactNode {
               inputRef={field}
               takesMagnets={connected}
             />
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {selecting ? (
                 <div ref={barHolder} className="contents">
                   <SelectionBar
@@ -625,8 +699,8 @@ export function App(): ReactNode {
                         selection.selected,
                         namesByRow({
                           entries: visible,
-                          magnets: live.magnets,
-                          bundles: live.bundles,
+                          magnets: shownMagnets,
+                          bundles: shownBundles,
                         }),
                       )
                     }
@@ -636,7 +710,7 @@ export function App(): ReactNode {
               ) : (
                 <FilterTabs ref={filterTabs} filter={filter} counts={counts} onChange={setFilter} />
               )}
-              {!selecting && (hasReady || counts.completed > 0) && (
+              {!selecting && (hasReady || completedAll > 0) && (
                 <div className="flex gap-2">
                   {hasReady && (
                     <button
@@ -651,9 +725,9 @@ export function App(): ReactNode {
                   )}
                   {/* Last, so that beside the filters it stays put when "Start all" leaves; and
                       the second click of a burst that it slides under only makes it ask. */}
-                  {counts.completed > 0 && (
+                  {completedAll > 0 && (
                     <ClearCompleted
-                      count={counts.completed}
+                      count={completedAll}
                       onClear={() => {
                         api.clearCompleted().catch(report);
                       }}
@@ -662,6 +736,11 @@ export function App(): ReactNode {
                   )}
                 </div>
               )}
+              {/* Drawn while rows are selected too: it says why the list is short (#489). */}
+              <div className="ml-auto flex items-center gap-2">
+                <KindMenu ref={kindMenu} kind={kind} onChange={setKind} />
+                <SearchField ref={searchField} text={searchText} onText={setSearchText} />
+              </div>
             </div>
           </div>
           <div
@@ -682,8 +761,8 @@ export function App(): ReactNode {
               {live.connection !== Connection.Connecting && (
                 <DownloadList
                   entries={visible}
-                  magnets={live.magnets}
-                  bundles={live.bundles}
+                  magnets={shownMagnets}
+                  bundles={shownBundles}
                   filter={filter}
                   actions={actions}
                   groupActions={groupActions}
@@ -696,6 +775,15 @@ export function App(): ReactNode {
                   onAskRemove={askRemove}
                   onCopied={copied}
                   scroller={scroller}
+                  narrowed={{ text: searchText.trim(), kind, otherTab }}
+                  onClearSearch={() => {
+                    setSearchText('');
+                    searchField.current?.open();
+                  }}
+                  onShowAllKinds={() => {
+                    setKind(null);
+                    kindMenu.current?.focus();
+                  }}
                 />
               )}
             </div>
