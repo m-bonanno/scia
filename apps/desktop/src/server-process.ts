@@ -1,6 +1,7 @@
 import { utilityProcess } from 'electron';
 import type { ReadyMessage, ShutdownMessage } from '@scia/server';
 import { endOfProcess } from './engine/process-end.ts';
+import { stopWithin } from './engine/process-stop.ts';
 import type { StartedServer } from './engine/server-supervisor.ts';
 
 // Never tuned against a warm start: the first launch after an install is slow (the antivirus
@@ -92,12 +93,19 @@ export async function startServer(options: StartServerOptions): Promise<StartedS
     exited,
     stop: async () => {
       if (!hasExited) {
-        const limit = setTimeout(() => {
-          child.kill();
-        }, STOP_LIMIT_MS);
-        child.postMessage({ type: 'shutdown' } satisfies ShutdownMessage);
-        await exited;
-        clearTimeout(limit);
+        await stopWithin(
+          {
+            exited,
+            ask: () => {
+              child.postMessage({ type: 'shutdown' } satisfies ShutdownMessage);
+            },
+            kill: () => {
+              child.kill();
+            },
+          },
+          STOP_LIMIT_MS,
+          options.log,
+        );
       }
       await ended;
     },
