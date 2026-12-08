@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 // A run of gestures — Shift+↓ held, a drag — is said once, at its end.
-const SAY_LATER_MS = 500;
+export const SAY_LATER_MS = 500;
 export const HOLD_MS = 1000;
 
 export interface Status {

@@ -7,7 +7,7 @@ import {
   type IntegrationId,
   type Magnet,
 } from '@scia/contracts';
-import { DownloadFailure, DownloadStatus } from '@scia/core';
+import { DownloadFailure, DownloadStatus, FileKind } from '@scia/core';
 import { act, createEvent, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -3407,4 +3407,240 @@ describe('App, its version and an update', () => {
       expect(within(screen.getByRole('banner')).getByText('1.0.0-beta.17')).toBeVisible();
     },
   );
+});
+
+describe('a search and a kind over the list (#489)', () => {
+  const holiday = aDownload({ id: 'h1', fileName: 'holiday.mp4', url: 'https://mega.nz/f/1' });
+  const report = aDownload({
+    id: 'r1',
+    fileName: 'report.pdf',
+    kind: FileKind.Document,
+    status: DownloadStatus.Completed,
+  });
+  const song = aDownload({
+    id: 's1',
+    fileName: 'song.mp3',
+    kind: FileKind.Audio,
+    status: DownloadStatus.Completed,
+  });
+  const keysOf = () =>
+    screen
+      .queryAllByRole('row')
+      .map((row) => row.dataset.row)
+      .filter((key) => key !== undefined);
+  const searchbox = () => screen.getByRole('searchbox', { name: 'Search downloads' });
+  const kindMenu = () => screen.getByRole('combobox', { name: 'Kind' });
+  const tab = (name: RegExp) => screen.getByRole('button', { name });
+  async function search(text: string) {
+    await userEvent.click(screen.getByRole('button', { name: 'Search downloads' }));
+    await userEvent.type(searchbox(), text);
+  }
+
+  beforeEach(() => {
+    live.downloads = [holiday, report, song];
+  });
+
+  it('narrows the list by a name, a host and a group’s file, every word needed', async () => {
+    live.groups = [{ id: 'g1', name: 'Course' }];
+    live.downloads = [
+      holiday,
+      report,
+      aDownload({ id: 'f1', fileName: 'intro.mp4', group: 'g1' }),
+      aDownload({ id: 'f2', fileName: 'outro.mp4', group: 'g1' }),
+    ];
+    render(<App />);
+
+    await search('HOLI');
+    expect(keysOf()).toEqual(['download:h1']);
+    await userEvent.clear(searchbox());
+    await userEvent.type(searchbox(), 'mega.nz');
+    expect(keysOf()).toEqual(['download:h1']);
+    await userEvent.clear(searchbox());
+    await userEvent.type(searchbox(), 'course intro');
+    expect(keysOf()).toEqual(['group:g1']);
+    await userEvent.click(screen.getByRole('button', { name: 'Files' }));
+    expect(keysOf()).toEqual(['group:g1', 'download:f1']);
+  });
+
+  it('narrows the list by a kind, combined with the tabs, whose counts follow both', async () => {
+    render(<App />);
+    expect(tab(/^All/)).toHaveTextContent('All3');
+
+    await userEvent.selectOptions(kindMenu(), 'Audio');
+    expect(kindMenu()).toHaveValue('audio');
+    expect(keysOf()).toEqual(['download:s1']);
+    expect(tab(/^All/)).toHaveTextContent('All1');
+    expect(tab(/^Completed/)).toHaveTextContent('Completed1');
+    expect(tab(/^In progress/)).toHaveTextContent('In progress0');
+
+    await userEvent.selectOptions(kindMenu(), 'All kinds');
+    await search('re');
+    expect(tab(/^All/)).toHaveTextContent('All1');
+    expect(keysOf()).toEqual(['download:r1']);
+  });
+
+  it('counts every completed download in "Clear completed", whatever the search hides', async () => {
+    render(<App />);
+    await search('song');
+    await userEvent.click(screen.getByRole('button', { name: 'Clear completed' }));
+    expect(screen.getByRole('button', { name: 'Clear 2 completed' })).toBeVisible();
+  });
+
+  it('opens the field at Ctrl+F, focused, but not while Settings is open', async () => {
+    render(<App />);
+    await userEvent.keyboard('{Control>}f{/Control}');
+    expect(searchbox()).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    await screen.findByRole('dialog', { name: 'Settings' });
+    await userEvent.keyboard('{Control>}f{/Control}');
+    expect(screen.queryByRole('searchbox')).toBeNull();
+  });
+
+  it('takes a paste in the field as text, adding no link', async () => {
+    const add = vi.spyOn(api, 'addDownloads').mockResolvedValue([]);
+    render(<App />);
+    await userEvent.click(screen.getByRole('button', { name: 'Search downloads' }));
+    await userEvent.paste('https://example.com/a.zip');
+    expect(searchbox()).toHaveValue('https://example.com/a.zip');
+    expect(add).not.toHaveBeenCalled();
+  });
+
+  it('selects at Ctrl+A only the rows shown, and of a group only the files shown', async () => {
+    live.groups = [{ id: 'g1', name: 'Course' }];
+    live.downloads = [
+      holiday,
+      aDownload({ id: 'f1', fileName: 'intro.mp4', group: 'g1' }),
+      aDownload({ id: 'f2', fileName: 'outro.mp4', group: 'g1' }),
+      aDownload({ id: 'f3', fileName: 'extra.mp4', group: 'g1' }),
+    ];
+    render(<App />);
+    await search('intro');
+    screen.getByRole('row', { name: /^Course/ }).focus();
+    await userEvent.keyboard('{Control>}a{/Control}');
+
+    expect(
+      within(screen.getByRole('toolbar', { name: 'Selected downloads' })).getByText('1 selected'),
+    ).toBeVisible();
+  });
+
+  it('lets go of a selected row the search no longer shows, the field and the menu still there', async () => {
+    render(<App />);
+    fireEvent.pointerDown(screen.getByRole('row', { name: /^holiday/ }), { button: 0, buttons: 1 });
+    expect(screen.getByRole('toolbar', { name: 'Selected downloads' })).toBeVisible();
+    expect(kindMenu()).toBeVisible();
+
+    await search('report');
+    expect(screen.queryByRole('toolbar', { name: 'Selected downloads' })).toBeNull();
+    expect(searchbox()).toHaveFocus();
+  });
+
+  it('keeps the focus in the field when the search empties the list', async () => {
+    render(<App />);
+    await search('zzz');
+    expect(screen.getByText('No downloads match “zzz”')).toBeVisible();
+    expect(searchbox()).toHaveFocus();
+  });
+
+  it('hands the focus to the filter in use when the bar leaves, a search in force', async () => {
+    render(<App />);
+    await search('holi');
+    const row = screen.getByRole('row', { name: /^holiday/ });
+    fireEvent.pointerDown(row, { button: 0, buttons: 1 });
+    await userEvent.click(screen.getByRole('button', { name: 'Select none' }));
+    expect(tab(/^All/)).toHaveFocus();
+  });
+
+  it('is reached by Tab after the tabs and their buttons, the menu first, then the list', async () => {
+    render(<App />);
+    tab(/^Completed/).focus();
+    await userEvent.tab();
+    expect(screen.getByRole('button', { name: 'Clear completed' })).toHaveFocus();
+    await userEvent.tab();
+    expect(kindMenu()).toHaveFocus();
+    await userEvent.tab();
+    expect(screen.getByRole('button', { name: 'Search downloads' })).toHaveFocus();
+    await userEvent.tab();
+    expect(screen.getByRole('treegrid', { name: 'Downloads' })).toContainElement(
+      document.activeElement as HTMLElement,
+    );
+  });
+
+  it('is cleared, the kind with it, by an add that lands, and kept by one refused', async () => {
+    const add = vi
+      .spyOn(api, 'addDownloads')
+      .mockRejectedValueOnce(new ApiError(400, ApiErrorCode.InvalidRequest, 'not links'))
+      .mockResolvedValue([]);
+    render(<App />);
+    await userEvent.selectOptions(kindMenu(), 'Audio');
+    await search('song');
+    const field = screen.getByRole('textbox', { name: 'Links to download' });
+
+    await userEvent.type(field, 'https://example.com/a.zip');
+    await userEvent.click(screen.getByRole('button', { name: /^Download/ }));
+    await vi.waitFor(() => {
+      expect(add).toHaveBeenCalledOnce();
+    });
+    expect(searchbox()).toHaveValue('song');
+    expect(kindMenu()).toHaveValue('audio');
+
+    await userEvent.click(screen.getByRole('button', { name: /^Download/ }));
+    await vi.waitFor(() => {
+      expect(screen.queryByRole('searchbox')).toBeNull();
+    });
+    expect(kindMenu()).toHaveValue('all');
+  });
+
+  it('empties the search at the empty list’s "Clear search", the focus in the field', async () => {
+    render(<App />);
+    await search('zzz');
+    const empty = screen.getByText('No downloads match “zzz”').parentElement;
+    if (empty === null) throw new Error('no empty state');
+    await userEvent.click(within(empty).getByRole('button', { name: 'Clear search' }));
+    expect(searchbox()).toHaveValue('');
+    expect(searchbox()).toHaveFocus();
+    expect(keysOf()).toHaveLength(3);
+  });
+
+  it('starts again with no search after a reload: nothing of it is kept', async () => {
+    const { unmount } = render(<App />);
+    await search('song');
+    unmount();
+    render(<App />);
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    expect(keysOf()).toHaveLength(3);
+  });
+
+  describe('said in the status region', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('says how many rows match once the typing pauses, and nothing once it is emptied', async () => {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
+      render(<App />);
+      await user.click(screen.getByRole('button', { name: 'Search downloads' }));
+      await user.type(searchbox(), 'd');
+      act(() => {
+        vi.advanceTimersByTime(1500);
+      });
+      expect(screen.getByRole('status')).toHaveTextContent(/^2 downloads match\.$/);
+
+      await user.type(searchbox(), 'a');
+      act(() => {
+        vi.advanceTimersByTime(1500);
+      });
+      expect(screen.getByRole('status')).toHaveTextContent(/^1 download matches\.$/);
+
+      await user.clear(searchbox());
+      act(() => {
+        vi.advanceTimersByTime(3000);
+      });
+      expect(screen.getByRole('status')).toHaveTextContent(/^1 download matches\.$/);
+    });
+  });
 });
