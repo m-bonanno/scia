@@ -637,6 +637,32 @@ describe('Notices', () => {
     expect(screen.queryByText('Two')).not.toBeInTheDocument();
   });
 
+  it('announces a notice again when it is told again while it is shown (#336)', () => {
+    render(<Page told={['One']} />);
+    fireEvent.click(screen.getByRole('button', { name: 'tell One' }));
+    const first = screen.getByRole('alert');
+
+    fireEvent.click(screen.getByRole('button', { name: 'tell One' }));
+
+    const again = screen.getByRole('alert');
+    expect(again).toHaveTextContent('One');
+    expect(again).not.toBe(first);
+  });
+
+  it('keeps the focus on the × of a notice told again', () => {
+    render(<Page told={['One']} />);
+    fireEvent.click(screen.getByRole('button', { name: 'tell One' }));
+    const dismiss = screen.getByRole('button', { name: 'Dismiss' });
+    act(() => {
+      dismiss.focus();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'tell One' }));
+
+    expect(screen.getByRole('button', { name: 'Dismiss' })).toBe(dismiss);
+    expect(dismiss).toHaveFocus();
+  });
+
   it('announces a notice once, not again when it is shown somewhere else', () => {
     const layer = document.createElement('div');
     document.body.append(layer);
@@ -671,6 +697,42 @@ describe('Notices', () => {
 
     expect(layer).toHaveTextContent('One');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    layer.remove();
+  });
+
+  it('announces a notice told again where it was drawn without a word (#336)', () => {
+    const layer = document.createElement('div');
+    document.body.append(layer);
+    function Moving({ inLayer }: { readonly inLayer: boolean }) {
+      const { notices, tell, dismiss } = useNotices();
+      return (
+        <>
+          <button
+            type="button"
+            onClick={() => {
+              tell('One');
+            }}
+          >
+            tell
+          </button>
+          <Notices
+            notices={notices}
+            lasting={null}
+            onDismiss={dismiss}
+            onHeight={unheard}
+            home={() => null}
+            layer={inLayer ? layer : null}
+          />
+        </>
+      );
+    }
+    const { rerender } = render(<Moving inLayer={false} />);
+    fireEvent.click(screen.getByRole('button', { name: 'tell' }));
+    rerender(<Moving inLayer />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'tell' }));
+
+    expect(screen.getByRole('alert')).toHaveTextContent('One');
     layer.remove();
   });
 

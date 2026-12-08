@@ -1125,6 +1125,30 @@ describe('IntegrationsSection', () => {
       expect(await again.findByText(/^Connected as ada/)).toBeInTheDocument();
     });
 
+    it('says again, at the next visit, the code it left waiting (#336)', async () => {
+      listing([notConnected]);
+      const { open } = await leaveACode();
+      const said: Node[] = [];
+      const observer = new MutationObserver((records) => {
+        for (const record of records) said.push(record.target);
+      });
+      observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+
+      open();
+
+      const line = await vi.waitFor(() => {
+        const live = document.querySelector('[aria-live="polite"]');
+        expect(live).toHaveTextContent(
+          'Enter the code ABCD on alldebrid.com/pin. Waiting for you to confirm it on AllDebrid…',
+        );
+        return live;
+      });
+      // The line was drawn first and its words came after: a region that arrives holding them is
+      // not heard.
+      expect(said).toContain(line);
+      observer.disconnect();
+    });
+
     it('keeps the last list at a visit whose list the engine does not answer, with the code it left', async () => {
       listing([notConnected]);
       const { open, close } = await leaveACode();
