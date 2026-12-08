@@ -47,6 +47,7 @@ function groupActions(overrides: Partial<GroupActions> = {}): GroupActions {
 function rowActions(overrides: Partial<RowActions> = {}): RowActions {
   return {
     start: vi.fn(),
+    startNow: vi.fn(),
     pause: vi.fn(),
     resume: vi.fn(),
     remove: vi.fn(),

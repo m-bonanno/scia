@@ -2451,7 +2451,10 @@ describe('App', () => {
         expect(api.settings).toHaveBeenCalled();
       });
       const fetching = vi.spyOn(globalThis, 'fetch');
-      const asks = (Object.keys(api) as (keyof typeof api)[]).map((name) => vi.spyOn(api, name));
+      // Every call of the page's API, each spied on as a plain function: their union of types is
+      // too wide for TypeScript to spell out (TS2590).
+      const calls = api as unknown as Record<string, () => unknown>;
+      const asks = Object.keys(calls).map((name) => vi.spyOn(calls, name));
       for (const ask of asks) ask.mockClear();
 
       press(rowOf('download:p1'));
@@ -2593,6 +2596,81 @@ describe('App', () => {
         expect([...(startMany.mock.calls[0]?.[0] ?? [])].sort()).toEqual(['r1', 'r2']);
         await settled();
         expect(status()).toHaveTextContent(/^Started 2 downloads\.$/);
+      });
+
+      it('starts the queued rows now in one request, and says what went back to the queue (#492)', async () => {
+        const typing = user();
+        const startNowMany = vi
+          .spyOn(api, 'startNowMany')
+          .mockResolvedValue({ count: 1, sentBack: ['other'] });
+        live.downloads = [
+          aDownload({ id: 'q1', fileName: 'one.zip', status: DownloadStatus.Queued }),
+          aDownload({ id: 'q2', fileName: 'two.zip', status: DownloadStatus.Queued }),
+        ];
+        render(<App />);
+        press(rowOf('download:q2'));
+        press(rowOf('download:q1'), { shiftKey: true });
+
+        await typing.click(within(bar()).getByRole('button', { name: 'Start now' }));
+
+        expect(startNowMany).toHaveBeenCalledOnce();
+        expect([...(startNowMany.mock.calls[0]?.[0] ?? [])].sort()).toEqual(['q1', 'q2']);
+        await settled();
+        expect(status()).toHaveTextContent(/^Started 1 download\. 1 went back to the queue\.$/);
+      });
+
+      it('counts on the bar no more queued rows than "Downloads at once" lets start (#492)', async () => {
+        vi.spyOn(api, 'settings').mockResolvedValue({ ...settings, maxConcurrentDownloads: 1 });
+        live.downloads = [
+          aDownload({ id: 'q1', fileName: 'one.zip', status: DownloadStatus.Queued }),
+          aDownload({ id: 'q2', fileName: 'two.zip', status: DownloadStatus.Queued }),
+        ];
+        render(<App />);
+        await settled();
+        press(rowOf('download:q2'));
+        press(rowOf('download:q1'), { shiftKey: true });
+
+        expect(within(bar()).getByRole('button', { name: 'Start 1 of 2 now' })).toBeInTheDocument();
+      });
+
+      it('starts a queued row now at its own button, and names what went back to the queue (#492)', async () => {
+        const typing = user();
+        const startNow = vi
+          .spyOn(api, 'startNow')
+          .mockResolvedValue({ count: 1, sentBack: ['r1'] });
+        live.downloads = [
+          aDownload({ id: 'r1', fileName: 'running.zip', status: DownloadStatus.Downloading }),
+          aDownload({ id: 'q1', fileName: 'queued.zip', status: DownloadStatus.Queued }),
+        ];
+        render(<App />);
+
+        await typing.click(within(rowOf('download:q1')).getByRole('button', { name: 'Start now' }));
+
+        expect(startNow).toHaveBeenCalledExactlyOnceWith('q1');
+        await settled();
+        expect(status()).toHaveTextContent(
+          /^Started queued\.zip\. running\.zip went back to the queue\.$/,
+        );
+      });
+
+      it("says nothing at a row's Start now that sent nothing back, and a notice when refused (#492)", async () => {
+        const typing = user();
+        vi.spyOn(api, 'startNow')
+          .mockResolvedValueOnce({ count: 1, sentBack: [] })
+          .mockRejectedValueOnce(new ApiError(409, ApiErrorCode.Conflict, 'moved on'));
+        live.downloads = [
+          aDownload({ id: 'q1', fileName: 'queued.zip', status: DownloadStatus.Queued }),
+        ];
+        render(<App />);
+        const startNow = () =>
+          within(rowOf('download:q1')).getByRole('button', { name: 'Start now' });
+
+        await typing.click(startNow());
+        await settled();
+        expect(status()).toBeEmptyDOMElement();
+
+        await typing.click(startNow());
+        expect(await screen.findByRole('list', { name: 'Notices' })).toBeInTheDocument();
       });
 
       it('retries each kind in one request of its own, and says one sentence of them all', async () => {

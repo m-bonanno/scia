@@ -37,3 +37,42 @@ describe('api — the calls by lists of rows', () => {
     expect(JSON.parse(init?.body as string)).toEqual({ ids: ['a', 'b'] });
   });
 });
+
+describe('api — a queued download started now (#492)', () => {
+  const fetchSpy = vi.fn<typeof fetch>();
+
+  beforeEach(() => {
+    vi.stubGlobal('fetch', fetchSpy);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    fetchSpy.mockReset();
+  });
+
+  it('posts one download to its path and reads what went back', async () => {
+    fetchSpy.mockResolvedValue(Response.json({ data: { count: 1, sentBack: ['b'] } }));
+
+    await expect(api.startNow('a b')).resolves.toEqual({ count: 1, sentBack: ['b'] });
+
+    const [url, init] = fetchSpy.mock.calls[0] ?? [];
+    expect(url).toBe('/api/v1/downloads/a%20b/start-now');
+    expect(init?.method).toBe('POST');
+  });
+
+  it('posts a list of ids and reads what went back', async () => {
+    fetchSpy.mockResolvedValue(Response.json({ data: { count: 2, sentBack: [] } }));
+
+    await expect(api.startNowMany(['a', 'b'])).resolves.toEqual({ count: 2, sentBack: [] });
+
+    const [url, init] = fetchSpy.mock.calls[0] ?? [];
+    expect(url).toBe('/api/v1/downloads/start-now');
+    expect(JSON.parse(init?.body as string)).toEqual({ ids: ['a', 'b'] });
+  });
+
+  it('refuses an answer that does not say what went back', async () => {
+    fetchSpy.mockResolvedValue(Response.json({ data: { count: 1 } }));
+
+    await expect(api.startNowMany(['a'])).rejects.toThrow();
+  });
+});
