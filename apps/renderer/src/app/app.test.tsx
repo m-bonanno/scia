@@ -2969,6 +2969,110 @@ describe('what the status region says of the list (#336)', () => {
     expect(status()).not.toHaveTextContent(/Magnet ready/);
   });
 
+  it('says nothing of a magnet the person removed from the selection, as its row leaves', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.spyOn(api, 'removeMagnets').mockResolvedValue({ count: 1 });
+    live.magnets = [holidayFilms];
+    const { rerender } = render(<App />);
+    const row = document.querySelector('[data-row="magnet:m1"]');
+    if (row === null) throw new Error('no row');
+    fireEvent.pointerDown(row, { button: 0, buttons: 1 });
+    fireEvent.pointerUp(row, { button: 0 });
+    const bar = screen.getByRole('toolbar', { name: 'Selected downloads' });
+    const remove = within(bar).getByRole('button', { name: 'Remove' });
+    await userEvent.click(remove);
+    await userEvent.click(remove);
+
+    next(rerender, () => {
+      live.magnets = [];
+      live.downloads = [aDownload({ id: 'd1', fileName: 'a.zip' })];
+    });
+    later(1500);
+
+    expect(status()).not.toHaveTextContent(/Magnet ready/);
+  });
+
+  it('counts a link added as the person removes one that opens into several files', () => {
+    vi.spyOn(api, 'removeBundle').mockResolvedValue(undefined);
+    live.bundles = [
+      {
+        id: 'b1',
+        name: 'Holiday films',
+        status: 'choosing',
+        failure: null,
+        files: [
+          { name: 'Day 1.mkv', size: 1024 },
+          { name: 'Day 2.mkv', size: 2048 },
+        ],
+        unavailable: 0,
+        leftOut: 0,
+        createdAt: '2026-11-23T12:00:00.000Z',
+      },
+    ];
+    const { rerender } = render(<App />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    next(rerender, () => {
+      live.bundles = [];
+      live.downloads = [aDownload({ id: 'd1', fileName: 'a.zip' })];
+    });
+    later(1000);
+
+    expect(status()).toHaveTextContent(/^Added 1 link\.$/);
+  });
+
+  it('says a magnet ready whose removal the engine refused', async () => {
+    vi.spyOn(api, 'removeMagnet').mockRejectedValue(new Error('refused'));
+    live.magnets = [holidayFilms];
+    const { rerender } = render(<App />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    await act(async () => {
+      for (let turn = 0; turn < 10; turn += 1) await Promise.resolve();
+    });
+    next(rerender, () => {
+      live.magnets = [];
+      live.downloads = [aDownload({ id: 'd1', fileName: 'beach.mkv' })];
+    });
+    later(1000);
+
+    expect(status()).toHaveTextContent(/^Magnet ready: Holiday films\./);
+  });
+
+  it('counts a link added as the person removes, from the selection, one that opens into several files', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.spyOn(api, 'removeBundles').mockResolvedValue({ count: 1 });
+    live.bundles = [
+      {
+        id: 'b1',
+        name: 'Holiday films',
+        status: 'choosing',
+        failure: null,
+        files: [{ name: 'Day 1.mkv', size: 1024 }],
+        unavailable: 0,
+        leftOut: 0,
+        createdAt: '2026-11-23T12:00:00.000Z',
+      },
+    ];
+    const { rerender } = render(<App />);
+    const row = document.querySelector('[data-row="bundle:b1"]');
+    if (row === null) throw new Error('no row');
+    fireEvent.pointerDown(row, { button: 0, buttons: 1 });
+    fireEvent.pointerUp(row, { button: 0 });
+    const bar = screen.getByRole('toolbar', { name: 'Selected downloads' });
+    const remove = within(bar).getByRole('button', { name: 'Remove' });
+    await userEvent.click(remove);
+    await userEvent.click(remove);
+
+    next(rerender, () => {
+      live.bundles = [];
+      live.downloads = [aDownload({ id: 'd1', fileName: 'a.zip' })];
+    });
+    later(1500);
+
+    expect(status()).toHaveTextContent(/Added 1 link\.$/);
+  });
+
   it('says what changed after the sentence of a gesture, a second after it', () => {
     live.downloads = [
       aDownload({ id: 'd1', fileName: 'a.zip' }),
