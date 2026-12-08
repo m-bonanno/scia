@@ -14,7 +14,7 @@ import type { Hono } from 'hono';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AllDebrid, MAGNET_FILES_AT_MOST } from './alldebrid.ts';
 import { createApp } from './app.ts';
-import { DownloadManager } from './download-manager.ts';
+import { DownloadManager, ManagerError, ManagerRefusal } from './download-manager.ts';
 import { Integrations } from './integrations.ts';
 import { MemoryVault } from './key-vault.ts';
 import type { LinkResolver } from './link-resolver.ts';
@@ -272,6 +272,25 @@ describe('the engine API', () => {
     const pausedTwice = await call(`/downloads/${id}/pause`, { method: 'POST', token: APP_TOKEN });
     expect(pausedTwice.status).toBe(409);
     expect(await codeOf(pausedTwice)).toBe(ApiErrorCode.Conflict);
+  });
+
+  it('answers 409 for a removal the engine refuses as it stops, alone or in a list (#403)', async () => {
+    const stopping = new ManagerError(ManagerRefusal.Conflict, 'Scia is stopping.');
+    vi.spyOn(manager, 'remove').mockRejectedValue(stopping);
+    vi.spyOn(manager, 'removeMany').mockRejectedValue(stopping);
+    const [id] = await addedIds(1);
+
+    const alone = await call(`/downloads/${id!}`, { method: 'DELETE', token: APP_TOKEN });
+    const listed = await call('/downloads/remove', {
+      method: 'POST',
+      token: APP_TOKEN,
+      body: JSON.stringify({ ids: [id] }),
+    });
+
+    for (const response of [alone, listed]) {
+      expect(response.status).toBe(409);
+      expect(await codeOf(response)).toBe(ApiErrorCode.Conflict);
+    }
   });
 
   it('takes every finished download off the list for the app alone, in one request (#215)', async () => {

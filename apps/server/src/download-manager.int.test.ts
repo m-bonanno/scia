@@ -21,7 +21,12 @@ import { join, sep } from 'node:path';
 import { IntegrationId } from '@scia/contracts';
 import { DownloadFailure, DownloadStatus } from '@scia/core';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { DownloadManager, type ManagerDeps, PART_SUFFIX } from './download-manager.ts';
+import {
+  DownloadManager,
+  type ManagerDeps,
+  ManagerRefusal,
+  PART_SUFFIX,
+} from './download-manager.ts';
 import { DownloadTask } from './download-task.ts';
 import { HttpSource } from './http-source.ts';
 import { piecesOf } from './hls-task.ts';
@@ -1711,6 +1716,55 @@ describe('DownloadManager', () => {
 
       expect((await keptState())?.downloads).toEqual([]);
       expect(await readdir(downloadsFolder)).toEqual([]);
+    });
+
+    // Its last save has taken the state: a removal then would throw away the bytes of a row the
+    // file keeps, and is refused, leaving both as they are.
+    it.each([
+      ['alone', (downloads: DownloadManager) => downloads.remove('late')],
+      ['in a list', (downloads: DownloadManager) => downloads.removeMany(['late'])],
+    ])('refuses a removal asked once its last save has begun, %s', async (_, remove) => {
+      const downloadsFolder = join(folder.path, 'downloads');
+      await mkdir(downloadsFolder, { recursive: true });
+      const part = join(downloadsFolder, `late.bin${PART_SUFFIX}`);
+      await writeFile(part, 'x');
+      const logger = recordingLogger();
+      const store = new JsonStateStore(join(folder.path, 'data', 'state.json'));
+      const lastSave: (() => void)[] = [];
+      const downloads = await openWithGroup(
+        [{ id: 'late', named: true, status: DownloadStatus.Paused, group: null }],
+        {
+          logger,
+          store: {
+            load: () => store.load(),
+            save: async (state) => {
+              // The closing save alone: the one after the spec, at its last `close()`, goes on.
+              if (
+                lastSave.length === 0 &&
+                logger.lines.some((line) => line.includes('downloads_stopped'))
+              ) {
+                await new Promise<void>((resolve) => lastSave.push(resolve));
+              }
+              return store.save(state);
+            },
+          },
+        },
+        [],
+      );
+
+      onTestFinished(() => {
+        for (const release of lastSave) release();
+      });
+
+      const closing = downloads.close();
+      await until(() => lastSave.length > 0);
+      const removing = remove(downloads);
+      await expect(removing).rejects.toMatchObject({ refusal: ManagerRefusal.Conflict });
+      lastSave[0]!();
+      await closing;
+
+      expect((await keptState())?.downloads.map(({ id }) => id)).toEqual(['late']);
+      expect(existsSync(part)).toBe(true);
     });
 
     it('keeps paused a download paused meanwhile, alone or in a list (#472)', async () => {

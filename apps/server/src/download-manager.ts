@@ -412,6 +412,9 @@ export class DownloadManager {
   // Every removal until it has ended: `close()` waits for them before its last save, which would
   // otherwise keep a row whose part file the removal then throws away.
   readonly #removals = new Set<Promise<void>>();
+  // Set once `close()` has waited for every removal and begins its last save: a removal from then
+  // on is refused, since the state it would change is already taken.
+  #lastSaveBegun = false;
   // The pages being read for downloads: they and the titles share the queue's limit.
   #pageReads = 0;
   // Set at the first moment of `close()`: no title is read from then on.
@@ -960,6 +963,9 @@ export class DownloadManager {
   }
 
   #removing<T>(work: () => Promise<T>): Promise<T> {
+    if (this.#lastSaveBegun) {
+      return Promise.reject(new ManagerError(ManagerRefusal.Conflict, 'Scia is stopping.'));
+    }
     const removal = work();
     const ended: Promise<void> = removal
       .then(
@@ -1419,6 +1425,7 @@ export class DownloadManager {
     });
     // The API is answered until the engine has stopped: a removal asked meanwhile is waited for too.
     while (this.#removals.size > 0) await Promise.allSettled(this.#removals);
+    this.#lastSaveBegun = true;
     await this.#save();
     for (const wake of this.#waiters.splice(0)) wake();
   }
