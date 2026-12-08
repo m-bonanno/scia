@@ -1409,8 +1409,9 @@ export class DownloadManager {
         each.intent === undefined ? this.#stop(each, StopIntent.Shutdown) : each.settled,
       ),
       Promise.allSettled(this.#titleReads),
-      Promise.allSettled(this.#removals),
     ]);
+    // The API is answered until the engine has stopped: a removal asked meanwhile is waited for too.
+    while (this.#removals.size > 0) await Promise.allSettled(this.#removals);
     // Said before the state is written: an engine its process ends while it stops leaves in the
     // log the step it reached, and how long the downloads took — the last sync of each part file
     // waits on the disk (#428).

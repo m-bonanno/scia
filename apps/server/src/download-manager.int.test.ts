@@ -1616,6 +1616,41 @@ describe('DownloadManager', () => {
       expect(await readdir(join(folder.path, 'downloads'))).toHaveLength(1);
     });
 
+    // The engine answers its API until `close()` ends: a removal can come once the stop has begun.
+    it.each([
+      ['alone', (downloads: DownloadManager) => downloads.remove('alone')],
+      ['in a list', (downloads: DownloadManager) => downloads.removeMany(['alone'])],
+    ])('keeps in its state no download removed once it began to stop, %s', async (_, remove) => {
+      const downloads = await twoRunning();
+      // The last sync of each run, held until the spec lets it go: the stop has begun, and waits.
+      const probe = await openFile(join(folder.path, 'probe'), 'w');
+      await probe.close();
+      const handles = Object.getPrototypeOf(probe) as FileHandle;
+      const datasync = Reflect.get(handles, 'datasync');
+      const held: (() => void)[] = [];
+      const syncs = vi.spyOn(handles, 'datasync').mockImplementation(async function (
+        this: FileHandle,
+      ) {
+        await new Promise<void>((resolve) => held.push(resolve));
+        await datasync.call(this);
+      });
+      onTestFinished(() => {
+        syncs.mockRestore();
+      });
+
+      const closing = downloads.close();
+      await until(() => held.length >= 2);
+      const removing = remove(downloads);
+      syncs.mockRestore();
+      for (const release of held) release();
+      await closing;
+      await removing;
+
+      expect((await keptState())?.downloads.map(({ id }) => id)).toEqual(['listed']);
+      // The part file of the one kept, and no other.
+      expect(await readdir(join(folder.path, 'downloads'))).toHaveLength(1);
+    });
+
     it('keeps paused a download paused meanwhile, alone or in a list (#472)', async () => {
       const downloads = await twoRunning();
 
