@@ -75,7 +75,15 @@ runs:
         SCIA_APPIMAGE: ${{ steps.copies.outputs.appimage }}
         SCIA_DEB: ${{ steps.copies.outputs.deb }}
         SCIA_VERSION: ${{ inputs.version }}
-      run: xvfb-run -a bash -c 'openbox & npm run test:smoke -- linux-packages'
+      # wmctrl reads the client list openbox sets on the root window once it has started: asked
+      # before, it fails (#480). The spec starts once wmctrl can read it, thirty seconds at most.
+      run: |
+        xvfb-run -a bash -c '
+          openbox &
+          timeout 30 bash -c "until wmctrl -l >/dev/null 2>&1; do sleep 0.1; done" ||
+            { echo "::error::openbox did not start within thirty seconds."; exit 1; }
+          npm run test:smoke -- linux-packages
+        '
 
     - name: The packages handed in, untouched
       shell: bash
