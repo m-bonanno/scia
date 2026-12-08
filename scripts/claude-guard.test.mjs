@@ -150,6 +150,16 @@ describe('protected branches', () => {
     expectDeny('protected-branch', 'cd && git commit -m x');
   });
 
+  it("reads cd's options before its folder, as bash does", () => {
+    for (const options of ['-P', '-L', '-e', '-@', '-Pe', '--', '-P --']) {
+      expectDeny('protected-branch', `cd ${options} /dev && git commit -m x`);
+    }
+    expectDeny('protected-branch', 'cd -P && git commit -m x');
+    for (const command of ['cd -P -', 'cd -L -', 'cd -- -', 'cd -Pe -', 'cd -x /dev']) {
+      expectAsk('folder', `${command}; git status`, { cwd: DEV });
+    }
+  });
+
   it('reads git under another name, and through a wrapper', () => {
     expectDeny('protected-branch', 'git.exe push origin develop');
     expectDeny('protected-branch', '/usr/bin/git push origin develop');

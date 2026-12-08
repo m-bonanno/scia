@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { checkMerge } from './merge-check.mjs';
+import { checkMerge, messageOf } from './merge-check.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 
@@ -79,6 +79,12 @@ function onBothSides(feature, develop) {
   develop();
   commit('develop');
   git('checkout', '-q', 'feature');
+}
+
+// The command between backticks in the message of a merge that changed the branch's own diff.
+function theReadOf(result) {
+  const [, read] = /`([^`]+)`/.exec(messageOf(result));
+  return execFileSync('bash', ['-c', read], { cwd: repo, encoding: 'utf8' });
 }
 
 describe('checkMerge', () => {
@@ -187,9 +193,29 @@ describe('checkMerge', () => {
       );
       expect(mergeDevelop()).toBe(true);
 
-      expect(checkMerge(repo)).toMatchObject({ outcome: 'changed', files: [colon] });
+      const result = checkMerge(repo);
+      expect(result).toMatchObject({ outcome: 'changed', files: [colon] });
+      // The read the message names, run by a shell as a person pastes it: the colon is no magic.
+      expect(theReadOf(result)).toContain('+FIVE');
     },
   );
+
+  it('names a file develop renamed under both names, and the read shows where its lines went', () => {
+    const renamed = 'scripts/renamed.mjs';
+    onBothSides(
+      () => edit(CODE, 'a = 1', 'a = 2'),
+      () => git('mv', CODE, renamed),
+    );
+    expect(mergeDevelop()).toBe(true);
+
+    const result = checkMerge(repo);
+    expect(result).toMatchObject({
+      outcome: 'changed',
+      files: [CODE],
+      renames: { [CODE]: renamed },
+    });
+    expect(theReadOf(result)).toContain(`rename from ${CODE}\nrename to ${renamed}`);
+  });
 
   it(`leaves ${GOTCHAS} to conflict, and sends the conflict resolved by hand to the tech lead`, () => {
     onBothSides(
@@ -278,6 +304,7 @@ describe('checkMerge', () => {
       head,
       develop,
       files: [],
+      renames: {},
     });
   });
 

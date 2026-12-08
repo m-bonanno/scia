@@ -20,10 +20,29 @@ describe('messageOf', () => {
 
     expect(line).toBe(
       "a54e8b3 changed the branch's own diff in docs/product/decisions.md. Read what the merge " +
-        'brought there for a line left twice or put back, `git diff 946f90f a54e8b3 -- docs/product/decisions.md`; ' +
+        "brought there for a line left twice or put back, `git diff 946f90f a54e8b3 -- ':(literal)docs/product/decisions.md'`; " +
         'after an approval, the tech lead does (docs/development/review-flow.md, "Rules").',
     );
     expect(line).not.toContain('holds');
+  });
+
+  it('names each path of the read as one literal word for the shell, a quote in it too', () => {
+    const line = messageOf({ ...shas, outcome: 'changed', files: [":odd's (1).md"] });
+
+    expect(line).toContain(`\`git diff 946f90f a54e8b3 -- ':(literal):odd'\\''s (1).md'\``);
+  });
+
+  it('names where develop moved a file the merge changed, and reads both names', () => {
+    const line = messageOf({
+      ...shas,
+      outcome: 'changed',
+      files: ['docs/old.md', 'docs/other.md'],
+      renames: { 'docs/old.md': 'docs/new.md' },
+    });
+
+    expect(line).toContain(
+      "own diff in docs/old.md (develop renamed it docs/new.md) docs/other.md. Read what the merge brought there for a line left twice or put back, `git diff 946f90f a54e8b3 -- ':(literal)docs/old.md' ':(literal)docs/new.md' ':(literal)docs/other.md'`",
+    );
   });
 
   it("sends a merge git would not make by itself to a read of the hand's work", () => {

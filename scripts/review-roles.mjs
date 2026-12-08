@@ -184,19 +184,14 @@ export function messageOf({ tier, why, roles, callIn }) {
   return [`${tier}: ${why}.`, ...list, ...call].join('\n');
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const { values, positionals } = parseArgs({
-    allowPositionals: true,
-    options: { add: { type: 'string', multiple: true } },
-  });
-  // gh's own hints go to stderr; a failure carries its stderr in its message.
-  const gh = (...args) =>
-    execFileSync('gh', args, {
-      encoding: 'utf8',
-      maxBuffer: 64 * 1024 * 1024,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    }).trim();
+// A run of `npm run review:roles`, with gh handed in, so that a spec can hold what it reads.
+export function main({ argv, gh, log = console.log, error = console.error }) {
   try {
+    const { values, positionals } = parseArgs({
+      args: argv,
+      allowPositionals: true,
+      options: { add: { type: 'string', multiple: true } },
+    });
     // `gh pr view` takes a number, a URL or a branch; the REST path takes the number alone.
     const pr = JSON.parse(
       gh('pr', 'view', ...positionals, '--json', 'number,title,baseRefName,baseRefOid,headRefOid'),
@@ -242,9 +237,23 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
       add: values.add,
       packed,
     });
-    console.log(messageOf(review));
-  } catch (error) {
-    console.error(error.message);
-    process.exit(1);
+    log(messageOf(review));
+    return 0;
+  } catch (failure) {
+    error(failure.message);
+    return 1;
   }
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  process.exitCode = main({
+    argv: process.argv.slice(2),
+    // gh's own hints go to stderr; a failure carries its stderr in its message.
+    gh: (...args) =>
+      execFileSync('gh', args, {
+        encoding: 'utf8',
+        maxBuffer: 64 * 1024 * 1024,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      }).trim(),
+  });
 }

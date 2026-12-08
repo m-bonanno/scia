@@ -2,12 +2,16 @@ import { fileURLToPath } from 'node:url';
 import { ESLint } from 'eslint';
 import tseslint from 'typescript-eslint';
 import { describe, expect, it } from 'vitest';
+import config from '../eslint.config.js';
 
 // eslint.config.js as `npm run lint` reads it, with type-aware linting off: the examples are text
-// at paths no tsconfig holds, and the rules held here read no types.
+// at paths no tsconfig holds, and the rules held here read no types. Imported here rather than
+// loaded by ESLint from its path: Vitest then sees the rules it imports, and `npm run mutate` runs
+// this spec against a mutant of scripts/lint/no-fixed-sleep.mjs.
 const eslint = new ESLint({
   cwd: fileURLToPath(new URL('..', import.meta.url)),
-  overrideConfig: [tseslint.configs.disableTypeChecked],
+  overrideConfigFile: true,
+  overrideConfig: [...config, tseslint.configs.disableTypeChecked],
 });
 
 const RULES = new Set(['no-restricted-syntax', 'scia/no-fixed-sleep']);
