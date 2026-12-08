@@ -7,10 +7,11 @@ import { SelectionBar, type SelectionBarHandle } from './selection-bar.tsx';
 
 const NONE = { downloads: [], magnets: [], bundles: [] };
 
-// Five selected: one ready, three running, one paused; a failed magnet among them.
+// Five selected: one ready, one queued and two running, one paused; a failed magnet among them.
 const mixed: BarActions = {
   total: 5,
   start: ['r'],
+  startNow: { ids: ['a'], count: 1 },
   pause: ['a', 'b', 'c'],
   resume: ['p'],
   retry: { downloads: [], magnets: ['m'], bundles: [] },
@@ -21,6 +22,7 @@ const mixed: BarActions = {
 function handlers() {
   return {
     onStart: vi.fn(),
+    onStartNow: vi.fn(),
     onPause: vi.fn(),
     onResume: vi.fn(),
     onRetry: vi.fn(),
@@ -40,6 +42,7 @@ describe('SelectionBar', () => {
     expect(within(bar()).getByText('5 selected')).toBeInTheDocument();
     const inOrder = [
       'Start 1 of 5',
+      'Start 1 of 5 now',
       'Pause 3 of 5',
       'Resume 1 of 5',
       'Retry 1 of 5',
@@ -56,6 +59,7 @@ describe('SelectionBar', () => {
           ...mixed,
           total: 3,
           start: [],
+          startNow: { ids: [], count: 0 },
           resume: [],
           retry: NONE,
           remove: { ...NONE, downloads: ['a', 'b', 'c'] },
@@ -77,12 +81,14 @@ describe('SelectionBar', () => {
     render(<SelectionBar actions={mixed} {...on} />);
 
     await userEvent.click(screen.getByRole('button', { name: 'Start 1 of 5' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Start 1 of 5 now' }));
     await userEvent.click(screen.getByRole('button', { name: 'Pause 3 of 5' }));
     await userEvent.click(screen.getByRole('button', { name: 'Resume 1 of 5' }));
     await userEvent.click(screen.getByRole('button', { name: 'Retry 1 of 5' }));
     await userEvent.click(screen.getByRole('button', { name: 'Select none' }));
 
     expect(on.onStart).toHaveBeenCalledExactlyOnceWith(['r']);
+    expect(on.onStartNow).toHaveBeenCalledExactlyOnceWith(['a']);
     expect(on.onPause).toHaveBeenCalledExactlyOnceWith(['a', 'b', 'c']);
     expect(on.onResume).toHaveBeenCalledExactlyOnceWith(['p']);
     expect(on.onRetry).toHaveBeenCalledExactlyOnceWith(mixed.retry);
@@ -106,7 +112,15 @@ describe('SelectionBar', () => {
   it('asks "Remove N", on the tonal ground, when nothing unfinished would go', async () => {
     render(
       <SelectionBar
-        actions={{ ...mixed, start: [], pause: [], resume: [], retry: NONE, unfinished: 0 }}
+        actions={{
+          ...mixed,
+          start: [],
+          startNow: { ids: [], count: 0 },
+          pause: [],
+          resume: [],
+          retry: NONE,
+          unfinished: 0,
+        }}
         {...handlers()}
       />,
     );

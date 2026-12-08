@@ -41,6 +41,8 @@ const KIND_ICON: Readonly<Record<FileKind, LucideIcon>> = {
 export interface RowActions {
   // A link taken from the clipboard waits for this press.
   readonly start: (id: string) => void;
+  // A queued download starts at once, the one started last sent back to make room (#492).
+  readonly startNow: (id: string) => void;
   readonly pause: (id: string) => void;
   readonly resume: (id: string) => void;
   // Unfinished bytes go with the row; a finished file stays where it is.
@@ -67,13 +69,16 @@ const MAIN: Readonly<Record<DownloadStatus, Main | undefined>> = {
   completed: undefined,
 };
 
+// Beside a queued row's Pause: "Start" is a ready row's, which only queues it (#492).
+const START_NOW = { label: 'Start now', Icon: Play } as const;
+
 // One element whatever it says, so that the focus stays on it and the second click of a double
 // click — which may land after the state, and the button, changed — is not a press of its own.
 export function MainAction({
   action,
   onPress,
 }: {
-  readonly action: Main;
+  readonly action: Pick<Main, 'label' | 'Icon'>;
   readonly onPress: () => void;
 }): ReactNode {
   const press = useOnePress();
@@ -176,6 +181,18 @@ export function DownloadRow({ place, download, actions }: DownloadRowProps): Rea
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-0.5">
+            {status === DownloadStatus.Queued && (
+              // Leaving under the focus as the download starts, it hands the focus to its row: a
+              // second Enter on the Pause beside it would pause what was just started.
+              <span className="contents" ref={handOnToRow}>
+                <MainAction
+                  action={START_NOW}
+                  onPress={() => {
+                    actions.startNow(id);
+                  }}
+                />
+              </span>
+            )}
             {main !== undefined && (
               <span className="contents" ref={handOnToRow}>
                 <MainAction

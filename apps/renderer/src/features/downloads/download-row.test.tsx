@@ -12,6 +12,7 @@ const FILE = aPlace('download:d1', { level: 2 });
 function actions(overrides: Partial<RowActions> = {}): RowActions {
   return {
     start: vi.fn(),
+    startNow: vi.fn(),
     pause: vi.fn(),
     resume: vi.fn(),
     remove: vi.fn(),
@@ -122,6 +123,67 @@ describe('DownloadRow', () => {
     screen.getByRole('button', { name: 'Remove' }).focus();
     await userEvent.keyboard('{Enter}');
     expect(row.remove).toHaveBeenCalledExactlyOnceWith('d1');
+  });
+
+  it('offers a queued download "Start now" before its "Pause", at one press however repeated (#492)', async () => {
+    const row = actions();
+    render(
+      <DownloadRow
+        place={PLACE}
+        download={aDownload({ status: DownloadStatus.Queued })}
+        actions={row}
+      />,
+    );
+
+    expect(
+      screen.getAllByRole('button').map((button) => button.getAttribute('aria-label')),
+    ).toEqual(['Start now', 'Pause', 'Cancel and delete']);
+    const startNow = screen.getByRole('button', { name: 'Start now' });
+    fireEvent.click(startNow, { detail: 1 });
+    fireEvent.click(startNow, { detail: 2 });
+    expect(row.startNow).toHaveBeenCalledExactlyOnceWith('d1');
+    expect(row.pause).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    DownloadStatus.Ready,
+    DownloadStatus.Downloading,
+    DownloadStatus.Paused,
+    DownloadStatus.Failed,
+    DownloadStatus.Completed,
+  ])('offers no "Start now" to a download %s', (status) => {
+    render(<DownloadRow place={PLACE} download={aDownload({ status })} actions={actions()} />);
+
+    expect(screen.queryByRole('button', { name: 'Start now' })).not.toBeInTheDocument();
+  });
+
+  it('offers "Start now" to a queued file of a group too', async () => {
+    const row = actions();
+    render(
+      <DownloadRow
+        place={FILE}
+        download={aDownload({ status: DownloadStatus.Queued })}
+        actions={row}
+      />,
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Start now' }));
+    expect(row.startNow).toHaveBeenCalledWith('d1');
+  });
+
+  it('hands the focus to its row, never to "Pause", when the download starts under "Start now"', () => {
+    const { rerender } = render(
+      <DownloadRow
+        place={PLACE}
+        download={aDownload({ status: DownloadStatus.Queued })}
+        actions={actions()}
+      />,
+    );
+    screen.getByRole('button', { name: 'Start now' }).focus();
+
+    rerender(<DownloadRow place={PLACE} download={aDownload()} actions={actions()} />);
+
+    expect(screen.getByRole('row')).toHaveFocus();
   });
 
   it('starts a ready link once at a double click, and pauses nothing with its second click', () => {

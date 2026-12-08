@@ -113,6 +113,7 @@ Settled on 21, 23, 24 and 25 November 2026 ([decisions.md](./decisions.md#25-nov
 | [A link of several files, one row that expands](./evidence.md#a-link-of-several-files-one-row-that-expands)               | #214             | yes   | Specs, E2E, Script (Linux)           | the owner's hand; the notification of a group as Windows draws it; a group of 100,000 files | no          |
 | [The list walked with the keyboard, one Tab stop](./evidence.md#the-list-walked-with-the-keyboard)                        | #442, #411       | yes   | Specs, E2E, Script (Linux)           | the owner's hand; Windows outside CI's E2E; a screen reader                                 | yes         |
 | [Several rows selected and acted on at once](./evidence.md#several-rows-selected-and-acted-on-at-once)                    | #411             | yes   | Specs, E2E, Script (Linux)           | the owner's hand; a screen reader; Windows outside CI's E2E; macOS's Cmd                    | yes         |
+| [Start a queued download now](./evidence.md#start-a-queued-download-now)                                                  | #492             | yes   | Specs, E2E                           | the owner's hand; Windows outside CI's E2E; a screen reader                                 | no          |
 
 ## M2 — The whole extension
 

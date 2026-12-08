@@ -11,7 +11,13 @@ import { ConfirmButton, type ConfirmButtonHandle } from '@/components/confirm-bu
 import { useOnePress } from '@/components/one-press.ts';
 import { cn } from '@/lib/cn.ts';
 import { formatCount } from '@/lib/format.ts';
-import { actionLabel, type BarActions, type ByKind, countOfKinds } from './bar-actions.ts';
+import {
+  actionLabel,
+  type BarActions,
+  type ByKind,
+  countOfKinds,
+  nowLabel,
+} from './bar-actions.ts';
 import { copyNames } from './copied-names.ts';
 
 export interface SelectionBarHandle {
@@ -22,6 +28,7 @@ export interface SelectionBarHandle {
 interface SelectionBarProps {
   readonly actions: BarActions;
   readonly onStart: (ids: readonly string[]) => void;
+  readonly onStartNow: (ids: readonly string[]) => void;
   readonly onPause: (ids: readonly string[]) => void;
   readonly onResume: (ids: readonly string[]) => void;
   readonly onRetry: (ids: ByKind) => void;
@@ -34,18 +41,14 @@ interface SelectionBarProps {
 }
 
 // In the order drawn: an action that leaves under the focus hands it to the next one present.
-const ORDER = ['start', 'pause', 'resume', 'retry', 'remove'] as const;
+const ORDER = ['start', 'startNow', 'pause', 'resume', 'retry', 'remove'] as const;
 type Action = (typeof ORDER)[number];
 
 function Word({
-  word,
-  count,
-  total,
+  label,
   onPress,
 }: {
-  readonly word: string;
-  readonly count: number;
-  readonly total: number;
+  readonly label: string;
   readonly onPress: () => void;
 }): ReactNode {
   const press = useOnePress();
@@ -58,7 +61,7 @@ function Word({
         if (!press.sawTheOneBefore(event)) onPress();
       }}
     >
-      {actionLabel(word, count, total)}
+      {label}
     </button>
   );
 }
@@ -67,6 +70,7 @@ function Word({
 export function SelectionBar({
   actions,
   onStart,
+  onStartNow,
   onPause,
   onResume,
   onRetry,
@@ -76,7 +80,7 @@ export function SelectionBar({
   onCopied,
   ref,
 }: SelectionBarProps): ReactNode {
-  const { total, start, pause, resume, retry, remove, unfinished } = actions;
+  const { total, start, startNow, pause, resume, retry, remove, unfinished } = actions;
   const toolbar = useRef<HTMLDivElement>(null);
   const removeButton = useRef<ConfirmButtonHandle>(null);
   useImperativeHandle(
@@ -109,10 +113,11 @@ export function SelectionBar({
       ?.focus();
   });
 
+  // Drawn only while it acts on some of the rows; its label says how many of them.
   const word = (action: Action, label: string, ids: number, onPress: () => void) =>
     ids > 0 && (
       <span className="contents" data-holds={action} ref={holder}>
-        <Word word={label} count={ids} total={total} onPress={onPress} />
+        <Word label={label} onPress={onPress} />
       </span>
     );
   return (
@@ -130,16 +135,19 @@ export function SelectionBar({
       }}
     >
       <span className="text-sm font-medium tabular-nums">{`${formatCount(total)} selected`}</span>
-      {word('start', 'Start', start.length, () => {
+      {word('start', actionLabel('Start', start.length, total), start.length, () => {
         onStart(start);
       })}
-      {word('pause', 'Pause', pause.length, () => {
+      {word('startNow', nowLabel(startNow.count, total), startNow.count, () => {
+        onStartNow(startNow.ids);
+      })}
+      {word('pause', actionLabel('Pause', pause.length, total), pause.length, () => {
         onPause(pause);
       })}
-      {word('resume', 'Resume', resume.length, () => {
+      {word('resume', actionLabel('Resume', resume.length, total), resume.length, () => {
         onResume(resume);
       })}
-      {word('retry', 'Retry', countOfKinds(retry), () => {
+      {word('retry', actionLabel('Retry', countOfKinds(retry), total), countOfKinds(retry), () => {
         onRetry(retry);
       })}
       <span className="contents" data-holds="remove" ref={holder}>
