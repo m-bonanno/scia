@@ -14,6 +14,10 @@ export interface RangeServerOptions {
   // keeps unfinished while it acts, however slow the machine (#311). A host that only sends
   // slowly loses to a slow spec (.claude/gotchas/specs.md).
   readonly holdAfterBytes?: number;
+  // Holds every body on a link once that link has sent this many bytes in all, until `release()`.
+  // A link given again is a new link and is held anew: a spec expires each link in turn with the
+  // download unfinished (#469). It counts the bytes `sentOn` counts.
+  readonly holdEachLinkAfterBytes?: number;
   readonly fileName?: string;
   // Cuts this many transfers, each after `dropAfterBytes` of its body.
   readonly drops?: number;
@@ -59,7 +63,8 @@ export interface RangeServer {
   // does after a while: what it is sending is cut, and it answers from now on with `answer` — a
   // status and no body, or a web page. A link asked for afterwards is good.
   expireLinks(answer: number | 'page'): void;
-  // The bytes of bodies sent on a link, by its path and query.
+  // The bytes of bodies sent on a link, by its path and query, but for the answers to a request for
+  // its first byte: a host that serves no ranges answers one with the whole file.
   sentOn(link: string): number;
   // Lets every held body go on, and holds none from now on.
   release(): void;
@@ -72,13 +77,13 @@ async function send(
   options: RangeServerOptions,
   mayDrop: () => boolean,
   onSent: (count: number) => void,
-  held: () => Promise<void> | undefined,
+  held: (sentOnResponse: number) => Promise<void> | undefined,
 ): Promise<void> {
   const chunkBytes = options.chunkBytes ?? 64 * 1024;
   let sent = 0;
   const closed = new Promise((resolve) => response.once('close', resolve));
   while (sent < body.length && !response.destroyed) {
-    const hold = sent >= (options.holdAfterBytes ?? Infinity) ? held() : undefined;
+    const hold = held(sent);
     if (hold !== undefined) {
       if ((await Promise.race([hold.then(() => 'released'), closed])) !== 'released') return;
       continue;
@@ -114,12 +119,18 @@ export async function startRangeServer(options: RangeServerOptions): Promise<Ran
   const sent = new Map<string, number>();
   let release: (() => void) | undefined;
   let holding: Promise<void> | undefined =
-    options.holdAfterBytes === undefined
+    options.holdAfterBytes === undefined && options.holdEachLinkAfterBytes === undefined
       ? undefined
       : new Promise<void>((resolve) => {
           release = resolve;
         });
-  const held = () => holding;
+  const heldOn =
+    (link: string) =>
+    (sentOnResponse: number): Promise<void> | undefined =>
+      sentOnResponse >= (options.holdAfterBytes ?? Infinity) ||
+      (sent.get(link) ?? 0) >= (options.holdEachLinkAfterBytes ?? Infinity)
+        ? holding
+        : undefined;
 
   const server = createServer((request, response) => {
     const link = request.url ?? '';
@@ -152,7 +163,7 @@ export async function startRangeServer(options: RangeServerOptions): Promise<Ran
     answering.set(response, link);
     response.on('close', () => answering.delete(response));
     const counted = (count: number) => {
-      sent.set(link, (sent.get(link) ?? 0) + count);
+      if (!firstByte) sent.set(link, (sent.get(link) ?? 0) + count);
     };
     if (request.headers.range !== undefined && !firstByte && noContent > 0) {
       noContent -= 1;
@@ -180,7 +191,7 @@ export async function startRangeServer(options: RangeServerOptions): Promise<Ran
       if (options.announcesLength !== false)
         headers['content-length'] = String(options.body.length);
       response.writeHead(200, headers);
-      void send(response, options.body, options, mayDrop, counted, held);
+      void send(response, options.body, options, mayDrop, counted, heldOn(link));
       return;
     }
     const start = Number(range[1]);
@@ -195,7 +206,7 @@ export async function startRangeServer(options: RangeServerOptions): Promise<Ran
       'content-length': String(slice.length),
       'content-range': `bytes ${String(start)}-${String(start + slice.length - 1)}/${String(options.body.length)}`,
     });
-    void send(response, slice, options, mayDrop, counted, held);
+    void send(response, slice, options, mayDrop, counted, heldOn(link));
   });
 
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
