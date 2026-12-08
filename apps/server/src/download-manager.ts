@@ -1378,10 +1378,19 @@ export class DownloadManager {
     this.#closed = true;
     clearInterval(this.#checkpoint);
     this.#checkpoint = undefined;
+    const stopping = performance.now();
+    const running = [...this.#running.values()];
     await Promise.all([
-      ...[...this.#running.values()].map((running) => this.#stop(running, StopIntent.Shutdown)),
+      ...running.map((each) => this.#stop(each, StopIntent.Shutdown)),
       Promise.allSettled(this.#titleReads),
     ]);
+    // Said before the state is written: an engine its process ends while it stops leaves in the
+    // log the step it reached, and how long the downloads took — the last sync of each part file
+    // waits on the disk (#428).
+    this.#deps.logger.info('downloads_stopped', {
+      count: running.length,
+      ms: Math.round(performance.now() - stopping),
+    });
     await this.#save();
     for (const wake of this.#waiters.splice(0)) wake();
   }

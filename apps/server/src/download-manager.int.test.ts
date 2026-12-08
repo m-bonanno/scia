@@ -36,6 +36,7 @@ import {
   startRangeServer,
 } from './testing/range-server.ts';
 import {
+  recordingLogger,
   refusingFiles,
   scratchFolder,
   silentLogger,
@@ -1300,6 +1301,56 @@ describe('DownloadManager', () => {
     expect(second.find(added!.id).downloadedBytes).toBe(keptAtTheStop);
     await until(() => statusOf(second, added!.id) === DownloadStatus.Completed);
     expect(Buffer.compare(await readFile(inDownloads('sample.bin')), body)).toBe(0);
+  });
+
+  // An engine whose process is ended while it stops leaves the step it reached in the log: an
+  // installer run during a download once ended one before it wrote its state (#428).
+  it('says, before it writes its state as it stops, how many downloads it stopped and how long their last syncs took', async () => {
+    const held = await host(HELD);
+    const logger = recordingLogger();
+    const store = new JsonStateStore(join(folder.path, 'data', 'state.json'));
+    const downloads = await open({
+      logger,
+      store: {
+        load: () => store.load(),
+        save: (state) => {
+          logger.info('saving');
+          return store.save(state);
+        },
+      },
+    });
+    const [added] = downloads.add({ urls: [held.url] });
+    await until(() => downloads.find(added!.id).downloadedBytes > 0);
+    const probe = await openFile(join(folder.path, 'probe'), 'w');
+    await probe.close();
+    const handles = Object.getPrototypeOf(probe) as FileHandle;
+    const datasync = Reflect.get(handles, 'datasync');
+    const syncs = vi.spyOn(handles, 'datasync').mockImplementation(async function (
+      this: FileHandle,
+    ) {
+      // eslint-disable-next-line scia/no-fixed-sleep -- the case itself: a disk slow to sync
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      await datasync.call(this);
+    });
+    onTestFinished(() => {
+      syncs.mockRestore();
+    });
+    const before = logger.lines.length;
+    const closing = performance.now();
+
+    await downloads.close();
+    const closed = performance.now() - closing;
+
+    const lines = logger.lines
+      .slice(before)
+      .map((line) => JSON.parse(line) as { event: string; count?: number; ms?: number });
+    const stopped = lines.findIndex((line) => line.event === 'downloads_stopped');
+    expect(stopped).toBeGreaterThanOrEqual(0);
+    expect(lines[stopped]?.count).toBe(1);
+    expect(lines[stopped]?.ms).toBeGreaterThanOrEqual(400);
+    expect(lines[stopped]?.ms).toBeLessThanOrEqual(Math.ceil(closed));
+    expect(lines.slice(stopped + 1).map((line) => line.event)).toContain('saving');
+    expect(lines.slice(0, stopped).map((line) => line.event)).not.toContain('saving');
   });
 
   it('removes a running download with its unfinished bytes', async () => {
