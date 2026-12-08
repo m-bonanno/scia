@@ -5,6 +5,7 @@ import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } f
 import { FOCUS_RING, TEXT_BUTTON } from '@/components/button-styles.ts';
 import { swallowHeldEnter } from '@/components/held-enter.ts';
 import { IconButton } from '@/components/icon-button.tsx';
+import { isWindowBlur } from '@/components/window-blur.ts';
 import { api } from '@/lib/api.ts';
 import { cn } from '@/lib/cn.ts';
 import {
@@ -164,6 +165,7 @@ export function AccountMagnets({ id, again, onClose, tell }: AccountMagnetsProps
         held.current = event.target;
       }}
       onBlur={(event) => {
+        if (isWindowBlur(event)) return;
         const to = event.relatedTarget;
         if (to === null || !event.currentTarget.contains(to)) held.current = null;
       }}
