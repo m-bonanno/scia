@@ -163,6 +163,21 @@ function IntegrationRow({
   // that comes back is said by the row, never by a form or a code opened meanwhile.
   const [disconnecting, setDisconnecting] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
+  // The live line gets its words only once it was drawn empty: a region that arrives already
+  // holding them, as the code left waiting does at Settings' reopening, is not heard (#336). A
+  // click opens Settings, and React runs the effects of that render before the browser paints, so
+  // the words wait for a frame drawn.
+  const [drawn, setDrawn] = useState(false);
+  useEffect(() => {
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        setDrawn(true);
+      });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }, []);
   const entering = mode === 'key';
   // Set when what the focus is on is about to leave the page: the control named here takes the
   // focus as it arrives.
@@ -536,11 +551,13 @@ function IntegrationRow({
       {/* Said to who does not see the page change, from a line that is always there: a live
           region, not a second status of the row, which is the account line. */}
       <p aria-live="polite" className="sr-only">
-        {asking
-          ? `Getting a code from ${name}…`
-          : mode === 'code' && code?.status === IntegrationCodeStatus.Waiting
-            ? `Enter the code ${code.code} on ${placeOf(code)}. Waiting for you to confirm it on ${name}…`
-            : ''}
+        {!drawn
+          ? ''
+          : asking
+            ? `Getting a code from ${name}…`
+            : mode === 'code' && code?.status === IntegrationCodeStatus.Waiting
+              ? `Enter the code ${code.code} on ${placeOf(code)}. Waiting for you to confirm it on ${name}…`
+              : ''}
       </p>
     </li>
   );

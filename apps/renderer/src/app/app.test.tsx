@@ -7,7 +7,7 @@ import {
   type IntegrationId,
   type Magnet,
 } from '@scia/contracts';
-import { DownloadStatus } from '@scia/core';
+import { DownloadFailure, DownloadStatus } from '@scia/core';
 import { act, createEvent, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -2813,6 +2813,345 @@ describe('App', () => {
         expect(status()).toHaveTextContent(/^Copied 2 names\.$/);
       });
     });
+  });
+});
+
+describe('what the status region says of the list (#336)', () => {
+  const holidayFilms: Magnet = {
+    id: 'm1',
+    name: 'Holiday films',
+    status: 'fetching',
+    totalBytes: 400,
+    downloadedBytes: 100,
+    bytesPerSecond: 0,
+    failure: null,
+    createdAt: '2026-11-21T12:00:00.000Z',
+  };
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  const status = () => screen.getByRole('status');
+  const later = (ms: number) => {
+    act(() => {
+      vi.advanceTimersByTime(ms);
+    });
+  };
+  // The engine's next list, as the page hears it.
+  const next = (rerender: (ui: React.ReactNode) => void, change: () => void) => {
+    change();
+    act(() => {
+      rerender(<App />);
+    });
+  };
+  const failed = (id: string, fileName: string) =>
+    aDownload({
+      id,
+      fileName,
+      status: DownloadStatus.Failed,
+      failure: DownloadFailure.HttpStatus,
+      failureStatus: 404,
+    });
+
+  it('says a download that failed a second after the list changed, not before', () => {
+    live.downloads = [aDownload({ id: 'd1', fileName: 'a.zip' })];
+    const { rerender } = render(<App />);
+
+    next(rerender, () => {
+      live.downloads = [failed('d1', 'a.zip')];
+    });
+    later(999);
+    expect(status()).toBeEmptyDOMElement();
+    later(1);
+
+    expect(status()).toHaveTextContent(/^Download failed: a\.zip\.$/);
+  });
+
+  it('says nothing of the first list', () => {
+    live.downloads = [failed('d1', 'a.zip')];
+    render(<App />);
+
+    later(3000);
+
+    expect(status()).toBeEmptyDOMElement();
+  });
+
+  it('says nothing of the first list after the engine came back', () => {
+    live.downloads = [aDownload({ id: 'd1', fileName: 'a.zip' })];
+    const { rerender } = render(<App />);
+
+    next(rerender, () => {
+      live.connection = 'offline';
+    });
+    next(rerender, () => {
+      live.connection = 'live';
+      live.downloads = [failed('d1', 'a.zip')];
+    });
+    later(3000);
+
+    expect(status()).toBeEmptyDOMElement();
+  });
+
+  it('says nothing of a download paused or resumed', () => {
+    live.downloads = [aDownload({ id: 'd1', fileName: 'a.zip' })];
+    const { rerender } = render(<App />);
+
+    next(rerender, () => {
+      live.downloads = [aDownload({ id: 'd1', fileName: 'a.zip', status: DownloadStatus.Paused })];
+    });
+    later(1500);
+    next(rerender, () => {
+      live.downloads = [aDownload({ id: 'd1', fileName: 'a.zip' })];
+    });
+    later(1500);
+
+    expect(status()).toBeEmptyDOMElement();
+  });
+
+  it('says nothing while the window has not the focus, nor later when it has it again', () => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    live.downloads = [aDownload({ id: 'd1', fileName: 'a.zip' })];
+    const { rerender } = render(<App />);
+
+    next(rerender, () => {
+      live.downloads = [failed('d1', 'a.zip')];
+    });
+    later(1500);
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    later(3000);
+
+    expect(status()).toBeEmptyDOMElement();
+  });
+
+  it('says nothing while the window is hidden', () => {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    live.downloads = [aDownload({ id: 'd1', fileName: 'a.zip' })];
+    const { rerender } = render(<App />);
+
+    next(rerender, () => {
+      live.downloads = [failed('d1', 'a.zip')];
+    });
+    later(1500);
+
+    expect(status()).toBeEmptyDOMElement();
+  });
+
+  it('says a magnet ready when it leaves and its files arrive', () => {
+    live.magnets = [holidayFilms];
+    const { rerender } = render(<App />);
+
+    next(rerender, () => {
+      live.magnets = [];
+      live.downloads = [aDownload({ id: 'd1', fileName: 'beach.mkv' })];
+    });
+    later(1000);
+
+    expect(status()).toHaveTextContent(
+      /^Magnet ready: Holiday films\. Its files are in the list\.$/,
+    );
+  });
+
+  it('says nothing of a magnet the person removed, as its row leaves', () => {
+    vi.spyOn(api, 'removeMagnet').mockResolvedValue(undefined);
+    live.magnets = [holidayFilms];
+    const { rerender } = render(<App />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    next(rerender, () => {
+      live.magnets = [];
+      live.downloads = [aDownload({ id: 'd1', fileName: 'a.zip' })];
+    });
+    later(1500);
+
+    expect(status()).not.toHaveTextContent(/Magnet ready/);
+  });
+
+  it('still says nothing of a magnet the person removed when a list comes between the ask and its leaving', () => {
+    vi.spyOn(api, 'removeMagnet').mockResolvedValue(undefined);
+    live.magnets = [holidayFilms];
+    live.downloads = [aDownload({ id: 'd0', fileName: 'z.zip' })];
+    const { rerender } = render(<App />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    next(rerender, () => {
+      live.downloads = [aDownload({ id: 'd0', fileName: 'z.zip', downloadedBytes: 1 })];
+    });
+    next(rerender, () => {
+      live.magnets = [];
+      live.downloads = [...live.downloads, aDownload({ id: 'd1', fileName: 'a.zip' })];
+    });
+    later(1500);
+
+    expect(status()).not.toHaveTextContent(/Magnet ready/);
+  });
+
+  it('says nothing of a magnet the person removed from the selection, as its row leaves', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.spyOn(api, 'removeMagnets').mockResolvedValue({ count: 1 });
+    live.magnets = [holidayFilms];
+    const { rerender } = render(<App />);
+    const row = document.querySelector('[data-row="magnet:m1"]');
+    if (row === null) throw new Error('no row');
+    fireEvent.pointerDown(row, { button: 0, buttons: 1 });
+    fireEvent.pointerUp(row, { button: 0 });
+    const bar = screen.getByRole('toolbar', { name: 'Selected downloads' });
+    const remove = within(bar).getByRole('button', { name: 'Remove' });
+    await userEvent.click(remove);
+    await userEvent.click(remove);
+
+    next(rerender, () => {
+      live.magnets = [];
+      live.downloads = [aDownload({ id: 'd1', fileName: 'a.zip' })];
+    });
+    later(1500);
+
+    expect(status()).not.toHaveTextContent(/Magnet ready/);
+  });
+
+  it('counts a link added as the person removes one that opens into several files', () => {
+    vi.spyOn(api, 'removeBundle').mockResolvedValue(undefined);
+    live.bundles = [
+      {
+        id: 'b1',
+        name: 'Holiday films',
+        status: 'choosing',
+        failure: null,
+        files: [
+          { name: 'Day 1.mkv', size: 1024 },
+          { name: 'Day 2.mkv', size: 2048 },
+        ],
+        unavailable: 0,
+        leftOut: 0,
+        createdAt: '2026-11-23T12:00:00.000Z',
+      },
+    ];
+    const { rerender } = render(<App />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    next(rerender, () => {
+      live.bundles = [];
+      live.downloads = [aDownload({ id: 'd1', fileName: 'a.zip' })];
+    });
+    later(1000);
+
+    expect(status()).toHaveTextContent(/^Added 1 link\.$/);
+  });
+
+  it('says a magnet ready whose removal the engine refused', async () => {
+    vi.spyOn(api, 'removeMagnet').mockRejectedValue(new Error('refused'));
+    live.magnets = [holidayFilms];
+    const { rerender } = render(<App />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    await act(async () => {
+      for (let turn = 0; turn < 10; turn += 1) await Promise.resolve();
+    });
+    next(rerender, () => {
+      live.magnets = [];
+      live.downloads = [aDownload({ id: 'd1', fileName: 'beach.mkv' })];
+    });
+    later(1000);
+
+    expect(status()).toHaveTextContent(/^Magnet ready: Holiday films\./);
+  });
+
+  it('counts a link added as the person removes, from the selection, one that opens into several files', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.spyOn(api, 'removeBundles').mockResolvedValue({ count: 1 });
+    live.bundles = [
+      {
+        id: 'b1',
+        name: 'Holiday films',
+        status: 'choosing',
+        failure: null,
+        files: [{ name: 'Day 1.mkv', size: 1024 }],
+        unavailable: 0,
+        leftOut: 0,
+        createdAt: '2026-11-23T12:00:00.000Z',
+      },
+    ];
+    const { rerender } = render(<App />);
+    const row = document.querySelector('[data-row="bundle:b1"]');
+    if (row === null) throw new Error('no row');
+    fireEvent.pointerDown(row, { button: 0, buttons: 1 });
+    fireEvent.pointerUp(row, { button: 0 });
+    const bar = screen.getByRole('toolbar', { name: 'Selected downloads' });
+    const remove = within(bar).getByRole('button', { name: 'Remove' });
+    await userEvent.click(remove);
+    await userEvent.click(remove);
+
+    next(rerender, () => {
+      live.bundles = [];
+      live.downloads = [aDownload({ id: 'd1', fileName: 'a.zip' })];
+    });
+    later(1500);
+
+    expect(status()).toHaveTextContent(/Added 1 link\.$/);
+  });
+
+  it('says what changed inside Settings while it is open, the rest of the page out of reach', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    live.downloads = [aDownload({ id: 'd1', fileName: 'a.zip' })];
+    const { rerender } = render(<App />);
+    await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Settings' });
+
+    next(rerender, () => {
+      live.downloads = [failed('d1', 'a.zip')];
+    });
+    later(1000);
+
+    expect(
+      within(dialog)
+        .getAllByRole('status')
+        .map((region) => region.textContent),
+    ).toContain('Download failed: a.zip.');
+  });
+
+  it('says what changed after the sentence of a gesture, a second after it', () => {
+    live.downloads = [
+      aDownload({ id: 'd1', fileName: 'a.zip' }),
+      aDownload({ id: 'd2', fileName: 'b.zip' }),
+    ];
+    const { rerender } = render(<App />);
+    const row = document.querySelector('[data-row="download:d2"]');
+    if (row === null) throw new Error('no row');
+
+    fireEvent.pointerDown(row, { button: 0, buttons: 1 });
+    fireEvent.pointerUp(row, { button: 0 });
+    next(rerender, () => {
+      live.downloads = [failed('d1', 'a.zip'), aDownload({ id: 'd2', fileName: 'b.zip' })];
+    });
+    later(500);
+    expect(status()).toHaveTextContent(/^1 selected$/);
+    later(999);
+    expect(status()).toHaveTextContent(/^1 selected$/);
+    later(1);
+
+    expect(status()).toHaveTextContent(/^Download failed: a\.zip\.$/);
+  });
+
+  it('says the changes of one second in one sentence, in their order', () => {
+    live.downloads = [aDownload({ id: 'd1', fileName: 'a.zip' })];
+    const { rerender } = render(<App />);
+
+    next(rerender, () => {
+      live.downloads = [...live.downloads, aDownload({ id: 'd2', fileName: 'b.zip' })];
+    });
+    later(400);
+    next(rerender, () => {
+      live.downloads = [
+        failed('d1', 'a.zip'),
+        aDownload({ id: 'd2', fileName: 'b.zip' }),
+        aDownload({ id: 'd3', fileName: 'c.zip' }),
+      ];
+    });
+    later(600);
+
+    expect(status()).toHaveTextContent(/^Download failed: a\.zip\. Added 2 links\.$/);
   });
 });
 

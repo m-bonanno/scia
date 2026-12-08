@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { TEXT_BUTTON } from '@/components/button-styles.ts';
 import { AccountMagnets } from '@/features/account/account-magnets.tsx';
 import { type Added, AddBar } from '@/features/downloads/add-bar.tsx';
@@ -35,6 +36,7 @@ import {
   selectedSentence,
 } from '@/features/downloads/selection-status.ts';
 import { useSelection } from '@/features/downloads/use-selection.ts';
+import { removing, useListStatus } from '@/features/downloads/use-list-status.ts';
 import { useStatus } from '@/features/downloads/use-status.ts';
 import { Notices } from '@/features/notices/notices.tsx';
 import { useNotices } from '@/features/notices/use-notices.ts';
@@ -94,6 +96,8 @@ const NO_UPDATE: UpdateState = { offered: null, notInstalled: null };
 
 export function App(): ReactNode {
   const live = useLive();
+  // The magnets and links the person asked to remove: their leaving says nothing (#336).
+  const removedByPerson = useRef(new Set<string>());
   const [filter, setFilter] = useState<Filter>(Filter.All);
   const { notices, tell, dismiss } = useNotices();
   const [noticesHeight, setNoticesHeight] = useState(0);
@@ -321,7 +325,7 @@ export function App(): ReactNode {
         });
       },
       remove: (id) => {
-        api.removeBundle(id).catch((error: unknown) => {
+        removing(removedByPerson.current, [id], api.removeBundle(id)).catch((error: unknown) => {
           tell(bundleActionMessage(error, 'remove'));
         });
       },
@@ -383,7 +387,7 @@ export function App(): ReactNode {
         });
       },
       remove: (id) => {
-        api.removeMagnet(id).catch((error: unknown) => {
+        removing(removedByPerson.current, [id], api.removeMagnet(id)).catch((error: unknown) => {
           tell(magnetActionMessage(error));
         });
       },
@@ -416,6 +420,12 @@ export function App(): ReactNode {
   // selected" would follow "Removed 5 from the list." as the removed rows leave.
   const status = useStatus();
   const { say, sayLater } = status;
+  useListStatus(live, removedByPerson, status.follow);
+  const statusRegion = (
+    <p role="status" className="sr-only">
+      {status.text === '' ? null : <span key={status.said}>{status.text}</span>}
+    </p>
+  );
   const onGesture = useCallback(
     (count: number) => {
       sayLater(selectedSentence(count));
@@ -560,9 +570,11 @@ export function App(): ReactNode {
       />
       <div className="relative flex min-h-0 flex-1">
         <main className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <p role="status" className="sr-only">
-            {status.text === '' ? null : <span key={status.said}>{status.text}</span>}
-          </p>
+          {/* Inside Settings while it is open: a modal dialog leaves the rest of the page out of
+              reach of a screen reader, this region with it (#336). */}
+          {settingsOpen && settingsLayer !== null
+            ? createPortal(statusRegion, settingsLayer.element)
+            : statusRegion}
           <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-6 pt-4 pb-4">
             <AddBar
               onAdd={(pasted) => add(pasted, true)}
@@ -599,8 +611,10 @@ export function App(): ReactNode {
                         'remove',
                         askByKind(ids, {
                           downloads: api.removeMany,
-                          magnets: api.removeMagnets,
-                          bundles: api.removeBundles,
+                          magnets: (ids) =>
+                            removing(removedByPerson.current, ids, api.removeMagnets(ids)),
+                          bundles: (ids) =>
+                            removing(removedByPerson.current, ids, api.removeBundles(ids)),
                         }),
                       );
                     }}

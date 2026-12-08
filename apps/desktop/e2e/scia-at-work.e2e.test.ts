@@ -4,7 +4,8 @@ import { startRangeServer } from '@scia/server/testing/range-server.ts';
 import type { Page } from 'playwright-core';
 import { describe, expect, it } from 'vitest';
 import { decodePng } from '../scripts/captures/decode-png.ts';
-import { encodeGif, type Frame } from '../scripts/captures/gif.ts';
+import { encodeGif } from '../scripts/captures/gif.ts';
+import { paced, type Shot } from '../scripts/captures/pace.ts';
 import {
   allCompleted,
   drawnCompleted,
@@ -23,25 +24,18 @@ const MIB = 1024 * 1024;
 // went beside them.
 const WIDTH = 760;
 const HEIGHT = 480;
-// Frames closer than this are not told apart by a viewer, and each one makes the file larger.
-const FRAME_MS = 100;
-// How long the loop holds its first picture, the empty list, and its last, every file done.
-const OPENING_MS = 1_000;
-const CLOSING_MS = 2_000;
 // The length #310 asks of the loop.
 const SHORTEST_LOOP_MS = 5_000;
 const LONGEST_LOOP_MS = 10_000;
+// One frame every 100 ms at most, the first picture (the empty list) held a second, the last
+// (every file done) two; a film longer than the loop plays faster to fit (#474).
+const PACING = { frameMs: 100, openingMs: 1_000, closingMs: 2_000, longestMs: LONGEST_LOOP_MS };
 // The owner's choice on #313: the loop plays two or three times, then stays on its last frame, the
 // three files completed. Twice: a reader who arrives during the first play sees the second whole.
 const PLAYS = 2;
 // Text drawn in greys, as on a screen without ClearType: a GIF holds 256 colours a frame, and
 // ClearType's coloured edges are thousands.
 const GREY_TEXT = '--disable-lcd-text';
-
-interface Shot {
-  readonly png: Buffer;
-  readonly at: number;
-}
 
 interface PublicFile {
   readonly name: string;
@@ -69,12 +63,12 @@ async function publicFile(run: Run, name: string, sizeMiB: number): Promise<Publ
 // page the spec saw settled. A screencast of the DevTools protocol drops the frames still on their
 // way when it is stopped: a loop CI took that way ended on a download at 94%.
 async function filmOf(page: Page) {
-  const shots: Shot[] = [];
+  const shots: Shot<Buffer>[] = [];
   let filming = true;
   const stillFilming = () => filming;
   const shoot = async () => {
     const at = performance.now();
-    shots.push({ png: await page.screenshot(), at });
+    shots.push({ picture: await page.screenshot(), at });
   };
   await shoot();
   const film = (async () => {
@@ -84,7 +78,7 @@ async function filmOf(page: Page) {
   // `stop` still says a capture that failed.
   film.catch(() => undefined);
   return {
-    stop: async (): Promise<Shot[]> => {
+    stop: async (): Promise<Shot<Buffer>[]> => {
       filming = false;
       await film;
       await shoot();
@@ -96,26 +90,6 @@ async function filmOf(page: Page) {
       await film.catch(() => undefined);
     },
   };
-}
-
-// The frames a viewer is shown: one every FRAME_MS at most, each for as long as the page kept it.
-// The last capture, the page settled, takes the place of a frame kept less than FRAME_MS before it.
-function paced(shots: readonly Shot[]): Frame[] {
-  const spaced: Shot[] = [];
-  for (const shot of shots) {
-    const last = spaced.at(-1);
-    if (last === undefined || shot.at - last.at >= FRAME_MS) spaced.push(shot);
-  }
-  const settled = shots.at(-1);
-  if (settled !== undefined && spaced.at(-1) !== settled) {
-    if (spaced.length > 1) spaced.pop();
-    spaced.push(settled);
-  }
-  return spaced.map((shot, index) => {
-    const next = spaced[index + 1];
-    const shown = next === undefined ? CLOSING_MS : next.at - shot.at;
-    return { picture: decodePng(shot.png), ms: index === 0 ? Math.max(shown, OPENING_MS) : shown };
-  });
 }
 
 // Nothing under the pointer, the variant asked for drawn, and nothing moving but bars filling.
@@ -164,7 +138,7 @@ describe('Scia at work, the loop of the README', () => {
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(WIDTH);
 
       const film = await filmOf(page);
-      let shots: Shot[];
+      let shots: Shot<Buffer>[];
       try {
         await paste(page, ...files.map((file) => file.url));
         // The rows are named after their files from the first list the page draws.
@@ -179,7 +153,10 @@ describe('Scia at work, the loop of the README', () => {
       } finally {
         await film.halt();
       }
-      const frames = paced(shots);
+      const frames = paced(shots, PACING).map(({ picture, ms }) => ({
+        picture: decodePng(picture),
+        ms,
+      }));
 
       expect(frames.length).toBeGreaterThan(10);
       for (const { picture } of frames)
