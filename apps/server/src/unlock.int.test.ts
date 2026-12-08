@@ -976,8 +976,15 @@ describe('a link that goes through a service', () => {
   // A direct link a service gives does not last (#180): the host that expires one is a real host
   // that cuts what it is sending on the link and refuses it from then on.
   describe('whose direct link expires', () => {
-    // Slow enough to be caught on the way: four connections of 16 KiB every few milliseconds.
-    const slow = { fileName: 'Film.mkv', chunkBytes: 16 * 1024, chunkDelayMs: 5 } as const;
+    // Each link's host holds it once it has sent a MiB more than the spec waits for, until the
+    // spec lets it go: a link given again is held anew, so every link expires with the download
+    // unfinished. The engine says it has bytes once each connection has gathered 256 KiB and
+    // written them, so four connections can keep up to a MiB the host sent unsaid. A host that
+    // sent its pieces 5 ms apart ended before a loaded spec acted (#469).
+    const held = (bytes: number) =>
+      ({ fileName: 'Film.mkv', holdEachLinkAfterBytes: bytes + MIB }) as const;
+    const brought = (downloads: DownloadManager, id: string, bytes: number) =>
+      until(() => downloads.find(id).downloadedBytes >= bytes);
     const nth = (given: number) => `/files/sample.bin?link=${String(given)}`;
     const PAGE = '<!doctype html><title>This link has expired</title>';
 
@@ -995,13 +1002,14 @@ describe('a link that goes through a service', () => {
     }
 
     it('asks the service again when the link expires on the way, and goes on from the bytes on the disk', async () => {
-      const host = await fileHost(slow);
+      const host = await fileHost(held(2 * MIB));
       const alldebrid = await serviceWith({ links: inTurn(host) });
       const downloads = await open(await connected(alldebrid));
       const [added] = downloads.add({ urls: [LINK] });
-      await until(() => host.sentOn(nth(1)) > 2 * MIB);
+      await brought(downloads, added!.id, 2 * MIB);
 
       host.expireLinks(410);
+      host.release();
       const done = await finished(downloads, added!.id, DownloadStatus.Completed);
 
       expect(Buffer.compare(await readFile(inDownloads('Film.mkv')), body)).toBe(0);
@@ -1016,14 +1024,15 @@ describe('a link that goes through a service', () => {
     });
 
     it('asks the service again when the link expired while the download was paused, and goes on from its bytes', async () => {
-      const host = await fileHost(slow);
+      const host = await fileHost(held(2 * MIB));
       const alldebrid = await serviceWith({ links: inTurn(host) });
       const downloads = await open(await connected(alldebrid));
       const [added] = downloads.add({ urls: [LINK] });
-      await until(() => host.sentOn(nth(1)) > 2 * MIB);
+      await brought(downloads, added!.id, 2 * MIB);
       await downloads.pause(added!.id);
 
       host.expireLinks(403);
+      host.release();
       downloads.resume(added!.id);
       await finished(downloads, added!.id, DownloadStatus.Completed);
 
@@ -1033,15 +1042,21 @@ describe('a link that goes through a service', () => {
     });
 
     it('asks again each time a link that brought bytes expires', async () => {
-      const host = await fileHost(slow);
-      const alldebrid = await serviceWith({ links: inTurn(host) });
+      // The same file on two hosts. The first holds its link at 1 MiB, the second each of its links
+      // at 2.5 MiB, short of the 2.75 MiB or more left after the first: the second link is held
+      // too. Once the download has more than the first link ever sent, the second has brought
+      // bytes — and it gets there, as it writes all but a MiB of its 2.5.
+      const first = await fileHost({ fileName: 'Film.mkv', holdEachLinkAfterBytes: MIB });
+      const second = await fileHost({ fileName: 'Film.mkv', holdEachLinkAfterBytes: 2.5 * MIB });
+      const alldebrid = await serviceWith({ links: inTurn(first, second, second) });
       const downloads = await open(await connected(alldebrid));
       const [added] = downloads.add({ urls: [LINK] });
-      await until(() => host.sentOn(nth(1)) > MIB);
-      host.expireLinks(403);
-      await until(() => host.sentOn(nth(2)) > MIB / 2);
+      await brought(downloads, added!.id, 1);
+      first.expireLinks(403);
+      await brought(downloads, added!.id, first.sentOn(nth(1)) + 1);
 
-      host.expireLinks(403);
+      second.expireLinks(403);
+      second.release();
       await finished(downloads, added!.id, DownloadStatus.Completed);
 
       expect(Buffer.compare(await readFile(inDownloads('Film.mkv')), body)).toBe(0);
@@ -1049,12 +1064,12 @@ describe('a link that goes through a service', () => {
     });
 
     it('fails with what the host answers when the link given again is refused before its first byte, and asks no more', async () => {
-      const host = await fileHost(slow);
+      const host = await fileHost(held(MIB));
       const refusing = await fileHost({ status: 403 });
       const alldebrid = await serviceWith({ links: inTurn(host, refusing) });
       const downloads = await open(await connected(alldebrid));
       const [added] = downloads.add({ urls: [LINK] });
-      await until(() => host.sentOn(nth(1)) > MIB);
+      await brought(downloads, added!.id, MIB);
 
       host.expireLinks(410);
       const failed = await finished(downloads, added!.id, DownloadStatus.Failed);
@@ -1067,12 +1082,12 @@ describe('a link that goes through a service', () => {
     });
 
     it('fails with what the host answers when the link given again says what the file is and refuses its bytes, and asks no more', async () => {
-      const host = await fileHost(slow);
+      const host = await fileHost(held(MIB));
       const refusing = await fileHost({ refusesRanges: 403 });
       const alldebrid = await serviceWith({ links: inTurn(host, refusing) });
       const downloads = await open(await connected(alldebrid));
       const [added] = downloads.add({ urls: [LINK] });
-      await until(() => host.sentOn(nth(1)) > MIB);
+      await brought(downloads, added!.id, MIB);
 
       host.expireLinks(410);
       const failed = await finished(downloads, added!.id, DownloadStatus.Failed);
@@ -1085,7 +1100,7 @@ describe('a link that goes through a service', () => {
 
     it('fails with what the host answers when the first link the service gives is refused, asking once', async () => {
       const refusing = await fileHost({ status: 403 });
-      const host = await fileHost(slow);
+      const host = await fileHost(held(MIB));
       const alldebrid = await serviceWith({ links: inTurn(refusing, host) });
       const downloads = await open(await connected(alldebrid));
       const [added] = downloads.add({ urls: [LINK] });
@@ -1101,13 +1116,14 @@ describe('a link that goes through a service', () => {
     // what came before: asked for again at each expiry, a file that outlives every link would
     // never end, and the service would be asked without end.
     it('asks no more once a link given again started from the first byte, on a host that serves no ranges', async () => {
-      const host = await fileHost({ ...slow, ranges: false });
+      const host = await fileHost({ ...held(MIB), ranges: false });
       const alldebrid = await serviceWith({ links: inTurn(host) });
       const downloads = await open(await connected(alldebrid));
       const [added] = downloads.add({ urls: [LINK] });
-      await until(() => host.sentOn(nth(1)) > MIB);
+      // A file fetched whole keeps no bytes to go on from: what it has is its only segment's.
+      await until(() => (downloads.find(added!.id).segments[0]?.downloaded ?? 0) >= MIB);
       host.expireLinks(410);
-      await until(() => host.sentOn(nth(2)) > MIB);
+      await until(() => host.sentOn(nth(2)) >= MIB);
 
       host.expireLinks(410);
       const failed = await finished(downloads, added!.id, DownloadStatus.Failed);
@@ -1118,14 +1134,14 @@ describe('a link that goes through a service', () => {
     });
 
     it('asks no more once a link given again started from the first byte, as another file', async () => {
-      const first = await fileHost({ ...slow, etag: '"a"' });
-      const second = await fileHost({ ...slow, etag: '"b"' });
+      const first = await fileHost({ ...held(MIB), etag: '"a"' });
+      const second = await fileHost({ ...held(MIB), etag: '"b"' });
       const alldebrid = await serviceWith({ links: inTurn(first, second, first) });
       const downloads = await open(await connected(alldebrid));
       const [added] = downloads.add({ urls: [LINK] });
-      await until(() => first.sentOn(nth(1)) > MIB);
+      await brought(downloads, added!.id, MIB);
       first.expireLinks(410);
-      await until(() => second.sentOn(nth(2)) > MIB);
+      await until(() => second.sentOn(nth(2)) >= MIB);
 
       second.expireLinks(410);
       const failed = await finished(downloads, added!.id, DownloadStatus.Failed);
@@ -1155,8 +1171,8 @@ describe('a link that goes through a service', () => {
         slowed.mockRestore();
       });
       const other = randomBytes(2 * MIB + 3);
-      const first = await fileHost({ ...slow, etag: '"a"' });
-      const second = await fileHost({ ...slow, body: other, etag: '"b"' });
+      const first = await fileHost({ ...held(MIB), etag: '"a"' });
+      const second = await fileHost({ ...held(MIB), body: other, etag: '"b"' });
       const alldebrid = await serviceWith({ links: inTurn(first, second) });
       const store = new JsonStateStore(statePath());
       const partPath = inDownloads(`Film.mkv${PART_SUFFIX}`);
@@ -1201,9 +1217,10 @@ describe('a link that goes through a service', () => {
       });
       const downloads = manager;
       const [added] = downloads.add({ urls: [LINK] });
-      await until(() => first.sentOn(nth(1)) > MIB && syncing > 0);
+      await until(() => first.sentOn(nth(1)) >= MIB && syncing > 0);
 
       first.expireLinks(410);
+      second.release();
       const done = await finished(downloads, added!.id, DownloadStatus.Completed);
       await until(() => syncing === 0);
 
@@ -1213,16 +1230,16 @@ describe('a link that goes through a service', () => {
     });
 
     it('asks no more once a link given again after a pause started from the first byte', async () => {
-      const first = await fileHost({ ...slow, etag: '"a"' });
-      const second = await fileHost({ ...slow, etag: '"b"' });
+      const first = await fileHost({ ...held(MIB), etag: '"a"' });
+      const second = await fileHost({ ...held(MIB), etag: '"b"' });
       const alldebrid = await serviceWith({ links: inTurn(first, second, first) });
       const downloads = await open(await connected(alldebrid));
       const [added] = downloads.add({ urls: [LINK] });
-      await until(() => first.sentOn(nth(1)) > MIB);
+      await brought(downloads, added!.id, MIB);
       await downloads.pause(added!.id);
       first.expireLinks(403);
       downloads.resume(added!.id);
-      await until(() => second.sentOn(nth(2)) > MIB);
+      await until(() => second.sentOn(nth(2)) >= MIB);
 
       second.expireLinks(410);
       const failed = await finished(downloads, added!.id, DownloadStatus.Failed);
@@ -1234,14 +1251,15 @@ describe('a link that goes through a service', () => {
     // A web page where the file was is not the file: most likely what the service or its host
     // answers for a link that has expired. It is never saved under the file's name.
     it('asks the service again when the link kept over a pause answers a web page, and goes on from its bytes', async () => {
-      const host = await fileHost(slow);
+      const host = await fileHost(held(2 * MIB));
       const alldebrid = await serviceWith({ links: inTurn(host) });
       const downloads = await open(await connected(alldebrid));
       const [added] = downloads.add({ urls: [LINK] });
-      await until(() => host.sentOn(nth(1)) > 2 * MIB);
+      await brought(downloads, added!.id, 2 * MIB);
       await downloads.pause(added!.id);
 
       host.expireLinks('page');
+      host.release();
       downloads.resume(added!.id);
       await finished(downloads, added!.id, DownloadStatus.Completed);
 
@@ -1251,12 +1269,12 @@ describe('a link that goes through a service', () => {
     });
 
     it('fails, saving nothing, when the link given again answers a web page too', async () => {
-      const host = await fileHost(slow);
+      const host = await fileHost(held(MIB));
       const pages = await fileHost({ body: Buffer.from(PAGE), contentType: 'text/html' });
       const alldebrid = await serviceWith({ links: inTurn(host, pages) });
       const downloads = await open(await connected(alldebrid));
       const [added] = downloads.add({ urls: [LINK] });
-      await until(() => host.sentOn(nth(1)) > MIB);
+      await brought(downloads, added!.id, MIB);
       await downloads.pause(added!.id);
 
       host.expireLinks('page');
@@ -1271,12 +1289,12 @@ describe('a link that goes through a service', () => {
     });
 
     it('fails, saving nothing, when the link given after an expiry on the way answers a web page', async () => {
-      const host = await fileHost(slow);
+      const host = await fileHost(held(MIB));
       const pages = await fileHost({ body: Buffer.from(PAGE), contentType: 'text/html' });
       const alldebrid = await serviceWith({ links: inTurn(host, pages) });
       const downloads = await open(await connected(alldebrid));
       const [added] = downloads.add({ urls: [LINK] });
-      await until(() => host.sentOn(nth(1)) > MIB);
+      await brought(downloads, added!.id, MIB);
 
       host.expireLinks(410);
       const failed = await finished(downloads, added!.id, DownloadStatus.Failed);
@@ -1291,13 +1309,14 @@ describe('a link that goes through a service', () => {
     // A file a host labels as a web page is still the file when it is the one whose bytes are on
     // the disk: the same size, and the same validator.
     it('goes on from its bytes when the file itself is served as a web page and its link expires on the way', async () => {
-      const host = await fileHost({ ...slow, contentType: 'text/html' });
+      const host = await fileHost({ ...held(MIB), contentType: 'text/html' });
       const alldebrid = await serviceWith({ links: inTurn(host) });
       const downloads = await open(await connected(alldebrid));
       const [added] = downloads.add({ urls: [LINK] });
-      await until(() => host.sentOn(nth(1)) > MIB);
+      await brought(downloads, added!.id, MIB);
 
       host.expireLinks(410);
+      host.release();
       await finished(downloads, added!.id, DownloadStatus.Completed);
 
       expect(Buffer.compare(await readFile(inDownloads('Film.mkv')), body)).toBe(0);
@@ -1306,15 +1325,16 @@ describe('a link that goes through a service', () => {
     });
 
     it('goes on from its bytes after a Retry when the file itself is served as a web page', async () => {
-      const host = await fileHost({ ...slow, contentType: 'text/html' });
+      const host = await fileHost({ ...held(MIB), contentType: 'text/html' });
       const gone = await fileHost({ status: 404 });
       const alldebrid = await serviceWith({ links: inTurn(host, gone, host) });
       const downloads = await open(await connected(alldebrid));
       const [added] = downloads.add({ urls: [LINK] });
-      await until(() => host.sentOn(nth(1)) > MIB);
+      await brought(downloads, added!.id, MIB);
       host.expireLinks(410);
       const failed = await finished(downloads, added!.id, DownloadStatus.Failed);
       expect(failed.failureStatus).toBe(404);
+      host.release();
 
       downloads.resume(added!.id);
       await finished(downloads, added!.id, DownloadStatus.Completed);
@@ -1334,7 +1354,7 @@ describe('a link that goes through a service', () => {
     ])(
       'starts again from the first byte when the link given again is a file $what',
       async ({ other, etag }) => {
-        const host = await fileHost(slow);
+        const host = await fileHost(held(MIB));
         const elsewhere = await fileHost({
           body: other,
           fileName: 'Film.mkv',
@@ -1343,7 +1363,7 @@ describe('a link that goes through a service', () => {
         const alldebrid = await serviceWith({ links: inTurn(host, elsewhere) });
         const downloads = await open(await connected(alldebrid));
         const [added] = downloads.add({ urls: [LINK] });
-        await until(() => host.sentOn(nth(1)) > MIB);
+        await brought(downloads, added!.id, MIB);
 
         host.expireLinks(410);
         const done = await finished(downloads, added!.id, DownloadStatus.Completed);
@@ -1355,11 +1375,11 @@ describe('a link that goes through a service', () => {
     );
 
     it('fails at once, asking nobody, when a link no service gave answers as expired', async () => {
-      const host = await fileHost(slow);
+      const host = await fileHost(held(MIB));
       const alldebrid = await serviceWith({ links: {} });
       const downloads = await open(await connected(alldebrid));
       const [added] = downloads.add({ urls: [host.url] });
-      await until(() => host.sentOn('/files/sample.bin') > MIB);
+      await brought(downloads, added!.id, MIB);
       const askedBefore = host.asked.length;
 
       host.expireLinks(403);
@@ -1377,11 +1397,11 @@ describe('a link that goes through a service', () => {
     // What this PR decides of a page is a service's link's: a link pasted as it stands whose
     // host answers a page after a pause goes as it did before — a changed file, fetched whole.
     it('takes a page from a link no service gave, after a pause, as it did before: a changed file, asking nobody', async () => {
-      const host = await fileHost(slow);
+      const host = await fileHost(held(MIB));
       const alldebrid = await serviceWith({ links: {} });
       const downloads = await open(await connected(alldebrid));
       const [added] = downloads.add({ urls: [host.url] });
-      await until(() => host.sentOn('/files/sample.bin') > MIB);
+      await brought(downloads, added!.id, MIB);
       await downloads.pause(added!.id);
       const name = downloads.find(added!.id).fileName;
 
