@@ -235,7 +235,11 @@ function TimedNotice({
   }, [held, id, round, onDismiss]);
 
   return (
-    <NoticeItem text={notice.text} announceAs={String(id)} announced={announced}>
+    <NoticeItem
+      text={notice.text}
+      announceAs={`${String(id)}#${String(round)}`}
+      announced={announced}
+    >
       <IconButton
         label="Dismiss"
         onTonal
@@ -263,7 +267,16 @@ function NoticeItem({
   readonly announced: RefObject<Set<string>>;
   readonly children?: ReactNode;
 }): ReactNode {
-  const [announce] = useState(() => !announced.current.has(announceAs));
+  // Decided anew for each time the notice is told (#336), without drawing the item anew, which
+  // would drop a focus held on its ×.
+  const [decided, setDecided] = useState(() => ({
+    announceAs,
+    announce: !announced.current.has(announceAs),
+  }));
+  if (decided.announceAs !== announceAs) {
+    setDecided({ announceAs, announce: !announced.current.has(announceAs) });
+  }
+  const { announce } = decided;
   useEffect(() => {
     announced.current.add(announceAs);
   }, [announced, announceAs]);
@@ -276,7 +289,8 @@ function NoticeItem({
       )}
     >
       <CircleAlert size={16} aria-hidden="true" className="mt-2 shrink-0 text-destructive" />
-      <p role={announce ? 'alert' : undefined} className="min-w-0 flex-1 py-1.5">
+      {/* A new node for each time it is told: a screen reader hears an alert as it arrives. */}
+      <p key={announceAs} role={announce ? 'alert' : undefined} className="min-w-0 flex-1 py-1.5">
         {text}
       </p>
       {children}

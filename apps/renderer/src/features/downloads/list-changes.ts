@@ -1,0 +1,183 @@
+import type { Bundle, Download, Group, Magnet } from '@scia/contracts';
+import { BundleStatus, DownloadStatus, MagnetStatus } from '@scia/core';
+import { countOf } from './selection-status.ts';
+import { shownName } from './shown-name.ts';
+
+export interface Lists {
+  readonly downloads: readonly Download[];
+  readonly magnets: readonly Magnet[];
+  readonly bundles: readonly Bundle[];
+  readonly groups: readonly Group[];
+}
+
+export interface Changes {
+  readonly failed: {
+    readonly downloads: readonly string[];
+    readonly magnets: readonly string[];
+    readonly links: readonly string[];
+  };
+  readonly added: number;
+  readonly choosing: readonly { readonly name: string; readonly files: number }[];
+  readonly magnetsReady: readonly string[];
+  readonly completed: readonly string[];
+}
+
+export const NO_CHANGES: Changes = {
+  failed: { downloads: [], magnets: [], links: [] },
+  added: 0,
+  choosing: [],
+  magnetsReady: [],
+  completed: [],
+};
+
+const isNew = <T extends { readonly id: string }>(row: T, before: ReadonlyMap<string, T>) =>
+  !before.has(row.id);
+
+const byId = <T extends { readonly id: string }>(rows: readonly T[]): Map<string, T> =>
+  new Map(rows.map((row) => [row.id, row]));
+
+// Whether `row` reached `status` between the two lists: arrived in it, or moved into it.
+const reached = <T extends { readonly id: string; readonly status: string }>(
+  row: T,
+  before: ReadonlyMap<string, T>,
+  status: string,
+) => row.status === status && before.get(row.id)?.status !== status;
+
+const allCompleted = (files: readonly Download[]) =>
+  files.length > 0 && files.every((file) => file.status === DownloadStatus.Completed);
+
+// What changed in the list between two of the engine's lists that a person waits on (#336). A row
+// the person removed is in `removed`: its leaving is theirs, and says nothing.
+export function changesBetween(before: Lists, after: Lists, removed: ReadonlySet<string>): Changes {
+  const downloadsBefore = byId(before.downloads);
+  const magnetsBefore = byId(before.magnets);
+  const bundlesBefore = byId(before.bundles);
+  const magnetsAfter = byId(after.magnets);
+  const bundlesAfter = byId(after.bundles);
+  const filesArrived = after.downloads.some((download) => isNew(download, downloadsBefore));
+  const magnetsReady = filesArrived
+    ? before.magnets.filter(
+        (magnet) =>
+          magnet.status !== MagnetStatus.Failed &&
+          !magnetsAfter.has(magnet.id) &&
+          !removed.has(magnet.id),
+      )
+    : [];
+  // The engine makes a magnet's or a link's files and takes it off the list in one step: the
+  // downloads that arrive with it are its files, not links added.
+  const linkLeft = before.bundles.some(
+    (bundle) => !bundlesAfter.has(bundle.id) && !removed.has(bundle.id),
+  );
+  const filesOfALink = magnetsReady.length > 0 || linkLeft;
+  const added =
+    after.magnets.filter((magnet) => isNew(magnet, magnetsBefore)).length +
+    after.bundles.filter((bundle) => isNew(bundle, bundlesBefore)).length +
+    (filesOfALink
+      ? 0
+      : after.downloads.filter(
+          (download) => download.group === null && isNew(download, downloadsBefore),
+        ).length);
+  const filesOf = (downloads: readonly Download[], group: string) =>
+    downloads.filter((download) => download.group === group);
+  const groupsCompleted = after.groups
+    .filter((group) => before.groups.some((was) => was.id === group.id))
+    .filter(
+      (group) =>
+        allCompleted(filesOf(after.downloads, group.id)) &&
+        !allCompleted(filesOf(before.downloads, group.id)),
+    )
+    .map((group) => group.name);
+  return {
+    failed: {
+      downloads: after.downloads
+        .filter((download) => reached(download, downloadsBefore, DownloadStatus.Failed))
+        .map(shownName),
+      magnets: after.magnets
+        .filter((magnet) => reached(magnet, magnetsBefore, MagnetStatus.Failed))
+        .map((magnet) => magnet.name),
+      links: after.bundles
+        .filter((bundle) => reached(bundle, bundlesBefore, BundleStatus.Failed))
+        .map((bundle) => bundle.name),
+    },
+    added,
+    choosing: after.bundles
+      .filter((bundle) => reached(bundle, bundlesBefore, BundleStatus.Choosing))
+      .map((bundle) => ({ name: bundle.name, files: bundle.files.length })),
+    magnetsReady: magnetsReady.map((magnet) => magnet.name),
+    completed: [
+      ...after.downloads
+        .filter(
+          (download) =>
+            download.group === null &&
+            downloadsBefore.has(download.id) &&
+            reached(download, downloadsBefore, DownloadStatus.Completed),
+        )
+        .map(shownName),
+      ...groupsCompleted,
+    ],
+  };
+}
+
+export function mergeChanges(a: Changes, b: Changes): Changes {
+  return {
+    failed: {
+      downloads: [...a.failed.downloads, ...b.failed.downloads],
+      magnets: [...a.failed.magnets, ...b.failed.magnets],
+      links: [...a.failed.links, ...b.failed.links],
+    },
+    added: a.added + b.added,
+    choosing: [...a.choosing, ...b.choosing],
+    magnetsReady: [...a.magnetsReady, ...b.magnetsReady],
+    completed: [...a.completed, ...b.completed],
+  };
+}
+
+// One named, else counted.
+const oneOrCount = (
+  names: readonly string[],
+  one: (name: string) => string,
+  several: (count: number) => string,
+): string | null => {
+  const [first] = names;
+  if (first === undefined) return null;
+  return names.length === 1 ? one(first) : several(names.length);
+};
+
+// One utterance for a batch, the fact first and the name last, no reason: the row's line has it.
+export function listSentence(changes: Changes): string | null {
+  const { failed, added, choosing, magnetsReady, completed } = changes;
+  const sentences = [
+    oneOrCount(
+      failed.downloads,
+      (name) => `Download failed: ${name}.`,
+      (n) => `${countOf(n, 'download')} failed.`,
+    ),
+    oneOrCount(
+      failed.magnets,
+      (name) => `Magnet failed: ${name}.`,
+      (n) => `${countOf(n, 'magnet')} failed.`,
+    ),
+    oneOrCount(
+      failed.links,
+      (name) => `Link failed: ${name}.`,
+      (n) => `${countOf(n, 'link')} failed.`,
+    ),
+    added === 0 ? null : `Added ${countOf(added, 'link')}.`,
+    choosing.length === 1 && choosing[0] !== undefined
+      ? `${countOf(choosing[0].files, 'file')} to choose from: ${choosing[0].name}.`
+      : choosing.length > 1
+        ? `${countOf(choosing.length, 'link')} have files to choose from.`
+        : null,
+    oneOrCount(
+      magnetsReady,
+      (name) => `Magnet ready: ${name}. Its files are in the list.`,
+      (n) => `${countOf(n, 'magnet')} ready. Their files are in the list.`,
+    ),
+    oneOrCount(
+      completed,
+      (name) => `Completed: ${name}.`,
+      (n) => `${countOf(n, 'download')} completed.`,
+    ),
+  ].filter((sentence) => sentence !== null);
+  return sentences.length === 0 ? null : sentences.join(' ');
+}
