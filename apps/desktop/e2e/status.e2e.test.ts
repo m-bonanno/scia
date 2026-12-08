@@ -70,23 +70,25 @@ describe('what the status region says of the list', () => {
     await page.getByRole('button', { name: 'Settings' }).click();
     await page.getByRole('dialog', { name: 'Settings' }).waitFor();
 
-    // Every node of the tree that says the sentence, and whether a screen reader can reach it.
-    const saying = async () => {
+    // The sentence is in the page first, so that a tree without it means out of reach, not unsaid.
+    const said = page.locator('[role="status"]', { hasText: 'Completed: notes.txt.' });
+    await until(async () => (await said.count()) > 0, 20_000).catch(() => undefined);
+    expect(await said.count()).toBeGreaterThan(0);
+    // The nodes of the tree a screen reader reaches that say it: an inert one is pruned, or named
+    // nothing.
+    const reached = async () => {
       const { nodes } = (await cdp.send('Accessibility.getFullAXTree')) as {
         nodes: { ignored: boolean; name?: { value?: unknown } }[];
       };
-      return nodes
-        .filter(
-          (node) =>
-            typeof node.name?.value === 'string' &&
-            node.name.value.includes('Completed: notes.txt.'),
-        )
-        .map((node) => ({ ignored: node.ignored }));
+      return nodes.filter(
+        (node) =>
+          !node.ignored &&
+          typeof node.name?.value === 'string' &&
+          node.name.value.includes('Completed: notes.txt.'),
+      ).length;
     };
-    await until(async () => (await saying()).length > 0, 20_000).catch(() => undefined);
+    await until(async () => (await reached()) > 0, 5_000).catch(() => undefined);
     expect(await page.getByRole('dialog', { name: 'Settings' }).isVisible()).toBe(true);
-    const nodes = await saying();
-    expect(nodes.length).toBeGreaterThan(0);
-    expect(nodes.filter((node) => !node.ignored)).not.toEqual([]);
+    expect(await reached()).toBeGreaterThan(0);
   });
 });
