@@ -1336,8 +1336,10 @@ describe('DownloadManager', () => {
       syncs.mockRestore();
     });
     const before = logger.lines.length;
+    const closing = performance.now();
 
     await downloads.close();
+    const closed = performance.now() - closing;
 
     const lines = logger.lines
       .slice(before)
@@ -1346,6 +1348,7 @@ describe('DownloadManager', () => {
     expect(stopped).toBeGreaterThanOrEqual(0);
     expect(lines[stopped]?.count).toBe(1);
     expect(lines[stopped]?.ms).toBeGreaterThanOrEqual(400);
+    expect(lines[stopped]?.ms).toBeLessThanOrEqual(Math.ceil(closed));
     expect(lines.slice(stopped + 1).map((line) => line.event)).toContain('saving');
     expect(lines.slice(0, stopped).map((line) => line.event)).not.toContain('saving');
   });

@@ -240,23 +240,21 @@ describe('the installer, installed and started', () => {
     // What the engine wrote as it stopped: a download it was stopping is `queued`, and its
     // `stopped`, relayed from its output, which the stop reads to its end (#273), comes before
     // quit's own last line. An engine still stopping at main's limit is killed, and the log says
-    // so: the state stays at its last checkpoint, `downloading`, and there is no `stopped`. That is
-    // the bound working, not a state lost — on a runner whose disk the installer was writing, an
-    // engine that stops in a tenth of a second once took longer than the limit (#428). Either way
-    // the download goes on at the next start, byte for byte, below.
+    // so: the bound working, not a state lost — on a runner whose disk the installer was writing,
+    // an engine that stops in a tenth of a second once took longer than the limit (#428). A kill
+    // can land before the state is written, which stays `downloading` at its last checkpoint, or
+    // after, with `queued` and even `stopped` written. Either way the download goes on at the next
+    // start, byte for byte, below.
     const state = JSON.parse(
       await readFile(join(profile!.path, 'engine', 'state.json'), 'utf8'),
     ) as { downloads: { fileName: string; status: string; segments: { downloaded: number }[] }[] };
     const during = state.downloads.find((download) => download.fileName === 'during-install.bin');
-    const killed = thisEnd.includes('engine_stop_limit_passed');
-    expect({
-      status: during?.status,
-      stopped: /"event":"stopped"[\s\S]*\squit\s*$/m.test(thisEnd),
-    }).toEqual(
-      killed
-        ? { status: DownloadStatus.Downloading, stopped: false }
-        : { status: DownloadStatus.Queued, stopped: true },
-    );
+    if (thisEnd.includes('engine_stop_limit_passed')) {
+      expect([DownloadStatus.Downloading, DownloadStatus.Queued]).toContain(during?.status);
+    } else {
+      expect(during?.status).toBe(DownloadStatus.Queued);
+      expect(thisEnd).toMatch(/"event":"stopped"[\s\S]*\squit\s*$/m);
+    }
     expect(during?.segments.some((segment) => segment.downloaded > 0)).toBe(true);
     // Quit's own last line, written once the engine's process has ended: Scia ended itself, not
     // Electron at once.
