@@ -128,6 +128,13 @@ export const downloadsRemovedSchema = rowsActedSchema.extend({
 });
 export type DownloadsRemoved = z.infer<typeof downloadsRemovedSchema>;
 
+// How many queued downloads started at once, and which running ones went back to the queue's head
+// to make room for them (#492).
+export const startedNowSchema = rowsActedSchema.extend({
+  sentBack: z.array(z.string().min(1)),
+});
+export type StartedNow = z.infer<typeof startedNowSchema>;
+
 // Magnets pasted into the page, for the connected service to fetch (#137).
 export const addMagnetsSchema = z.object({
   magnets: z.array(magnetUri).min(1).max(MAX_URLS_PER_REQUEST),

@@ -13,6 +13,7 @@ import {
   type Settings,
   type SettingsPatch,
   type Snapshot,
+  type StartedNow,
 } from '@scia/contracts';
 import { DEFAULT_THEME } from '@scia/contracts/theme';
 import {
@@ -35,6 +36,8 @@ import {
   MagnetStage,
   MagnetStatus,
   nextToStart,
+  queueOrder,
+  sendBackFor,
   PageFailure,
   planSegments,
   sanitizeFileName,
@@ -181,7 +184,13 @@ export interface ConnectedServices {
 }
 
 // Why a running download is being stopped, which decides what it is afterwards.
-const StopIntent = { Pause: 'pause', Remove: 'remove', Shutdown: 'shutdown' } as const;
+const StopIntent = {
+  Pause: 'pause',
+  Remove: 'remove',
+  Shutdown: 'shutdown',
+  // Back to the queue's head, its bytes kept, to make room for a download started now (#492).
+  SendBack: 'send-back',
+} as const;
 type StopIntent = (typeof StopIntent)[keyof typeof StopIntent];
 
 interface Running {
@@ -432,6 +441,11 @@ export class DownloadManager {
   #closed = false;
   // Requests under way that stop downloads (#holding): the queue starts nothing meanwhile.
   #held = 0;
+  // The downloads sent back to make room for one started now, the last sent back first: the head
+  // of the queue, before the list's order (#492). In memory only: a restart queues in list order.
+  #ahead: string[] = [];
+  // The starts asked now, one at a time.
+  #startingNow: Promise<unknown> = Promise.resolve();
   // Stops listening to the services once closed.
   readonly #unheard: () => void;
   readonly #markDownloaded: MarkDownloaded;
@@ -817,6 +831,75 @@ export class DownloadManager {
     return records.length;
   }
 
+  // A queued download started at once, sending back to the queue's head the download started most
+  // recently when every place is taken (#492). Refused only for what it is when asked: one that
+  // left the queue while the others stopped answers that nothing started.
+  async startNow(id: string): Promise<StartedNow> {
+    if (this.#record(id).status !== DownloadStatus.Queued) {
+      throw new ManagerError(ManagerRefusal.Conflict, 'Only a queued download starts now.');
+    }
+    return this.startNowMany([id]);
+  }
+
+  // One at a time, in the order asked: each chooses what goes back with what runs once the one
+  // before has started its downloads.
+  startNowMany(ids: readonly string[]): Promise<StartedNow> {
+    if (this.#stopping) {
+      return Promise.reject(new ManagerError(ManagerRefusal.Conflict, 'Scia is stopping.'));
+    }
+    // Its turn may come once the engine began to stop: it starts nothing then.
+    const turn = this.#startingNow.then(() => {
+      if (this.#stopping) throw new ManagerError(ManagerRefusal.Conflict, 'Scia is stopping.');
+      return this.#holding(() => this.#startNow(ids));
+    });
+    this.#startingNow = turn.catch(() => undefined);
+    return turn;
+  }
+
+  async #startNow(ids: readonly string[]): Promise<StartedNow> {
+    // A place is held by a run until it has settled, whatever its record says: a download a list's
+    // pause says Paused, or a resume queued again, still runs until its stop ends (#462).
+    const queue = this.#records.map(({ id, status }) => ({
+      id,
+      status: this.#running.has(id) ? DownloadStatus.Downloading : status,
+    }));
+    const max = this.#settings.maxConcurrentDownloads;
+    const { start, sendBack } = sendBackFor({
+      queue,
+      running: [...this.#running].flatMap(([id, run]) => (run.intent === undefined ? [id] : [])),
+      wanted: ids,
+      maxConcurrent: max,
+    });
+    if (start.length === 0) return { count: 0, sentBack: [] };
+    const going = sendBack.flatMap((id) => {
+      const run = this.#running.get(id);
+      return run === undefined ? [] : [{ id, run }];
+    });
+    await Promise.all(going.map(({ run }) => this.#stop(run, StopIntent.SendBack)));
+    // One that completed in its stride is not back in the queue.
+    const sentBack = going.flatMap(({ id }) =>
+      this.#records.some((record) => record.id === id && record.status === DownloadStatus.Queued)
+        ? [id]
+        : [],
+    );
+    let count = 0;
+    // Read again after the waits: the engine may be stopping, the limit lowered, a download paused.
+    for (const id of start) {
+      const record = this.#records.find((each) => each.id === id);
+      if (
+        this.#stopping ||
+        record?.status !== DownloadStatus.Queued ||
+        this.#running.has(id) ||
+        this.#running.size >= this.#settings.maxConcurrentDownloads
+      ) {
+        continue;
+      }
+      this.#start(record);
+      count += 1;
+    }
+    return { count, sentBack };
+  }
+
   // A ready link joins the queue; a folder copied to the clipboard leaves the downloads, opened
   // into its files as a pasted one is (the owner, #181).
   #queue(record: DownloadRecord): void {
@@ -900,6 +983,8 @@ export class DownloadManager {
   }
 
   #requeue(record: DownloadRecord): void {
+    // Queued again by the person, it waits in the list's order.
+    this.#ahead = this.#ahead.filter((id) => id !== record.id);
     // A link a service or a site gave does not last: after a failure another is asked for.
     if (record.status === DownloadStatus.Failed) {
       record.unlockedUrl = null;
@@ -1557,7 +1642,12 @@ export class DownloadManager {
 
   #schedule(): void {
     if (this.#closed || this.#held > 0) return;
-    for (const id of nextToStart(this.#records, this.#settings.maxConcurrentDownloads)) {
+    const queued = new Set(
+      this.#records.flatMap(({ id, status }) => (status === DownloadStatus.Queued ? [id] : [])),
+    );
+    this.#ahead = this.#ahead.filter((id) => queued.has(id));
+    const order = queueOrder(this.#records, this.#ahead);
+    for (const id of nextToStart(order, this.#settings.maxConcurrentDownloads)) {
       this.#start(this.#record(id));
     }
     this.#keepCheckpointing();
@@ -1694,6 +1784,7 @@ export class DownloadManager {
   }
 
   #start(record: DownloadRecord): void {
+    this.#ahead = this.#ahead.filter((id) => id !== record.id);
     record.status = DownloadStatus.Downloading;
     record.failure = null;
     record.failureStatus = null;
@@ -2063,6 +2154,9 @@ export class DownloadManager {
       if (record.status !== DownloadStatus.Queued) record.status = DownloadStatus.Paused;
     } else if (running.intent === StopIntent.Shutdown) {
       record.status = DownloadStatus.Queued;
+    } else if (running.intent === StopIntent.SendBack) {
+      record.status = DownloadStatus.Queued;
+      this.#ahead.unshift(record.id);
     } else {
       record.status = DownloadStatus.Failed;
       record.failure =

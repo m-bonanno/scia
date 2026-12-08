@@ -9,6 +9,7 @@ import {
   connectIntegrationSchema,
   downloadFolderSchema,
   type DownloadsRemoved,
+  type StartedNow,
   EVENTS_KEEP_ALIVE_MS,
   type GroupFolder,
   type Health,
@@ -177,7 +178,7 @@ export function createApp(deps: AppDeps): Hono {
   // A list of rows of one kind acted on in one request, one change, by the same body and the same
   // refusal: downloads (#214), and magnets and links waiting for a choice (#440); the selection
   // sends them (#411).
-  type ActOnList = (ids: readonly string[]) => Promise<RowsActed | DownloadsRemoved>;
+  type ActOnList = (ids: readonly string[]) => Promise<RowsActed | DownloadsRemoved | StartedNow>;
   const actsOnList = (kind: string, rows: string, acts: Readonly<Record<string, ActOnList>>) => {
     for (const [action, act] of Object.entries(acts)) {
       app.post(`${API_PREFIX}/${kind}/${action}`, async (c) => {
@@ -191,6 +192,8 @@ export function createApp(deps: AppDeps): Hono {
   };
   actsOnList('downloads', 'download', {
     start: (ids) => Promise.resolve({ count: manager.startMany(ids) }),
+    // Started at once, the downloads started last sent back to make room (#492).
+    'start-now': (ids) => manager.startNowMany(ids),
     pause: async (ids) => ({ count: await manager.pauseMany(ids) }),
     resume: (ids) => Promise.resolve({ count: manager.resumeMany(ids) }),
     retry: (ids) => Promise.resolve({ count: manager.retryMany(ids) }),
@@ -277,6 +280,10 @@ export function createApp(deps: AppDeps): Hono {
 
   app.post(`${API_PREFIX}/downloads/:id/start`, (c) =>
     c.json({ data: manager.start(c.req.param('id')) }),
+  );
+
+  app.post(`${API_PREFIX}/downloads/:id/start-now`, async (c) =>
+    c.json({ data: await manager.startNow(c.req.param('id')) }),
   );
 
   app.post(`${API_PREFIX}/downloads/:id/pause`, async (c) =>
