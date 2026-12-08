@@ -54,8 +54,8 @@ export class TrayHostUnanswered extends Error {
 }
 
 // Read from how gdbus failed. Its messages are read in the C locale, since the adapter hands it no
-// LANG: `Error connecting` is gdbus's own prefix for a bus it cannot reach, `ServiceUnknown` the
-// D-Bus error of a name no one holds.
+// LANG: `Error connecting` opens gdbus's line for a bus it cannot reach, perhaps after a warning of
+// GLib's, and `ServiceUnknown` is the D-Bus error of a name no one holds.
 export function unansweredBecause(failure: {
   code?: unknown;
   killed?: boolean;
@@ -64,7 +64,7 @@ export function unansweredBecause(failure: {
   if (failure.code === 'ENOENT') return TrayNoAnswer.NoGdbus;
   if (failure.killed === true) return TrayNoAnswer.TooLate;
   const said = failure.stderr ?? '';
-  if (said.startsWith('Error connecting')) return TrayNoAnswer.NoBus;
+  if (/^Error connecting/m.test(said)) return TrayNoAnswer.NoBus;
   if (said.includes('ServiceUnknown')) return TrayNoAnswer.NoWatcher;
   return TrayNoAnswer.Failed;
 }

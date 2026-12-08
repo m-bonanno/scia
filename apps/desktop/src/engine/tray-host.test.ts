@@ -143,6 +143,17 @@ describe('unansweredBecause', () => {
     ).toBe('no_bus');
   });
 
+  // GLib may print a warning of its own first.
+  it('is no_bus when a warning comes before the line that says so', () => {
+    expect(
+      unansweredBecause({
+        code: 1,
+        stderr:
+          '(gdbus:4242): GLib-WARNING **: 12:00:00.000: a warning\nError connecting: Could not connect: No such file or directory\n',
+      }),
+    ).toBe('no_bus');
+  });
+
   it('is no_watcher when the bus has no StatusNotifierWatcher', () => {
     expect(
       unansweredBecause({

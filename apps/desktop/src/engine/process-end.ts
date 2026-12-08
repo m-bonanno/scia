@@ -1,3 +1,7 @@
+// What the engine wrote before its exit is read within this after it: an output still open then
+// is held by a process of the engine's own, and the quit does not wait for it.
+export const OUTPUT_END_LIMIT_MS = 1000;
+
 export type Output = NodeJS.ReadableStream | null | undefined;
 
 function ended(output: Output): Promise<void> {
