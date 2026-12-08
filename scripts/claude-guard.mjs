@@ -537,6 +537,17 @@ function moveDirs(dirs, name, args, resolve) {
   return dirs.filter((_, index) => index !== (at ?? 0));
 }
 
+// The folder cd goes to, past its options (`help cd`): `-L`, `-P`, `-e`, `-@`, together or apart,
+// then `--`. Undefined for `-`, the folder before (`cd -P -` too), for an option bash refuses, and
+// for a folder whose name starts with a dash, which the guard does not follow.
+function cdFolderOf(args) {
+  let at = 0;
+  while (/^-[LPe@]+$/.test(args[at] ?? '')) at += 1;
+  if (args[at] === '--') at += 1;
+  const folder = args[at] ?? '~';
+  return folder.startsWith('-') ? undefined : folder;
+}
+
 function analyze(command, cwd, state) {
   const { segments, inner } = splitCommand(command.replace(HEREDOC, (...match) => match[4]));
   let dirs = [cwd];
@@ -548,8 +559,11 @@ function analyze(command, cwd, state) {
     if (start === -1) continue;
     const [first, ...args] = words.slice(start);
     const name = path.basename(first).replace(/\.exe$/i, '');
-    if (name === 'cd' && args[0] === '-') state.ask('folder');
-    else if (name === 'cd') dirs = [resolveIn(cwd, args[0] ?? '~'), ...dirs.slice(1)];
+    if (name === 'cd') {
+      const folder = cdFolderOf(args);
+      if (folder === undefined) state.ask('folder');
+      else dirs = [resolveIn(cwd, folder), ...dirs.slice(1)];
+    }
     if (name === 'pushd' || name === 'popd') {
       const moved = moveDirs(dirs, name, args, resolveIn);
       if (moved === undefined) state.ask('folder');

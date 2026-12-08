@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { messageOf, packedOf, reviewOf } from './review-roles.mjs';
+import { main, messageOf, packedOf, reviewOf } from './review-roles.mjs';
 
 const file = (path, lines = 1) => ({ path, additions: lines, deletions: 0 });
 const rolesOf = (review) => review.roles.map(({ role }) => role);
@@ -412,5 +412,114 @@ describe('reviewOf, the lockfile', () => {
     });
 
     expect(review.tier).toBe('standard');
+  });
+});
+
+describe('main', () => {
+  const PR = {
+    number: 42,
+    title: 'chore: x',
+    baseRefName: 'develop',
+    baseRefOid: 'base0000',
+    headRefOid: 'head1111',
+  };
+  const lock = (packages) => JSON.stringify({ packages });
+  const BEFORE = lock({ 'node_modules/ws': { version: '8.0.0' } });
+  const AFTER = lock({ 'node_modules/ws': { version: '8.1.0' } });
+  const ENVELOPE = JSON.stringify({ name: 'package-lock.json', encoding: 'base64', content: '' });
+  // GitHub's names for a file's fields, mapped to the ones reviewOf reads.
+  const FILES_JQ = '.[] | {path: .filename, previous: .previous_filename, additions, deletions}';
+
+  // gh as the PR's page, its files one JSON line each, and the lockfile at a ref, answers them.
+  function ghOf({ files, failing } = {}) {
+    const asked = [];
+    const gh = (...args) => {
+      asked.push(args);
+      if (failing) throw new Error(failing);
+      if (args[0] === 'pr') return JSON.stringify(PR);
+      if (args.at(-1) === '.merge_base_commit.sha') return 'merge2222';
+      const path = args.find((arg) => arg.startsWith('repos/'));
+      if (path.endsWith('/pulls/42/files')) {
+        if (args.at(-1) !== FILES_JQ) throw new Error(`the files read with ${args.at(-1)}`);
+        return files.map((entry) => JSON.stringify(entry)).join('\n');
+      }
+      // Without the raw media type, GitHub answers the contents API's envelope, not the file.
+      const raw = args.includes('Accept: application/vnd.github.raw');
+      if (path.endsWith('?ref=merge2222')) return raw ? BEFORE : ENVELOPE;
+      if (path.endsWith('?ref=head1111')) return raw ? AFTER : ENVELOPE;
+      throw new Error(`gh was not expected to be asked ${args.join(' ')}`);
+    };
+    return { gh, asked };
+  }
+
+  function run(argv, gh) {
+    const out = [];
+    const errors = [];
+    const code = main({
+      argv,
+      gh,
+      log: (line) => out.push(line),
+      error: (line) => errors.push(line),
+    });
+    return { code, out, errors };
+  }
+
+  const lockfile = { path: 'package-lock.json', additions: 4, deletions: 4 };
+
+  it('reads the pull request it is given, and every page of its files', () => {
+    const { gh, asked } = ghOf({ files: [{ path: 'docs/a.md', additions: 1, deletions: 0 }] });
+
+    const { code, out } = run(['42', '--add', 'product-manager'], gh);
+
+    expect(code).toBe(0);
+    expect(asked[0]).toEqual([
+      'pr',
+      'view',
+      '42',
+      '--json',
+      'number,title,baseRefName,baseRefOid,headRefOid',
+    ]);
+    expect(asked[1].slice(0, 3)).toEqual([
+      'api',
+      '--paginate',
+      'repos/{owner}/{repo}/pulls/42/files',
+    ]);
+    expect(out).toEqual([
+      'light: docs, .claude/ and specs only.\n- tech-lead: always\n- product-manager: added by hand',
+    ]);
+  });
+
+  it('reads the lockfile at the merge base and at the head, not at the base branch tip', () => {
+    const { gh, asked } = ghOf({ files: [lockfile] });
+
+    const { out } = run([], gh);
+
+    expect(asked.map((args) => args.find((arg) => arg.startsWith('repos/')))).toEqual([
+      undefined,
+      'repos/{owner}/{repo}/pulls/42/files',
+      'repos/{owner}/{repo}/compare/base0000...head1111',
+      'repos/{owner}/{repo}/contents/package-lock.json?ref=merge2222',
+      'repos/{owner}/{repo}/contents/package-lock.json?ref=head1111',
+    ]);
+    expect(out[0]).toMatch(/^heavy: package-lock.json moves ws, which the installer packs\./);
+  });
+
+  it('reads no lockfile when the pull request does not change it', () => {
+    const { gh, asked } = ghOf({ files: [{ path: 'scripts/a.mjs', additions: 1, deletions: 0 }] });
+
+    run([], gh);
+
+    expect(asked).toHaveLength(2);
+  });
+
+  it("says what failed, and exits 1, when gh fails or a role is no one's", () => {
+    expect(run([], ghOf({ failing: 'no pull request found' }).gh)).toEqual({
+      code: 1,
+      out: [],
+      errors: ['no pull request found'],
+    });
+    const { code, errors } = run(['--add', 'designer'], ghOf({ files: [] }).gh);
+    expect(code).toBe(1);
+    expect(errors[0]).toMatch(/^No role designer\./);
   });
 });

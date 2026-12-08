@@ -329,6 +329,59 @@ describe('main', () => {
     expect((await runWith()).code).toBe(0);
   });
 
+  describe('by default', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    const quietly = { root, env: {}, git: () => 'abc1234', readReport: () => undefined };
+
+    it('runs every gate through npm, in their order, and stops at the first that fails', async () => {
+      vi.spyOn(console, 'log').mockImplementation(() => undefined);
+      const started = [];
+      const spawnChild = (command) => {
+        started.push(command);
+        const child = new EventEmitter();
+        const code = command.startsWith('npm run typecheck') ? 2 : 0;
+        queueMicrotask(() => child.emit('close', code));
+        return child;
+      };
+      const lines = [];
+
+      const code = await main({
+        ...quietly,
+        spawnChild,
+        now: () => 0,
+        remove: () => undefined,
+        publishLine: (line) => lines.push(line),
+      });
+
+      expect(started).toEqual([
+        'npm run check:adr',
+        'npm run format:check',
+        'npm run lint',
+        'npm run typecheck',
+      ]);
+      expect(code).toBe(1);
+      expect(lines[0]).toMatch(/^`npm run gates` red at `typecheck`/);
+    });
+
+    it("times the run by the process's own clock", async () => {
+      const clock = vi.spyOn(performance, 'now').mockReturnValueOnce(1_000).mockReturnValue(98_400);
+      const lines = [];
+
+      await main({
+        ...quietly,
+        run: () => Promise.resolve({ ok: true }),
+        remove: () => undefined,
+        publishLine: (line) => lines.push(line),
+      });
+
+      expect(clock).toHaveBeenCalledTimes(2);
+      expect(lines[0]).toContain(', 97 s');
+    });
+  });
+
   it('says the run was of changes not committed when git status lists any', async () => {
     const lines = [];
     await main({

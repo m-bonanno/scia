@@ -29,8 +29,7 @@ function ownChangeId(git, range, file) {
 
 // The files whose own change the merge changed: where a line can be left twice, or put back. Beyond
 // develop, a merge git makes by itself changes only files the branch changed, or the name develop
-// gave one of them: such a file is named under the branch's name, its own diff gone, and the read
-// shows it deleted, not where the branch's lines went.
+// gave one of them: such a file is named under the branch's name, its own diff gone.
 function filesChanged(git, before, after) {
   const files = git(['diff', '--no-ext-diff', '--name-only', '-z', ...before])
     .split('\0')
@@ -51,6 +50,24 @@ function automaticTree(cwd, head, develop) {
   throw new Error(`git merge-tree failed: ${run.stderr.trim()}`);
 }
 
+// The names develop gave the files it renamed since the branch left it, by their old names: the
+// read of a file named under the branch's name then shows where its lines went, not a deletion.
+function renamesOf(git, head, develop, files) {
+  const fields = git(['diff', '--no-ext-diff', '-M', '--name-status', '-z', `${head}...${develop}`])
+    .split('\0')
+    .filter(Boolean);
+  const renames = {};
+  for (let at = 0; at < fields.length; at += 1) {
+    const status = fields[at];
+    if (status.startsWith('R')) {
+      const [from, to] = [fields[at + 1], fields[at + 2]];
+      if (files.includes(from)) renames[from] = to;
+      at += 2;
+    } else at += 1;
+  }
+  return renames;
+}
+
 export function checkMerge(cwd, merge = 'HEAD') {
   const git = gitIn(cwd);
   const [commit, head, develop, ...others] = git(['rev-list', '--parents', '-n', '1', merge]).split(
@@ -63,20 +80,30 @@ export function checkMerge(cwd, merge = 'HEAD') {
   const byHand = automaticTree(cwd, head, develop) !== tree;
   const files = filesChanged(git, [`${develop}...${head}`], [develop, commit]);
   const outcome = byHand ? 'by-hand' : files.length === 0 ? 'carries' : 'changed';
-  return { outcome, merge: commit, head, develop, files };
+  const renames = renamesOf(git, head, develop, files);
+  return { outcome, merge: commit, head, develop, files, renames };
 }
 
 const short = (sha) => sha.slice(0, 7);
 
-export function messageOf({ outcome, merge, head, develop, files }) {
+// One word for the shell, and no pathspec magic for git: a path can start with a colon.
+const literal = (file) => `'${`:(literal)${file}`.replaceAll("'", "'\\''")}'`;
+
+export function messageOf({ outcome, merge, head, develop, files, renames = {} }) {
   const rule = '(docs/development/review-flow.md, "Rules")';
   const after = `after an approval, the tech lead does ${rule}.`;
   if (outcome === 'carries') {
     return `${short(merge)} brought in ${short(develop)} and changed nothing of the branch's own diff: the verdict on ${short(head)} holds for ${short(merge)}, and CI on it decides ${rule}.`;
   }
   if (outcome === 'changed') {
-    const paths = files.join(' ');
-    return `${short(merge)} changed the branch's own diff in ${paths}. Read what the merge brought there for a line left twice or put back, \`git diff ${short(head)} ${short(merge)} -- ${paths}\`; ${after}`;
+    const named = files
+      .map((file) => (renames[file] ? `${file} (develop renamed it ${renames[file]})` : file))
+      .join(' ');
+    const paths = files
+      .flatMap((file) => [file, renames[file]].filter(Boolean))
+      .map(literal)
+      .join(' ');
+    return `${short(merge)} changed the branch's own diff in ${named}. Read what the merge brought there for a line left twice or put back, \`git diff ${short(head)} ${short(merge)} -- ${paths}\`; ${after}`;
   }
   return `${short(merge)} is not the merge git makes by itself: a conflict resolved by hand, or a merge edited. Read the hand's work, \`git show --remerge-diff ${short(merge)}\`; ${after}`;
 }

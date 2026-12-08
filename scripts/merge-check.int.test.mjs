@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { checkMerge } from './merge-check.mjs';
+import { checkMerge, messageOf } from './merge-check.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 
@@ -79,6 +79,12 @@ function onBothSides(feature, develop) {
   develop();
   commit('develop');
   git('checkout', '-q', 'feature');
+}
+
+// The command between backticks in the message of a merge that changed the branch's own diff.
+function theReadOf(result) {
+  const [, read] = /`([^`]+)`/.exec(messageOf(result));
+  return execFileSync('bash', ['-c', read], { cwd: repo, encoding: 'utf8' });
 }
 
 describe('checkMerge', () => {
@@ -187,9 +193,45 @@ describe('checkMerge', () => {
       );
       expect(mergeDevelop()).toBe(true);
 
-      expect(checkMerge(repo)).toMatchObject({ outcome: 'changed', files: [colon] });
+      const result = checkMerge(repo);
+      expect(result).toMatchObject({ outcome: 'changed', files: [colon] });
+      // The read the message names, run by a shell as a person pastes it: the colon is no magic.
+      expect(theReadOf(result)).toContain('+FIVE');
     },
   );
+
+  it('names a file develop renamed under both names, and the read shows where its lines went', () => {
+    const renamed = 'scripts/renamed.mjs';
+    onBothSides(
+      () => edit(CODE, 'a = 1', 'a = 2'),
+      () => {
+        git('mv', CODE, renamed);
+        // A rename of a file the branch never changed, which the message has no reason to name.
+        git('mv', GOTCHAS, '.claude/moved.md');
+      },
+    );
+    expect(mergeDevelop()).toBe(true);
+
+    const result = checkMerge(repo);
+    expect(result).toMatchObject({ outcome: 'changed', files: [CODE] });
+    expect(result.renames).toEqual({ [CODE]: renamed });
+    expect(theReadOf(result)).toContain(`rename from ${CODE}\nrename to ${renamed}`);
+  });
+
+  it('names no rename when develop only changed the file, with more of its changes listed after it', () => {
+    onBothSides(
+      () => edit(DECISIONS, '- #2: two.\n', '- #2: two. Changed on 27 November 2026 (#5).\n'),
+      () => {
+        edit(DECISIONS, '- #2: two.\n', '- #2: two.\n- #4: develop’s.\n');
+        write('scripts/zz.mjs', 'export const z = 1;\n');
+      },
+    );
+    expect(mergeDevelop()).toBe(true);
+
+    const result = checkMerge(repo);
+    expect(result).toMatchObject({ outcome: 'changed', files: [DECISIONS] });
+    expect(result.renames).toEqual({});
+  });
 
   it(`leaves ${GOTCHAS} to conflict, and sends the conflict resolved by hand to the tech lead`, () => {
     onBothSides(
@@ -278,6 +320,7 @@ describe('checkMerge', () => {
       head,
       develop,
       files: [],
+      renames: {},
     });
   });
 
