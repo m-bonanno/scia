@@ -1759,7 +1759,10 @@ describe('DownloadManager', () => {
       const closing = downloads.close();
       await until(() => lastSave.length > 0);
       const removing = remove(downloads);
-      await expect(removing).rejects.toMatchObject({ refusal: ManagerRefusal.Conflict });
+      await expect(removing).rejects.toMatchObject({
+        refusal: ManagerRefusal.Conflict,
+        message: 'Scia is stopping.',
+      });
       lastSave[0]!();
       await closing;
 
