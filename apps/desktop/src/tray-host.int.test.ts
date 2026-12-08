@@ -18,12 +18,16 @@ describe('askTrayHost', () => {
     ).toBe('(<true>,)');
   });
 
-  it('rejects when the command fails', async () => {
-    await expect(askTrayHost({ command: NODE, args: ['-e', 'process.exit(1)'] })).rejects.toThrow();
+  it('rejects, as failed, when the command fails', async () => {
+    await expect(
+      askTrayHost({ command: NODE, args: ['-e', 'process.exit(1)'] }),
+    ).rejects.toMatchObject({ noAnswer: 'failed' });
   });
 
-  it('rejects when there is no such command', async () => {
-    await expect(askTrayHost({ command: 'scia-no-such-gdbus' })).rejects.toThrow();
+  it('rejects, as no_gdbus, when there is no such command', async () => {
+    await expect(askTrayHost({ command: 'scia-no-such-gdbus' })).rejects.toMatchObject({
+      noAnswer: 'no_gdbus',
+    });
   });
 
   it('rejects within its limit when the command does not answer', async () => {
@@ -31,7 +35,7 @@ describe('askTrayHost', () => {
 
     await expect(
       askTrayHost({ command: NODE, args: ['-e', 'setTimeout(() => {}, 10_000)'], limitMs: 200 }),
-    ).rejects.toThrow();
+    ).rejects.toMatchObject({ noAnswer: 'too_late' });
     expect(performance.now() - started).toBeLessThan(5_000);
   });
 
@@ -97,11 +101,22 @@ describe('askTrayHost', () => {
 
         // gdbus's own words, in the rejection's cause: the bus has no watcher.
         await expect(askTrayHost()).rejects.toMatchObject({
+          noAnswer: 'no_watcher',
           cause: { message: expect.stringMatching(/ServiceUnknown|not provided/) as unknown },
         });
       } finally {
         process.kill(Number(pid));
       }
+    },
+  );
+
+  // A bus address that leads nowhere, as a session started with no bus has.
+  it.runIf(process.platform === 'linux')(
+    'rejects, as no_bus, when gdbus cannot reach the session bus (Linux, which has gdbus)',
+    async () => {
+      vi.stubEnv('DBUS_SESSION_BUS_ADDRESS', 'unix:path=/nonexistent/scia-no-bus');
+
+      await expect(askTrayHost()).rejects.toMatchObject({ noAnswer: 'no_bus' });
     },
   );
 });

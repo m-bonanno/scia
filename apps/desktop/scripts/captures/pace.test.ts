@@ -58,4 +58,12 @@ describe('the frames of a filmed loop', () => {
     expect(frames.slice(1, -1).every((frame) => frame.ms >= PACING.frameMs)).toBe(true);
     expect(lengthOf(frames)).toBeLessThanOrEqual(PACING.longestMs);
   });
+
+  // A loop no longer than its opening and closing leaves no room for the film: scaled by a room
+  // of zero or less, its frames would all land on the first, or play reversed.
+  it('are refused for a loop that leaves no room between its first picture and its last', () => {
+    for (const longestMs of [PACING.openingMs + PACING.closingMs, 2_000]) {
+      expect(() => paced(filmed(5_000, 50), { ...PACING, longestMs })).toThrow(RangeError);
+    }
+  });
 });

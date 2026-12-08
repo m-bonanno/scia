@@ -13,6 +13,7 @@ const metainfo = readFileSync(metainfoPath, 'utf8');
 const desktopPackage = JSON.parse(readFileSync(join(desktopDir, 'package.json'), 'utf8')) as {
   readonly author?: string;
   readonly license?: string;
+  readonly homepage?: string;
 };
 
 const section = (name: string): string =>
@@ -93,5 +94,15 @@ describe('what a software centre shows for Scia on Linux', () => {
     expect(/^copyright:\s*(.+)$/m.exec(builderConfig)?.[1]).toBe(`Copyright © 2026 ${developer}`);
     expect(desktopPackage.license).toBe('MIT');
     expect(element('project_license')).toBe('MIT');
+  });
+
+  // Where a software centre sends a person to read about Scia and to report a bug.
+  it("links the package's homepage and its issues", () => {
+    const url = (type: string) =>
+      new RegExp(`<url type="${type}">([^<]+)</url>`).exec(metainfo)?.[1];
+
+    expect(desktopPackage.homepage).toBe('https://github.com/m-bonanno/scia');
+    expect(url('homepage')).toBe(desktopPackage.homepage);
+    expect(url('bugtracker')).toBe(`${desktopPackage.homepage!}/issues`);
   });
 });

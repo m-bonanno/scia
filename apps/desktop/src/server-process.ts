@@ -1,17 +1,12 @@
 import { utilityProcess } from 'electron';
 import type { ReadyMessage, ShutdownMessage } from '@scia/server';
-import { endOfProcess } from './engine/process-end.ts';
-import { stopWithin } from './engine/process-stop.ts';
+import { endOfProcess, OUTPUT_END_LIMIT_MS } from './engine/process-end.ts';
+import { EXIT_LIMIT_MS, STOP_LIMIT_MS, stopAndRead } from './engine/process-stop.ts';
 import type { StartedServer } from './engine/server-supervisor.ts';
 
 // Never tuned against a warm start: the first launch after an install is slow (the antivirus
 // scans the new files).
 const READY_LIMIT_MS = 60_000;
-// An engine that does not stop when asked is stopped.
-const STOP_LIMIT_MS = 5000;
-// What the engine wrote before its exit is read within this after it: an output still open then
-// is held by a process of the engine's own, and the quit does not wait for it.
-const OUTPUT_END_LIMIT_MS = 1000;
 
 export interface ServerLog {
   info(message: string): void;
@@ -91,23 +86,21 @@ export async function startServer(options: StartServerOptions): Promise<StartedS
   return {
     port,
     exited,
-    stop: async () => {
-      if (!hasExited) {
-        await stopWithin(
-          {
-            exited,
-            ask: () => {
-              child.postMessage({ type: 'shutdown' } satisfies ShutdownMessage);
-            },
-            kill: () => {
-              child.kill();
-            },
+    stop: () =>
+      stopAndRead(
+        {
+          exited,
+          ended,
+          hasExited: () => hasExited,
+          ask: () => {
+            child.postMessage({ type: 'shutdown' } satisfies ShutdownMessage);
           },
-          STOP_LIMIT_MS,
-          options.log,
-        );
-      }
-      await ended;
-    },
+          kill: () => {
+            child.kill();
+          },
+        },
+        { askMs: STOP_LIMIT_MS, exitMs: EXIT_LIMIT_MS },
+        options.log,
+      ),
   };
 }

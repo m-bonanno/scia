@@ -91,9 +91,9 @@ linux:
   category: Network
   # The .deb needs one; without it electron-builder asks for an e-mail in package.json.
   maintainer: Matteo Bonanno
-  # What a software centre shows (#434), also the desktop entries' Comment. Plain characters only:
-  # electron-builder curls quotes, and COSMIC drew an em dash as ??. Held equal to the metainfo
-  # by src/engine/linux-metadata.test.ts.
+  # What a software centre shows (#434); the description is also the desktop entries' Comment.
+  # Plain characters only: electron-builder curls quotes, and COSMIC drew an em dash as ??. Held
+  # equal to the metainfo by src/engine/linux-metadata.test.ts.
   synopsis: 'A download manager: any link, over several connections, resumable'
   description: Paste a link, and Scia fetches it over several connections, resumes it if it breaks, and asks nothing else of you.
   artifactName: ${productName}-${version}.${ext}
