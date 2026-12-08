@@ -13,10 +13,13 @@ import {
 } from 'react';
 import { swallowHeldEnter } from '@/components/held-enter.ts';
 import { Logo } from '@/app/logo.tsx';
+import { TEXT_BUTTON } from '@/components/button-styles.ts';
 import { InGrid } from '@/components/in-grid.ts';
+import { cn } from '@/lib/cn.ts';
 import { type BundleActions, BundleRow } from './bundle-row.tsx';
 import { copyNames, namesByRow, namesOf } from './copied-names.ts';
 import { DownloadRow, type RowActions } from './download-row.tsx';
+import { emptyState, type Narrowed } from './empty-state.ts';
 import { Filter } from './filters.ts';
 import { type GroupActions, GroupRow } from './group-row.tsx';
 import { handOnTarget, type PlacedRow } from './hand-on.ts';
@@ -48,20 +51,11 @@ interface DownloadListProps {
   readonly onCopied: (lines: number) => void;
   // The area the list scrolls in, which a drag by its edge scrolls.
   readonly scroller: RefObject<HTMLElement | null>;
+  // What narrows it besides the filter (#489): an empty list says it, and how to undo it.
+  readonly narrowed: Narrowed;
+  readonly onClearSearch: () => void;
+  readonly onShowAllKinds: () => void;
 }
-
-const EMPTY: Readonly<Record<Filter, { readonly title: string; readonly hint: string }>> = {
-  all: {
-    title: 'No downloads',
-    hint: 'Paste a link above, or press Ctrl+V anywhere in the window.',
-  },
-  active: { title: 'Nothing in progress', hint: 'Downloads you add show up here.' },
-  // True before anything completed and after "Clear completed", whose files stay on the disk.
-  completed: {
-    title: 'No completed downloads',
-    hint: 'Downloads show up here once they complete.',
-  },
-};
 
 const ROW = '[role="row"]';
 
@@ -140,6 +134,9 @@ export function DownloadList({
   magnetActions,
   bundleActions,
   onEmptied,
+  narrowed,
+  onClearSearch,
+  onShowAllKinds,
   selection,
   onAskRemove,
   onCopied,
@@ -196,14 +193,23 @@ export function DownloadList({
     [],
   );
   if (entries.length === 0 && shownMagnets.length === 0 && shownBundles.length === 0) {
-    const { title, hint } = EMPTY[filter];
+    const { title, hint, action } = emptyState({ filter, ...narrowed });
     return (
       <div className="flex flex-col items-center gap-2 px-6 pt-20 text-center">
         <div className="mb-2 flex size-14 items-center justify-center rounded-2xl bg-surface">
           <Logo size={26} />
         </div>
-        <p className="font-medium">{title}</p>
-        <p className="max-w-xs text-sm text-muted-foreground">{hint}</p>
+        <p className="max-w-full font-medium break-words">{title}</p>
+        {hint !== null && <p className="max-w-xs text-sm text-muted-foreground">{hint}</p>}
+        {action !== null && (
+          <button
+            type="button"
+            className={cn(TEXT_BUTTON, 'mt-2')}
+            onClick={action === 'clear-search' ? onClearSearch : onShowAllKinds}
+          >
+            {action === 'clear-search' ? 'Clear search' : 'Show all kinds'}
+          </button>
+        )}
       </div>
     );
   }

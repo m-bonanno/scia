@@ -1,5 +1,5 @@
 import type { Bundle, Download, Group, Magnet } from '@scia/contracts';
-import { DownloadStatus } from '@scia/core';
+import { DownloadStatus, FileKind } from '@scia/core';
 import { act, createEvent, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type ComponentProps, type ReactNode, useState } from 'react';
@@ -66,12 +66,47 @@ function listOf(
       onCopied={vi.fn()}
       selection={still(new Set())}
       scroller={{ current: null }}
+      narrowed={{ text: '', kind: null, otherTab: null }}
+      onClearSearch={vi.fn()}
+      onShowAllKinds={vi.fn()}
       {...props}
     />
   );
 }
 
 const doNothing = (): void => undefined;
+
+describe('the empty list under a search or a kind (#489)', () => {
+  it('quotes the search, says what is searched, and offers "Clear search"', async () => {
+    const onClearSearch = vi.fn();
+    render(
+      listOf([], [], { narrowed: { text: 'zzz', kind: null, otherTab: null }, onClearSearch }),
+    );
+    expect(screen.getByText('No downloads match “zzz”')).toBeVisible();
+    expect(screen.getByText('Names and sites are searched, not whole links.')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(onClearSearch).toHaveBeenCalledOnce();
+  });
+
+  it('offers "Show all kinds" under a kind alone', async () => {
+    const onShowAllKinds = vi.fn();
+    render(
+      listOf([], [], {
+        narrowed: { text: '', kind: FileKind.Image, otherTab: null },
+        onShowAllKinds,
+      }),
+    );
+    expect(screen.getByText('No downloads of this kind')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Show all kinds' }));
+    expect(onShowAllKinds).toHaveBeenCalledOnce();
+  });
+
+  it('offers nothing to press with nothing narrowing it', () => {
+    render(listOf([], []));
+    expect(screen.getByText('No downloads')).toBeVisible();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+});
 
 describe('a group narrowed by a search (#489)', () => {
   it('counts the places of its files among the files it shows', () => {
