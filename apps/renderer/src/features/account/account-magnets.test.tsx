@@ -235,6 +235,23 @@ describe('AccountMagnets', () => {
     expect(within(region()).getByRole('heading', { name: 'AllDebrid magnets' })).toHaveFocus();
   });
 
+  // The window losing the activation blurs the focused control and leaves it the document's focus.
+  it('hands the focus to its heading when the row that held it leaves while the window is in the background', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.spyOn(api, 'accountMagnets').mockResolvedValueOnce([holiday]).mockResolvedValue([]);
+    const { region } = panel();
+    const download = await within(region()).findByRole('button', {
+      name: 'Download Holiday films',
+    });
+    download.focus();
+
+    fireEvent.blur(download);
+    await act(() => vi.advanceTimersByTimeAsync(ACCOUNT_POLL_MS));
+
+    await within(region()).findByText(/No magnets on the AllDebrid account/);
+    expect(within(region()).getByRole('heading', { name: 'AllDebrid magnets' })).toHaveFocus();
+  });
+
   describe('what went wrong, each cause in its own words', () => {
     // Mended in Settings: asked about again when Settings closes.
     const mendedInSettings: [ApiErrorCode, string][] = [
