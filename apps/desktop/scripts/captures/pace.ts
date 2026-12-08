@@ -27,6 +27,11 @@ export function paced<T>(shots: readonly Shot<T>[], pacing: Pacing): Paced<T>[] 
   const start = shots[0]?.at ?? 0;
   const span = (shots.at(-1)?.at ?? start) - start;
   const room = pacing.longestMs - pacing.openingMs - pacing.closingMs;
+  if (room <= 0) {
+    throw new RangeError(
+      `A loop of ${String(pacing.longestMs)} ms leaves no room after its opening and closing.`,
+    );
+  }
   const scale = span > room ? room / span : 1;
   const timed = shots.map((shot) => ({ ...shot, at: (shot.at - start) * scale }));
   const settled = timed.at(-1);

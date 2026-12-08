@@ -7,8 +7,11 @@ import type { StartedServer } from './engine/server-supervisor.ts';
 // Never tuned against a warm start: the first launch after an install is slow (the antivirus
 // scans the new files).
 const READY_LIMIT_MS = 60_000;
-// An engine that does not stop when asked is stopped.
+// An engine that does not stop when asked is stopped; one that has not ended this long after its
+// kill is no longer waited for. Both, with OUTPUT_END_LIMIT_MS, inside the 15 s the installer gives
+// Scia to close (SCIA_CLOSE_LIMIT_MS, build/installer.nsh).
 const STOP_LIMIT_MS = 5000;
+const EXIT_LIMIT_MS = 5000;
 // What the engine wrote before its exit is read within this after it: an output still open then
 // is held by a process of the engine's own, and the quit does not wait for it.
 const OUTPUT_END_LIMIT_MS = 1000;
@@ -93,7 +96,7 @@ export async function startServer(options: StartServerOptions): Promise<StartedS
     exited,
     stop: async () => {
       if (!hasExited) {
-        await stopWithin(
+        const stopped = await stopWithin(
           {
             exited,
             ask: () => {
@@ -103,9 +106,11 @@ export async function startServer(options: StartServerOptions): Promise<StartedS
               child.kill();
             },
           },
-          STOP_LIMIT_MS,
+          { askMs: STOP_LIMIT_MS, exitMs: EXIT_LIMIT_MS },
           options.log,
         );
+        // The output's end is read only after the exit: an engine not waited for any more has none.
+        if (!stopped) return;
       }
       await ended;
     },

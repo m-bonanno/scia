@@ -230,7 +230,7 @@ describe('the installer, installed and started', () => {
       `the stop during the installer run:\n${thisEnd
         .split('\n')
         .filter((line) =>
-          /session_ended|stopping|downloads_stopped|"stopped"|engine_stop_limit_passed|\squit\s*$/.test(
+          /session_ended|stopping|downloads_stopped|"stopped"|engine_stop_limit_passed|engine_exit_limit_passed|\squit\s*$/.test(
             line,
           ),
         )

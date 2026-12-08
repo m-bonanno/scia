@@ -327,7 +327,9 @@ describe.skipIf(process.platform !== 'linux')('the Linux packages, run and insta
     await until(() => ended);
     await scia!.close();
     const log = await profile!.log();
-    expect(log).toMatch(/tray_host {[^}]*shown: false/);
+    // No bus to reach: gdbus is handed no DISPLAY to start one with (tray-host.ts), and the log
+    // says so by its code.
+    expect(log).toMatch(/tray_host {[^}]*shown: false[^}]*noAnswer: 'no_bus'/);
     expect(log).not.toContain('window_hidden_to_tray');
     // What the engine wrote as it stopped: a download it was stopping is `queued`, with its bytes.
     const state = JSON.parse(
