@@ -431,7 +431,16 @@ export function App(): ReactNode {
     () => entriesOf(live.downloads, live.groups),
     [live.downloads, live.groups],
   );
-  const narrowing = useMemo(() => narrowingOf(searchText, kind), [searchText, kind]);
+  const [lateText, setLateText] = useState('');
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setLateText(searchText);
+    }, 500);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [searchText]);
+  const narrowing = useMemo(() => narrowingOf(lateText, kind), [lateText, kind]);
   const narrowed = useMemo(
     () => entries.flatMap((entry) => narrowEntry(entry, narrowing) ?? []),
     [entries, narrowing],
