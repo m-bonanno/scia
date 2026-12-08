@@ -79,5 +79,9 @@ describe('useStatus, the list following the gestures (#336)', () => {
     });
 
     expect(result.current.text).toBe('Download failed: a.mkv. Added 2 links.');
+    act(() => {
+      vi.advanceTimersByTime(HOLD_MS * 2);
+    });
+    expect(result.current.text).toBe('Download failed: a.mkv. Added 2 links.');
   });
 });

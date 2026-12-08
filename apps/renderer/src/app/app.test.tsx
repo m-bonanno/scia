@@ -2969,6 +2969,25 @@ describe('what the status region says of the list (#336)', () => {
     expect(status()).not.toHaveTextContent(/Magnet ready/);
   });
 
+  it('still says nothing of a magnet the person removed when a list comes between the ask and its leaving', () => {
+    vi.spyOn(api, 'removeMagnet').mockResolvedValue(undefined);
+    live.magnets = [holidayFilms];
+    live.downloads = [aDownload({ id: 'd0', fileName: 'z.zip' })];
+    const { rerender } = render(<App />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    next(rerender, () => {
+      live.downloads = [aDownload({ id: 'd0', fileName: 'z.zip', downloadedBytes: 1 })];
+    });
+    next(rerender, () => {
+      live.magnets = [];
+      live.downloads = [...live.downloads, aDownload({ id: 'd1', fileName: 'a.zip' })];
+    });
+    later(1500);
+
+    expect(status()).not.toHaveTextContent(/Magnet ready/);
+  });
+
   it('says nothing of a magnet the person removed from the selection, as its row leaves', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.spyOn(api, 'removeMagnets').mockResolvedValue({ count: 1 });
@@ -3071,6 +3090,25 @@ describe('what the status region says of the list (#336)', () => {
     later(1500);
 
     expect(status()).toHaveTextContent(/Added 1 link\.$/);
+  });
+
+  it('says what changed inside Settings while it is open, the rest of the page out of reach', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    live.downloads = [aDownload({ id: 'd1', fileName: 'a.zip' })];
+    const { rerender } = render(<App />);
+    await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Settings' });
+
+    next(rerender, () => {
+      live.downloads = [failed('d1', 'a.zip')];
+    });
+    later(1000);
+
+    expect(
+      within(dialog)
+        .getAllByRole('status')
+        .map((region) => region.textContent),
+    ).toContain('Download failed: a.zip.');
   });
 
   it('says what changed after the sentence of a gesture, a second after it', () => {

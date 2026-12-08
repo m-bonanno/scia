@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { TEXT_BUTTON } from '@/components/button-styles.ts';
 import { AccountMagnets } from '@/features/account/account-magnets.tsx';
 import { type Added, AddBar } from '@/features/downloads/add-bar.tsx';
@@ -420,6 +421,11 @@ export function App(): ReactNode {
   const status = useStatus();
   const { say, sayLater } = status;
   useListStatus(live, removedByPerson, status.follow);
+  const statusRegion = (
+    <p role="status" className="sr-only">
+      {status.text === '' ? null : <span key={status.said}>{status.text}</span>}
+    </p>
+  );
   const onGesture = useCallback(
     (count: number) => {
       sayLater(selectedSentence(count));
@@ -564,9 +570,11 @@ export function App(): ReactNode {
       />
       <div className="relative flex min-h-0 flex-1">
         <main className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <p role="status" className="sr-only">
-            {status.text === '' ? null : <span key={status.said}>{status.text}</span>}
-          </p>
+          {/* Inside Settings while it is open: a modal dialog leaves the rest of the page out of
+              reach of a screen reader, this region with it (#336). */}
+          {settingsOpen && settingsLayer !== null
+            ? createPortal(statusRegion, settingsLayer.element)
+            : statusRegion}
           <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-6 pt-4 pb-4">
             <AddBar
               onAdd={(pasted) => add(pasted, true)}

@@ -69,13 +69,23 @@ export function changesBetween(before: Lists, after: Lists, removed: ReadonlySet
     (bundle) => !bundlesAfter.has(bundle.id) && !removed.has(bundle.id),
   );
   const filesOfALink = magnetsReady.length > 0 || linkLeft;
+  // The engine puts a row in a download's place in one step: a ready download started becomes the
+  // link it opens into, an album or a post of one file becomes that file.
+  const downloadsAfter = byId(after.downloads);
+  const aDownloadReplaced = before.downloads.some((download) => !downloadsAfter.has(download.id));
+  // A row that arrives failed is said failed, and that is enough.
+  const arrived = <T extends { readonly id: string; readonly status: string }>(
+    rows: readonly T[],
+    before: ReadonlyMap<string, T>,
+    failed: string,
+  ) => rows.filter((row) => isNew(row, before) && row.status !== failed);
   const added =
-    after.magnets.filter((magnet) => isNew(magnet, magnetsBefore)).length +
-    after.bundles.filter((bundle) => isNew(bundle, bundlesBefore)).length +
-    (filesOfALink
+    arrived(after.magnets, magnetsBefore, MagnetStatus.Failed).length +
+    (aDownloadReplaced ? 0 : arrived(after.bundles, bundlesBefore, BundleStatus.Failed).length) +
+    (filesOfALink || aDownloadReplaced
       ? 0
-      : after.downloads.filter(
-          (download) => download.group === null && isNew(download, downloadsBefore),
+      : arrived(after.downloads, downloadsBefore, DownloadStatus.Failed).filter(
+          (download) => download.group === null,
         ).length);
   const filesOf = (downloads: readonly Download[], group: string) =>
     downloads.filter((download) => download.group === group);
@@ -84,7 +94,11 @@ export function changesBetween(before: Lists, after: Lists, removed: ReadonlySet
     .filter(
       (group) =>
         allCompleted(filesOf(after.downloads, group.id)) &&
-        !allCompleted(filesOf(before.downloads, group.id)),
+        !allCompleted(filesOf(before.downloads, group.id)) &&
+        // A file of it completed now: one removed by the person completes nothing.
+        filesOf(after.downloads, group.id).some((download) =>
+          reached(download, downloadsBefore, DownloadStatus.Completed),
+        ),
     )
     .map((group) => group.name);
   return {

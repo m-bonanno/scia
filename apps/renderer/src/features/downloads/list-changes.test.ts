@@ -93,6 +93,21 @@ describe('what the list says of its changes (#336)', () => {
           }),
         ),
       ).toBe('2 links failed.');
+      expect(
+        said(
+          before,
+          lists({ magnets: before.magnets, bundles: [link('l', { status: 'failed' }), link('k')] }),
+        ),
+      ).toBe('Link failed: Link l.');
+      expect(
+        said(
+          before,
+          lists({
+            magnets: [magnet('m', { status: 'failed' }), magnet('n', { status: 'failed' })],
+            bundles: before.bundles,
+          }),
+        ),
+      ).toBe('2 magnets failed.');
     });
 
     it('counts a file of a group that fails as a download', () => {
@@ -207,10 +222,20 @@ describe('what the list says of its changes (#336)', () => {
       ).toBeNull();
     });
 
-    it('counts a row that arrives failed as added and failed', () => {
+    it('says a row that arrives failed as failed only, not also as added', () => {
       expect(
         said(lists(), lists({ downloads: [file('a', { status: DownloadStatus.Failed })] })),
-      ).toBe('Download failed: a.mkv. Added 1 link.');
+      ).toBe('Download failed: a.mkv.');
+      expect(
+        said(
+          lists(),
+          lists({
+            downloads: [file('b')],
+            magnets: [magnet('m', { status: 'failed' })],
+            bundles: [link('l', { status: 'failed' })],
+          }),
+        ),
+      ).toBe('Magnet failed: Magnet m. Link failed: Link l. Added 1 link.');
     });
   });
 
@@ -236,6 +261,35 @@ describe('what the list says of its changes (#336)', () => {
           }),
         ),
       ).toBe('2 links have files to choose from.');
+    });
+
+    it('says nothing of a group whose last unfinished file the person removed', () => {
+      const group = { id: 'g', name: 'Holiday' };
+      const done = file('a', { group: 'g', status: DownloadStatus.Completed });
+
+      for (const status of [DownloadStatus.Failed, DownloadStatus.Paused, DownloadStatus.Queued]) {
+        expect(
+          said(
+            lists({ downloads: [done, file('b', { group: 'g', status })], groups: [group] }),
+            lists({ downloads: [done], groups: [group] }),
+          ),
+        ).toBeNull();
+      }
+    });
+
+    it('does not count as added the link a ready download opened into at its Start', () => {
+      expect(
+        said(
+          lists({ downloads: [file('r', { status: DownloadStatus.Ready })] }),
+          lists({ bundles: [link('l')] }),
+        ),
+      ).toBeNull();
+    });
+
+    it('does not count as added the one file an album or a post opened into', () => {
+      expect(
+        said(lists({ downloads: [file('album')] }), lists({ downloads: [file('x')] })),
+      ).toBeNull();
     });
 
     it('does not count as added the download a link opened into', () => {
@@ -325,5 +379,33 @@ describe('what the list says of its changes (#336)', () => {
 
     expect(listSentence(mergeChanges(first, second))).toBe('2 downloads failed.');
     expect(listSentence(NO_CHANGES)).toBeNull();
+  });
+
+  it('merges every kind of change', () => {
+    const one = {
+      failed: { downloads: ['a'], magnets: ['m'], links: ['l'] },
+      added: 1,
+      choosing: [{ name: 'c', files: 2 }],
+      magnetsReady: ['r'],
+      completed: ['d'],
+    };
+    const other = {
+      failed: { downloads: ['b'], magnets: ['n'], links: ['k'] },
+      added: 2,
+      choosing: [{ name: 'e', files: 3 }],
+      magnetsReady: ['s'],
+      completed: ['f'],
+    };
+
+    expect(mergeChanges(one, other)).toEqual({
+      failed: { downloads: ['a', 'b'], magnets: ['m', 'n'], links: ['l', 'k'] },
+      added: 3,
+      choosing: [
+        { name: 'c', files: 2 },
+        { name: 'e', files: 3 },
+      ],
+      magnetsReady: ['r', 's'],
+      completed: ['d', 'f'],
+    });
   });
 });
