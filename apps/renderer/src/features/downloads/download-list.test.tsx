@@ -73,6 +73,34 @@ function listOf(
 
 const doNothing = (): void => undefined;
 
+describe('a group narrowed by a search (#489)', () => {
+  it('counts the places of its files among the files it shows', () => {
+    const course = { id: 'g1', name: 'Course' };
+    const files = ['f1', 'f2', 'f3'].map((id) => aDownload({ id, group: 'g1' }));
+    const [group] = entriesOf(files, [course]);
+    if (group?.kind !== 'group') throw new Error('no group');
+    render(
+      listOf([], [], {
+        entries: [{ ...group, shown: [files[0], files[2]].filter((file) => file !== undefined) }],
+        expanded: new Set(['g1']),
+      }),
+    );
+
+    expect(
+      screen
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) =>
+          [
+            row.dataset.row,
+            row.getAttribute('aria-posinset'),
+            row.getAttribute('aria-setsize'),
+          ].join(' '),
+        ),
+    ).toEqual(['download:f1 1 2', 'download:f3 2 2']);
+  });
+});
+
 function Selecting({
   downloads,
   groups = [],

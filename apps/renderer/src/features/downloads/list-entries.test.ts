@@ -14,7 +14,7 @@ describe('the entries of the list', () => {
 
     expect(entriesOf([before, first, between, second], [course])).toEqual([
       { kind: 'download', download: before },
-      { kind: 'group', group: course, files: [first, second] },
+      { kind: 'group', group: course, files: [first, second], shown: [first, second] },
       { kind: 'download', download: between },
     ]);
   });
@@ -25,9 +25,16 @@ describe('the entries of the list', () => {
     const other = aDownload({ id: 'f2', group: 'g2' });
 
     expect(entriesOf([one, other], [course, again])).toEqual([
-      { kind: 'group', group: course, files: [one] },
-      { kind: 'group', group: again, files: [other] },
+      { kind: 'group', group: course, files: [one], shown: [one] },
+      { kind: 'group', group: again, files: [other], shown: [other] },
     ]);
+  });
+
+  it('show every file of a group until a search narrows it (#489)', () => {
+    const first = aDownload({ id: 'f1', group: 'g1' });
+    const [entry] = entriesOf([first, aDownload({ id: 'f2', group: 'g1' })], [course]);
+    if (entry?.kind !== 'group') throw new Error('no group');
+    expect(entry.shown).toBe(entry.files);
   });
 
   it('show a download whose group the page was not told of as a plain row', () => {
@@ -40,8 +47,17 @@ describe('the entries of the list', () => {
     const done = aDownload({ id: 'f1', group: 'g1', status: DownloadStatus.Completed });
     const failed = aDownload({ id: 'f2', group: 'g1', status: DownloadStatus.Failed });
 
-    expect(entryCompleted({ kind: 'group', group: course, files: [done, failed] })).toBe(false);
-    expect(entryCompleted({ kind: 'group', group: course, files: [done, done] })).toBe(true);
+    expect(
+      entryCompleted({
+        kind: 'group',
+        group: course,
+        files: [done, failed],
+        shown: [done, failed],
+      }),
+    ).toBe(false);
+    expect(
+      entryCompleted({ kind: 'group', group: course, files: [done, done], shown: [done] }),
+    ).toBe(true);
     expect(entryCompleted({ kind: 'download', download: done })).toBe(true);
     expect(entryCompleted({ kind: 'download', download: failed })).toBe(false);
   });

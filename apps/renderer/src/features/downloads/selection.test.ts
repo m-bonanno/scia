@@ -14,11 +14,10 @@ import {
 import { aDownload } from '@/test/a-download.ts';
 
 const plain = (id: string): ListEntry => ({ kind: 'download', download: aDownload({ id }) });
-const group = (id: string, ...files: string[]): ListEntry => ({
-  kind: 'group',
-  group: { id, name: id },
-  files: files.map((file) => aDownload({ id: file, group: id })),
-});
+const group = (id: string, ...files: string[]): ListEntry => {
+  const all = files.map((file) => aDownload({ id: file, group: id }));
+  return { kind: 'group', group: { id, name: id }, files: all, shown: all };
+};
 
 // Entries as the page gives them: filtered and newest first.
 const entries = [plain('a'), group('g', 'f1', 'f2', 'f3'), plain('b')];
@@ -32,6 +31,37 @@ const rowOf = (shown: readonly ShownRow[], key: string): ShownRow => {
   return row;
 };
 const keys = (set: ReadonlySet<string>) => [...set].sort();
+
+describe('a group narrowed by a search (#489)', () => {
+  const narrowed = (): ListEntry => {
+    const all = ['f1', 'f2', 'f3'].map((file) => aDownload({ id: file, group: 'g' }));
+    return { kind: 'group', group: { id: 'g', name: 'g' }, files: all, shown: all.slice(0, 2) };
+  };
+  const shown = (expanded: readonly string[] = []) =>
+    shownRows({
+      bundles: [],
+      magnets: [],
+      entries: [narrowed()],
+      expanded: new Set(expanded),
+      filter: Filter.All,
+    });
+
+  it('is the files it shows, and says it is not whole', () => {
+    expect(rowOf(shown(), 'group:g')).toMatchObject({
+      items: ['download:f1', 'download:f2'],
+      whole: false,
+    });
+    expect(keys(everyItem(shown()))).toEqual(['download:f1', 'download:f2']);
+  });
+
+  it('opens into the files it shows only', () => {
+    expect(shown(['g']).map((row) => row.key)).toEqual(['group:g', 'download:f1', 'download:f2']);
+  });
+
+  it('is whole when it shows every file, as every other row is', () => {
+    expect(rows().every((row) => row.whole)).toBe(true);
+  });
+});
 
 describe('the rows shown', () => {
   it('come in the order the list draws them: links, magnets newest first, then the entries', () => {
@@ -63,6 +93,7 @@ describe('the rows shown', () => {
       parent: 'group:g',
       expanded: false,
       items: ['download:f2'],
+      whole: true,
     });
     expect(rowOf(shown, 'group:g').expanded).toBe(true);
   });

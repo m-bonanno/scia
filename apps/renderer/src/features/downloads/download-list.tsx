@@ -407,10 +407,11 @@ export function DownloadList({
               key={entry.group.id}
               place={placed(rowKeyOf('group', entry.group.id), 1, entriesFrom + index + 1, of)}
               placeOfFile={(file, position) =>
-                placed(rowKeyOf('download', file.id), 2, position, entry.files.length)
+                placed(rowKeyOf('download', file.id), 2, position, entry.shown.length)
               }
               group={entry.group}
               files={entry.files}
+              shown={entry.shown}
               expanded={expanded.has(entry.group.id)}
               onToggle={() => {
                 onToggle(entry.group.id);
