@@ -47,4 +47,46 @@ describe('what the status region says of the list', () => {
     expect(said).toContain('Download failed: photos.zip.');
     expect(said).toContain('Completed: notes.txt.');
   });
+
+  // A modal dialog takes the rest of the page out of the accessibility tree: what the list says
+  // while Settings is open is heard only from a region inside it. jsdom has no such tree, so the
+  // spec reads Chromium's own.
+  it('says what the list does while Settings is open, where a screen reader can reach it', async () => {
+    // Twice as slow as above: completed well after Settings has opened.
+    const notes = run.keep(
+      await startRangeServer({
+        body: randomBytes(512 * KIB),
+        fileName: 'notes.txt',
+        chunkBytes: 16 * KIB,
+        chunkDelayMs: 200,
+      }),
+    );
+    const profile = await run.profile();
+    const { page } = await run.launch(profile);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Accessibility.enable');
+
+    await paste(page, notes.url);
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await page.getByRole('dialog', { name: 'Settings' }).waitFor();
+
+    // Every node of the tree that says the sentence, and whether a screen reader can reach it.
+    const saying = async () => {
+      const { nodes } = (await cdp.send('Accessibility.getFullAXTree')) as {
+        nodes: { ignored: boolean; name?: { value?: unknown } }[];
+      };
+      return nodes
+        .filter(
+          (node) =>
+            typeof node.name?.value === 'string' &&
+            node.name.value.includes('Completed: notes.txt.'),
+        )
+        .map((node) => ({ ignored: node.ignored }));
+    };
+    await until(async () => (await saying()).length > 0, 20_000).catch(() => undefined);
+    expect(await page.getByRole('dialog', { name: 'Settings' }).isVisible()).toBe(true);
+    const nodes = await saying();
+    expect(nodes.length).toBeGreaterThan(0);
+    expect(nodes.filter((node) => !node.ignored)).not.toEqual([]);
+  });
 });
