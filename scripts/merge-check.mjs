@@ -63,8 +63,7 @@ function renamesOf(git, head, develop, files) {
       const [from, to] = [fields[at + 1], fields[at + 2]];
       if (files.includes(from)) renames[from] = to;
       at += 2;
-    } else if (status.startsWith('C')) at += 2;
-    else at += 1;
+    } else at += 1;
   }
   return renames;
 }

@@ -426,6 +426,9 @@ describe('main', () => {
   const lock = (packages) => JSON.stringify({ packages });
   const BEFORE = lock({ 'node_modules/ws': { version: '8.0.0' } });
   const AFTER = lock({ 'node_modules/ws': { version: '8.1.0' } });
+  const ENVELOPE = JSON.stringify({ name: 'package-lock.json', encoding: 'base64', content: '' });
+  // GitHub's names for a file's fields, mapped to the ones reviewOf reads.
+  const FILES_JQ = '.[] | {path: .filename, previous: .previous_filename, additions, deletions}';
 
   // gh as the PR's page, its files one JSON line each, and the lockfile at a ref, answers them.
   function ghOf({ files, failing } = {}) {
@@ -436,10 +439,14 @@ describe('main', () => {
       if (args[0] === 'pr') return JSON.stringify(PR);
       if (args.at(-1) === '.merge_base_commit.sha') return 'merge2222';
       const path = args.find((arg) => arg.startsWith('repos/'));
-      if (path.endsWith('/pulls/42/files'))
+      if (path.endsWith('/pulls/42/files')) {
+        if (args.at(-1) !== FILES_JQ) throw new Error(`the files read with ${args.at(-1)}`);
         return files.map((entry) => JSON.stringify(entry)).join('\n');
-      if (path.endsWith('?ref=merge2222')) return BEFORE;
-      if (path.endsWith('?ref=head1111')) return AFTER;
+      }
+      // Without the raw media type, GitHub answers the contents API's envelope, not the file.
+      const raw = args.includes('Accept: application/vnd.github.raw');
+      if (path.endsWith('?ref=merge2222')) return raw ? BEFORE : ENVELOPE;
+      if (path.endsWith('?ref=head1111')) return raw ? AFTER : ENVELOPE;
       throw new Error(`gh was not expected to be asked ${args.join(' ')}`);
     };
     return { gh, asked };

@@ -155,9 +155,20 @@ describe('protected branches', () => {
       expectDeny('protected-branch', `cd ${options} /dev && git commit -m x`);
     }
     expectDeny('protected-branch', 'cd -P && git commit -m x');
-    for (const command of ['cd -P -', 'cd -L -', 'cd -- -', 'cd -Pe -', 'cd -x /dev']) {
+    // An option bash refuses leaves the shell where it was, letters it takes among them or not.
+    for (const command of [
+      'cd -P -',
+      'cd -L -',
+      'cd -- -',
+      'cd -Pe -',
+      'cd -x /dev',
+      'cd -Px /dev',
+      'cd -P- /dev',
+    ]) {
       expectAsk('folder', `${command}; git status`, { cwd: DEV });
     }
+    // A folder whose name holds an option's letters after a dash is a folder.
+    expectAllow('cd x-P && git commit -m x');
   });
 
   it('reads git under another name, and through a wrapper', () => {
