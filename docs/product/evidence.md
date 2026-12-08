@@ -342,6 +342,16 @@ Each of twenty-five holds was seen failing with one line of the app taken away, 
 
 **Not seen**: the owner's hand in the app, on Linux or Windows; a screen reader reading the rows' state, the bar and the region; the app on Windows outside CI's E2E suite; Cmd on macOS, where Scia is not built yet; 100,000 rows selected on screen; a magnet or a link waiting for a choice selected and acted on, by an E2E test or by the script (the page's specs alone hold them).
 
+### Start a queued download now
+
+#492, not in `v1.0.0` (the owner's words in the issue). A queued row has "Start now"; the selection bar "Start now" when queued downloads are selected. The download starts at once; when every place under "Downloads at once" is taken, the running download started most recently goes back to the head of the queue, keeping its bytes, and starts before every download queued earlier. The name "Start now" and the downloads that keep their place behind the one sent back are the orchestrating session's, taken on the owner's delegation of 7 December 2026 and to be confirmed (on the issue).
+
+**Written, covered by specs** — in the domain (unit): the queue with the head first, and which downloads start and which go back — the most recent first, never one named, none when nothing could start, a limit lowered (`queue.test.ts`). In the engine (integration, against a local host that holds each range midway and a real disk): one started now sends back the one started last, which keeps its bytes — its next ranges start where its bytes end — and starts before an earlier queued one; a second press sends back the first press's start; two presses at once one after the other; the list's rule; a pause or a removal meanwhile wins; a stopping run's place counted; a limit lowered; the engine stopping meanwhile, nothing started and the state saved queued (`start-now.int.test.ts`). The routes (feature): both app-only, `401`/`403`, `404`, `409` (`app.feature.test.ts`). In the page (unit): the row's "Start now" before Pause, one press, the focus to its row, none on a group's row (`download-row.test.tsx`); the bar's count and labels (`bar-actions.test.ts`, `selection-bar.test.tsx`); the sentences (`selection-status.test.ts`); the calls (`api.test.ts`); and in the app a row's press and the bar's, each said (`app.test.tsx`).
+
+**Run in the built app by CI's E2E suite** (`start-now.e2e.test.ts`, on Windows): "Downloads at once" at 1, two downloads from hosts that hold their bodies midway, the second pasted while the first runs; its row's "Start now" pressed, the second runs and the first is queued with its bytes, no two seen running at once from the press to the end, and both files equal their bodies byte for byte.
+
+**Not seen**: the owner's hand in the app; the app on Windows outside CI's E2E suite; a screen reader reading the sentences.
+
 ## M2 — The whole extension
 
 ### Tried in browsers
