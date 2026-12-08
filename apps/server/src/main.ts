@@ -147,6 +147,8 @@ export async function main(
   const shutdown = () => {
     if (stopping) return;
     stopping = true;
+    const asked = performance.now();
+    logger.info('stopping');
     void Promise.all([manager.close(), updates?.close()])
       .catch((error: unknown) => {
         logger.error('shutdown_failed', { error: describeFailure(error) });
@@ -154,7 +156,7 @@ export async function main(
       .finally(() => {
         source.close();
         server.close();
-        logger.info('stopped');
+        logger.info('stopped', { ms: Math.round(performance.now() - asked) });
         process.exit(0);
       });
   };

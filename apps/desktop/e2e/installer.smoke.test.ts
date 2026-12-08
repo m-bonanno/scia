@@ -220,6 +220,19 @@ describe('the installer, installed and started', () => {
     // The installer waited for it: it ended before the installer did.
     expect(ended).toBe(true);
     await scia!.close();
+    const log = await profile!.log();
+    // The stop's lines, in every run: how long the engine took, step by step, to stop under an
+    // installer that writes Scia's files meanwhile — once it was ended before it wrote its state
+    // (#428).
+    console.warn(
+      `the stop during the installer run:\n${log
+        .slice(log.lastIndexOf('session_ended'))
+        .split('\n')
+        .filter((line) =>
+          /session_ended|stopping|downloads_stopped|"stopped"|\squit\s*$/.test(line),
+        )
+        .join('\n')}`,
+    );
     // What the engine wrote as it stopped, read first: a download it was stopping is `queued`,
     // one it was killed in the middle of stays `downloading` at its last checkpoint.
     const state = JSON.parse(
@@ -228,7 +241,6 @@ describe('the installer, installed and started', () => {
     const during = state.downloads.find((download) => download.fileName === 'during-install.bin');
     expect(during?.status).toBe(DownloadStatus.Queued);
     expect(during?.segments.some((segment) => segment.downloaded > 0)).toBe(true);
-    const log = await profile!.log();
     expect(log).toMatch(/session_ended {[^}]*'close-app'/);
     // Quit's own last line, written once the engine's process has ended: Scia ended itself, not
     // Electron at once. Before it, the engine's own `stopped`, relayed from its output, which the
