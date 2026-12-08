@@ -409,6 +409,12 @@ export class DownloadManager {
   // Every title read until it has settled, a stopped one included: `close()` waits for them, as
   // for a download, so that yt-dlp has ended and its folder is gone when the engine exits.
   readonly #titleReads = new Set<Promise<void>>();
+  // Every removal until it has ended: `close()` waits for them before its last save, which would
+  // otherwise keep a row whose part file the removal then throws away.
+  readonly #removals = new Set<Promise<void>>();
+  // Set once `close()` has waited for every removal and begins its last save: a removal from then
+  // on is refused, since the state it would change is already taken.
+  #lastSaveBegun = false;
   // The pages being read for downloads: they and the titles share the queue's limit.
   #pageReads = 0;
   // Set at the first moment of `close()`: no title is read from then on.
@@ -857,7 +863,8 @@ export class DownloadManager {
       });
       this.#changed();
       await Promise.all(stops);
-      return listed.length;
+      // Read after the waits: a run may have completed in its stride while it was being stopped.
+      return listed.filter((record) => record.status !== DownloadStatus.Completed).length;
     });
   }
 
@@ -904,19 +911,21 @@ export class DownloadManager {
   }
 
   // The unfinished bytes go; a finished file never does (the owner, #214).
-  async remove(id: string): Promise<void> {
-    const record = this.#record(id);
-    this.#forgetTitle(record);
-    const running = this.#running.get(id);
-    if (running !== undefined) await this.#stop(running, StopIntent.Remove);
-    await this.#throwAway(record);
-    // Read after the waits: "Clear completed", or a second removal, may have taken it meanwhile.
-    const at = this.#records.indexOf(record);
-    if (at === -1) return;
-    this.#records.splice(at, 1);
-    this.#forgetEmptyGroups();
-    this.#changed();
-    this.#schedule();
+  remove(id: string): Promise<void> {
+    return this.#removing(async () => {
+      const record = this.#record(id);
+      this.#forgetTitle(record);
+      const running = this.#running.get(id);
+      if (running !== undefined) await this.#stop(running, StopIntent.Remove);
+      await this.#throwAway(record);
+      // Read after the waits: "Clear completed", or a second removal, may have taken it meanwhile.
+      const at = this.#records.indexOf(record);
+      if (at === -1) return;
+      this.#records.splice(at, 1);
+      this.#forgetEmptyGroups();
+      this.#changed();
+      this.#schedule();
+    });
   }
 
   // Every listed one leaves in one change, its unfinished bytes thrown away; one whose bytes could
@@ -924,31 +933,50 @@ export class DownloadManager {
   removeMany(ids: readonly string[]): Promise<{ count: number; unfinished: number }> {
     const listed = this.#listed(ids);
     if (listed.length === 0) return Promise.resolve({ count: 0, unfinished: 0 });
-    return this.#holding(async () => {
-      for (const record of listed) this.#forgetTitle(record);
-      await Promise.all(
-        listed.flatMap((record) => {
-          const running = this.#running.get(record.id);
-          return running === undefined ? [] : [this.#stop(running, StopIntent.Remove)];
-        }),
-      );
-      const thrown = await Promise.allSettled(listed.map((record) => this.#throwAway(record)));
-      // Read after the waits: "Clear completed", or another removal, may have taken some meanwhile.
-      const present = new Set(this.#records);
-      const leaving = new Set(
-        listed.filter((record, at) => thrown[at]?.status === 'fulfilled' && present.has(record)),
-      );
-      const unfinished = [...leaving].filter((record) => isUnfinished(record.status)).length;
-      if (leaving.size > 0) {
-        const kept = this.#records.filter((record) => !leaving.has(record));
-        this.#records.splice(0, this.#records.length, ...kept);
-        this.#forgetEmptyGroups();
-        this.#changed();
-      }
-      const refused = thrown.find((result) => result.status === 'rejected');
-      if (refused !== undefined) throw refused.reason;
-      return { count: leaving.size, unfinished };
-    });
+    return this.#removing(() =>
+      this.#holding(async () => {
+        for (const record of listed) this.#forgetTitle(record);
+        await Promise.all(
+          listed.flatMap((record) => {
+            const running = this.#running.get(record.id);
+            return running === undefined ? [] : [this.#stop(running, StopIntent.Remove)];
+          }),
+        );
+        const thrown = await Promise.allSettled(listed.map((record) => this.#throwAway(record)));
+        // Read after the waits: "Clear completed", or another removal, may have taken some meanwhile.
+        const present = new Set(this.#records);
+        const leaving = new Set(
+          listed.filter((record, at) => thrown[at]?.status === 'fulfilled' && present.has(record)),
+        );
+        const unfinished = [...leaving].filter((record) => isUnfinished(record.status)).length;
+        if (leaving.size > 0) {
+          const kept = this.#records.filter((record) => !leaving.has(record));
+          this.#records.splice(0, this.#records.length, ...kept);
+          this.#forgetEmptyGroups();
+          this.#changed();
+        }
+        const refused = thrown.find((result) => result.status === 'rejected');
+        if (refused !== undefined) throw refused.reason;
+        return { count: leaving.size, unfinished };
+      }),
+    );
+  }
+
+  #removing<T>(work: () => Promise<T>): Promise<T> {
+    if (this.#lastSaveBegun) {
+      return Promise.reject(new ManagerError(ManagerRefusal.Conflict, 'Scia is stopping.'));
+    }
+    const removal = work();
+    const ended: Promise<void> = removal
+      .then(
+        () => undefined,
+        () => undefined,
+      )
+      .finally(() => {
+        this.#removals.delete(ended);
+      });
+    this.#removals.add(ended);
+    return removal;
   }
 
   #listed(ids: readonly string[]): DownloadRecord[] {
@@ -1381,7 +1409,11 @@ export class DownloadManager {
     const stopping = performance.now();
     const running = [...this.#running.values()];
     await Promise.all([
-      ...running.map((each) => this.#stop(each, StopIntent.Shutdown)),
+      // A run already being paused or removed stops as that request said: a download paused is
+      // Paused at the next start, not Queued (#472), and one removed leaves the state below.
+      ...running.map((each) =>
+        each.intent === undefined ? this.#stop(each, StopIntent.Shutdown) : each.settled,
+      ),
       Promise.allSettled(this.#titleReads),
     ]);
     // Said before the state is written: an engine its process ends while it stops leaves in the
@@ -1391,6 +1423,9 @@ export class DownloadManager {
       count: running.length,
       ms: Math.round(performance.now() - stopping),
     });
+    // The API is answered until the engine has stopped: a removal asked meanwhile is waited for too.
+    while (this.#removals.size > 0) await Promise.allSettled(this.#removals);
+    this.#lastSaveBegun = true;
     await this.#save();
     for (const wake of this.#waiters.splice(0)) wake();
   }

@@ -61,6 +61,7 @@ What earlier reviews taught, each with the PR that taught it.
 - A command a rule names is run on the case it is named for: round 1 of #384 named `git show --remerge-diff` to read a merge git had made by itself, where it is empty by construction, and the owner's choice was made on it. Round 1's synthesis of #410 named `pgrep -fl scripts/mutate.mjs` for roles that wait on each other, untried, and each waiting shell matched the other's check. (#384, #410)
 - A rule's form is tried in every syntax the tool documents for it: #390's guard named git's `--trailer=` and missed its `token=value`. (#392)
 - A line read through `cut -c1-200`, or any print cut short, is not read: the rest of it is where a finding hides. (#392)
+- A road read in the code and called unlikely is tried before it is called non-blocking, and a rule written in a `CLAUDE.md` holds on every road, likely or not: round 2 of #487 let a removal during `close()`'s last save go as non-blocking, because the window hides first at a quit, and the backend engineer's probe kept the removed row in `state.json`. (#487)
 
 ## Output
 

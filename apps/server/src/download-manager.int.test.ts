@@ -21,13 +21,20 @@ import { join, sep } from 'node:path';
 import { IntegrationId } from '@scia/contracts';
 import { DownloadFailure, DownloadStatus } from '@scia/core';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { DownloadManager, type ManagerDeps, PART_SUFFIX } from './download-manager.ts';
+import {
+  DownloadManager,
+  type ManagerDeps,
+  ManagerRefusal,
+  PART_SUFFIX,
+} from './download-manager.ts';
 import { DownloadTask } from './download-task.ts';
 import { HttpSource } from './http-source.ts';
+import { piecesOf } from './hls-task.ts';
 import { markerFor } from './origin-mark.ts';
 import { sparseMarkerFor } from './sparse-file.ts';
 import { type DownloadRecord, JsonStateStore, type PersistedState } from './state-store.ts';
 import type * as Throttles from './throttle.ts';
+import type * as FsPromises from 'node:fs/promises';
 import type { LinkResolver } from './link-resolver.ts';
 import { neverAnswers } from './testing/never-answers.ts';
 import {
@@ -64,6 +71,19 @@ vi.mock('./throttle.ts', async (original) => {
     }
   }
   return { ...real, Throttle: WatchedThrottle };
+});
+
+// A removal's disk work, held by a spec until it lets it go: `rm` of a path the spec names waits.
+const disk = vi.hoisted(() => ({ held: new Map<string, Promise<void>>() }));
+vi.mock('node:fs/promises', async (original) => {
+  const real = await original<typeof FsPromises>();
+  return {
+    ...real,
+    rm: async (...args: Parameters<typeof real.rm>) => {
+      await disk.held.get(String(args[0]));
+      return real.rm(...args);
+    },
+  };
 });
 
 const MIB = 1024 * 1024;
@@ -115,6 +135,97 @@ describe('DownloadManager', () => {
 
   const statusOf = (downloads: DownloadManager, id: string) => downloads.find(id).status;
   const inDownloads = (name: string) => join(folder.path, 'downloads', name);
+
+  // The files of one group as a link that opened into several leaves them in `state.json`, one
+  // download at a time: what a request does to a group, it does to every file listed.
+  async function openWithGroup(
+    files: readonly Partial<DownloadRecord>[],
+    overrides: Partial<ManagerDeps> = {},
+    groups: readonly { id: string; name: string }[] = [{ id: 'course', name: 'Course' }],
+  ): Promise<DownloadManager> {
+    const downloadsFolder = join(folder.path, 'downloads');
+    const file = (patch: Partial<DownloadRecord>): DownloadRecord => ({
+      id: 'x',
+      url: 'https://files.example/x.bin',
+      referrer: null,
+      directory: downloadsFolder,
+      fileName: `${patch.id ?? 'x'}.bin`,
+      title: null,
+      named: false,
+      status: DownloadStatus.Queued,
+      totalBytes: null,
+      resumable: false,
+      validator: null,
+      segments: [],
+      downloadedBytes: 0,
+      failure: null,
+      failureStatus: null,
+      via: null,
+      unlockedUrl: null,
+      video: null,
+      fromPage: false,
+      joinRefused: false,
+      timeline: null,
+      nameKept: false,
+      group: 'course',
+      postItem: null,
+      createdAt: '2026-11-30T10:00:00.000Z',
+      completedAt: null,
+      ...patch,
+    });
+    await new JsonStateStore(join(folder.path, 'data', 'state.json')).save({
+      version: 1,
+      settings: {
+        maxConcurrentDownloads: 1,
+        connectionsPerDownload: 8,
+        downloadDirectory: downloadsFolder,
+        speedLimitBytesPerSecond: null,
+        theme: 'black-tie',
+        betaUpdates: false,
+        watchClipboard: false,
+      },
+      downloads: files.map(file),
+      magnets: [],
+      bundles: [],
+      groups: groups.map((group) => ({ ...group, directory: downloadsFolder })),
+    });
+    const downloads = await open(overrides);
+    // `open` wakes the magnet watch on a timer of 0 ms, and its first turn is a change and a save
+    // even with no magnet. A case reads versions and saves from here on, so it starts once that
+    // change has landed: a timer of 0 ms set now fires after the watch's. `nextChange` cannot
+    // wait for it, since it answers at once while a download runs.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return downloads;
+  }
+
+  const statusesOf = (downloads: DownloadManager) =>
+    Object.fromEntries(
+      downloads.snapshot().downloads.map((download) => [download.id, download.status]),
+    );
+
+  // Each save of `state.json`, as the statuses it held when it was asked for.
+  function watchedStore() {
+    const store = new JsonStateStore(join(folder.path, 'data', 'state.json'));
+    const saved: Record<string, DownloadStatus>[] = [];
+    return {
+      saved,
+      store: {
+        load: () => store.load(),
+        save: (state: PersistedState) => {
+          saved.push(
+            Object.fromEntries(state.downloads.map((download) => [download.id, download.status])),
+          );
+          return store.save(state);
+        },
+      },
+    };
+  }
+
+  // `nextChange` answers at once while a download runs, and waits for a change otherwise.
+  async function runsNothing(downloads: DownloadManager): Promise<boolean> {
+    const now = await downloads.nextChange(-1);
+    return (await Promise.race([downloads.nextChange(now), Promise.resolve(null)])) === null;
+  }
 
   it('downloads a file under the name the host gives it and leaves no part file', async () => {
     const { url } = await host({ fileName: 'Film.mkv' });
@@ -1386,98 +1497,294 @@ describe('DownloadManager', () => {
     }
   });
 
-  describe('acts on a list of downloads in one change (#214)', () => {
-    // The files of one group as a link that opened into several leaves them in `state.json`, one
-    // download at a time: what a request does to a group, it does to every file listed.
-    async function openWithGroup(
-      files: readonly Partial<DownloadRecord>[],
-      overrides: Partial<ManagerDeps> = {},
-      groups: readonly { id: string; name: string }[] = [{ id: 'course', name: 'Course' }],
-    ): Promise<DownloadManager> {
-      const downloadsFolder = join(folder.path, 'downloads');
-      const file = (patch: Partial<DownloadRecord>): DownloadRecord => ({
-        id: 'x',
-        url: 'https://files.example/x.bin',
-        referrer: null,
-        directory: downloadsFolder,
-        fileName: `${patch.id ?? 'x'}.bin`,
-        title: null,
-        named: false,
-        status: DownloadStatus.Queued,
-        totalBytes: null,
-        resumable: false,
-        validator: null,
-        segments: [],
-        downloadedBytes: 0,
-        failure: null,
-        failureStatus: null,
-        via: null,
-        unlockedUrl: null,
-        video: null,
-        fromPage: false,
-        joinRefused: false,
-        timeline: null,
-        nameKept: false,
-        group: 'course',
-        postItem: null,
-        createdAt: '2026-11-30T10:00:00.000Z',
-        completedAt: null,
-        ...patch,
-      });
-      await new JsonStateStore(join(folder.path, 'data', 'state.json')).save({
-        version: 1,
-        settings: {
-          maxConcurrentDownloads: 1,
-          connectionsPerDownload: 8,
-          downloadDirectory: downloadsFolder,
-          speedLimitBytesPerSecond: null,
-          theme: 'black-tie',
-          betaUpdates: false,
-          watchClipboard: false,
+  it('starts again what was running when the engine stopped, and leaves every other download as it was', async () => {
+    const { url } = await host();
+    const downloads = await openWithGroup(
+      [
+        { id: 'running', url, status: DownloadStatus.Downloading, group: null },
+        { id: 'paused', status: DownloadStatus.Paused, group: null },
+        {
+          id: 'failed',
+          status: DownloadStatus.Failed,
+          failure: DownloadFailure.Network,
+          group: null,
         },
-        downloads: files.map(file),
-        magnets: [],
-        bundles: [],
-        groups: groups.map((group) => ({ ...group, directory: downloadsFolder })),
-      });
-      const downloads = await open(overrides);
-      // `open` wakes the magnet watch on a timer of 0 ms, and its first turn is a change and a save
-      // even with no magnet. A case reads versions and saves from here on, so it starts once that
-      // change has landed: a timer of 0 ms set now fires after the watch's. `nextChange` cannot
-      // wait for it, since it answers at once while a download runs.
-      await new Promise((resolve) => setTimeout(resolve, 0));
+        {
+          id: 'done',
+          status: DownloadStatus.Completed,
+          completedAt: '2026-11-30T10:01:00.000Z',
+          group: null,
+        },
+      ],
+      {},
+      [],
+    );
+
+    await until(() => statusOf(downloads, 'running') === DownloadStatus.Completed);
+    expect(statusesOf(downloads)).toEqual({
+      running: DownloadStatus.Completed,
+      paused: DownloadStatus.Paused,
+      failed: DownloadStatus.Failed,
+      done: DownloadStatus.Completed,
+    });
+  });
+
+  it('saves a download resumed behind a running one, which waits its turn', async () => {
+    const running = await host(UNFINISHED);
+    const { store, saved } = watchedStore();
+    const downloads = await openWithGroup(
+      [
+        { id: 'running', url: running.url, group: null },
+        { id: 'paused', status: DownloadStatus.Paused, group: null },
+      ],
+      { store },
+      [],
+    );
+    await until(() => downloads.find('running').downloadedBytes > 0);
+    const before = saved.length;
+
+    downloads.resume('paused');
+
+    expect(saved.slice(before)).toEqual([
+      { running: DownloadStatus.Downloading, paused: DownloadStatus.Queued },
+    ]);
+  });
+
+  it('throws away the pieces of a stream with its part file, removed alone or in a list', async () => {
+    const downloadsFolder = join(folder.path, 'downloads');
+    for (const name of ['alone', 'listed']) {
+      const part = join(downloadsFolder, `${name}.bin${PART_SUFFIX}`);
+      await mkdir(piecesOf(part), { recursive: true });
+      await writeFile(join(piecesOf(part), '0.ts'), 'x');
+      await writeFile(part, 'x');
+    }
+    const downloads = await openWithGroup(
+      [
+        { id: 'alone', named: true, status: DownloadStatus.Paused, group: null },
+        { id: 'listed', named: true, status: DownloadStatus.Paused, group: null },
+      ],
+      {},
+      [],
+    );
+
+    await downloads.remove('alone');
+    expect(await downloads.removeMany(['listed'])).toEqual({ count: 1, unfinished: 1 });
+
+    expect(downloads.snapshot().downloads).toEqual([]);
+    expect(await readdir(downloadsFolder)).toEqual([]);
+  });
+
+  it('counts as paused none that completed in its stride while the pause stopped it', async () => {
+    const { url } = await host();
+    const marks: (() => void)[] = [];
+    const downloads = await openWithGroup(
+      [{ id: 'finishing', url, group: null }],
+      {
+        // Held at its finish, deaf to the pause's stop, until the spec lets it go.
+        markDownloaded: () =>
+          new Promise((resolve) => {
+            marks.push(resolve);
+          }),
+      },
+      [],
+    );
+    await until(() => marks.length > 0);
+
+    const pausing = downloads.pauseMany(['finishing']);
+    marks[0]!();
+
+    expect(await pausing).toBe(0);
+    expect(statusOf(downloads, 'finishing')).toBe(DownloadStatus.Completed);
+  });
+
+  describe('stops while a request stops downloads', () => {
+    async function twoRunning(): Promise<DownloadManager> {
+      const [alone, listed] = await Promise.all([host(HELD), host(HELD)]);
+      const downloads = await openWithGroup(
+        [
+          { id: 'alone', url: alone.url, group: null },
+          { id: 'listed', url: listed.url, group: null },
+        ],
+        {},
+        [],
+      );
+      downloads.updateSettings({ maxConcurrentDownloads: 2 });
+      await until(
+        () =>
+          downloads.find('alone').downloadedBytes > 0 &&
+          downloads.find('listed').downloadedBytes > 0,
+      );
       return downloads;
     }
 
-    const statusesOf = (downloads: DownloadManager) =>
-      Object.fromEntries(
-        downloads.snapshot().downloads.map((download) => [download.id, download.status]),
-      );
+    const keptState = () => new JsonStateStore(join(folder.path, 'data', 'state.json')).load();
 
-    // Each save of `state.json`, as the statuses it held when it was asked for.
-    function watchedStore() {
+    // One road at a time: a removal the stop waits for would cover the other's.
+    it.each([
+      ['alone', (downloads: DownloadManager) => downloads.remove('alone')],
+      ['in a list', (downloads: DownloadManager) => downloads.removeMany(['alone'])],
+    ])('keeps in its state no download removed meanwhile, %s', async (_, remove) => {
+      const downloads = await twoRunning();
+
+      const removing = remove(downloads);
+      await downloads.close();
+      await removing;
+
+      expect((await keptState())?.downloads.map(({ id }) => id)).toEqual(['listed']);
+      // The part file of the one kept, and no other.
+      expect(await readdir(join(folder.path, 'downloads'))).toHaveLength(1);
+    });
+
+    // The engine answers its API until `close()` ends: a removal can come once the stop has begun.
+    it.each([
+      ['alone', (downloads: DownloadManager) => downloads.remove('alone')],
+      ['in a list', (downloads: DownloadManager) => downloads.removeMany(['alone'])],
+    ])('keeps in its state no download removed once it began to stop, %s', async (_, remove) => {
+      const downloads = await twoRunning();
+      // The last sync of each run, held until the spec lets it go: the stop has begun, and waits.
+      const probe = await openFile(join(folder.path, 'probe'), 'w');
+      await probe.close();
+      const handles = Object.getPrototypeOf(probe) as FileHandle;
+      const datasync = Reflect.get(handles, 'datasync');
+      const held: (() => void)[] = [];
+      const syncs = vi.spyOn(handles, 'datasync').mockImplementation(async function (
+        this: FileHandle,
+      ) {
+        await new Promise<void>((resolve) => held.push(resolve));
+        await datasync.call(this);
+      });
+      onTestFinished(() => {
+        syncs.mockRestore();
+      });
+
+      const closing = downloads.close();
+      await until(() => held.length >= 2);
+      const removing = remove(downloads);
+      syncs.mockRestore();
+      for (const release of held) release();
+      await closing;
+      await removing;
+
+      expect((await keptState())?.downloads.map(({ id }) => id)).toEqual(['listed']);
+      // The part file of the one kept, and no other.
+      expect(await readdir(join(folder.path, 'downloads'))).toHaveLength(1);
+    });
+
+    // `close()` waits for the removals on their way, and for one asked while it waits for them.
+    it('keeps in its state no download removed while it waits for another removal', async () => {
+      const downloadsFolder = join(folder.path, 'downloads');
+      await mkdir(downloadsFolder, { recursive: true });
+      for (const name of ['first', 'second']) {
+        await writeFile(join(downloadsFolder, `${name}.bin${PART_SUFFIX}`), 'x');
+      }
+      const logger = recordingLogger();
+      const downloads = await openWithGroup(
+        [
+          { id: 'first', named: true, status: DownloadStatus.Paused, group: null },
+          { id: 'second', named: true, status: DownloadStatus.Paused, group: null },
+        ],
+        { logger },
+        [],
+      );
+      const gates = new Map<string, () => void>();
+      for (const name of ['first', 'second']) {
+        const path = join(downloadsFolder, `${name}.bin${PART_SUFFIX}`);
+        disk.held.set(
+          path,
+          new Promise((resolve) => {
+            gates.set(name, resolve);
+          }),
+        );
+      }
+      onTestFinished(() => {
+        disk.held.clear();
+      });
+
+      const removingFirst = downloads.remove('first');
+      const closing = downloads.close();
+      await until(() => logger.lines.some((line) => line.includes('downloads_stopped')));
+      const removingSecond = downloads.remove('second');
+      // The second lets go only once the first has ended, and the stop has had its turn after it.
+      void removingFirst.then(() =>
+        setImmediate(() => {
+          gates.get('second')!();
+        }),
+      );
+      gates.get('first')!();
+      await closing;
+      await Promise.all([removingFirst, removingSecond]);
+
+      expect((await keptState())?.downloads).toEqual([]);
+      expect(await readdir(downloadsFolder)).toEqual([]);
+    });
+
+    // Its last save has taken the state: a removal then would throw away the bytes of a row the
+    // file keeps, and is refused, leaving both as they are.
+    it.each([
+      ['alone', (downloads: DownloadManager) => downloads.remove('late')],
+      ['in a list', (downloads: DownloadManager) => downloads.removeMany(['late'])],
+    ])('refuses a removal asked once its last save has begun, %s', async (_, remove) => {
+      const downloadsFolder = join(folder.path, 'downloads');
+      await mkdir(downloadsFolder, { recursive: true });
+      const part = join(downloadsFolder, `late.bin${PART_SUFFIX}`);
+      await writeFile(part, 'x');
+      const logger = recordingLogger();
       const store = new JsonStateStore(join(folder.path, 'data', 'state.json'));
-      const saved: Record<string, DownloadStatus>[] = [];
-      return {
-        saved,
-        store: {
-          load: () => store.load(),
-          save: (state: PersistedState) => {
-            saved.push(
-              Object.fromEntries(state.downloads.map((download) => [download.id, download.status])),
-            );
-            return store.save(state);
+      const lastSave: (() => void)[] = [];
+      const downloads = await openWithGroup(
+        [{ id: 'late', named: true, status: DownloadStatus.Paused, group: null }],
+        {
+          logger,
+          store: {
+            load: () => store.load(),
+            save: async (state) => {
+              // The closing save alone: the one after the spec, at its last `close()`, goes on.
+              if (
+                lastSave.length === 0 &&
+                logger.lines.some((line) => line.includes('downloads_stopped'))
+              ) {
+                await new Promise<void>((resolve) => lastSave.push(resolve));
+              }
+              return store.save(state);
+            },
           },
         },
-      };
-    }
+        [],
+      );
 
-    // `nextChange` answers at once while a download runs, and waits for a change otherwise.
-    async function runsNothing(downloads: DownloadManager): Promise<boolean> {
-      const now = await downloads.nextChange(-1);
-      return (await Promise.race([downloads.nextChange(now), Promise.resolve(null)])) === null;
-    }
+      onTestFinished(() => {
+        for (const release of lastSave) release();
+      });
 
+      const closing = downloads.close();
+      await until(() => lastSave.length > 0);
+      const removing = remove(downloads);
+      await expect(removing).rejects.toMatchObject({
+        refusal: ManagerRefusal.Conflict,
+        message: 'Scia is stopping.',
+      });
+      lastSave[0]!();
+      await closing;
+
+      expect((await keptState())?.downloads.map(({ id }) => id)).toEqual(['late']);
+      expect(existsSync(part)).toBe(true);
+    });
+
+    it('keeps paused a download paused meanwhile, alone or in a list (#472)', async () => {
+      const downloads = await twoRunning();
+
+      const pausing = Promise.all([downloads.pause('alone'), downloads.pauseMany(['listed'])]);
+      await downloads.close();
+      await pausing;
+
+      expect((await keptState())?.downloads.map(({ id, status }) => ({ id, status }))).toEqual([
+        { id: 'alone', status: DownloadStatus.Paused },
+        { id: 'listed', status: DownloadStatus.Paused },
+      ]);
+    });
+  });
+
+  describe('acts on a list of downloads in one change (#214)', () => {
     it('pauses every listed one at once, and starts none of them while it stops the running one', async () => {
       const [running, first, second] = await Promise.all([
         host(UNFINISHED),
