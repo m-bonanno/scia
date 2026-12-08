@@ -103,7 +103,10 @@ export function SearchField({ text, onText, ref }: SearchFieldProps): ReactNode 
         placeholder="Search by name or site"
         value={text}
         onChange={(event) => {
-          onText(event.target.value);
+          const value = event.target.value;
+          setTimeout(() => {
+            onText(value);
+          }, 500);
         }}
         onKeyDown={(event) => {
           if (event.key !== 'Escape') return;
