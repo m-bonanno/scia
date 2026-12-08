@@ -1410,8 +1410,6 @@ export class DownloadManager {
       ),
       Promise.allSettled(this.#titleReads),
     ]);
-    // The API is answered until the engine has stopped: a removal asked meanwhile is waited for too.
-    while (this.#removals.size > 0) await Promise.allSettled(this.#removals);
     // Said before the state is written: an engine its process ends while it stops leaves in the
     // log the step it reached, and how long the downloads took — the last sync of each part file
     // waits on the disk (#428).
@@ -1419,6 +1417,8 @@ export class DownloadManager {
       count: running.length,
       ms: Math.round(performance.now() - stopping),
     });
+    // The API is answered until the engine has stopped: a removal asked meanwhile is waited for too.
+    while (this.#removals.size > 0) await Promise.allSettled(this.#removals);
     await this.#save();
     for (const wake of this.#waiters.splice(0)) wake();
   }

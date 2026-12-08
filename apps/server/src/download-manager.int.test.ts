@@ -29,6 +29,7 @@ import { markerFor } from './origin-mark.ts';
 import { sparseMarkerFor } from './sparse-file.ts';
 import { type DownloadRecord, JsonStateStore, type PersistedState } from './state-store.ts';
 import type * as Throttles from './throttle.ts';
+import type * as FsPromises from 'node:fs/promises';
 import type { LinkResolver } from './link-resolver.ts';
 import { neverAnswers } from './testing/never-answers.ts';
 import {
@@ -65,6 +66,19 @@ vi.mock('./throttle.ts', async (original) => {
     }
   }
   return { ...real, Throttle: WatchedThrottle };
+});
+
+// A removal's disk work, held by a spec until it lets it go: `rm` of a path the spec names waits.
+const disk = vi.hoisted(() => ({ held: new Map<string, Promise<void>>() }));
+vi.mock('node:fs/promises', async (original) => {
+  const real = await original<typeof FsPromises>();
+  return {
+    ...real,
+    rm: async (...args: Parameters<typeof real.rm>) => {
+      await disk.held.get(String(args[0]));
+      return real.rm(...args);
+    },
+  };
 });
 
 const MIB = 1024 * 1024;
@@ -1649,6 +1663,54 @@ describe('DownloadManager', () => {
       expect((await keptState())?.downloads.map(({ id }) => id)).toEqual(['listed']);
       // The part file of the one kept, and no other.
       expect(await readdir(join(folder.path, 'downloads'))).toHaveLength(1);
+    });
+
+    // `close()` waits for the removals on their way, and for one asked while it waits for them.
+    it('keeps in its state no download removed while it waits for another removal', async () => {
+      const downloadsFolder = join(folder.path, 'downloads');
+      await mkdir(downloadsFolder, { recursive: true });
+      for (const name of ['first', 'second']) {
+        await writeFile(join(downloadsFolder, `${name}.bin${PART_SUFFIX}`), 'x');
+      }
+      const logger = recordingLogger();
+      const downloads = await openWithGroup(
+        [
+          { id: 'first', named: true, status: DownloadStatus.Paused, group: null },
+          { id: 'second', named: true, status: DownloadStatus.Paused, group: null },
+        ],
+        { logger },
+        [],
+      );
+      const gates = new Map<string, () => void>();
+      for (const name of ['first', 'second']) {
+        const path = join(downloadsFolder, `${name}.bin${PART_SUFFIX}`);
+        disk.held.set(
+          path,
+          new Promise((resolve) => {
+            gates.set(name, resolve);
+          }),
+        );
+      }
+      onTestFinished(() => {
+        disk.held.clear();
+      });
+
+      const removingFirst = downloads.remove('first');
+      const closing = downloads.close();
+      await until(() => logger.lines.some((line) => line.includes('downloads_stopped')));
+      const removingSecond = downloads.remove('second');
+      // The second lets go only once the first has ended, and the stop has had its turn after it.
+      void removingFirst.then(() =>
+        setImmediate(() => {
+          gates.get('second')!();
+        }),
+      );
+      gates.get('first')!();
+      await closing;
+      await Promise.all([removingFirst, removingSecond]);
+
+      expect((await keptState())?.downloads).toEqual([]);
+      expect(await readdir(downloadsFolder)).toEqual([]);
     });
 
     it('keeps paused a download paused meanwhile, alone or in a list (#472)', async () => {
