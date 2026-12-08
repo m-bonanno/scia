@@ -976,12 +976,13 @@ describe('a link that goes through a service', () => {
   // A direct link a service gives does not last (#180): the host that expires one is a real host
   // that cuts what it is sending on the link and refuses it from then on.
   describe('whose direct link expires', () => {
-    // Each link's host holds it once it has sent half a MiB more than the spec waits for, until the
+    // Each link's host holds it once it has sent a MiB more than the spec waits for, until the
     // spec lets it go: a link given again is held anew, so every link expires with the download
-    // unfinished. The engine says it has bytes once they are on the disk, a piece at a time, hence
-    // the half MiB. A host that sent its pieces 5 ms apart ended before a loaded spec acted (#469).
+    // unfinished. The engine says it has bytes once each connection has gathered 256 KiB and
+    // written them, so four connections can keep up to a MiB the host sent unsaid. A host that
+    // sent its pieces 5 ms apart ended before a loaded spec acted (#469).
     const held = (bytes: number) =>
-      ({ fileName: 'Film.mkv', holdEachLinkAfterBytes: bytes + MIB / 2 }) as const;
+      ({ fileName: 'Film.mkv', holdEachLinkAfterBytes: bytes + MIB }) as const;
     const brought = (downloads: DownloadManager, id: string, bytes: number) =>
       until(() => downloads.find(id).downloadedBytes >= bytes);
     const nth = (given: number) => `/files/sample.bin?link=${String(given)}`;
@@ -1041,16 +1042,21 @@ describe('a link that goes through a service', () => {
     });
 
     it('asks again each time a link that brought bytes expires', async () => {
-      const host = await fileHost(held(MIB));
-      const alldebrid = await serviceWith({ links: inTurn(host) });
+      // The same file on two hosts. The first holds its link at 1 MiB, the second each of its links
+      // at 2.5 MiB, short of the 2.75 MiB or more left after the first: the second link is held
+      // too. Once the download has more than the first link ever sent, the second has brought
+      // bytes — and it gets there, as it writes all but a MiB of its 2.5.
+      const first = await fileHost({ fileName: 'Film.mkv', holdEachLinkAfterBytes: MIB });
+      const second = await fileHost({ fileName: 'Film.mkv', holdEachLinkAfterBytes: 2.5 * MIB });
+      const alldebrid = await serviceWith({ links: inTurn(first, second, second) });
       const downloads = await open(await connected(alldebrid));
       const [added] = downloads.add({ urls: [LINK] });
-      await brought(downloads, added!.id, MIB);
-      host.expireLinks(403);
-      await brought(downloads, added!.id, 2 * MIB);
+      await brought(downloads, added!.id, 1);
+      first.expireLinks(403);
+      await brought(downloads, added!.id, first.sentOn(nth(1)) + 1);
 
-      host.expireLinks(403);
-      host.release();
+      second.expireLinks(403);
+      second.release();
       await finished(downloads, added!.id, DownloadStatus.Completed);
 
       expect(Buffer.compare(await readFile(inDownloads('Film.mkv')), body)).toBe(0);
