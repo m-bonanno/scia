@@ -286,3 +286,7 @@ The roadmap gave these without a date; the issue holds it.
 - The shipped yt-dlp is brought up to date by Scia from yt-dlp's signed releases on GitHub, at most once a day, only while no download runs or waits (#100, [ADR 0011](../adr/0011-yt-dlp-kept-up-to-date.md)).
 - The E2E spec of a copied magnet runs in CI only, with the clipboard answered in main, and no run that opens Electron's windows is made on the owner's machine for it (#139).
 - A page of a known site that plays no video is saved as it stands. Decided on #89 while the owner was away; the owner's to reverse.
+
+## 14 December 2026
+
+- #497, a decision of the owner, taken in chat on 14 December 2026: the owner asked Claude to choose what is better for the length of the CLAUDE.md files, and then to start with the engine. Claude chose: the rationale of a long CLAUDE.md moves verbatim to `docs/development/`, and the file keeps its rules in short form, each with its ADR or issue. The engine goes first (#498); the desktop shell and the renderer are tracked in #499 and #500.
