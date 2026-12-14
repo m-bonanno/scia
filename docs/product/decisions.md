@@ -289,4 +289,4 @@ The roadmap gave these without a date; the issue holds it.
 
 ## 14 December 2026
 
-- #497, the owner's choice on the length of the CLAUDE.md files, delegated to Claude on the same day: the rationale of a long CLAUDE.md moves verbatim to `docs/development/`, and the file keeps its rules in short form, each with its ADR or issue. The engine goes first (#498); the desktop shell and the renderer are tracked in #499 and #500.
+- #497, a decision of the owner, taken in chat on 14 December 2026: the owner asked Claude to choose what is better for the length of the CLAUDE.md files, and then to start with the engine. Claude chose: the rationale of a long CLAUDE.md moves verbatim to `docs/development/`, and the file keeps its rules in short form, each with its ADR or issue. The engine goes first (#498); the desktop shell and the renderer are tracked in #499 and #500.
