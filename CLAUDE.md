@@ -61,7 +61,7 @@ Runbooks in [`docs/development/`](./docs/development/): [`git-flow.md`](./docs/d
 
 ## Commands
 
-All from the repo root.
+All from the repo root. Node ≥ 24 (`engines`).
 
 ```bash
 npm ci                     # also wires the husky hooks
