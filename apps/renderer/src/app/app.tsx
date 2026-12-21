@@ -44,7 +44,9 @@ import {
   copiedSentence,
   matchSentence,
   selectedSentence,
+  startedNowSentence,
 } from '@/features/downloads/selection-status.ts';
+import { shownName } from '@/features/downloads/shown-name.ts';
 import { useSelection } from '@/features/downloads/use-selection.ts';
 import { removing, useListStatus } from '@/features/downloads/use-list-status.ts';
 import { SAY_LATER_MS, useStatus } from '@/features/downloads/use-status.ts';
@@ -79,6 +81,7 @@ const PANEL_ID = 'account-magnets';
 interface Answer {
   readonly count: number;
   readonly unfinished?: number;
+  readonly sentBack?: readonly string[];
 }
 
 // One request for each kind of row the bar acts on, for the kinds it holds.
@@ -125,6 +128,8 @@ export function App(): ReactNode {
   const scroller = useRef<HTMLDivElement>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsLayer, setSettingsLayer] = useState<SettingsLayer | null>(null);
+  // "Downloads at once" as the engine last said it: the bar's Start now counts what it can start.
+  const [maxConcurrent, setMaxConcurrent] = useState<number | null>(null);
   // Whether AllDebrid is connected, from the last ask: it offers the panel of its magnets, and the
   // field names magnets.
   const [connected, setConnected] = useState(false);
@@ -181,6 +186,7 @@ export function App(): ReactNode {
   const keepSettings = useCallback(
     (kept: Settings) => {
       askOffer();
+      setMaxConcurrent(kept.maxConcurrentDownloads);
       const told = wearTheme(kept.theme);
       // Once: main keeps only its last ask's answer, and a second ask that failed would lose it.
       if (themeUntold.current) {
@@ -329,7 +335,7 @@ export function App(): ReactNode {
     };
   }, [tell]);
 
-  const actions = useMemo((): RowActions => {
+  const actions = useMemo((): Omit<RowActions, 'startNow'> => {
     const shell = bridge();
     return {
       start: (id) => {
@@ -519,6 +525,7 @@ export function App(): ReactNode {
       void Promise.allSettled(asks).then((answers) => {
         let count = 0;
         let unfinished = 0;
+        let sentBack = 0;
         for (const answer of answers) {
           if (answer.status === 'rejected') {
             report(answer.reason);
@@ -526,12 +533,40 @@ export function App(): ReactNode {
           }
           count += answer.value.count;
           unfinished += answer.value.unfinished ?? 0;
+          sentBack += answer.value.sentBack?.length ?? 0;
         }
-        const sentence = actionSentence(action, { count, unfinished });
+        const sentence = actionSentence(action, { count, unfinished, sentBack });
         if (sentence !== null) say(sentence);
       });
     },
     [report, say],
+  );
+  // The names are read from the list as the answer lands: the press's own list may be older.
+  const downloadsNow = useRef(live.downloads);
+  useEffect(() => {
+    downloadsNow.current = live.downloads;
+  }, [live.downloads]);
+  const rowActions = useMemo(
+    (): RowActions => ({
+      ...actions,
+      startNow: (id) => {
+        api
+          .startNow(id)
+          .then(({ count, sentBack }) => {
+            const nameOf = (wanted: string) => {
+              const download = downloadsNow.current.find((each) => each.id === wanted);
+              return download === undefined ? [] : [shownName(download)];
+            };
+            const sentence = startedNowSentence(
+              count === 0 ? null : (nameOf(id)[0] ?? null),
+              sentBack.flatMap(nameOf),
+            );
+            if (sentence !== null) say(sentence);
+          })
+          .catch(report);
+      },
+    }),
+    [actions, report, say],
   );
   const shell = bridge();
   const bytesPerSecond = live.downloads.reduce((sum, download) => sum + download.bytesPerSecond, 0);
@@ -688,9 +723,12 @@ export function App(): ReactNode {
                 <div ref={barHolder} className="contents">
                   <SelectionBar
                     ref={selectionBar}
-                    actions={barActions(selection.selected, liveRows)}
+                    actions={barActions(selection.selected, liveRows, maxConcurrent)}
                     onStart={(ids) => {
                       actOnSelected('start', [api.startMany(ids)]);
+                    }}
+                    onStartNow={(ids) => {
+                      actOnSelected('startNow', [api.startNowMany(ids)]);
                     }}
                     onPause={(ids) => {
                       actOnSelected('pause', [api.pauseMany(ids)]);
@@ -793,7 +831,7 @@ export function App(): ReactNode {
                   magnets={shownMagnets}
                   bundles={shownBundles}
                   filter={filter}
-                  actions={actions}
+                  actions={rowActions}
                   groupActions={groupActions}
                   expanded={expanded}
                   onToggle={toggleGroup}

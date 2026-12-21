@@ -17,6 +17,7 @@ const finished = (id: string) =>
 
 const rowActions = (): RowActions => ({
   start: vi.fn(),
+  startNow: vi.fn(),
   pause: vi.fn(),
   resume: vi.fn(),
   remove: vi.fn(),

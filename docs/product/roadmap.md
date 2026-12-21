@@ -115,6 +115,7 @@ Settled on 21, 23, 24 and 25 November 2026 ([decisions.md](./decisions.md#25-nov
 | [Several rows selected and acted on at once](./evidence.md#several-rows-selected-and-acted-on-at-once)                    | #411             | yes     | Specs, E2E, Script (Linux)               | the owner's hand; a screen reader; Windows outside CI's E2E; macOS's Cmd                                  | yes         |
 | [Find a download: a search by name and host, and a menu of kinds](./evidence.md#find-a-download)                          | #489             | yes     | Specs, E2E                               | the owner's hand; Linux; a screen reader; Windows outside CI's E2E; macOS's Cmd+F                         | no          |
 | Move a download's files to the system's trash along with its row, beside Remove (#491; the owner, 8 December 2026)        | #491             | partial | Specs (unit, integration on a real disk) | E2E; the real trash on Windows and Linux; the keyboard; light and dark; a beta's report; the owner's hand | no          |
+| [Start a queued download now](./evidence.md#start-a-queued-download-now)                                                  | #492             | yes     | Specs, E2E                               | the owner's hand; Windows outside CI's E2E; a screen reader                                               | no          |
 
 ## M2 — The whole extension
 

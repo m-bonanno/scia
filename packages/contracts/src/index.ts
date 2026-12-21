@@ -133,6 +133,13 @@ export const downloadsRemovedSchema = rowsActedSchema.extend({
 });
 export type DownloadsRemoved = z.infer<typeof downloadsRemovedSchema>;
 
+// How many queued downloads started at once, and which running ones went back to the queue's head
+// to make room for them (#492).
+export const startedNowSchema = rowsActedSchema.extend({
+  sentBack: z.array(z.string().min(1)),
+});
+export type StartedNow = z.infer<typeof startedNowSchema>;
+
 // What main may send to the system's trash for listed downloads (#491): the finished files, each
 // with its row, and the group folders that hold nothing but the subfolders Scia made for them.
 // Main checks each on disk.

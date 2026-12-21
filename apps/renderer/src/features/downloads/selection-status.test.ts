@@ -6,6 +6,7 @@ import {
   countOf,
   matchSentence,
   selectedSentence,
+  startedNowSentence,
 } from './selection-status.ts';
 
 // Grouped as the locale groups it: `1,000` in en-US.
@@ -59,6 +60,39 @@ describe('actionSentence (#411)', () => {
       expect(actionSentence(action, { count: 0, unfinished: 0 })).toBeNull();
     },
   );
+});
+
+describe('the sentences of Start now (#492)', () => {
+  it('says what the bar started, and how many went back to the queue', () => {
+    expect(actionSentence('startNow', { count: 2, unfinished: 0, sentBack: 0 })).toBe(
+      'Started 2 downloads.',
+    );
+    expect(actionSentence('startNow', { count: 1, unfinished: 0, sentBack: 1 })).toBe(
+      'Started 1 download. 1 went back to the queue.',
+    );
+    expect(actionSentence('startNow', { count: 0, unfinished: 0, sentBack: 2 })).toBe(
+      '2 went back to the queue.',
+    );
+    expect(actionSentence('startNow', { count: 0, unfinished: 0, sentBack: 0 })).toBeNull();
+  });
+
+  it("says nothing of a row's own start when nothing went back", () => {
+    expect(startedNowSentence('film.mkv', [])).toBeNull();
+    expect(startedNowSentence(null, [])).toBeNull();
+  });
+
+  it('names the row started and each download that went back, by name for one', () => {
+    expect(startedNowSentence('film.mkv', ['setup.exe'])).toBe(
+      'Started film.mkv. setup.exe went back to the queue.',
+    );
+    expect(startedNowSentence('film.mkv', ['a.bin', 'b.bin'])).toBe(
+      'Started film.mkv. 2 went back to the queue.',
+    );
+  });
+
+  it('says only what went back when the row did not start', () => {
+    expect(startedNowSentence(null, ['setup.exe'])).toBe('setup.exe went back to the queue.');
+  });
 });
 
 describe('copiedSentence (#411)', () => {

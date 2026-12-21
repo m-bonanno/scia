@@ -13,6 +13,8 @@ export interface ByKind {
 export interface BarActions {
   readonly total: number;
   readonly start: readonly string[];
+  // The queued downloads selected, all sent, and how many of them can start at once (#492).
+  readonly startNow: { readonly ids: readonly string[]; readonly count: number };
   readonly pause: readonly string[];
   readonly resume: readonly string[];
   readonly retry: ByKind;
@@ -42,7 +44,12 @@ function idsOf(selected: ReadonlySet<string>, kind: string): string[] {
     .map((key) => key.slice(prefix.length));
 }
 
-export function barActions(selected: ReadonlySet<string>, live: LiveRows): BarActions {
+// `maxConcurrent` is "Downloads at once" as the page last read it, `null` before it has.
+export function barActions(
+  selected: ReadonlySet<string>,
+  live: LiveRows,
+  maxConcurrent: number | null,
+): BarActions {
   const listed = <Status extends string>(
     kind: string,
     rows: ReadonlyMap<string, { readonly status: Status }>,
@@ -59,9 +66,20 @@ export function barActions(selected: ReadonlySet<string>, live: LiveRows): BarAc
     applies: (status: Status) => boolean,
   ) => rows.filter((row) => applies(row.status)).map((row) => row.id);
   const all = () => true;
+  const queued = idsWhere(downloads, (status) => status === DownloadStatus.Queued);
+  // A selected download that runs is never sent back: it keeps its place out of those made.
+  const places =
+    maxConcurrent === null
+      ? queued.length
+      : Math.max(
+          0,
+          maxConcurrent -
+            idsWhere(downloads, (status) => status === DownloadStatus.Downloading).length,
+        );
   return {
     total: selected.size,
     start: idsWhere(downloads, (status) => status === DownloadStatus.Ready),
+    startNow: { ids: queued, count: Math.min(queued.length, places) },
     pause: idsWhere(downloads, canPause),
     resume: idsWhere(downloads, (status) => status === DownloadStatus.Paused),
     retry: {
@@ -78,6 +96,11 @@ export function barActions(selected: ReadonlySet<string>, live: LiveRows): BarAc
     trash: idsWhere(downloads, (status) => status === DownloadStatus.Completed),
     trashing: idsWhere(downloads, all),
   };
+}
+
+// "Start 3 of 5 now": "Start now 3 of 5" reads as broken English.
+export function nowLabel(n: number, total: number): string {
+  return n === total ? 'Start now' : `Start ${formatCount(n)} of ${formatCount(total)} now`;
 }
 
 // "Pause 3 of 5" before the press, when the action leaves some of the selected rows out.

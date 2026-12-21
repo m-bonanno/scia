@@ -322,7 +322,7 @@ describe('the engine API', () => {
 
   // The page's group actions, and #411's on the rows chosen (#214).
   describe('many downloads in one request', () => {
-    const ACTIONS = ['start', 'pause', 'resume', 'retry', 'remove'] as const;
+    const ACTIONS = ['start', 'start-now', 'pause', 'resume', 'retry', 'remove'] as const;
 
     function act(action: string, body: unknown, token?: string) {
       return call(`/downloads/${action}`, {
@@ -335,6 +335,7 @@ describe('the engine API', () => {
     it('acts for the app alone', async () => {
       const spies = [
         vi.spyOn(manager, 'startMany'),
+        vi.spyOn(manager, 'startNowMany'),
         vi.spyOn(manager, 'pauseMany'),
         vi.spyOn(manager, 'resumeMany'),
         vi.spyOn(manager, 'retryMany'),
@@ -399,6 +400,18 @@ describe('the engine API', () => {
       expect(startMany).toHaveBeenCalledWith(['a', 'b', 'nope']);
     });
 
+    it('starts the listed queued downloads now, and says which went back to the queue (#492)', async () => {
+      const startNowMany = vi
+        .spyOn(manager, 'startNowMany')
+        .mockResolvedValue({ count: 1, sentBack: ['running'] });
+
+      const started = await act('start-now', { ids: ['a', 'b', 'nope'] }, APP_TOKEN);
+
+      expect(started.status).toBe(200);
+      expect(await started.json()).toEqual({ data: { count: 1, sentBack: ['running'] } });
+      expect(startNowMany).toHaveBeenCalledWith(['a', 'b', 'nope']);
+    });
+
     // The same requests act on the whole list for #411: no bound, or the page would split one.
     it('takes as many ids as a magnet has files at most', async () => {
       const ids = Array.from({ length: MAGNET_FILES_AT_MOST }, (_, n) => `made-up-${String(n)}`);
@@ -410,6 +423,46 @@ describe('the engine API', () => {
       }
       const removed = await act('remove', { ids }, APP_TOKEN);
       expect(await removed.json()).toEqual({ data: { count: 0, unfinished: 0 } });
+    });
+  });
+
+  describe('one queued download started now (#492)', () => {
+    const startNow = (id: string, token?: string) =>
+      call(`/downloads/${id}/start-now`, {
+        method: 'POST',
+        ...(token === undefined ? {} : { token }),
+      });
+
+    it('starts it for the app alone', async () => {
+      const spy = vi.spyOn(manager, 'startNow');
+
+      expect((await startNow('a')).status).toBe(401);
+      const refused = await startNow('a', EXTENSION_TOKEN);
+      expect(refused.status).toBe(403);
+      expect(await codeOf(refused)).toBe(ApiErrorCode.Forbidden);
+      expect(spy).not.toHaveBeenCalled();
+    });
+
+    it('says what started and what went back to the queue', async () => {
+      const spy = vi.spyOn(manager, 'startNow').mockResolvedValue({ count: 1, sentBack: ['b'] });
+
+      const started = await startNow('a', APP_TOKEN);
+
+      expect(started.status).toBe(200);
+      expect(await started.json()).toEqual({ data: { count: 1, sentBack: ['b'] } });
+      expect(spy).toHaveBeenCalledWith('a');
+    });
+
+    it('refuses a download it does not know, and one that is not queued', async () => {
+      const [id] = await addedIds(1);
+      await manager.pause(id!);
+
+      const unknown = await startNow('nope', APP_TOKEN);
+      expect(unknown.status).toBe(404);
+      expect(await codeOf(unknown)).toBe(ApiErrorCode.NotFound);
+      const paused = await startNow(id!, APP_TOKEN);
+      expect(paused.status).toBe(409);
+      expect(await codeOf(paused)).toBe(ApiErrorCode.Conflict);
     });
   });
 

@@ -22,6 +22,8 @@ import {
   type Settings,
   type SettingsPatch,
   settingsSchema,
+  type StartedNow,
+  startedNowSchema,
 } from '@scia/contracts';
 import { z } from 'zod';
 import { bridge } from './bridge.ts';
@@ -121,6 +123,16 @@ export const api = {
       body: JSON.stringify({ ids }),
     }),
   startMany: (ids: readonly string[]): Promise<RowsActed> => actOnList('/downloads/start', ids),
+  // Queued downloads started at once; the answer names those sent back to make room (#492).
+  startNow: (id: string): Promise<StartedNow> =>
+    request(`/downloads/${encodeURIComponent(id)}/start-now`, startedNowSchema, {
+      method: 'POST',
+    }),
+  startNowMany: (ids: readonly string[]): Promise<StartedNow> =>
+    request('/downloads/start-now', startedNowSchema, {
+      method: 'POST',
+      body: JSON.stringify({ ids }),
+    }),
   retryMagnets: (ids: readonly string[]): Promise<RowsActed> => actOnList('/magnets/retry', ids),
   removeMagnets: (ids: readonly string[]): Promise<RowsActed> => actOnList('/magnets/remove', ids),
   retryBundles: (ids: readonly string[]): Promise<RowsActed> => actOnList('/bundles/retry', ids),
