@@ -184,9 +184,14 @@ export function statusLine(download: Download): string {
         ...percentText(download),
         progressText(download),
         formatSpeed(download.bytesPerSecond),
-        ...(download.etaSeconds === null ? [] : [`${formatDuration(download.etaSeconds)} left`]),
+        ...timeLeftText(download),
         ...origin,
       ].join(SEPARATOR);
     }
   }
+}
+
+function timeLeftText(download: Download): string[] {
+  if (download.stalled) return ['Stalled'];
+  return download.etaSeconds === null ? [] : [`${formatDuration(download.etaSeconds)} left`];
 }

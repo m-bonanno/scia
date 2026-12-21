@@ -25,6 +25,8 @@ const running = (overrides: Partial<Download> = {}) =>
     status: DownloadStatus.Downloading,
     downloadedBytes: 50 * MIB,
     bytesPerSecond: MIB,
+    smoothedBytesPerSecond: MIB,
+    etaSeconds: 60,
     ...overrides,
   });
 const queued = (overrides: Partial<Download> = {}) =>
@@ -73,7 +75,7 @@ describe('groupLine', () => {
     const via = 'alldebrid' as const;
     const line = groupLine([completed({ via }), running({ via }), queued({ via })]);
     expect(line.parts.map(partText).join(SEPARATOR)).toMatch(
-      /^1\/3 · 50% · 150\sMB of 300\sMB · 1\.0\sMB\/s · 2\smin left · via AllDebrid$/,
+      /^1\/3 · 50% · 150\sMB of 300\sMB · 1\.0\sMB\/s · 3\smin left · via AllDebrid$/,
     );
     expect(line.parts[0]).toEqual({ kind: 'count', done: 1, of: 3 });
     expect(line.wraps).toBe(false);
@@ -81,7 +83,7 @@ describe('groupLine', () => {
 
   it('counts the paused files of a group that runs', () => {
     expect(lineOf([completed(), running(), paused()])).toMatch(
-      /^1\/3 · 1 paused · 50% · 150\sMB of 300\sMB · 1\.0\sMB\/s · 2\smin left$/,
+      /^1\/3 · 1 paused · 50% · 150\sMB of 300\sMB · 1\.0\sMB\/s · 3\smin left$/,
     );
   });
 
@@ -94,9 +96,12 @@ describe('groupLine', () => {
   });
 
   it('says no time left while nothing is fetched', () => {
-    expect(lineOf([running({ bytesPerSecond: 0 }), queued()])).toMatch(
-      /^0\/2 · 25% · 50\.0\sMB of 200\sMB · 0\sB\/s$/,
-    );
+    expect(
+      lineOf([
+        running({ bytesPerSecond: 0, smoothedBytesPerSecond: 0, etaSeconds: null }),
+        queued(),
+      ]),
+    ).toMatch(/^0\/2 · 25% · 50\.0\sMB of 200\sMB · 0\sB\/s$/);
   });
 
   it('says only what it knows when a size is not known', () => {
@@ -185,5 +190,32 @@ describe('groupLine', () => {
 
   it('writes its counts with the locale', () => {
     expect(partText({ kind: 'count', done: 1200, of: 3400 })).toBe('1,200/3,400');
+  });
+});
+
+describe('groupLine time left', () => {
+  it('reads the time left from the smoothed speeds of its files, not the shown ones', () => {
+    const line = groupLine([
+      aFile({
+        downloadedBytes: 40 * MIB,
+        bytesPerSecond: 10 * MIB,
+        smoothedBytesPerSecond: MIB,
+        etaSeconds: 60,
+      }),
+    ]);
+    expect(line.parts.map(partText).join(SEPARATOR)).toMatch(/ · 1\smin left$/);
+  });
+
+  it('says Stalled when every downloading file is stalled', () => {
+    const text = lineOf([
+      aFile({ bytesPerSecond: 0, smoothedBytesPerSecond: 0, etaSeconds: null, stalled: true }),
+      completed(),
+    ]);
+    expect(text).toMatch(/Stalled$/);
+    expect(text).not.toMatch(/left/);
+  });
+
+  it('shows no time left while a downloading file is still warming up', () => {
+    expect(lineOf([aFile({ etaSeconds: null, stalled: false }), completed()])).not.toMatch(/left/);
   });
 });

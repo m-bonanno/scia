@@ -14,6 +14,8 @@ const aDownload = (id: string) => ({
   totalBytes: null,
   downloadedBytes: 0,
   bytesPerSecond: 0,
+  smoothedBytesPerSecond: 0,
+  stalled: false,
   etaSeconds: null,
   resumable: false,
   segments: [],

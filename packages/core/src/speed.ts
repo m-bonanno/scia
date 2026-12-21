@@ -29,6 +29,10 @@ export class SpeedMeter {
     this.#forgetBefore(atMs - this.#windowMs);
   }
 
+  get startedAt(): number | undefined {
+    return this.#firstAt;
+  }
+
   bytesPerSecond(nowMs: number): number {
     if (this.#firstAt === undefined) return 0;
     this.#forgetBefore(nowMs - this.#windowMs);
@@ -44,8 +48,33 @@ export class SpeedMeter {
   }
 }
 
-// Null while the speed says nothing: a stalled transfer has no honest arrival time.
-export function etaSeconds(remaining: number, bytesPerSecond: number): number | null {
+// The window of the smoothed speed the time left rests on, and the transfer's first seconds that
+// say nothing yet: a speed of a few bytes is not a time to show.
+export const SMOOTHING_MS = 12_000;
+export const WARM_UP_MS = 5000;
+const STEP_S = 5;
+const MINUTE_S = 60;
+
+// Null while the speed says nothing. Under a minute, in steps of 5 s; from a minute on, in whole minutes.
+export function leftSeconds(remaining: number, bytesPerSecond: number): number | null {
   if (bytesPerSecond <= 0) return null;
-  return Math.ceil(remaining / bytesPerSecond);
+  const seconds = remaining / bytesPerSecond;
+  if (seconds < MINUTE_S) return Math.max(STEP_S, Math.round(seconds / STEP_S) * STEP_S);
+  return Math.round(seconds / MINUTE_S) * MINUTE_S;
+}
+
+export interface Estimate {
+  readonly etaSeconds: number | null;
+  readonly stalled: boolean;
+}
+
+// The time left of a transfer, from the speed its meter smooths over SMOOTHING_MS. Nothing is shown
+// until WARM_UP_MS after its first byte; a whole window with no byte is "stalled", not a number.
+export function estimateLeft(remaining: number, meter: SpeedMeter, nowMs: number): Estimate {
+  const startedAt = meter.startedAt;
+  if (startedAt === undefined || nowMs - startedAt < WARM_UP_MS)
+    return { etaSeconds: null, stalled: false };
+  const bytesPerSecond = meter.bytesPerSecond(nowMs);
+  if (bytesPerSecond <= 0) return { etaSeconds: null, stalled: true };
+  return { etaSeconds: leftSeconds(remaining, bytesPerSecond), stalled: false };
 }
