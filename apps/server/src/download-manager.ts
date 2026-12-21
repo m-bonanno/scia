@@ -1523,7 +1523,7 @@ export class DownloadManager {
       downloadedBytes: progress.downloadedBytes,
       bytesPerSecond,
       smoothedBytesPerSecond: running?.smoothed.bytesPerSecond(now) ?? 0,
-      ...(left === null || running === undefined
+      ...(left === null || running === undefined || record.status !== DownloadStatus.Downloading
         ? { etaSeconds: null, stalled: false }
         : estimateLeft(left, running.smoothed, now)),
       resumable: record.resumable,

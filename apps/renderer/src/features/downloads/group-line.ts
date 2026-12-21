@@ -42,11 +42,16 @@ function serviceOf(files: readonly Download[]): string | undefined {
 
 // The time left of a group, from the smoothed speeds of its files, as a file's row says it: none until
 // every downloading file is past its warm-up, "Stalled" when every one of them is stalled.
-function groupTimeLeft(files: readonly Download[], bytesLeft: number): string | undefined {
+// A waiting or paused file has no speed, so its bytes left are not in the estimate.
+function groupTimeLeft(files: readonly Download[]): string | undefined {
   const downloading = files.filter((file) => file.status === DownloadStatus.Downloading);
   if (!downloading.every((file) => file.etaSeconds !== null || file.stalled)) return undefined;
   if (downloading.every((file) => file.stalled)) return 'Stalled';
   const smoothed = downloading.reduce((sum, file) => sum + file.smoothedBytesPerSecond, 0);
+  const bytesLeft = downloading.reduce(
+    (sum, file) => sum + (file.totalBytes ?? 0) - file.downloadedBytes,
+    0,
+  );
   const seconds = leftSeconds(bytesLeft, smoothed);
   return seconds === null ? undefined : `${formatDuration(seconds)} left`;
 }
@@ -92,7 +97,7 @@ export function groupLine(files: readonly Download[]): GroupLine {
 
   if (downloading > 0) {
     const speed = files.reduce((sum, file) => sum + file.bytesPerSecond, 0);
-    const left = sizesKnown ? groupTimeLeft(files, bytesTotal - bytesDone) : undefined;
+    const left = sizesKnown ? groupTimeLeft(files) : undefined;
     const measured = sizesKnown
       ? [
           text(formatPercent(bytesDone, bytesTotal)),

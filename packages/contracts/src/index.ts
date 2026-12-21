@@ -83,7 +83,7 @@ export const downloadSchema = z.object({
   smoothedBytesPerSecond: byteCount,
   // The time left, in seconds: null before the warm-up, while paused, or when the size is not known.
   etaSeconds: z.number().nonnegative().nullable(),
-  // True when nothing has arrived for a whole smoothing window: the row says "Stalled", not a number.
+  // True when nothing has arrived for a whole smoothing window: the row says "Stalled", not a number. Only while downloading.
   stalled: z.boolean(),
   // False when a pause means starting again from the first byte.
   resumable: z.boolean(),

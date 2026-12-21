@@ -75,7 +75,7 @@ describe('groupLine', () => {
     const via = 'alldebrid' as const;
     const line = groupLine([completed({ via }), running({ via }), queued({ via })]);
     expect(line.parts.map(partText).join(SEPARATOR)).toMatch(
-      /^1\/3 · 50% · 150\sMB of 300\sMB · 1\.0\sMB\/s · 3\smin left · via AllDebrid$/,
+      /^1\/3 · 50% · 150\sMB of 300\sMB · 1\.0\sMB\/s · 50\ss left · via AllDebrid$/,
     );
     expect(line.parts[0]).toEqual({ kind: 'count', done: 1, of: 3 });
     expect(line.wraps).toBe(false);
@@ -83,14 +83,14 @@ describe('groupLine', () => {
 
   it('counts the paused files of a group that runs', () => {
     expect(lineOf([completed(), running(), paused()])).toMatch(
-      /^1\/3 · 1 paused · 50% · 150\sMB of 300\sMB · 1\.0\sMB\/s · 3\smin left$/,
+      /^1\/3 · 1 paused · 50% · 150\sMB of 300\sMB · 1\.0\sMB\/s · 50\ss left$/,
     );
   });
 
   it('counts the failed files of a group that runs, as a failure', () => {
     const line = groupLine([completed(), running(), failed(), failed()]);
     expect(line.parts.map(partText).join(SEPARATOR)).toMatch(
-      /^1\/4 · 2 failed · 37% · 150\sMB of 400\sMB · 1\.0\sMB\/s · 4\smin left$/,
+      /^1\/4 · 2 failed · 37% · 150\sMB of 400\sMB · 1\.0\sMB\/s · 50\ss left$/,
     );
     expect(line.parts[1]).toEqual({ kind: 'failed', text: '2 failed' });
   });
@@ -213,6 +213,13 @@ describe('groupLine time left', () => {
     ]);
     expect(text).toMatch(/Stalled$/);
     expect(text).not.toMatch(/left/);
+  });
+
+  it('counts only the bytes left of the downloading files, a waiting file having no speed', () => {
+    const alone = lineOf([running()]);
+    const timeLeft = alone.split(SEPARATOR).find((part) => part.endsWith(' left'));
+    expect(timeLeft).toBeDefined();
+    expect(lineOf([running(), queued()]).split(SEPARATOR)).toContain(timeLeft);
   });
 
   it('shows no time left while a downloading file is still warming up', () => {

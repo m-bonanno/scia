@@ -58,6 +58,7 @@ const MINUTE_S = 60;
 // Null while the speed says nothing. Under a minute, in steps of 5 s; from a minute on, in whole minutes.
 export function leftSeconds(remaining: number, bytesPerSecond: number): number | null {
   if (bytesPerSecond <= 0) return null;
+  if (remaining <= 0) return 0;
   const seconds = remaining / bytesPerSecond;
   if (seconds < MINUTE_S) return Math.max(STEP_S, Math.round(seconds / STEP_S) * STEP_S);
   return Math.round(seconds / MINUTE_S) * MINUTE_S;

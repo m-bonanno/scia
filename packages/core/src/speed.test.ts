@@ -41,6 +41,10 @@ describe('leftSeconds', () => {
   it('has no answer for a speed of zero', () => {
     expect(leftSeconds(1500, 0)).toBeNull();
   });
+
+  it('says none is left for nothing remaining, not the 5 s floor', () => {
+    expect(leftSeconds(0, 1000)).toBe(0);
+  });
 });
 
 describe('estimateLeft', () => {
