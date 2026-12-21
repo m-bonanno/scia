@@ -125,6 +125,8 @@ export function SearchField({ text, onText, ref }: SearchFieldProps): ReactNode 
       {text !== '' && (
         <IconButton
           label="Clear search"
+          // Out of the Tab order: one Tab from the field goes to the list. Escape clears it too.
+          tabIndex={-1}
           className="absolute right-0"
           onClick={() => {
             next.current = 'input';

@@ -1391,6 +1391,8 @@ describe('DownloadManager', () => {
     expect(paused.status).toBe(DownloadStatus.Paused);
     expect(paused.downloadedBytes).toBeGreaterThan(0);
     expect(paused.bytesPerSecond).toBe(0);
+    expect([paused.etaSeconds, paused.stalled]).toEqual([null, false]);
+    expect(downloads.find(added!.id)).toMatchObject({ etaSeconds: null, stalled: false });
     expect(existsSync(inDownloads('sample.bin.scia'))).toBe(true);
 
     held.release();

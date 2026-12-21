@@ -25,7 +25,6 @@ import {
   canStart,
   DownloadFailure,
   DownloadStatus,
-  etaSeconds,
   FALLBACK_FILE_NAME,
   fileKindOfName,
   fileNameFromHost,
@@ -40,6 +39,8 @@ import {
   planSegments,
   sanitizeFileName,
   type Segment,
+  SMOOTHING_MS,
+  estimateLeft,
   SpeedMeter,
   isNameTaken,
   isUnfinished,
@@ -188,6 +189,7 @@ type StopIntent = (typeof StopIntent)[keyof typeof StopIntent];
 interface Running {
   readonly controller: AbortController;
   readonly meter: SpeedMeter;
+  readonly smoothed: SpeedMeter;
   task: DownloadTask | HlsTask | PairTask | undefined;
   intent: StopIntent | undefined;
   settled: Promise<void>;
@@ -1562,10 +1564,17 @@ export class DownloadManager {
     return record;
   }
 
+  #recordBytes(running: Running, count: number): void {
+    const now = this.#now();
+    running.meter.record(count, now);
+    running.smoothed.record(count, now);
+  }
+
   #view(record: DownloadRecord): Download {
     const running = this.#running.get(record.id);
     const progress = progressOf(running?.task) ?? record;
-    const bytesPerSecond = running?.meter.bytesPerSecond(this.#now()) ?? 0;
+    const now = this.#now();
+    const bytesPerSecond = running?.meter.bytesPerSecond(now) ?? 0;
     const left = bytesLeft(
       record.totalBytes,
       'wholeBytes' in progress
@@ -1585,7 +1594,10 @@ export class DownloadManager {
       totalBytes: record.totalBytes,
       downloadedBytes: progress.downloadedBytes,
       bytesPerSecond,
-      etaSeconds: left === null || running === undefined ? null : etaSeconds(left, bytesPerSecond),
+      smoothedBytesPerSecond: running?.smoothed.bytesPerSecond(now) ?? 0,
+      ...(left === null || running === undefined || record.status !== DownloadStatus.Downloading
+        ? { etaSeconds: null, stalled: false }
+        : estimateLeft(left, running.smoothed, now)),
       resumable: record.resumable,
       segments: progress.segments,
       failure: record.failure,
@@ -1772,6 +1784,7 @@ export class DownloadManager {
     const running: Running = {
       controller: new AbortController(),
       meter: new SpeedMeter(),
+      smoothed: new SpeedMeter(SMOOTHING_MS),
       task: undefined,
       intent: undefined,
       settled: Promise.resolve(),
@@ -1913,7 +1926,7 @@ export class DownloadManager {
         requestBytes,
         onBytes: (count) => {
           brought += count;
-          running.meter.record(count, this.#now());
+          this.#recordBytes(running, count);
         },
         allowance: (expectedBytes) => this.#throttle.allowance(expectedBytes),
         markSparse: this.#sparseFor(record),
@@ -2003,7 +2016,7 @@ export class DownloadManager {
       variant: String(record.video?.media.height ?? ''),
       connections: this.#settings.connectionsPerDownload,
       onBytes: (count) => {
-        running.meter.record(count, this.#now());
+        this.#recordBytes(running, count);
       },
       allowance: (expectedBytes) => this.#throttle.allowance(expectedBytes),
       ...(this.#deps.retryDelayMs === undefined ? {} : { retryDelayMs: this.#deps.retryDelayMs }),
@@ -2065,7 +2078,7 @@ export class DownloadManager {
       connections: this.#settings.connectionsPerDownload,
       segments: record.segments,
       onBytes: (count) => {
-        running.meter.record(count, this.#now());
+        this.#recordBytes(running, count);
       },
       allowance: (expectedBytes) => this.#throttle.allowance(expectedBytes),
       markSparse: this.#sparseFor(record),

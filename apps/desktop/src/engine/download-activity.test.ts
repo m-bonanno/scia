@@ -17,6 +17,8 @@ function aDownload(id: string, status: string) {
     totalBytes: 10,
     downloadedBytes: 5,
     bytesPerSecond: 0,
+    smoothedBytesPerSecond: 0,
+    stalled: false,
     etaSeconds: null,
     resumable: true,
     segments: [],
