@@ -13,7 +13,7 @@ import {
 } from '@scia/contracts';
 import { app, clipboard, dialog, Notification, shell } from 'electron';
 import log from 'electron-log/main';
-import { APP_ID } from './engine/app-identity.ts';
+import { windowsAppId } from './engine/app-identity.ts';
 import { ClipboardWatch } from './engine/clipboard-watch.ts';
 import { CloseOutcome, WindowCloser } from './engine/close-policy.ts';
 import {
@@ -153,7 +153,11 @@ async function boot(): Promise<void> {
   });
 
   // Windows shows a notification only for an app that says who it is.
-  if (process.platform === 'win32') app.setAppUserModelId(APP_ID);
+  if (process.platform === 'win32') {
+    const id = windowsAppId({ packaged: app.isPackaged });
+    app.setAppUserModelId(id);
+    log.info('app_id', { id });
+  }
 
   // A new token at every launch: nothing that read an old one can call this engine.
   const apiToken = randomBytes(32).toString('hex');
