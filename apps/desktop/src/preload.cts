@@ -48,6 +48,10 @@ contextBridge.exposeInMainWorld(
     // The page names a service; main asks the engine for its code's page, and opens it.
     openCodePage: (id: string) =>
       ipcRenderer.invoke(BridgeChannel.OpenCodePage, id) as Promise<unknown>,
+    // The page names downloads by id; main asks the engine for their files and moves them to the
+    // system's trash (`TrashAnswer`).
+    trashDownloads: (ids: readonly string[]) =>
+      ipcRenderer.invoke(BridgeChannel.TrashDownloads, ids) as Promise<unknown>,
     // The page asks and names nothing: main opens Scia's support page.
     openSupportPage: () => ipcRenderer.invoke(BridgeChannel.OpenSupportPage) as Promise<unknown>,
   }),

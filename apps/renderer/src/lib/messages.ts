@@ -15,7 +15,7 @@ import {
 } from '@scia/core';
 import { ZodError } from 'zod';
 import { ApiError } from './api.ts';
-import { formatDuration } from './format.ts';
+import { formatCount, formatDuration } from './format.ts';
 
 // Errors: the fact, then the remedy. No blame, no "Oops". INVALID_REQUEST has no sentence here: it
 // answers links, a choice of files, a setting and a folder alike. An add and a change of a setting
@@ -34,6 +34,15 @@ export const ENGINE_UNREACHABLE = 'Scia’s engine is not responding. Trying aga
 export const FILE_NOT_OPENED = 'Scia could not open the file. It may have been moved or deleted.';
 export const FOLDER_NOT_OPENED =
   'Scia could not open the folder. It may have been moved or deleted.';
+// Main says only that the trash failed, or refused some files: their rows stay in the list (#491).
+// Says both a refusal and a failure after some files went: what stayed is still in the list, and a
+// press again finishes it.
+export const TRASH_NOT_DONE =
+  'Scia could not finish moving the files to the trash. What is left stays in the list: press again to finish.';
+export const trashRefusedMessage = (refused: number): string =>
+  refused === 1
+    ? 'The system refused to move the file to the trash. Its row stays in the list.'
+    : `The system refused to move ${formatCount(refused)} files to the trash. Their rows stay in the list.`;
 
 // Main says only that it failed: no browser took the page. The place is how a person types it.
 const supportPage = new URL(SUPPORT_PAGE);

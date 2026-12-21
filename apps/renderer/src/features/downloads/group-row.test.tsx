@@ -39,6 +39,7 @@ function groupActions(overrides: Partial<GroupActions> = {}): GroupActions {
     resume: vi.fn(),
     retry: vi.fn(),
     remove: vi.fn(),
+    trash: vi.fn(),
     openFolder: vi.fn(),
     ...overrides,
   };
@@ -50,6 +51,7 @@ function rowActions(overrides: Partial<RowActions> = {}): RowActions {
     pause: vi.fn(),
     resume: vi.fn(),
     remove: vi.fn(),
+    trash: vi.fn(),
     reveal: vi.fn(),
     open: vi.fn(),
     ...overrides,
@@ -426,5 +428,37 @@ describe('GroupRow (#214)', () => {
 
     expect(screen.queryByRole('button', { name: /^Retry/ })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Remove' })).not.toHaveFocus();
+  });
+
+  it('moves the finished files of a group to the trash at the second press, and its unfinished ones with them', async () => {
+    const actions = groupActions();
+    const done = [completed(), completed()];
+    const pending = queued();
+    render(drawn({ files: [...done, pending], actions }));
+    const trash = screen.getByRole('button', { name: 'Move to trash' });
+
+    await userEvent.click(trash);
+    expect(trash).toHaveAccessibleName('Move 2 to trash and delete 1 unfinished');
+    expect(actions.trash).not.toHaveBeenCalled();
+    await userEvent.click(trash);
+
+    expect(actions.trash).toHaveBeenCalledExactlyOnceWith(
+      [...done, pending].map((file) => file.id),
+    );
+  });
+
+  it('counts the finished files in the question and says the unfinished ones go too', async () => {
+    render(drawn({ files: [completed(), queued()], actions: groupActions() }));
+    const trash = screen.getByRole('button', { name: 'Move to trash' });
+
+    await userEvent.click(trash);
+
+    expect(trash).toHaveAccessibleName('Move 1 to trash and delete 1 unfinished');
+  });
+
+  it('offers no trash while no file of the group is finished', () => {
+    render(drawn({ files: [queued(), queued()], actions: groupActions() }));
+
+    expect(screen.queryByRole('button', { name: 'Move to trash' })).not.toBeInTheDocument();
   });
 });

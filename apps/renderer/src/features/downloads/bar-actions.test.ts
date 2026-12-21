@@ -48,6 +48,9 @@ describe('barActions', () => {
       },
       // Neither completed nor ready: what a removal throws the bytes of away.
       unfinished: 4,
+      // Finished downloads: the files a trash sends to the system's trash.
+      trash: ['done'],
+      trashing: ['ready', 'queued', 'running', 'paused', 'failed', 'done'],
     });
   });
 
@@ -62,6 +65,8 @@ describe('barActions', () => {
       retry: { downloads: [], magnets: [], bundles: [] },
       remove: { downloads: ['done'], magnets: [], bundles: ['b-choosing'] },
       unfinished: 0,
+      trash: ['done'],
+      trashing: ['done'],
     });
   });
 });

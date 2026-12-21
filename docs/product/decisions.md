@@ -226,6 +226,9 @@ The owner's decisions on what Scia does and when, by date, each with its issue. 
 
 ## 1 December 2026
 
+- #491, asked on 8 December 2026 and recorded on the day it lands (#491 changes the decision on #214 below, for the trash action only; Remove keeps the files as before):
+  - "Anche elimina da disco come action?" (asked of the owner, "Also delete from the disk as an action?"): "Sì, nel cestino (Consigliato)" — yes, to the system's trash, where it can be recovered; nothing is deleted for good;
+  - whether `v1.0.0` waits for it: "Fuori dal gate (Consigliato)" — it does not.
 - #434, what a software centre shows for the `.deb`, asked by the session working on it:
   - the developer it names: "Matteo Bonanno (Consigliato)", over "Scia". The packages' `author`, `maintainer` and `copyright` say the same, so on Windows the installer's publisher and the exe's company become "Matteo Bonanno" too;
   - the name and the icon, which COSMIC's page for a `.deb` builds from the package name: "Issue a parte". #434 closes with the summary, the description, the section and the metainfo, and #436 carries the name and the icon in a software centre.

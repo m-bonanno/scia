@@ -15,6 +15,7 @@ function actions(overrides: Partial<RowActions> = {}): RowActions {
     pause: vi.fn(),
     resume: vi.fn(),
     remove: vi.fn(),
+    trash: vi.fn(),
     reveal: vi.fn(),
     open: vi.fn(),
     ...overrides,
@@ -498,5 +499,30 @@ describe('DownloadRow', () => {
 
     expect(screen.queryByRole('button', { name: 'Open' })).not.toBeInTheDocument();
     expect(row.open).not.toHaveBeenCalled();
+  });
+
+  it('offers a finished file a trash that asks first, and sends the row at the second press', async () => {
+    const row = actions();
+    render(
+      <DownloadRow
+        place={PLACE}
+        download={aDownload({ status: DownloadStatus.Completed })}
+        actions={row}
+      />,
+    );
+    const trash = screen.getByRole('button', { name: 'Move to trash' });
+
+    await userEvent.click(trash);
+    expect(trash).toHaveAccessibleName('Move file to trash');
+    expect(row.trash).not.toHaveBeenCalled();
+    await userEvent.click(trash);
+
+    expect(row.trash).toHaveBeenCalledExactlyOnceWith('d1');
+  });
+
+  it('offers no trash for a download with no finished file', () => {
+    render(<DownloadRow place={PLACE} download={aDownload()} actions={actions()} />);
+
+    expect(screen.queryByRole('button', { name: 'Move to trash' })).not.toBeInTheDocument();
   });
 });

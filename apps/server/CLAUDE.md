@@ -41,7 +41,7 @@ The reasons and the edge cases behind these rules are in [`docs/development/engi
 - **Every completed download leaves the list in one request**, and a group leaves only whole (#214, #215).
 - **The files of one link that opened into several are one group** (#214, #437). Each paste is its own group. A group's files stand where its link was added.
 - **A list of rows is acted on in one request**, with no upper bound on `ids` (#411). Each listed row that can take the action takes it, once, in the engine's order, as one change. The queue is held while a pause or a removal is under way (#462). A pause sets every listed one Paused before any running one stops.
-- **No removal deletes a finished file** (#214). Removal takes rows off the list; only unfinished bytes go.
+- **Removal keeps a finished file; only the trash action sends it to the system's trash** (#214; #491, the owner, 8 December 2026). Removal takes rows off the list; only unfinished bytes go. The engine never calls the trash: `POST /downloads/trash` answers which files and folders main may send, and main does it.
 - **Two tokens, two scopes** (ADR 0002). The app's token opens every route; the extension's token opens `EXTENSION_ROUTES` and nothing else. A new route is app-only unless the ADR is amended.
 - **Only the engine's own host is answered** (`127.0.0.1` or `localhost`), and no CORS header is ever sent.
 - **The environment is the configuration** (`config.ts`): `SCIA_*` variables given by main, never a file beside the executable.

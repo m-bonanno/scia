@@ -29,6 +29,9 @@ export interface SciaBridge {
   // Main asks the engine for the page where the code it gave is confirmed, and opens it in the
   // person's browser: the page names the service, never an address.
   openCodePage(id: string): Promise<unknown>;
+  // Main asks the engine which finished files of these downloads go to the system's trash, sends
+  // them there, and removes the rows whose file left: the page names downloads by id, never a path.
+  trashDownloads(ids: readonly string[]): Promise<unknown>;
   // Main opens Scia's support page, at its fixed address, in the person's browser: the page
   // names nothing.
   openSupportPage(): Promise<unknown>;

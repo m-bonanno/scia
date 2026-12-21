@@ -30,6 +30,7 @@ import {
   isFile,
   isFolder,
 } from './engine/download-location.ts';
+import { trashDownloads } from './engine/trash.ts';
 import { codePageAddress } from './engine/integration-code.ts';
 import { EndedBatch } from './engine/ended-batch.ts';
 import { type Ended, EndedDownloads, Ending } from './engine/ended-downloads.ts';
@@ -603,6 +604,10 @@ async function boot(): Promise<void> {
     );
     if (failure !== '') throw new Error(failure);
   });
+  // The page names downloads by id; main moves only the files the engine names (#491).
+  window.answer(BridgeChannel.TrashDownloads, (ids) =>
+    trashDownloads(ids, engine(), ENGINE_ANSWER_LIMIT_MS, (path) => shell.trashItem(path)),
+  );
   window.answer(BridgeChannel.OpenGroupFolder, async (id) => {
     const failure = await shell.openPath(
       await groupFolderPath(id, engine(), ENGINE_ANSWER_LIMIT_MS, isFolder),
