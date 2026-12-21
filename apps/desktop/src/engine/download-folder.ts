@@ -16,12 +16,15 @@ const REFUSED_STATUS = 400;
 // refused by the engine as one it cannot use — and rejects for everything that is not about
 // the folder: the system's dialog failing, an engine that fails or says nothing within `limitMs`.
 // The page tells the two apart, and never blames a folder nobody chose. The limit is for the
-// engine's answers, never for the person, who takes the time they need in the dialog.
+// engine's answers, never for the person, who takes the time they need in the dialog. No dialog
+// opens once a quit has begun, before or after the engine's settings are read: the folder is kept.
 export async function chooseDownloadFolder(
   pick: PickFolder,
   engine: EngineAccess,
   limitMs: number,
+  quitting: () => boolean,
 ): Promise<FolderChange> {
+  if (quitting()) return FolderChange.Kept;
   const authorization = `Bearer ${engine.apiToken}`;
   const read = await engine.fetch(`${engine.origin}${API_PREFIX}/settings`, {
     headers: { authorization },
@@ -32,6 +35,7 @@ export async function chooseDownloadFolder(
   const { downloadDirectory } = z
     .object({ data: settingsSchema.pick({ downloadDirectory: true }) })
     .parse(await read.json()).data;
+  if (quitting()) return FolderChange.Kept;
 
   const directory = await pick(downloadDirectory);
   if (directory === undefined) return FolderChange.Kept;
