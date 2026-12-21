@@ -164,10 +164,11 @@ export function App(): ReactNode {
   const keepSettings = useCallback(
     (kept: Settings) => {
       askOffer();
-      wearTheme(kept.theme);
+      const told = wearTheme(kept.theme);
+      // Once: main keeps only its last ask's answer, and a second ask that failed would lose it.
       if (themeUntold.current) {
         themeUntold.current = false;
-        tellMainTheTheme();
+        if (!told) tellMainTheTheme();
       }
     },
     [askOffer],

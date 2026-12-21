@@ -1627,6 +1627,18 @@ describe('App', () => {
       });
     });
 
+    it('tells main once when the theme it learned differs from the one the page wears', async () => {
+      const themeChanged = aShell();
+      document.documentElement.dataset.theme = 'brick';
+      render(<App />);
+
+      await vi.waitFor(() => {
+        expect(document.documentElement.dataset.theme).toBe('black-tie');
+      });
+
+      expect(themeChanged).toHaveBeenCalledOnce();
+    });
+
     it('tells main nothing more for a change of another setting kept after that', async () => {
       const themeChanged = aShell();
       document.documentElement.dataset.theme = 'black-tie';
