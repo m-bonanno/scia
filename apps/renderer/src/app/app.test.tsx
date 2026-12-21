@@ -428,7 +428,7 @@ describe('App', () => {
     expect(field).not.toHaveAttribute('aria-invalid', 'true');
   });
 
-  it('keeps text typed while the add was on its way when the links sent are taken', async () => {
+  it('drops from the field what the engine took while more was typed', async () => {
     let take: (downloads: Download[]) => void = () => undefined;
     vi.spyOn(api, 'addDownloads').mockReturnValue(
       new Promise((resolve) => {
@@ -446,7 +446,186 @@ describe('App', () => {
     await vi.waitFor(() => {
       expect(screen.getByRole('button', { name: /^Download/ })).toBeEnabled();
     });
-    expect(field).toHaveValue('https://example.com/a.zip https://example.com/b.zip');
+    expect(field).toHaveValue('https://example.com/b.zip');
+  });
+
+  describe('when more is typed while the add is on its way', () => {
+    const A = 'https://example.com/a.zip';
+    const B = 'https://example.com/b.zip';
+    const REFUSAL = 'Scia’s engine did not take this link.';
+
+    function held<T>(): { promise: Promise<T>; settle: (outcome: 'take' | 'refuse') => void } {
+      let settle: (outcome: 'take' | 'refuse') => void = () => undefined;
+      const promise = new Promise<T>((resolve, reject) => {
+        settle = (outcome) => {
+          if (outcome === 'take') resolve([] as T);
+          else reject(new ApiError(400, ApiErrorCode.InvalidRequest, 'not links'));
+        };
+      });
+      return { promise, settle };
+    }
+
+    // One link held until `answer`, taken whole: the field starts with `sent`.
+    async function sendWhole(sent: string) {
+      const answer = held<Download[]>();
+      vi.spyOn(api, 'addDownloads').mockReturnValue(answer.promise);
+      render(<App />);
+      const field = screen.getByRole('textbox', { name: 'Links to download' });
+      await userEvent.type(field, sent);
+      await userEvent.click(screen.getByRole('button', { name: 'Download' }));
+      return { field, answer };
+    }
+
+    // More links than one request holds, the first batch held until `answer`, the second refused.
+    async function sendInPart(trailing = '') {
+      const links = manyLinks(MAX_URLS_PER_REQUEST + 1);
+      const answer = held<Download[]>();
+      vi.spyOn(api, 'addDownloads')
+        .mockReturnValueOnce(answer.promise)
+        .mockRejectedValueOnce(new ApiError(400, ApiErrorCode.InvalidRequest, 'not links'));
+      render(<App />);
+      const field = screen.getByRole('textbox', { name: 'Links to download' });
+      await userEvent.click(field);
+      await userEvent.paste(links.join(' ') + trailing);
+      await userEvent.click(screen.getByRole('button', { name: 'Download 201 files' }));
+      return { field, answer, links };
+    }
+
+    async function answered() {
+      await vi.waitFor(() => {
+        expect(screen.getByRole('button', { name: /^Download/ })).toBeEnabled();
+      });
+    }
+
+    it('keeps what was typed after the links the engine refused', async () => {
+      const { field, answer, links } = await sendInPart();
+
+      await userEvent.type(field, ' https://example.com/new.zip');
+      answer.settle('take');
+
+      await vi.waitFor(() => {
+        expect(field).toHaveValue(`${String(links.at(-1))} https://example.com/new.zip`);
+      });
+      expect(field).not.toHaveAttribute('aria-invalid', 'true');
+      expect(screen.queryByText(REFUSAL)).not.toBeInTheDocument();
+    });
+
+    it('keeps what was typed after a link the engine did not take', async () => {
+      const { field, answer } = await sendWhole(A);
+
+      await userEvent.type(field, ` ${B}`);
+      answer.settle('refuse');
+
+      await answered();
+      expect(field).toHaveValue(`${A} ${B}`);
+      expect(field).not.toHaveAttribute('aria-invalid', 'true');
+      expect(screen.queryByText(REFUSAL)).not.toBeInTheDocument();
+    });
+
+    const edits = [
+      {
+        edit: 'a character deleted',
+        keys: '{Backspace}',
+        at: undefined,
+        of: (t: string) => t.slice(0, -1),
+      },
+      { edit: 'text typed before it', keys: 'x', at: 0, of: (t: string) => `x${t}` },
+      {
+        edit: 'text typed inside it',
+        keys: 'x',
+        at: 10,
+        of: (t: string) => `${t.slice(0, 10)}x${t.slice(10)}`,
+      },
+      {
+        edit: 'text glued into its last link',
+        keys: '2',
+        at: undefined,
+        of: (t: string) => `${t}2`,
+      },
+    ];
+
+    it.each(edits)(
+      'leaves the field as it is with $edit, once the link is taken',
+      async ({ keys, at, of }) => {
+        const { field, answer } = await sendWhole(A);
+
+        await userEvent.type(
+          field,
+          keys,
+          at === undefined ? {} : { initialSelectionStart: at, initialSelectionEnd: at },
+        );
+        answer.settle('take');
+
+        await answered();
+        expect(field).toHaveValue(of(A));
+        expect(field).not.toHaveAttribute('aria-invalid', 'true');
+        expect(screen.queryByText(REFUSAL)).not.toBeInTheDocument();
+      },
+    );
+
+    it.each(edits)(
+      'leaves the field as it is with $edit, once part is taken',
+      async ({ keys, at, of }) => {
+        const { field, answer, links } = await sendInPart();
+
+        await userEvent.type(
+          field,
+          keys,
+          at === undefined ? {} : { initialSelectionStart: at, initialSelectionEnd: at },
+        );
+        answer.settle('take');
+
+        await answered();
+        expect(field).toHaveValue(of(links.join(' ')));
+        expect(field).not.toHaveAttribute('aria-invalid', 'true');
+        expect(screen.queryByText(REFUSAL)).not.toBeInTheDocument();
+      },
+    );
+
+    it('keeps the same link typed again once the one sent is taken', async () => {
+      const { field, answer } = await sendWhole(A);
+
+      await userEvent.type(field, ` ${A}`);
+      answer.settle('take');
+
+      await vi.waitFor(() => {
+        expect(field).toHaveValue(A);
+      });
+    });
+
+    it('keeps a link typed straight after the space the text sent ended with', async () => {
+      const { field, answer } = await sendWhole(`${A} `);
+
+      await userEvent.type(field, B);
+      answer.settle('take');
+
+      await vi.waitFor(() => {
+        expect(field).toHaveValue(B);
+      });
+    });
+
+    it('keeps a link typed straight after the space the links refused ended with', async () => {
+      const { field, answer, links } = await sendInPart(' ');
+
+      await userEvent.type(field, 'https://example.com/new.zip');
+      answer.settle('take');
+
+      await vi.waitFor(() => {
+        expect(field).toHaveValue(`${String(links.at(-1))} https://example.com/new.zip`);
+      });
+      expect(field).not.toHaveAttribute('aria-invalid', 'true');
+    });
+
+    it('keeps text glued after a link it leaves whole', async () => {
+      const { field, answer } = await sendWhole(A);
+
+      await userEvent.type(field, `, ${B}`);
+      answer.settle('take');
+
+      await vi.waitFor(() => {
+        expect(field).toHaveValue(`, ${B}`);
+      });
+    });
   });
 
   it('sends nothing from the field when Enter, held to dismiss the last notice, lands on it', async () => {
