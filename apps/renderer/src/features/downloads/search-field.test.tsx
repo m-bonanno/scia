@@ -109,7 +109,6 @@ describe('SearchField (#489)', () => {
     render(<Field initial="cat" />);
     screen.getByRole('button', { name: 'Elsewhere' }).focus();
     await userEvent.tab({ shift: true });
-    await userEvent.tab({ shift: true });
     expect(searchbox()).toHaveFocus();
     await userEvent.keyboard('{Escape}');
     expect(searchbox()).toHaveValue('');
