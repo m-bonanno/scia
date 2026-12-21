@@ -415,7 +415,8 @@ async function boot(): Promise<void> {
   }
 
   // The window's own colours are the theme's, which the engine keeps: asked before the page
-  // loads, and whenever the page says the theme changed. An engine that does not say leaves
+  // loads, whenever the page says the theme changed, and once the page has learned the settings
+  // after reaching the engine. An engine that does not say leaves
   // the window as it is. Main keeps what it said, for the window of the next start.
   // An answer that comes back after a later ask — a restart, a change in Settings — is dropped.
   const askTheme = lastAsked(() => themeOfEngine(engine(), ENGINE_ANSWER_LIMIT_MS));

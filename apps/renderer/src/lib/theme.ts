@@ -8,8 +8,12 @@ export function wearTheme(theme: Theme): void {
   const page = document.documentElement;
   if (page.dataset.theme === theme) return;
   page.dataset.theme = theme;
-  // The window's own colours follow. A shell that fails to follow changes nothing here: the page
-  // wears the theme all the same, and main logs why the window does not.
+  tellMainTheTheme();
+}
+
+// The window's own colours follow. A shell that fails to follow changes nothing here: the page
+// wears the theme all the same, and main logs why the window does not.
+export function tellMainTheTheme(): void {
   bridge()
     ?.themeChanged()
     .catch(() => undefined);

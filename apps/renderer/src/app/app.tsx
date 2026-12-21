@@ -41,6 +41,7 @@ import { useStatus } from '@/features/downloads/use-status.ts';
 import { Notices } from '@/features/notices/notices.tsx';
 import { useNotices } from '@/features/notices/use-notices.ts';
 import { SettingsDialog, type SettingsLayer } from '@/features/settings/settings-dialog.tsx';
+import { useLearnedSettings } from '@/features/settings/use-learned-settings.ts';
 import { UpdateOffer } from '@/features/update/update-offer.tsx';
 import { api, ApiError } from '@/lib/api.ts';
 import { bridge } from '@/lib/bridge.ts';
@@ -56,7 +57,7 @@ import {
   pastedNotTakenMessage,
   updateNotInstalledNotice,
 } from '@/lib/messages.ts';
-import { wearTheme } from '@/lib/theme.ts';
+import { tellMainTheTheme, wearTheme } from '@/lib/theme.ts';
 import { TitleBar } from './title-bar.tsx';
 
 const PANEL_ID = 'account-magnets';
@@ -107,7 +108,6 @@ export function App(): ReactNode {
   const scroller = useRef<HTMLDivElement>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsLayer, setSettingsLayer] = useState<SettingsLayer | null>(null);
-  const [speedLimit, setSpeedLimit] = useState<number | null>(null);
   // Whether AllDebrid is connected, from the last ask: it offers the panel of its magnets, and the
   // field names magnets.
   const [connected, setConnected] = useState(false);
@@ -157,14 +157,22 @@ export function App(): ReactNode {
     return shell.onUpdateChanged(askOffer);
   }, [askOffer]);
 
+  // Main asks the engine the window's theme itself, and an ask that failed left the window in the
+  // theme it started in: once the page learned the settings after reaching the engine, it tells
+  // main, also for the theme it already wears (#59).
+  const themeUntold = useRef(false);
   const keepSettings = useCallback(
-    (settings: Settings) => {
+    (kept: Settings) => {
       askOffer();
-      setSpeedLimit(settings.speedLimitBytesPerSecond);
-      wearTheme(settings.theme);
+      wearTheme(kept.theme);
+      if (themeUntold.current) {
+        themeUntold.current = false;
+        tellMainTheTheme();
+      }
     },
     [askOffer],
   );
+  const { settings, learn } = useLearnedSettings(keepSettings);
 
   // Learned when the engine is reached, whenever Settings closes, where a service is connected or
   // let go, and when the engine's events say the services changed; an answer to an ask that is no
@@ -191,23 +199,15 @@ export function App(): ReactNode {
   }, []);
 
   // The limit the title bar names and the theme the page wears are the engine's: read when the
-  // engine is reached, and again whenever it comes back. A read that fails all the same is not
-  // reported here: the limit still holds, and Settings, which reports its own read, tells this
-  // page what it learns.
+  // engine is reached, and again whenever it comes back, in one series with Settings' reads and
+  // changes. A read that fails is not reported here: the limit still holds, and Settings, which
+  // reports its own read, learns through the same series.
   const reached = live.connection === Connection.Live;
   useEffect(() => {
-    if (!reached) return undefined;
-    let current = true;
-    api
-      .settings()
-      .then((settings) => {
-        if (current) keepSettings(settings);
-      })
-      .catch(() => undefined);
-    return () => {
-      current = false;
-    };
-  }, [reached, keepSettings]);
+    if (!reached) return;
+    themeUntold.current = true;
+    learn(api.settings()).catch(() => undefined);
+  }, [reached, learn]);
 
   // Asked again when the engine says its services changed: a code confirmed once Settings closed
   // connects one with nobody in Settings (#146).
@@ -536,7 +536,7 @@ export function App(): ReactNode {
     >
       <TitleBar
         bytesPerSecond={bytesPerSecond}
-        speedLimitBytesPerSecond={speedLimit}
+        speedLimitBytesPerSecond={settings?.speedLimitBytesPerSecond ?? null}
         onOpenSettings={() => {
           setSettingsOpen(true);
         }}
@@ -715,7 +715,8 @@ export function App(): ReactNode {
         }}
         onError={report}
         tell={tell}
-        onSettings={keepSettings}
+        settings={settings}
+        learn={learn}
         noticesHeight={noticesHeight}
       />
       {/* Over Settings while it is open: a modal dialog leaves the rest of the page out of reach.
