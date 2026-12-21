@@ -84,9 +84,9 @@ const SETTING_CHANGED: Readonly<Record<keyof SettingsPatch, string>> = {
 };
 
 // Refused, out of its range, not answered: what is true of every cause the page can tell is that
-// the change was not kept, and the control shows what the page last learned of the engine. A
-// change kept whose answer was lost is told so too, until a failure is read again (#321). A window
-// the engine does not recognize has a remedy of its own.
+// the change was not kept. The settings are read again after the failure, so the control shows
+// what the engine keeps, and this is said unless the value read again is the one asked for (#59,
+// #321). A window the engine does not recognize has a remedy of its own.
 export function settingNotChangedMessage(setting: keyof SettingsPatch, error: unknown): string {
   if (error instanceof ApiError && error.code === ApiErrorCode.Unauthorized) {
     return errorMessage(error);

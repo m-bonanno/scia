@@ -290,3 +290,9 @@ The roadmap gave these without a date; the issue holds it.
 ## 14 December 2026
 
 - #497, a decision of the owner, taken in chat on 14 December 2026: the owner asked Claude to choose what is better for the length of the CLAUDE.md files, and then to start with the engine. Claude chose: the rationale of a long CLAUDE.md moves verbatim to `docs/development/`, and the file keeps its rules in short form, each with its ADR or issue. The engine goes first (#498); the desktop shell and the renderer are tracked in #499 and #500.
+
+## 21 December 2026
+
+- #59, point 2 (a "last ask paints" piece in `apps/desktop/src/engine/`): "Done by #262" — `lastAsked` already orders main's asks of the theme.
+- #59, point 3 (the page tells main the theme once it has learned the settings): "Build it".
+- A failed change of a setting (#59, #321's fourth point): "Notice unless it landed" — the settings are read again, and the notice is said unless the value read again is the one asked for.

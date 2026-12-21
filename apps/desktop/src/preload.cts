@@ -26,7 +26,8 @@ contextBridge.exposeInMainWorld(
     // The page asks and names nothing: main shows the system's folder dialog.
     chooseDownloadFolder: () =>
       ipcRenderer.invoke(BridgeChannel.ChooseDownloadFolder) as Promise<unknown>,
-    // The page says that the theme changed, not which: main asks the engine.
+    // The page says that the theme changed, not which, and once it has learned the settings after
+    // reaching the engine: main asks the engine.
     themeChanged: () => ipcRenderer.invoke(BridgeChannel.ThemeChanged) as Promise<unknown>,
     // The version of an update a quit would install and the one a quit before could not install,
     // each or null (`UpdateState`); main decides.

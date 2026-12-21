@@ -6,6 +6,7 @@ import {
   type Group,
   type IntegrationId,
   type Magnet,
+  type Settings,
 } from '@scia/contracts';
 import { DownloadFailure, DownloadStatus } from '@scia/core';
 import { act, createEvent, fireEvent, render, screen, within } from '@testing-library/react';
@@ -1477,6 +1478,182 @@ describe('App', () => {
     await userEvent.selectOptions(limit, 'none');
     await vi.waitFor(() => {
       expect(screen.queryByText(/limit\s/)).not.toBeInTheDocument();
+    });
+  });
+  describe('one series of asks of the settings, the page and Settings together (#59)', () => {
+    function heldRead() {
+      let answer: (value: Settings) => void = () => undefined;
+      let fail: (error: unknown) => void = () => undefined;
+      const read = new Promise<Settings>((resolve, reject) => {
+        answer = resolve;
+        fail = reject;
+      });
+      return { read, answer, fail };
+    }
+
+    function comeBack(rerender: (ui: React.ReactNode) => void) {
+      live.connection = 'offline';
+      rerender(<App />);
+      live.connection = 'live';
+      rerender(<App />);
+    }
+
+    it('keeps what Settings changed over the page read asked before it and answered after it', async () => {
+      live.downloads = [aDownload({ bytesPerSecond: MIB })];
+      const late = heldRead();
+      vi.spyOn(api, 'settings').mockReturnValueOnce(late.read).mockResolvedValue(settings);
+      vi.spyOn(api, 'updateSettings')
+        .mockResolvedValueOnce({ ...settings, theme: 'space' })
+        .mockResolvedValueOnce({ ...settings, theme: 'space', speedLimitBytesPerSecond: 5 * MIB });
+      render(<App />);
+      await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      await userEvent.selectOptions(
+        await screen.findByRole('combobox', { name: 'Theme' }),
+        'Space',
+      );
+      await userEvent.selectOptions(
+        screen.getByRole('combobox', { name: 'Speed limit' }),
+        String(5 * MIB),
+      );
+      expect(await screen.findByText(/limit\s5\.0\sMB\/s/)).toBeInTheDocument();
+
+      await act(async () => {
+        late.answer({ ...settings, theme: 'brick', speedLimitBytesPerSecond: MIB });
+        await late.read.catch(() => undefined);
+      });
+
+      expect(document.documentElement.dataset.theme).toBe('space');
+      expect(screen.getByText(/limit\s5\.0\sMB\/s/)).toBeInTheDocument();
+    });
+
+    it('keeps the answer of Settings’ opening read when a later page read fails', async () => {
+      const opening = heldRead();
+      vi.spyOn(api, 'settings')
+        .mockResolvedValueOnce(settings)
+        .mockReturnValueOnce(opening.read)
+        .mockRejectedValueOnce(new Error('not this time'));
+      const { rerender } = render(<App />);
+      await vi.waitFor(() => {
+        expect(document.documentElement.dataset.theme).toBe('black-tie');
+      });
+      await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      comeBack(rerender);
+
+      await act(async () => {
+        opening.answer({ ...settings, theme: 'brick' });
+        await opening.read.catch(() => undefined);
+      });
+
+      await vi.waitFor(() => {
+        expect(screen.getByRole('combobox', { name: 'Theme' })).toHaveValue('brick');
+      });
+    });
+
+    it('keeps a change made in Settings when a later page read fails', async () => {
+      vi.spyOn(api, 'settings')
+        .mockResolvedValueOnce(settings)
+        .mockResolvedValueOnce(settings)
+        .mockRejectedValueOnce(new Error('not this time'));
+      vi.spyOn(api, 'updateSettings').mockResolvedValue({ ...settings, theme: 'space' });
+      const { rerender } = render(<App />);
+      await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      const theme = await screen.findByRole('combobox', { name: 'Theme' });
+      await userEvent.selectOptions(theme, 'Space');
+      await vi.waitFor(() => {
+        expect(document.documentElement.dataset.theme).toBe('space');
+      });
+
+      comeBack(rerender);
+      await vi.waitFor(() => {
+        expect(api.settings).toHaveBeenCalledTimes(3);
+      });
+
+      expect(theme).toHaveValue('space');
+    });
+
+    it('shows in Settings, while it is open, what the page read when the engine came back', async () => {
+      vi.spyOn(api, 'settings')
+        .mockResolvedValueOnce(settings)
+        .mockResolvedValueOnce(settings)
+        .mockResolvedValueOnce({ ...settings, theme: 'brick' });
+      const { rerender } = render(<App />);
+      await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      const theme = await screen.findByRole('combobox', { name: 'Theme' });
+      await vi.waitFor(() => {
+        expect(api.settings).toHaveBeenCalledTimes(2);
+      });
+
+      comeBack(rerender);
+
+      await vi.waitFor(() => {
+        expect(theme).toHaveValue('brick');
+      });
+    });
+
+    function aShell() {
+      const themeChanged = vi.fn(async () => undefined);
+      window.scia = {
+        apiToken: 'token',
+        version: '1.0.0',
+        platform: 'win32',
+        revealDownload: vi.fn(async () => undefined),
+        openDownload: vi.fn(async () => undefined),
+        openGroupFolder: vi.fn(async () => undefined),
+        chooseDownloadFolder: vi.fn(async () => 'kept'),
+        themeChanged,
+        updateOffered: vi.fn(async () => null),
+        onUpdateChanged: vi.fn(() => () => undefined),
+        restartToUpdate: vi.fn(async () => 'nothing'),
+        showUpdateFile: vi.fn(async (): Promise<unknown> => false),
+        openCodePage: vi.fn(async () => undefined),
+        openSupportPage: vi.fn(async () => undefined),
+      };
+      return themeChanged;
+    }
+
+    it('tells main once it learned the settings after reaching the engine, also for the theme the page wears', async () => {
+      const themeChanged = aShell();
+      document.documentElement.dataset.theme = 'black-tie';
+      const { rerender } = render(<App />);
+
+      await vi.waitFor(() => {
+        expect(themeChanged).toHaveBeenCalledOnce();
+      });
+
+      comeBack(rerender);
+
+      await vi.waitFor(() => {
+        expect(themeChanged).toHaveBeenCalledTimes(2);
+      });
+    });
+
+    it('tells main once when the theme it learned differs from the one the page wears', async () => {
+      const themeChanged = aShell();
+      document.documentElement.dataset.theme = 'brick';
+      render(<App />);
+
+      await vi.waitFor(() => {
+        expect(document.documentElement.dataset.theme).toBe('black-tie');
+      });
+
+      expect(themeChanged).toHaveBeenCalledOnce();
+    });
+
+    it('tells main nothing more for a change of another setting kept after that', async () => {
+      const themeChanged = aShell();
+      document.documentElement.dataset.theme = 'black-tie';
+      vi.spyOn(api, 'updateSettings').mockResolvedValue({ ...settings, maxConcurrentDownloads: 4 });
+      render(<App />);
+      await vi.waitFor(() => {
+        expect(themeChanged).toHaveBeenCalledOnce();
+      });
+
+      await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      const group = await screen.findByRole('group', { name: 'Simultaneous downloads' });
+      await userEvent.click(within(group).getByRole('button', { name: 'Increase' }));
+      expect(await within(group).findByText('4')).toBeInTheDocument();
+
+      expect(themeChanged).toHaveBeenCalledOnce();
     });
   });
   describe('magnets', () => {
