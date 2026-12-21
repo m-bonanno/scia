@@ -10,6 +10,7 @@ describe('fieldAfterAdd', () => {
     expect(fieldAfterAdd(A, A, '')).toBe('');
     expect(fieldAfterAdd(`${A} ${B}`, `${A} ${B}`, B)).toBe(B);
     expect(fieldAfterAdd(A, A, A)).toBe(A);
+    expect(fieldAfterAdd(`${B} ${A} `, `${B} ${A} `, A)).toBe(A);
   });
 
   it('keeps what was typed after a full take, without its leading space', () => {
