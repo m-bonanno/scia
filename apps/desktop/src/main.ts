@@ -63,6 +63,7 @@ import { RelaunchBy, relaunchOf } from './engine/relaunch.ts';
 import { keepNotInstalled, oneWriteAtATime, readNotInstalled } from './engine/update-record.ts';
 import { updaterKind } from './engine/updater-kind.ts';
 import { Updates, updatesApply } from './engine/updates.ts';
+import { opensUnlessQuitting } from './engine/window-opener.ts';
 import { themeOfEngine } from './engine/window-theme.ts';
 import { JsonFile } from './json-file.ts';
 import { KeyFolder, systemCipher } from './key-store.ts';
@@ -223,12 +224,13 @@ async function boot(): Promise<void> {
     },
   });
   log.info('window_starting', { theme: startingTheme, visible: window.isVisible() });
+  const openWindow = opensUnlessQuitting(isQuitting, () => {
+    window.focus();
+  });
 
   const tray = createSystemTray({
     iconPath: join(__dirname, 'assets', 'tray.png'),
-    onOpen: () => {
-      window.focus();
-    },
+    onOpen: openWindow,
     onQuit: quitAsAsked,
     tooltip: async () => trayTooltip(await activity().catch(() => undefined)),
     log,
@@ -259,12 +261,6 @@ async function boot(): Promise<void> {
         throw error;
       }),
   });
-  // What a click on any of Scia's notifications does. Not while quitting: the window would
-  // show, then vanish with the process.
-  const openFromNotice = () => {
-    if (!isQuitting()) window.focus();
-  };
-
   // Kept while it is on screen: a notification nobody holds is collected, and its click is lost.
   let notice: Notification | undefined;
   // Every one of them, not the last: an earlier notification is still on screen, or in the
@@ -288,7 +284,7 @@ async function boot(): Promise<void> {
     shown.on('click', () => {
       log.info(`${name}_notice_clicked`, {});
       heldNotices.release(shown);
-      openFromNotice();
+      openWindow();
     });
     shown.on('show', () => {
       log.info(`${name}_notice_shown`, {});
@@ -409,7 +405,7 @@ async function boot(): Promise<void> {
         title: HIDDEN_TO_TRAY_NOTICE.title,
         body: HIDDEN_TO_TRAY_NOTICE.body,
       });
-      notice.on('click', openFromNotice);
+      notice.on('click', openWindow);
       notice.show();
     }
   }
@@ -590,8 +586,7 @@ async function boot(): Promise<void> {
   // Starting Scia again brings the window back, also while it starts, when the window says so.
   app.on('second-instance', () => {
     log.info('second_instance');
-    // Not while quitting: the window would show, then vanish with the process.
-    if (!isQuitting()) window.focus();
+    openWindow();
   });
 
   window.answer(BridgeChannel.RevealDownload, async (id) => {
@@ -617,6 +612,7 @@ async function boot(): Promise<void> {
         (current) => window.pickFolder(current),
         engine(),
         ENGINE_ANSWER_LIMIT_MS,
+        isQuitting,
       ),
     ),
   );
