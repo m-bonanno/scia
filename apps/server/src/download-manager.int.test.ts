@@ -2417,8 +2417,30 @@ describe('DownloadManager', () => {
           { id: 'one', path: first },
           { id: 'two', path: second },
         ],
-        folders: [courseFolder()],
+        folders: [{ path: courseFolder(), subfolders: [] }],
       });
+    });
+
+    it("names the subfolders Scia made for a group's files, nested ones included", async () => {
+      const part = join(courseFolder(), 'part');
+      await mkdir(join(part, 'deep'), { recursive: true });
+      await writeFile(join(part, 'deep', 'one.bin'), body);
+      const downloads = await openWithGroup(
+        [
+          {
+            id: 'one',
+            fileName: 'one.bin',
+            status: DownloadStatus.Completed,
+            directory: join(part, 'deep'),
+          },
+        ],
+        {},
+        [{ id: 'course', name: 'Course', directory: courseFolder() }],
+      );
+
+      expect((await downloads.trashPlan(['one'])).folders).toEqual([
+        { path: courseFolder(), subfolders: [join(part, 'deep'), part] },
+      ]);
     });
 
     it('offers no group folder while a row that stays on the list lies in it', async () => {

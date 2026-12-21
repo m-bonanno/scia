@@ -415,7 +415,10 @@ describe('the engine API', () => {
 
   // Main opens a group's folder by its id: the page never sends a path (#214).
   describe('the trash of downloads (#491)', () => {
-    const plan = { files: [{ id: 'a', path: '/downloads/a.bin' }], folders: ['/downloads/Course'] };
+    const plan = {
+      files: [{ id: 'a', path: '/downloads/a.bin' }],
+      folders: [{ path: '/downloads/Course', subfolders: [] }],
+    };
 
     it('is for the app alone, refuses a body that is not a list of ids, and answers the plan', async () => {
       const trashPlan = vi.spyOn(manager, 'trashPlan').mockResolvedValue(plan);

@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -86,19 +86,58 @@ describe('trashDownloads', () => {
     expect(await readdir(root)).toEqual(['fake-system-trash', 'held.mkv']);
   });
 
-  it('sends a group folder only when it holds nothing but empty folders, and keeps one with a file in it', async () => {
+  it('sends a group folder that holds only the empty subfolders Scia made for its downloads', async () => {
     const folder = join(root, 'Course');
-    await mkdir(join(folder, 'part', 'empty'), { recursive: true });
-    const { engine } = engineWith({ files: [], folders: [folder] });
+    const made = join(folder, 'part');
+    await mkdir(join(made, 'empty'), { recursive: true });
+    const { engine } = engineWith({
+      files: [],
+      folders: [{ path: folder, subfolders: [made, join(made, 'empty')] }],
+    });
     await trashDownloads(['g'], engine, 1000, sendToTrash);
     expect(await readdir(trashFolder)).toEqual([expect.stringContaining('Course')]);
+  });
 
-    const kept = join(root, 'Other');
-    await mkdir(kept);
-    await writeFile(join(kept, 'someone-elses.bin'), 'mine');
-    const other = engineWith({ files: [], folders: [kept] });
-    await trashDownloads(['g'], other.engine, 1000, sendToTrash);
-    expect(await readdir(kept)).toEqual(['someone-elses.bin']);
+  it('keeps a group folder that holds an empty subfolder a person made', async () => {
+    const folder = join(root, 'Course');
+    await mkdir(join(folder, 'mine'), { recursive: true });
+    const made = join(folder, 'part');
+    await mkdir(made);
+    const { engine } = engineWith({ files: [], folders: [{ path: folder, subfolders: [made] }] });
+    await trashDownloads(['g'], engine, 1000, sendToTrash);
+    expect(await readdir(folder)).toEqual(['mine', 'part']);
+    expect(await readdir(trashFolder)).toEqual([]);
+  });
+
+  it('keeps a group folder that holds a file, Scia subfolder or not', async () => {
+    const folder = join(root, 'Other');
+    const made = join(folder, 'part');
+    await mkdir(made, { recursive: true });
+    await writeFile(join(made, 'someone-elses.bin'), 'mine');
+    const { engine } = engineWith({ files: [], folders: [{ path: folder, subfolders: [made] }] });
+    await trashDownloads(['g'], engine, 1000, sendToTrash);
+    expect(await readdir(made)).toEqual(['someone-elses.bin']);
+  });
+
+  it('answers the rows it can when a folder cannot be read after a file left', async () => {
+    const path = join(root, 'film.mkv');
+    await writeFile(path, 'film');
+    const folder = join(root, 'Locked');
+    await mkdir(folder);
+    await chmod(folder, 0o000);
+    try {
+      const { engine, fetch } = engineWith(
+        { files: [{ id: 'a', path }], folders: [{ path: folder, subfolders: [] }] },
+        { count: 1, unfinished: 0 },
+      );
+      expect(await trashDownloads(['a'], engine, 1000, sendToTrash)).toEqual({
+        removed: 1,
+        refused: 0,
+      });
+      expect(removalsOf(fetch)).toEqual([{ ids: ['a'] }]);
+    } finally {
+      await chmod(folder, 0o755);
+    }
   });
 
   it('never sends what is not an id, nor asks the engine', async () => {

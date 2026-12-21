@@ -17,6 +17,7 @@ const mixed: BarActions = {
   remove: { downloads: ['r', 'a', 'b', 'c'], magnets: ['m'], bundles: [] },
   unfinished: 3,
   trash: ['r'],
+  trashing: ['r'],
 };
 
 function handlers() {
@@ -219,6 +220,16 @@ describe('SelectionBar', () => {
     await userEvent.click(trash);
 
     expect(on.onTrash).toHaveBeenCalledExactlyOnceWith(['r']);
+  });
+
+  it('sends every selected download to the trash, the unfinished ones with the finished', async () => {
+    const on = handlers();
+    render(<SelectionBar actions={{ ...mixed, trashing: ['r', 'q'] }} {...on} />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Move to trash 1 of 5' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Move 1 to trash' }));
+
+    expect(on.onTrash).toHaveBeenCalledExactlyOnceWith(['r', 'q']);
   });
 
   it('draws no trash while no selected download is finished', () => {

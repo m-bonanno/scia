@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
 import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { isAbsolute, join, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import {
   type AccountMagnet,
@@ -390,6 +390,21 @@ function partPathOf(record: DownloadRecord): string {
 // Whether a download's folder is the folder or inside it.
 function isWithin(directory: string, folder: string): boolean {
   return directory === folder || directory.startsWith(folder + sep);
+}
+
+// The folders between a group's folder and the downloads' own: Scia made them for the files.
+function subfoldersOf(folder: string, records: readonly DownloadRecord[]): string[] {
+  const found = new Set<string>();
+  for (const record of records) {
+    for (
+      let directory = record.directory;
+      directory !== folder && isWithin(directory, folder);
+      directory = dirname(directory)
+    ) {
+      found.add(directory);
+    }
+  }
+  return [...found];
 }
 
 // The queue, the names, the state on disk. What a single download does on the network and the
@@ -999,12 +1014,21 @@ export class DownloadManager {
           .map((group) => group.directory)
           .filter((directory) =>
             remaining.every((record) => !isWithin(record.directory, directory)),
-          );
+          )
+          .map((directory) => ({
+            path: directory,
+            subfolders: subfoldersOf(
+              directory,
+              listed.filter((record) => isWithin(record.directory, directory)),
+            ),
+          }));
         return {
           files: finished
             .filter((record) => this.#records.includes(record))
             .map((record) => ({ id: record.id, path: join(record.directory, record.fileName) })),
-          folders: [...new Set(folders)],
+          folders: folders.filter(
+            (folder, index) => folders.findIndex((other) => other.path === folder.path) === index,
+          ),
         };
       }),
     );

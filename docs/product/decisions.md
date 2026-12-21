@@ -226,6 +226,9 @@ The owner's decisions on what Scia does and when, by date, each with its issue. 
 
 ## 1 December 2026
 
+- #491, asked on 8 December 2026 and recorded on the day it lands (#491 changes the decision on #214 below, for the trash action only; Remove keeps the files as before):
+  - "Anche elimina da disco come action?" (asked of the owner, "Also delete from the disk as an action?"): "Sì, nel cestino (Consigliato)" — yes, to the system's trash, where it can be recovered; nothing is deleted for good;
+  - whether `v1.0.0` waits for it: "Fuori dal gate (Consigliato)" — it does not.
 - #434, what a software centre shows for the `.deb`, asked by the session working on it:
   - the developer it names: "Matteo Bonanno (Consigliato)", over "Scia". The packages' `author`, `maintainer` and `copyright` say the same, so on Windows the installer's publisher and the exe's company become "Matteo Bonanno" too;
   - the name and the icon, which COSMIC's page for a `.deb` builds from the package name: "Issue a parte". #434 closes with the summary, the description, the section and the metainfo, and #436 carries the name and the icon in a software centre.
@@ -293,9 +296,6 @@ The roadmap gave these without a date; the issue holds it.
 
 ## 21 December 2026
 
-- #491, move a download's files to the trash along with its row, asked on 8 December 2026 and recorded here on the day it lands. It changes the decision of 1 December on #214 ("deleting files from the disk: no"), for the trash action only; Remove keeps the files as before:
-  - "Anche elimina da disco come action?" (asked of the owner, "Also delete from the disk as an action?"): "Sì, nel cestino (Consigliato)" — yes, to the system's trash, where it can be recovered; nothing is deleted for good;
-  - whether `v1.0.0` waits for it: "Fuori dal gate (Consigliato)" — it does not.
 - #59, point 2 (a "last ask paints" piece in `apps/desktop/src/engine/`): "Done by #262" — `lastAsked` already orders main's asks of the theme.
 - #59, point 3 (the page tells main the theme once it has learned the settings): "Build it".
 - A failed change of a setting (#59, #321's fourth point): "Notice unless it landed" — the settings are read again, and the notice is said unless the value read again is the one asked for.

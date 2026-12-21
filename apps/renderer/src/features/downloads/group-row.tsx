@@ -238,9 +238,13 @@ export function GroupRow({
               {trash !== undefined && finished.length > 0 && (
                 <ConfirmButton
                   label="Move to trash"
-                  confirmLabel={`Move ${formatCount(finished.length)} to trash`}
+                  confirmLabel={
+                    unfinished > 0
+                      ? `Move ${formatCount(finished.length)} to trash and delete ${formatCount(unfinished)} unfinished`
+                      : `Move ${formatCount(finished.length)} to trash`
+                  }
                   onConfirm={() => {
-                    trash(finished);
+                    trash(files.map((file) => file.id));
                   }}
                 >
                   <Trash2 size={16} aria-hidden="true" />

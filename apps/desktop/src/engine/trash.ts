@@ -26,11 +26,12 @@ async function ask<T>(
   return answer.parse(await response.json().then((json) => (json as { data: unknown }).data));
 }
 
-// A folder holding nothing but folders: a file, a link or anything else in it keeps it.
-async function holdsOnlyFolders(path: string): Promise<boolean> {
+// Only the empty subfolders Scia made for its downloads: a file, or a folder a person made, keeps it.
+async function holdsOnlyScia(path: string, subfolders: ReadonlySet<string>): Promise<boolean> {
   for (const entry of await readdir(path, { withFileTypes: true })) {
-    if (!entry.isDirectory()) return false;
-    if (!(await holdsOnlyFolders(join(path, entry.name)))) return false;
+    const entryPath = join(path, entry.name);
+    if (!entry.isDirectory() || !subfolders.has(entryPath)) return false;
+    if (!(await holdsOnlyScia(entryPath, subfolders))) return false;
   }
   return true;
 }
@@ -53,21 +54,26 @@ export async function trashDownloads(
   }
   const plan = await ask(engine, limitMs, '/downloads/trash', { ids }, trashPlanSchema);
 
+  // Each item answers for itself: a file that cannot be checked or sent keeps its row, and what
+  // already left the disk still leaves the list.
   const refused = new Set<string>();
   for (const file of plan.files) {
-    if (!(await isFile(file.path))) continue;
     try {
-      await trash(file.path);
+      if (await isFile(file.path)) await trash(file.path);
     } catch {
       refused.add(file.id);
     }
   }
   for (const folder of plan.folders) {
-    if (!(await isFolder(folder)) || !(await holdsOnlyFolders(folder))) continue;
     try {
-      await trash(folder);
+      if (
+        (await isFolder(folder.path)) &&
+        (await holdsOnlyScia(folder.path, new Set(folder.subfolders)))
+      ) {
+        await trash(folder.path);
+      }
     } catch {
-      // A folder the trash refuses stays as it is: nothing on the list is in it.
+      // A folder that cannot be read or sent stays as it is: nothing on the list is in it.
     }
   }
 
