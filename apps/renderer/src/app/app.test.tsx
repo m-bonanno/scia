@@ -3859,6 +3859,10 @@ describe('a search and a kind over the list (#489)', () => {
       await userEvent.tab();
       expect(stop).toHaveFocus();
     }
+    await userEvent.tab();
+    expect(document.activeElement).toBe(
+      screen.getAllByRole('row').find((row) => row.dataset.row === keysOf()[0]),
+    );
   });
 
   it('lands one Tab from the search field in the narrowed list', async () => {
