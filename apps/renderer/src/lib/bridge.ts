@@ -12,8 +12,8 @@ export interface SciaBridge {
   openGroupFolder(id: string): Promise<unknown>;
   // Main shows the system's folder dialog and tells the engine: the page sends no path.
   chooseDownloadFolder(): Promise<unknown>;
-  // The window's own colours are main's: the page says that the theme changed, and main asks
-  // the engine which it is.
+  // The window's own colours are main's: the page says that the theme changed, and once it has
+  // learned the settings after reaching the engine, and main asks the engine which it is.
   themeChanged(): Promise<unknown>;
   // The version of an update the next quit would install, and the one a quit before could not
   // install, each or null (`UpdateState`, @scia/contracts/bridge): main decides, and says when
@@ -29,6 +29,9 @@ export interface SciaBridge {
   // Main asks the engine for the page where the code it gave is confirmed, and opens it in the
   // person's browser: the page names the service, never an address.
   openCodePage(id: string): Promise<unknown>;
+  // Main asks the engine which finished files of these downloads go to the system's trash, sends
+  // them there, and removes the rows whose file left: the page names downloads by id, never a path.
+  trashDownloads(ids: readonly string[]): Promise<unknown>;
   // Main opens Scia's support page, at its fixed address, in the person's browser: the page
   // names nothing.
   openSupportPage(): Promise<unknown>;

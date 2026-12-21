@@ -12,6 +12,8 @@ export interface ShownRow {
   readonly parent: string | null;
   readonly expanded: boolean;
   readonly items: readonly string[];
+  // False for a group a search or a kind narrowed to some of its files (#489).
+  readonly whole: boolean;
 }
 
 export type SelectedState = 'all' | 'some' | 'none';
@@ -28,7 +30,15 @@ interface Shown {
 
 const ownRow = (kind: RowKind, id: string, parent: string | null = null): ShownRow => {
   const key = rowKeyOf(kind, id);
-  return { key, kind, level: parent === null ? 1 : 2, parent, expanded: false, items: [key] };
+  return {
+    key,
+    kind,
+    level: parent === null ? 1 : 2,
+    parent,
+    expanded: false,
+    items: [key],
+    whole: true,
+  };
 };
 
 // What waits on the service or on a choice is not finished: shown above the downloads, newest
@@ -48,11 +58,12 @@ export function shownRows({ bundles, magnets, entries, expanded, filter }: Shown
         level: 1,
         parent: null,
         expanded: open,
-        items: entry.files.map((file) => rowKeyOf('download', file.id)),
+        items: entry.shown.map((file) => rowKeyOf('download', file.id)),
+        whole: entry.shown.length === entry.files.length,
       };
       return [
         groupRow,
-        ...(open ? entry.files.map((file) => ownRow('download', file.id, key)) : []),
+        ...(open ? entry.shown.map((file) => ownRow('download', file.id, key)) : []),
       ];
     }),
   ];

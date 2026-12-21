@@ -63,6 +63,19 @@ interface Segment {
 describe('the real app, from start to quit', () => {
   const run = useRun();
 
+  it.runIf(process.platform === 'win32')(
+    "gives Windows an id of its own, not the installed app's, since it is not packaged (#199)",
+    async () => {
+      const profile = await run.profile();
+      const scia = await run.launch(profile);
+
+      await scia.page.getByRole('banner').waitFor();
+      await until(async () => (await profile.log()).includes('app_id'));
+
+      expect(await profile.log()).toContain("app_id { id: 'app.scia.desktop.dev' }");
+    },
+  );
+
   it('quits when its window is closed with nothing to download', async () => {
     const profile = await run.profile();
     const scia = await run.launch(profile);

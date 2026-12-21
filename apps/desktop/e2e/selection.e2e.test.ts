@@ -217,7 +217,13 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
       photos,
       notes,
     ]);
-    expect(await labelsOf(page)).toEqual(['Pause 2 of 4', 'Retry 1 of 4', 'Remove', 'Select none']);
+    expect(await labelsOf(page)).toEqual([
+      'Pause 2 of 4',
+      'Retry 1 of 4',
+      'Move to trash 1 of 4',
+      'Remove',
+      'Select none',
+    ]);
 
     // Its host still answers 404: the row fails again at once, and its host was asked again.
     const askedBefore = gone.asked.length;
@@ -625,6 +631,7 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
       expect(await labelsOf(page)).toEqual([
         'Pause 2 of 4',
         'Resume 1 of 4',
+        'Move to trash 1 of 4',
         'Remove',
         'Select none',
       ]);

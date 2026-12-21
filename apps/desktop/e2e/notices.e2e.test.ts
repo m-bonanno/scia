@@ -140,7 +140,8 @@ describe('the real app says what went wrong in a notice', () => {
     await page
       .getByRole('textbox', { name: 'Links to download' })
       .fill('https://example.com/a.zip');
-    const download = page.getByRole('button', { name: 'Download' });
+    // Exact: the search folded into its icon is "Search downloads", which a substring also names.
+    const download = page.getByRole('button', { name: 'Download', exact: true });
     for (let told = 1; told < refusals.length; told += 1) {
       await download.click();
       await until(async () => (await notices.count()) === told);

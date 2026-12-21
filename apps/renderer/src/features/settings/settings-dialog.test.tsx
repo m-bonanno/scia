@@ -1,9 +1,11 @@
-import { settingsPatchSchema } from '@scia/contracts';
+import { type Settings, settingsPatchSchema } from '@scia/contracts';
+import type { ComponentProps } from 'react';
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '@/lib/api.ts';
 import { SettingsDialog } from './settings-dialog.tsx';
+import { useLearnedSettings } from './use-learned-settings.ts';
 
 const settings = {
   maxConcurrentDownloads: 3,
@@ -17,6 +19,17 @@ const settings = {
 const MIB = 1024 * 1024;
 
 const ignore = () => undefined;
+
+// Settings as the page holds it: the settings learned and the series of asks are the page's.
+function Dialog({
+  onSettings = ignore,
+  ...props
+}: Omit<ComponentProps<typeof SettingsDialog>, 'settings' | 'learn'> & {
+  readonly onSettings?: (learned: Settings) => void;
+}) {
+  const learned = useLearnedSettings(onSettings);
+  return <SettingsDialog {...props} settings={learned.settings} learn={learned.learn} />;
+}
 
 describe('SettingsDialog', () => {
   beforeAll(() => {
@@ -48,6 +61,7 @@ describe('SettingsDialog', () => {
       revealDownload: vi.fn(async () => undefined),
       openDownload: vi.fn(async () => undefined),
       openGroupFolder: vi.fn(async () => undefined),
+      trashDownloads: vi.fn(async () => ({ removed: 0, refused: 0 })),
       chooseDownloadFolder,
       themeChanged: vi.fn(async () => undefined),
       updateOffered: vi.fn(async () => null),
@@ -94,7 +108,7 @@ describe('SettingsDialog', () => {
 
     it('is what the notices cover of a dialog at its tallest, 38 px short of the window', () => {
       render(
-        <SettingsDialog
+        <Dialog
           open
           onClose={ignore}
           onError={ignore}
@@ -111,7 +125,7 @@ describe('SettingsDialog', () => {
     it('is measured again when what it shows grows', () => {
       shown = 300;
       render(
-        <SettingsDialog
+        <Dialog
           open
           onClose={ignore}
           onError={ignore}
@@ -134,7 +148,7 @@ describe('SettingsDialog', () => {
       vi.stubGlobal('innerHeight', 1000);
       shown = 640;
       render(
-        <SettingsDialog
+        <Dialog
           open
           onClose={ignore}
           onError={ignore}
@@ -156,15 +170,7 @@ describe('SettingsDialog', () => {
 
   it('shows the limits and the folder', async () => {
     const onSettings = vi.fn();
-    render(
-      <SettingsDialog
-        open
-        onClose={ignore}
-        onError={ignore}
-        onSettings={onSettings}
-        tell={ignore}
-      />,
-    );
+    render(<Dialog open onClose={ignore} onError={ignore} onSettings={onSettings} tell={ignore} />);
 
     expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument();
     expect(await screen.findByText('Simultaneous downloads')).toBeInTheDocument();
@@ -178,9 +184,7 @@ describe('SettingsDialog', () => {
     aShell(async () => 'kept');
     const openSupportPage = vi.fn(async () => undefined);
     window.scia = { ...window.scia!, openSupportPage };
-    render(
-      <SettingsDialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />,
-    );
+    render(<Dialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />);
 
     await userEvent.click(await screen.findByRole('button', { name: 'Support Scia' }));
 
@@ -190,9 +194,7 @@ describe('SettingsDialog', () => {
 
   it('reaches "Support Scia" by Tab, after the last setting', async () => {
     aShell(async () => 'kept');
-    render(
-      <SettingsDialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />,
-    );
+    render(<Dialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />);
     (await screen.findByRole('switch', { name: 'Beta versions' })).focus();
 
     await userEvent.tab();
@@ -206,9 +208,7 @@ describe('SettingsDialog', () => {
       const updateSettings = vi
         .spyOn(api, 'updateSettings')
         .mockResolvedValue({ ...settings, watchClipboard: true });
-      render(
-        <SettingsDialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />,
-      );
+      render(<Dialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />);
 
       const watch = await screen.findByRole('switch', { name: 'Take links from the clipboard' });
       expect(watch).not.toBeChecked();
@@ -229,9 +229,7 @@ describe('SettingsDialog', () => {
       aShell(async () => 'kept');
       const update = vi.spyOn(api, 'updateSettings').mockRejectedValue(new Error('refused'));
       const tell = vi.fn();
-      render(
-        <SettingsDialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={tell} />,
-      );
+      render(<Dialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={tell} />);
 
       await userEvent.click(
         await screen.findByRole('switch', { name: 'Take links from the clipboard' }),
@@ -249,9 +247,7 @@ describe('SettingsDialog', () => {
     });
 
     it('are offered only in the desktop app, which reads the clipboard', async () => {
-      render(
-        <SettingsDialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />,
-      );
+      render(<Dialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />);
       await screen.findByText('Simultaneous downloads');
       expect(
         screen.queryByRole('switch', { name: 'Take links from the clipboard' }),
@@ -265,9 +261,7 @@ describe('SettingsDialog', () => {
       const updateSettings = vi
         .spyOn(api, 'updateSettings')
         .mockResolvedValue({ ...settings, betaUpdates: true });
-      render(
-        <SettingsDialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />,
-      );
+      render(<Dialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />);
 
       const betas = await screen.findByRole('switch', { name: 'Beta versions' });
       expect(betas).not.toBeChecked();
@@ -285,9 +279,7 @@ describe('SettingsDialog', () => {
       aShell(async () => 'kept');
       vi.spyOn(api, 'settings').mockResolvedValue({ ...settings, betaUpdates: true });
       const updateSettings = vi.spyOn(api, 'updateSettings').mockResolvedValue(settings);
-      render(
-        <SettingsDialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />,
-      );
+      render(<Dialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />);
 
       const betas = await screen.findByRole('switch', { name: 'Beta versions' });
       expect(betas).toBeChecked();
@@ -303,9 +295,7 @@ describe('SettingsDialog', () => {
       vi.spyOn(api, 'updateSettings').mockRejectedValue(new Error('The engine is restarting.'));
       const onError = vi.fn();
       const tell = vi.fn();
-      render(
-        <SettingsDialog open onClose={ignore} onError={onError} onSettings={ignore} tell={tell} />,
-      );
+      render(<Dialog open onClose={ignore} onError={onError} onSettings={ignore} tell={tell} />);
 
       await userEvent.click(await screen.findByRole('switch', { name: 'Beta versions' }));
 
@@ -319,9 +309,7 @@ describe('SettingsDialog', () => {
     });
 
     it('are offered only where Scia updates itself', async () => {
-      render(
-        <SettingsDialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />,
-      );
+      render(<Dialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />);
       await screen.findByText('Simultaneous downloads');
       expect(screen.queryByRole('switch', { name: 'Beta versions' })).not.toBeInTheDocument();
     });
@@ -329,27 +317,21 @@ describe('SettingsDialog', () => {
     it('are offered on Linux, whose AppImage and .deb update themselves', async () => {
       aShell(async () => 'kept');
       window.scia = { ...window.scia!, platform: 'linux' };
-      render(
-        <SettingsDialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />,
-      );
+      render(<Dialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />);
       expect(await screen.findByRole('switch', { name: 'Beta versions' })).toBeInTheDocument();
     });
 
     it('are not offered on a system whose releases carry no package', async () => {
       aShell(async () => 'kept');
       window.scia = { ...window.scia!, platform: 'darwin' };
-      render(
-        <SettingsDialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />,
-      );
+      render(<Dialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />);
       await screen.findByText('Simultaneous downloads');
       expect(screen.queryByRole('switch', { name: 'Beta versions' })).not.toBeInTheDocument();
     });
   });
 
   it('lists the services Scia connects to, after the settings', async () => {
-    render(
-      <SettingsDialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />,
-    );
+    render(<Dialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />);
 
     const integrations = await screen.findByRole('region', { name: 'Integrations' });
     expect(within(integrations).getByText('AllDebrid')).toBeInTheDocument();
@@ -364,15 +346,7 @@ describe('SettingsDialog', () => {
       .mockResolvedValueOnce(settings)
       .mockResolvedValueOnce({ ...settings, downloadDirectory: '/media/films' });
     const onSettings = vi.fn();
-    render(
-      <SettingsDialog
-        open
-        onClose={ignore}
-        onError={ignore}
-        onSettings={onSettings}
-        tell={ignore}
-      />,
-    );
+    render(<Dialog open onClose={ignore} onError={ignore} onSettings={onSettings} tell={ignore} />);
 
     await userEvent.click(await screen.findByRole('button', { name: 'Change…' }));
 
@@ -385,9 +359,7 @@ describe('SettingsDialog', () => {
   // only a tooltip. Its one word is told what it changes by the setting it sits beside.
   it('offers to change the folder in words, described by the folder it changes', async () => {
     aShell(async () => 'kept');
-    render(
-      <SettingsDialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />,
-    );
+    render(<Dialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />);
 
     const change = await screen.findByRole('button', { name: 'Change…' });
 
@@ -400,9 +372,7 @@ describe('SettingsDialog', () => {
   // start; the path inside it keeps its own order. That the name shows is read in the built app
   // (`apps/desktop/e2e/settings.e2e.test.ts`): jsdom lays nothing out.
   it('cuts a long path at its start, so that the folder’s own name shows', async () => {
-    render(
-      <SettingsDialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />,
-    );
+    render(<Dialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />);
 
     const path = await screen.findByText('/home/me/Downloads');
 
@@ -421,15 +391,7 @@ describe('SettingsDialog', () => {
     const onError = vi.fn();
     const onSettings = vi.fn();
     const tell = vi.fn();
-    render(
-      <SettingsDialog
-        open
-        onClose={ignore}
-        onError={onError}
-        onSettings={onSettings}
-        tell={tell}
-      />,
-    );
+    render(<Dialog open onClose={ignore} onError={onError} onSettings={onSettings} tell={tell} />);
 
     await userEvent.click(await screen.findByRole('button', { name: 'Change…' }));
 
@@ -452,9 +414,7 @@ describe('SettingsDialog', () => {
       .mockResolvedValueOnce('refused')
       .mockResolvedValueOnce('kept');
     aShell(chooseDownloadFolder);
-    render(
-      <SettingsDialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />,
-    );
+    render(<Dialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />);
     const change = await screen.findByRole('button', { name: 'Change…' });
 
     await userEvent.click(change);
@@ -482,9 +442,7 @@ describe('SettingsDialog', () => {
     const read = vi.spyOn(api, 'settings').mockResolvedValue(settings);
     const onError = vi.fn();
     const tell = vi.fn();
-    render(
-      <SettingsDialog open onClose={ignore} onError={onError} onSettings={ignore} tell={tell} />,
-    );
+    render(<Dialog open onClose={ignore} onError={onError} onSettings={ignore} tell={tell} />);
 
     await userEvent.click(await screen.findByRole('button', { name: 'Change…' }));
 
@@ -509,9 +467,7 @@ describe('SettingsDialog', () => {
       .mockResolvedValueOnce({ ...settings, downloadDirectory: '/media/films' });
     const onError = vi.fn();
     const tell = vi.fn();
-    render(
-      <SettingsDialog open onClose={ignore} onError={onError} onSettings={ignore} tell={tell} />,
-    );
+    render(<Dialog open onClose={ignore} onError={onError} onSettings={ignore} tell={tell} />);
 
     await userEvent.click(await screen.findByRole('button', { name: 'Change…' }));
 
@@ -528,9 +484,7 @@ describe('SettingsDialog', () => {
     vi.spyOn(api, 'settings').mockResolvedValueOnce(settings).mockRejectedValueOnce(unread);
     const onError = vi.fn();
     const tell = vi.fn();
-    render(
-      <SettingsDialog open onClose={ignore} onError={onError} onSettings={ignore} tell={tell} />,
-    );
+    render(<Dialog open onClose={ignore} onError={onError} onSettings={ignore} tell={tell} />);
 
     await userEvent.click(await screen.findByRole('button', { name: 'Change…' }));
 
@@ -545,9 +499,7 @@ describe('SettingsDialog', () => {
   it('tells that the folder did not change when main answered what it does not know', async () => {
     aShell(async () => 'something else');
     const tell = vi.fn();
-    render(
-      <SettingsDialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={tell} />,
-    );
+    render(<Dialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={tell} />);
 
     await userEvent.click(await screen.findByRole('button', { name: 'Change…' }));
 
@@ -565,15 +517,7 @@ describe('SettingsDialog', () => {
     const onError = vi.fn();
     const onSettings = vi.fn();
     const tell = vi.fn();
-    render(
-      <SettingsDialog
-        open
-        onClose={ignore}
-        onError={onError}
-        onSettings={onSettings}
-        tell={tell}
-      />,
-    );
+    render(<Dialog open onClose={ignore} onError={onError} onSettings={onSettings} tell={tell} />);
 
     await userEvent.click(await screen.findByRole('button', { name: 'Change…' }));
 
@@ -594,23 +538,15 @@ describe('SettingsDialog', () => {
       .mockResolvedValueOnce('kept');
     aShell(chooseDownloadFolder);
     const { rerender } = render(
-      <SettingsDialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />,
+      <Dialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />,
     );
 
     await userEvent.click(await screen.findByRole('button', { name: 'Change…' }));
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     rerender(
-      <SettingsDialog
-        open={false}
-        onClose={ignore}
-        onError={ignore}
-        onSettings={ignore}
-        tell={ignore}
-      />,
+      <Dialog open={false} onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />,
     );
-    rerender(
-      <SettingsDialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />,
-    );
+    rerender(<Dialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 
     await userEvent.click(await screen.findByRole('button', { name: 'Change…' }));
@@ -621,9 +557,7 @@ describe('SettingsDialog', () => {
   });
 
   it('does not offer to change the folder where there is no desktop shell to show the dialog', async () => {
-    render(
-      <SettingsDialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />,
-    );
+    render(<Dialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />);
 
     expect(await screen.findByText('/home/me/Downloads')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Change…' })).not.toBeInTheDocument();
@@ -632,15 +566,7 @@ describe('SettingsDialog', () => {
   it('offers the nine themes by name, the default one first, and keeps the one chosen', async () => {
     const update = vi.spyOn(api, 'updateSettings').mockResolvedValue({ ...settings, theme: 'ice' });
     const onSettings = vi.fn();
-    render(
-      <SettingsDialog
-        open
-        onClose={ignore}
-        onError={ignore}
-        onSettings={onSettings}
-        tell={ignore}
-      />,
-    );
+    render(<Dialog open onClose={ignore} onError={ignore} onSettings={onSettings} tell={ignore} />);
     const theme = await screen.findByRole('combobox', { name: 'Theme' });
 
     expect(
@@ -687,18 +613,12 @@ describe('SettingsDialog', () => {
     vi.spyOn(api, 'updateSettings').mockResolvedValue({ ...settings, theme: 'ice' });
     const onSettings = vi.fn();
     const { rerender } = render(
-      <SettingsDialog
-        open
-        onClose={ignore}
-        onError={ignore}
-        onSettings={onSettings}
-        tell={ignore}
-      />,
+      <Dialog open onClose={ignore} onError={ignore} onSettings={onSettings} tell={ignore} />,
     );
     const theme = await screen.findByRole('combobox', { name: 'Theme' });
     // Settings stays mounted: opened again, it shows what it knew while it reads anew.
     rerender(
-      <SettingsDialog
+      <Dialog
         open={false}
         onClose={ignore}
         onError={ignore}
@@ -707,13 +627,7 @@ describe('SettingsDialog', () => {
       />,
     );
     rerender(
-      <SettingsDialog
-        open
-        onClose={ignore}
-        onError={ignore}
-        onSettings={onSettings}
-        tell={ignore}
-      />,
+      <Dialog open onClose={ignore} onError={ignore} onSettings={onSettings} tell={ignore} />,
     );
 
     await userEvent.selectOptions(theme, 'Ice');
@@ -741,15 +655,7 @@ describe('SettingsDialog', () => {
       );
     vi.spyOn(api, 'updateSettings').mockResolvedValue({ ...settings, theme: 'ice' });
     const onSettings = vi.fn();
-    render(
-      <SettingsDialog
-        open
-        onClose={ignore}
-        onError={ignore}
-        onSettings={onSettings}
-        tell={ignore}
-      />,
-    );
+    render(<Dialog open onClose={ignore} onError={ignore} onSettings={onSettings} tell={ignore} />);
     const theme = await screen.findByRole('combobox', { name: 'Theme' });
 
     await userEvent.click(screen.getByRole('button', { name: 'Change…' }));
@@ -773,9 +679,7 @@ describe('SettingsDialog', () => {
       .spyOn(api, 'updateSettings')
       .mockResolvedValueOnce({ ...settings, speedLimitBytesPerSecond: 5 * MIB })
       .mockResolvedValueOnce(settings);
-    render(
-      <SettingsDialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />,
-    );
+    render(<Dialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />);
     const limit = await screen.findByRole('combobox', { name: 'Speed limit' });
 
     expect(
@@ -809,9 +713,7 @@ describe('SettingsDialog', () => {
     vi.spyOn(api, 'updateSettings').mockRejectedValue(new Error('refused'));
     const onError = vi.fn();
     const tell = vi.fn();
-    render(
-      <SettingsDialog open onClose={ignore} onError={onError} onSettings={ignore} tell={tell} />,
-    );
+    render(<Dialog open onClose={ignore} onError={onError} onSettings={ignore} tell={tell} />);
     const limit = await screen.findByRole('combobox', { name: 'Speed limit' });
 
     await userEvent.selectOptions(limit, String(5 * MIB));
@@ -845,9 +747,7 @@ describe('SettingsDialog', () => {
       const update = vi.spyOn(api, 'updateSettings').mockRejectedValue(new Error('refused'));
       const onError = vi.fn();
       const tell = vi.fn();
-      render(
-        <SettingsDialog open onClose={ignore} onError={onError} onSettings={ignore} tell={tell} />,
-      );
+      render(<Dialog open onClose={ignore} onError={onError} onSettings={ignore} tell={tell} />);
       const group = await screen.findByRole('group', { name: stepper });
 
       await userEvent.click(within(group).getByRole('button', { name: 'Increase' }));
@@ -861,10 +761,135 @@ describe('SettingsDialog', () => {
     },
   );
 
+  // A change whose answer was lost may have been kept all the same: the settings are read again,
+  // and the change is told lost only when the value read is not the one asked for (#59, #321).
+  describe('a change that fails is read again', () => {
+    const THEME_LOST = 'Scia could not change the theme. Try again.';
+    const failed = () => Promise.reject(new Error('lost'));
+
+    it('shows the value read again, and names the change lost when it is not the one asked', async () => {
+      vi.spyOn(api, 'updateSettings').mockImplementation(failed);
+      const read = vi
+        .spyOn(api, 'settings')
+        .mockResolvedValueOnce(settings)
+        .mockResolvedValue({ ...settings, speedLimitBytesPerSecond: 2 * MIB });
+      const tell = vi.fn();
+      render(<Dialog open onClose={ignore} onError={ignore} tell={tell} />);
+      const limit = await screen.findByRole('combobox', { name: 'Speed limit' });
+
+      await userEvent.selectOptions(limit, String(5 * MIB));
+
+      await vi.waitFor(() => {
+        expect(tell).toHaveBeenCalledExactlyOnceWith(
+          'Scia could not change the speed limit. Try again.',
+        );
+      });
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(limit).toHaveValue(String(2 * MIB));
+    });
+
+    it('says nothing when the value read again is the one asked: the change landed', async () => {
+      vi.spyOn(api, 'updateSettings').mockImplementation(failed);
+      const read = vi
+        .spyOn(api, 'settings')
+        .mockResolvedValueOnce(settings)
+        .mockResolvedValue({ ...settings, theme: 'space' });
+      const tell = vi.fn();
+      render(<Dialog open onClose={ignore} onError={ignore} tell={tell} />);
+      const theme = await screen.findByRole('combobox', { name: 'Theme' });
+
+      await userEvent.selectOptions(theme, 'Space');
+
+      await vi.waitFor(() => {
+        expect(theme).toHaveValue('space');
+      });
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(tell).not.toHaveBeenCalled();
+    });
+
+    it('names the change lost, and nothing else, when the read again fails too', async () => {
+      vi.spyOn(api, 'updateSettings').mockImplementation(failed);
+      vi.spyOn(api, 'settings')
+        .mockResolvedValueOnce(settings)
+        .mockRejectedValue(new Error('silent'));
+      const tell = vi.fn();
+      const onError = vi.fn();
+      render(<Dialog open onClose={ignore} onError={onError} tell={tell} />);
+
+      await userEvent.selectOptions(
+        await screen.findByRole('combobox', { name: 'Theme' }),
+        'Space',
+      );
+
+      await vi.waitFor(() => {
+        expect(tell).toHaveBeenCalledExactlyOnceWith(THEME_LOST);
+      });
+      expect(onError).not.toHaveBeenCalled();
+    });
+
+    it('says nothing when a change asked twice failed the second time and the first landed', async () => {
+      let answerFirst: (kept: typeof settings | Record<string, unknown>) => void = ignore;
+      vi.spyOn(api, 'updateSettings')
+        .mockReturnValueOnce(
+          new Promise((resolve) => {
+            answerFirst = resolve as typeof answerFirst;
+          }),
+        )
+        .mockImplementationOnce(failed);
+      vi.spyOn(api, 'settings')
+        .mockResolvedValueOnce(settings)
+        .mockResolvedValue({ ...settings, maxConcurrentDownloads: 4 });
+      const tell = vi.fn();
+      render(<Dialog open onClose={ignore} onError={ignore} tell={tell} />);
+      const group = await screen.findByRole('group', { name: 'Simultaneous downloads' });
+      const increase = within(group).getByRole('button', { name: 'Increase' });
+
+      await userEvent.click(increase);
+      await userEvent.click(increase);
+      await act(async () => {
+        answerFirst({ ...settings, maxConcurrentDownloads: 4 });
+        await Promise.resolve();
+      });
+
+      expect(await within(group).findByText('4')).toBeInTheDocument();
+      await vi.waitFor(() => {
+        expect(api.settings).toHaveBeenCalledTimes(2);
+      });
+      expect(tell).not.toHaveBeenCalled();
+    });
+
+    it('keeps the engine’s value of a stepper whose change landed before a change of the theme failed', async () => {
+      let answerStepper: (kept: typeof settings | Record<string, unknown>) => void = ignore;
+      vi.spyOn(api, 'updateSettings')
+        .mockReturnValueOnce(
+          new Promise((resolve) => {
+            answerStepper = resolve as typeof answerStepper;
+          }),
+        )
+        .mockImplementationOnce(failed);
+      vi.spyOn(api, 'settings')
+        .mockResolvedValueOnce(settings)
+        .mockResolvedValue({ ...settings, maxConcurrentDownloads: 4 });
+      const tell = vi.fn();
+      render(<Dialog open onClose={ignore} onError={ignore} tell={tell} />);
+      const group = await screen.findByRole('group', { name: 'Simultaneous downloads' });
+
+      await userEvent.click(within(group).getByRole('button', { name: 'Increase' }));
+      await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Theme' }), 'Space');
+      await act(async () => {
+        answerStepper({ ...settings, maxConcurrentDownloads: 4 });
+        await Promise.resolve();
+      });
+
+      expect(await within(group).findByText('4')).toBeInTheDocument();
+      await vi.waitFor(() => {
+        expect(tell).toHaveBeenCalledExactlyOnceWith(THEME_LOST);
+      });
+    });
+  });
+
   it('offers no limit the engine would refuse', async () => {
-    render(
-      <SettingsDialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />,
-    );
+    render(<Dialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />);
     const limit = await screen.findByRole('combobox', { name: 'Speed limit' });
 
     const offered = within(limit)
@@ -882,9 +907,7 @@ describe('SettingsDialog', () => {
 
   it('shows a limit the engine has that is not one of the ready values', async () => {
     vi.spyOn(api, 'settings').mockResolvedValue({ ...settings, speedLimitBytesPerSecond: 3 * MIB });
-    render(
-      <SettingsDialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />,
-    );
+    render(<Dialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />);
     const limit = await screen.findByRole('combobox', { name: 'Speed limit' });
 
     expect(limit).toHaveValue(String(3 * MIB));
@@ -897,9 +920,7 @@ describe('SettingsDialog', () => {
     const update = vi
       .spyOn(api, 'updateSettings')
       .mockResolvedValue({ ...settings, connectionsPerDownload: 9 });
-    render(
-      <SettingsDialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />,
-    );
+    render(<Dialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />);
     const connections = await screen.findByRole('group', { name: 'Connections per download' });
 
     await userEvent.click(within(connections).getByRole('button', { name: 'Increase' }));
@@ -910,9 +931,7 @@ describe('SettingsDialog', () => {
 
   it('does not offer a step past a limit', async () => {
     vi.spyOn(api, 'settings').mockResolvedValue({ ...settings, maxConcurrentDownloads: 1 });
-    render(
-      <SettingsDialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />,
-    );
+    render(<Dialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />);
     const simultaneous = await screen.findByRole('group', { name: 'Simultaneous downloads' });
 
     expect(within(simultaneous).getByRole('button', { name: 'Decrease' })).toBeDisabled();
@@ -922,9 +941,7 @@ describe('SettingsDialog', () => {
   // The extension is not published: a code to paste into it asks for a step nobody can take (the
   // owner, #152). The engine keeps the code; the section comes back with the extension.
   it('offers no code for a browser extension that cannot be installed yet', async () => {
-    render(
-      <SettingsDialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />,
-    );
+    render(<Dialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />);
     await screen.findByText('Simultaneous downloads');
 
     expect(screen.queryByText(/extension/i)).not.toBeInTheDocument();
@@ -935,9 +952,7 @@ describe('SettingsDialog', () => {
     const failure = new Error('offline');
     vi.spyOn(api, 'settings').mockRejectedValue(failure);
     const onError = vi.fn();
-    render(
-      <SettingsDialog open onClose={ignore} onError={onError} onSettings={ignore} tell={ignore} />,
-    );
+    render(<Dialog open onClose={ignore} onError={onError} onSettings={ignore} tell={ignore} />);
 
     await vi.waitFor(() => {
       expect(onError).toHaveBeenCalledWith(failure);

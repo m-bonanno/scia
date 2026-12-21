@@ -61,7 +61,7 @@ Runbooks in [`docs/development/`](./docs/development/): [`git-flow.md`](./docs/d
 
 ## Commands
 
-All from the repo root.
+All from the repo root. Node ≥ 24 (`engines`).
 
 ```bash
 npm ci                     # also wires the husky hooks
@@ -95,14 +95,14 @@ Full detail: [`docs/development/git-flow.md`](./docs/development/git-flow.md).
 - **`Closes #N`** in every PR body but those two, written from [`.github/PULL_REQUEST_TEMPLATE.md`](./.github/PULL_REQUEST_TEMPLATE.md) to `.claude/pr-bodies/<branch>.md`; for a work branch's PR, `npm run pr:open -- "<title>"` opens it with that body, labelled and assigned.
 - **No AI attribution — ever.** No "Generated with Claude Code", no `Co-Authored-By: Claude`, no AI mention in commits, PR bodies, code or docs.
 
-## The team — review and merge
+## Review and merge
 
-The rule is [`docs/development/review-flow.md`](./docs/development/review-flow.md); run it with `/team-review <PR>`. In short:
+The team's review of every PR is retired (the owner, 21 December 2026, #502). The flow runs on the skills of `.claude/skills/`. In short:
 
-- **Before the code, a plan phase** (the owner, 27 November 2026, #413): an issue whose PR will be standard or heavy (the team's reading of which issues) gets requirements and a plan, each hardened by a fresh reader, then small tasks grouped by PR, with the skills of `.claude/skills/` — [`review-flow.md`](./docs/development/review-flow.md), "Before the code: the plan phase". Requirements and plans stay in `.claude/plans/`, ignored by git.
-- **Every PR but one is reviewed locally by a team of senior roles** (the exception is the back-merge of a release, which carries only what was already reviewed) — tech lead (always), backend engineer, frontend engineer, product designer, product manager — each an independent agent defined in `.claude/agents/`, chosen by the PR's risk, from its paths and its title's type (`npm run review:roles`): a light PR — docs, `.claude/`, specs, a `chore` or `ci` of the tooling — and a PR of a few lines outside the heavy paths are the tech lead's alone, the product manager joining in the cases the runbook names. Their reviews are posted on the PR.
-- **The author runs the gates before opening the PR**, CI runs them on every head, and the tech lead reads CI's run on the head under review, in every round (#187, #380). On a PR from a fork, CI alone: nothing of it runs here (below).
-- **A work branch is squash-merged into `develop` when the team approves its head commit and CI is green.** `main` and `develop` are protected on GitHub — only a PR's merge with its checks green — and a PR needs the owner's approval: a PR of the team, opened from the owner's account, is merged with the admin bypass on the team's verdict; **a PR anyone else opens is approved by the owner's own hand, never by a session** (#76). What is blocking, what happens after a fix, and the two merges that are never squashed (a release into `main`, and `main` back into `develop`) are in the runbook.
+- **Before the code, a plan phase** (the owner, 27 November 2026, #413): an issue whose PR will be standard or heavy gets requirements and a plan, each hardened by a fresh reader, then small tasks grouped by PR — [`review-flow.md`](./docs/development/review-flow.md), "Before the code: the plan phase". Requirements and plans stay in `.claude/plans/`, ignored by git.
+- **The author reviews the diff with `fresh-eyes-review`** before opening the PR, and fixes what it finds. A fresh reader, not the author's reasoning, is what this step asks for.
+- **The author runs the gates before opening the PR**, CI runs them on every head, and the author reads CI's run on the head it opens. On a PR from a fork, CI alone: nothing of it runs here (below).
+- **A work branch is squash-merged into `develop` when CI is green and the owner approves it.** `main` and `develop` are protected on GitHub — only a PR's merge with its checks green — and a PR needs the owner's approval; **a session never approves a PR** (#76). The two merges that are never squashed (a release into `main`, and `main` back into `develop`) are in the runbook.
 - **`develop` → `main` is merged only on the owner's word.**
 - **The team opens every PR** (the owner, #221): people outside it contribute issues, and a PR from a fork is closed pointing to an issue, unless the owner asked for it on an accepted issue. Of such a PR, **nothing runs on the owner's machine outside a sandbox** — not an install, a gate, a test or a checkout with the hooks on: the gates come from CI, and the reviewers read the diff ([`review-flow.md`](./docs/development/review-flow.md), "A pull request from outside"; [`CONTRIBUTING.md`](./CONTRIBUTING.md) for its author).
 
@@ -141,7 +141,7 @@ docs/
 1. **Propose the branch name (with issue number) before starting**, and work only on that branch. The one other branch a session makes is the throwaway that shows an E2E spec's holds failing in CI ([`testing.md`](./docs/development/testing.md), "A hold seen failing in CI").
 2. **Test first**, in every layer the change touches; prove runtime changes against the real runtime.
 3. **Respect the local canon** of the area you are in (the sub-files above).
-4. **Have the team review every PR but a release's back-merge** (`/team-review`) and merge a work branch into `develop` only on the team's approval with CI green, and as the "Merging" table of `review-flow.md` says; never merge into `main` without the owner's word.
+4. **Review every PR with `fresh-eyes-review` before opening it**, and merge a work branch into `develop` only on the owner's approval with CI green; never merge into `main` without the owner's word.
 5. **Read `.claude/gotchas.md` before every push**; add an entry in the same PR when a mistake of that kind bites again.
 6. **Keep docs in lock-step**, and keep the roadmap honest — never mark done what is partial.
 7. **Report outcomes faithfully** — failing tests with their output, skipped steps named, what was not verified said plainly.

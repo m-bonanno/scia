@@ -52,6 +52,19 @@ describe('namesOf (#411)', () => {
     expect(namesOf(open.rows, whole, open.names)).toEqual(['Python course']);
   });
 
+  it("names a group a search narrowed by its files' names, though every file shown is selected (#489)", () => {
+    const [group] = entriesOf(files, [course]);
+    if (group?.kind !== 'group') throw new Error('no group');
+    const narrowed = { ...group, shown: files.slice(0, 2) };
+    const shown = { entries: [narrowed], magnets: [], bundles: [] };
+    const rows = shownRows({ ...shown, expanded: new Set(), filter: Filter.All });
+
+    expect(namesOf(rows, new Set(['download:f1', 'download:f2']), namesByRow(shown))).toEqual([
+      'one.mp4',
+      'two.mp4',
+    ]);
+  });
+
   it("names a group selected in part by its selected files' names, open or closed", () => {
     const some = new Set(['download:f3', 'download:f1']);
 

@@ -200,6 +200,16 @@ export function createApp(deps: AppDeps): Hono {
     remove: (ids) => manager.removeMany(ids),
   });
 
+  // The finished files and group folders a trash request sends to the system's trash, main's
+  // alone (#491): the engine says where they are and removes the rows once main reports them gone.
+  app.post(`${API_PREFIX}/downloads/trash`, async (c) => {
+    const parsed = rowIdsSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return fail(400, ApiErrorCode.InvalidRequest, 'Give one or more download ids.');
+    }
+    return c.json({ data: await manager.trashPlan(parsed.data.ids) });
+  });
+
   // Main opens a group's folder by its id: the page never names a path (#214).
   app.get(`${API_PREFIX}/groups/:id/folder`, (c) => {
     const folder: GroupFolder = { directory: manager.groupFolder(c.req.param('id')) };

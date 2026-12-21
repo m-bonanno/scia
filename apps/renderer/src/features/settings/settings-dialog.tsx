@@ -5,7 +5,6 @@ import {
   type CSSProperties,
   type ReactNode,
   type Ref,
-  useCallback,
   useEffect,
   useId,
   useImperativeHandle,
@@ -37,8 +36,10 @@ interface SettingsDialogProps {
   readonly onError: (error: unknown) => void;
   // Told a sentence the dialog wrote itself: a change the engine did not keep.
   readonly tell: (sentence: string) => void;
-  // Told every time the dialog learns what the engine keeps: what it read, what it changed.
-  readonly onSettings: (settings: Settings) => void;
+  // What the page last learned of the engine's settings.
+  readonly settings: Settings | null;
+  // The page's one series of asks of the settings, shared with its own read.
+  readonly learn: (ask: Promise<Settings>) => Promise<Settings>;
   // How tall the notices at the window's bottom are: 0 while none is shown.
   readonly noticesHeight?: number;
   readonly ref?: Ref<SettingsLayer | null>;
@@ -56,7 +57,8 @@ export function SettingsDialog({
   onClose,
   onError,
   tell,
-  onSettings,
+  settings,
+  learn,
   noticesHeight = 0,
   ref,
 }: SettingsDialogProps): ReactNode {
@@ -66,29 +68,6 @@ export function SettingsDialog({
     ref,
     () => (dialog.current === null ? null : { element: dialog.current, top: () => close.current }),
     [],
-  );
-  const [settings, setSettings] = useState<Settings | null>(null);
-  const keep = useCallback(
-    (kept: Settings) => {
-      setSettings(kept);
-      onSettings(kept);
-    },
-    [onSettings],
-  );
-  // The engine is asked what it keeps at every opening, at every change, and after a folder was
-  // chosen. An answer is kept only when nothing was asked after it: a read asked before a change
-  // says what was there before it, whenever it arrives.
-  const asked = useRef(0);
-  const learn = useCallback(
-    (ask: Promise<Settings>): Promise<Settings> => {
-      asked.current += 1;
-      const mine = asked.current;
-      return ask.then((answer) => {
-        if (mine === asked.current) keep(answer);
-        return answer;
-      });
-    },
-    [keep],
   );
   const [folderRefused, setFolderRefused] = useState(false);
   const folderLabelId = useId();
@@ -174,11 +153,21 @@ export function SettingsDialog({
   }, [open, noticesHeight]);
 
   // One setting at a time, named by the key it changes, so that the name and the change cannot
-  // part: a change the engine did not keep is told by that name (#142).
+  // part: a change the engine did not keep is told by that name (#142). A change whose answer was
+  // lost may have landed all the same: the settings are read again, and the change is told lost
+  // unless the value read is the one asked for (#59, #321).
   const change = <K extends keyof SettingsPatch>(setting: K, value: SettingsPatch[K]) => {
     const patch: SettingsPatch = { [setting]: value };
     learn(api.updateSettings(patch)).catch((error: unknown) => {
-      tell(settingNotChangedMessage(setting, error));
+      const said = settingNotChangedMessage(setting, error);
+      learn(api.settings()).then(
+        (read) => {
+          if (read[setting] !== value) tell(said);
+        },
+        () => {
+          tell(said);
+        },
+      );
     });
   };
 

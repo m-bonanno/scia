@@ -79,7 +79,12 @@ export const downloadSchema = z.object({
   totalBytes: byteCount.nullable(),
   downloadedBytes: byteCount,
   bytesPerSecond: byteCount,
+  // The speed the time left rests on: a moving average over about 12 s, not the one shown beside it.
+  smoothedBytesPerSecond: byteCount,
+  // The time left, in seconds: null before the warm-up, while paused, or when the size is not known.
   etaSeconds: z.number().nonnegative().nullable(),
+  // True when nothing has arrived for a whole smoothing window: the row says "Stalled", not a number. Only while downloading.
+  stalled: z.boolean(),
   // False when a pause means starting again from the first byte.
   resumable: z.boolean(),
   segments: z.array(segmentSchema),
@@ -134,6 +139,15 @@ export const startedNowSchema = rowsActedSchema.extend({
   sentBack: z.array(z.string().min(1)),
 });
 export type StartedNow = z.infer<typeof startedNowSchema>;
+
+// What main may send to the system's trash for listed downloads (#491): the finished files, each
+// with its row, and the group folders that hold nothing but the subfolders Scia made for them.
+// Main checks each on disk.
+export const trashPlanSchema = z.object({
+  files: z.array(z.object({ id: z.string().min(1), path: z.string().min(1) })),
+  folders: z.array(z.object({ path: z.string().min(1), subfolders: z.array(z.string().min(1)) })),
+});
+export type TrashPlan = z.infer<typeof trashPlanSchema>;
 
 // Magnets pasted into the page, for the connected service to fetch (#137).
 export const addMagnetsSchema = z.object({

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
 import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { isAbsolute, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import {
   type AccountMagnet,
@@ -14,6 +14,7 @@ import {
   type SettingsPatch,
   type Snapshot,
   type StartedNow,
+  type TrashPlan,
 } from '@scia/contracts';
 import { DEFAULT_THEME } from '@scia/contracts/theme';
 import {
@@ -25,7 +26,6 @@ import {
   canStart,
   DownloadFailure,
   DownloadStatus,
-  etaSeconds,
   FALLBACK_FILE_NAME,
   fileKindOfName,
   fileNameFromHost,
@@ -42,6 +42,8 @@ import {
   planSegments,
   sanitizeFileName,
   type Segment,
+  SMOOTHING_MS,
+  estimateLeft,
   SpeedMeter,
   isNameTaken,
   isUnfinished,
@@ -196,6 +198,7 @@ type StopIntent = (typeof StopIntent)[keyof typeof StopIntent];
 interface Running {
   readonly controller: AbortController;
   readonly meter: SpeedMeter;
+  readonly smoothed: SpeedMeter;
   task: DownloadTask | HlsTask | PairTask | undefined;
   intent: StopIntent | undefined;
   settled: Promise<void>;
@@ -393,6 +396,26 @@ function ofTheSitesLink(error: unknown): unknown {
 
 function partPathOf(record: DownloadRecord): string {
   return join(record.directory, `${record.fileName}${PART_SUFFIX}`);
+}
+
+// Whether a download's folder is the folder or inside it.
+function isWithin(directory: string, folder: string): boolean {
+  return directory === folder || directory.startsWith(folder + sep);
+}
+
+// The folders between a group's folder and the downloads' own: Scia made them for the files.
+function subfoldersOf(folder: string, records: readonly DownloadRecord[]): string[] {
+  const found = new Set<string>();
+  for (const record of records) {
+    for (
+      let directory = record.directory;
+      directory !== folder && isWithin(directory, folder);
+      directory = dirname(directory)
+    ) {
+      found.add(directory);
+    }
+  }
+  return [...found];
 }
 
 // The queue, the names, the state on disk. What a single download does on the network and the
@@ -995,7 +1018,7 @@ export class DownloadManager {
     record.failureStatus = null;
   }
 
-  // The unfinished bytes go; a finished file never does (the owner, #214).
+  // The unfinished bytes go; a finished file stays: only the trash action sends it away (#214, #491).
   remove(id: string): Promise<void> {
     return this.#removing(async () => {
       const record = this.#record(id);
@@ -1043,6 +1066,57 @@ export class DownloadManager {
         const refused = thrown.find((result) => result.status === 'rejected');
         if (refused !== undefined) throw refused.reason;
         return { count: leaving.size, unfinished };
+      }),
+    );
+  }
+
+  // What a trash request sends to the system's trash (#491). The unfinished rows leave here, their
+  // bytes thrown away as a removal does: nothing is left to restart. A running one is stopped first,
+  // so no byte lands in a file being trashed. The finished rows stay until main says their file left
+  // (a removal); a group's folder is offered only when no row that stays lies in it.
+  trashPlan(ids: readonly string[]): Promise<TrashPlan> {
+    return this.#removing(() =>
+      this.#holding(async () => {
+        const listed = this.#listed(ids);
+        const groups = new Set(listed.map((record) => record.group));
+        for (const record of listed) this.#forgetTitle(record);
+        await Promise.all(
+          listed.flatMap((record) => {
+            const running = this.#running.get(record.id);
+            return running === undefined ? [] : [this.#stop(running, StopIntent.Remove)];
+          }),
+        );
+        // Read after the waits: a run that was stopped may have completed meanwhile.
+        const finished = this.#listed(ids).filter(
+          (record) => record.status === DownloadStatus.Completed,
+        );
+        const unfinished = this.#listed(ids).filter(
+          (record) => record.status !== DownloadStatus.Completed,
+        );
+        if (unfinished.length > 0) await this.removeMany(unfinished.map((record) => record.id));
+        const staying = new Set(finished);
+        const remaining = this.#records.filter((record) => !staying.has(record));
+        const folders = this.#groups
+          .filter((group) => groups.has(group.id))
+          .map((group) => group.directory)
+          .filter((directory) =>
+            remaining.every((record) => !isWithin(record.directory, directory)),
+          )
+          .map((directory) => ({
+            path: directory,
+            subfolders: subfoldersOf(
+              directory,
+              listed.filter((record) => isWithin(record.directory, directory)),
+            ),
+          }));
+        return {
+          files: finished
+            .filter((record) => this.#records.includes(record))
+            .map((record) => ({ id: record.id, path: join(record.directory, record.fileName) })),
+          folders: folders.filter(
+            (folder, index) => folders.findIndex((other) => other.path === folder.path) === index,
+          ),
+        };
       }),
     );
   }
@@ -1575,10 +1649,17 @@ export class DownloadManager {
     return record;
   }
 
+  #recordBytes(running: Running, count: number): void {
+    const now = this.#now();
+    running.meter.record(count, now);
+    running.smoothed.record(count, now);
+  }
+
   #view(record: DownloadRecord): Download {
     const running = this.#running.get(record.id);
     const progress = progressOf(running?.task) ?? record;
-    const bytesPerSecond = running?.meter.bytesPerSecond(this.#now()) ?? 0;
+    const now = this.#now();
+    const bytesPerSecond = running?.meter.bytesPerSecond(now) ?? 0;
     const left = bytesLeft(
       record.totalBytes,
       'wholeBytes' in progress
@@ -1598,7 +1679,10 @@ export class DownloadManager {
       totalBytes: record.totalBytes,
       downloadedBytes: progress.downloadedBytes,
       bytesPerSecond,
-      etaSeconds: left === null || running === undefined ? null : etaSeconds(left, bytesPerSecond),
+      smoothedBytesPerSecond: running?.smoothed.bytesPerSecond(now) ?? 0,
+      ...(left === null || running === undefined || record.status !== DownloadStatus.Downloading
+        ? { etaSeconds: null, stalled: false }
+        : estimateLeft(left, running.smoothed, now)),
       resumable: record.resumable,
       segments: progress.segments,
       failure: record.failure,
@@ -1791,6 +1875,7 @@ export class DownloadManager {
     const running: Running = {
       controller: new AbortController(),
       meter: new SpeedMeter(),
+      smoothed: new SpeedMeter(SMOOTHING_MS),
       task: undefined,
       intent: undefined,
       settled: Promise.resolve(),
@@ -1932,7 +2017,7 @@ export class DownloadManager {
         requestBytes,
         onBytes: (count) => {
           brought += count;
-          running.meter.record(count, this.#now());
+          this.#recordBytes(running, count);
         },
         allowance: (expectedBytes) => this.#throttle.allowance(expectedBytes),
         markSparse: this.#sparseFor(record),
@@ -2022,7 +2107,7 @@ export class DownloadManager {
       variant: String(record.video?.media.height ?? ''),
       connections: this.#settings.connectionsPerDownload,
       onBytes: (count) => {
-        running.meter.record(count, this.#now());
+        this.#recordBytes(running, count);
       },
       allowance: (expectedBytes) => this.#throttle.allowance(expectedBytes),
       ...(this.#deps.retryDelayMs === undefined ? {} : { retryDelayMs: this.#deps.retryDelayMs }),
@@ -2084,7 +2169,7 @@ export class DownloadManager {
       connections: this.#settings.connectionsPerDownload,
       segments: record.segments,
       onBytes: (count) => {
-        running.meter.record(count, this.#now());
+        this.#recordBytes(running, count);
       },
       allowance: (expectedBytes) => this.#throttle.allowance(expectedBytes),
       markSparse: this.#sparseFor(record),

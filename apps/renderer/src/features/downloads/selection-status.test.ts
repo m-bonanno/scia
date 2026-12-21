@@ -4,6 +4,7 @@ import {
   actionSentence,
   copiedSentence,
   countOf,
+  matchSentence,
   selectedSentence,
   startedNowSentence,
 } from './selection-status.ts';
@@ -98,5 +99,13 @@ describe('copiedSentence (#411)', () => {
   it('says how many names were copied', () => {
     expect(copiedSentence(1)).toBe('Copied 1 name.');
     expect(copiedSentence(3)).toBe('Copied 3 names.');
+  });
+});
+
+describe('matchSentence (#489)', () => {
+  it('says how many rows a search shows, one and none included', () => {
+    expect(matchSentence(12)).toBe('12 downloads match.');
+    expect(matchSentence(1)).toBe('1 download matches.');
+    expect(matchSentence(0)).toBe('No downloads match.');
   });
 });

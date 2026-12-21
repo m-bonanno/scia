@@ -42,6 +42,7 @@ describe('the filters of the list', () => {
       kind: 'group',
       group: course,
       files,
+      shown: files,
     });
 
     it('show a group with a file not completed in "All" and "In progress", not "Completed"', () => {

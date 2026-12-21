@@ -172,6 +172,8 @@ describe('the installer, installed and started', () => {
 
     const log = await profile!.log();
     expect(log).toContain(`boot { version: '${VERSION!}', packaged: true`);
+    // The closing quote matters: the installed id is a prefix of the development one (#199).
+    expect(log).toContain("app_id { id: 'app.scia.desktop' }");
     expect(log).toContain('engine_ready');
     // The installed app loads its one native module, which asks Windows which window is in use
     // (ADR 0020): without it every notification would be decided as for another window.

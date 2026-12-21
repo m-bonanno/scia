@@ -13,7 +13,7 @@ import {
 } from '@scia/contracts';
 import { app, clipboard, dialog, Notification, shell } from 'electron';
 import log from 'electron-log/main';
-import { APP_ID } from './engine/app-identity.ts';
+import { windowsAppId } from './engine/app-identity.ts';
 import { ClipboardWatch } from './engine/clipboard-watch.ts';
 import { CloseOutcome, WindowCloser } from './engine/close-policy.ts';
 import {
@@ -30,6 +30,7 @@ import {
   isFile,
   isFolder,
 } from './engine/download-location.ts';
+import { trashDownloads } from './engine/trash.ts';
 import { codePageAddress } from './engine/integration-code.ts';
 import { EndedBatch } from './engine/ended-batch.ts';
 import { type Ended, EndedDownloads, Ending } from './engine/ended-downloads.ts';
@@ -63,6 +64,7 @@ import { RelaunchBy, relaunchOf } from './engine/relaunch.ts';
 import { keepNotInstalled, oneWriteAtATime, readNotInstalled } from './engine/update-record.ts';
 import { updaterKind } from './engine/updater-kind.ts';
 import { Updates, updatesApply } from './engine/updates.ts';
+import { opensUnlessQuitting } from './engine/window-opener.ts';
 import { themeOfEngine } from './engine/window-theme.ts';
 import { JsonFile } from './json-file.ts';
 import { KeyFolder, systemCipher } from './key-store.ts';
@@ -152,7 +154,11 @@ async function boot(): Promise<void> {
   });
 
   // Windows shows a notification only for an app that says who it is.
-  if (process.platform === 'win32') app.setAppUserModelId(APP_ID);
+  if (process.platform === 'win32') {
+    const id = windowsAppId({ packaged: app.isPackaged });
+    app.setAppUserModelId(id);
+    log.info('app_id', { id });
+  }
 
   // A new token at every launch: nothing that read an old one can call this engine.
   const apiToken = randomBytes(32).toString('hex');
@@ -223,12 +229,13 @@ async function boot(): Promise<void> {
     },
   });
   log.info('window_starting', { theme: startingTheme, visible: window.isVisible() });
+  const openWindow = opensUnlessQuitting(isQuitting, () => {
+    window.focus();
+  });
 
   const tray = createSystemTray({
     iconPath: join(__dirname, 'assets', 'tray.png'),
-    onOpen: () => {
-      window.focus();
-    },
+    onOpen: openWindow,
     onQuit: quitAsAsked,
     tooltip: async () => trayTooltip(await activity().catch(() => undefined)),
     log,
@@ -259,12 +266,6 @@ async function boot(): Promise<void> {
         throw error;
       }),
   });
-  // What a click on any of Scia's notifications does. Not while quitting: the window would
-  // show, then vanish with the process.
-  const openFromNotice = () => {
-    if (!isQuitting()) window.focus();
-  };
-
   // Kept while it is on screen: a notification nobody holds is collected, and its click is lost.
   let notice: Notification | undefined;
   // Every one of them, not the last: an earlier notification is still on screen, or in the
@@ -288,7 +289,7 @@ async function boot(): Promise<void> {
     shown.on('click', () => {
       log.info(`${name}_notice_clicked`, {});
       heldNotices.release(shown);
-      openFromNotice();
+      openWindow();
     });
     shown.on('show', () => {
       log.info(`${name}_notice_shown`, {});
@@ -409,13 +410,14 @@ async function boot(): Promise<void> {
         title: HIDDEN_TO_TRAY_NOTICE.title,
         body: HIDDEN_TO_TRAY_NOTICE.body,
       });
-      notice.on('click', openFromNotice);
+      notice.on('click', openWindow);
       notice.show();
     }
   }
 
   // The window's own colours are the theme's, which the engine keeps: asked before the page
-  // loads, and whenever the page says the theme changed. An engine that does not say leaves
+  // loads, whenever the page says the theme changed, and once the page has learned the settings
+  // after reaching the engine. An engine that does not say leaves
   // the window as it is. Main keeps what it said, for the window of the next start.
   // An answer that comes back after a later ask — a restart, a change in Settings — is dropped.
   const askTheme = lastAsked(() => themeOfEngine(engine(), ENGINE_ANSWER_LIMIT_MS));
@@ -590,8 +592,7 @@ async function boot(): Promise<void> {
   // Starting Scia again brings the window back, also while it starts, when the window says so.
   app.on('second-instance', () => {
     log.info('second_instance');
-    // Not while quitting: the window would show, then vanish with the process.
-    if (!isQuitting()) window.focus();
+    openWindow();
   });
 
   window.answer(BridgeChannel.RevealDownload, async (id) => {
@@ -603,6 +604,10 @@ async function boot(): Promise<void> {
     );
     if (failure !== '') throw new Error(failure);
   });
+  // The page names downloads by id; main moves only the files the engine names (#491).
+  window.answer(BridgeChannel.TrashDownloads, (ids) =>
+    trashDownloads(ids, engine(), ENGINE_ANSWER_LIMIT_MS, (path) => shell.trashItem(path)),
+  );
   window.answer(BridgeChannel.OpenGroupFolder, async (id) => {
     const failure = await shell.openPath(
       await groupFolderPath(id, engine(), ENGINE_ANSWER_LIMIT_MS, isFolder),
@@ -617,6 +622,7 @@ async function boot(): Promise<void> {
         (current) => window.pickFolder(current),
         engine(),
         ENGINE_ANSWER_LIMIT_MS,
+        isQuitting,
       ),
     ),
   );

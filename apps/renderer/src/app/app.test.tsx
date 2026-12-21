@@ -6,8 +6,9 @@ import {
   type Group,
   type IntegrationId,
   type Magnet,
+  type Settings,
 } from '@scia/contracts';
-import { DownloadFailure, DownloadStatus } from '@scia/core';
+import { DownloadFailure, DownloadStatus, FileKind } from '@scia/core';
 import { act, createEvent, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,7 +16,7 @@ import { App } from './app.tsx';
 import { api, ApiError } from '@/lib/api.ts';
 import type * as Live from '@/lib/live.ts';
 import { formatCount } from '@/lib/format.ts';
-import { ENGINE_UNREACHABLE, FOLDER_NOT_OPENED } from '@/lib/messages.ts';
+import { ENGINE_UNREACHABLE, FOLDER_NOT_OPENED, trashRefusedMessage } from '@/lib/messages.ts';
 import { aDownload } from '@/test/a-download.ts';
 
 const MIB = 1024 * 1024;
@@ -106,6 +107,7 @@ describe('App', () => {
       revealDownload: vi.fn(async () => undefined),
       openDownload,
       openGroupFolder: vi.fn(async () => undefined),
+      trashDownloads: vi.fn(async () => ({ removed: 0, refused: 0 })),
       chooseDownloadFolder: vi.fn(async () => 'kept'),
       themeChanged: vi.fn(async () => undefined),
       updateOffered: vi.fn(async () => null),
@@ -427,7 +429,7 @@ describe('App', () => {
     expect(field).not.toHaveAttribute('aria-invalid', 'true');
   });
 
-  it('keeps text typed while the add was on its way when the links sent are taken', async () => {
+  it('drops from the field what the engine took while more was typed', async () => {
     let take: (downloads: Download[]) => void = () => undefined;
     vi.spyOn(api, 'addDownloads').mockReturnValue(
       new Promise((resolve) => {
@@ -445,7 +447,186 @@ describe('App', () => {
     await vi.waitFor(() => {
       expect(screen.getByRole('button', { name: /^Download/ })).toBeEnabled();
     });
-    expect(field).toHaveValue('https://example.com/a.zip https://example.com/b.zip');
+    expect(field).toHaveValue('https://example.com/b.zip');
+  });
+
+  describe('when more is typed while the add is on its way', () => {
+    const A = 'https://example.com/a.zip';
+    const B = 'https://example.com/b.zip';
+    const REFUSAL = 'Scia’s engine did not take this link.';
+
+    function held<T>(): { promise: Promise<T>; settle: (outcome: 'take' | 'refuse') => void } {
+      let settle: (outcome: 'take' | 'refuse') => void = () => undefined;
+      const promise = new Promise<T>((resolve, reject) => {
+        settle = (outcome) => {
+          if (outcome === 'take') resolve([] as T);
+          else reject(new ApiError(400, ApiErrorCode.InvalidRequest, 'not links'));
+        };
+      });
+      return { promise, settle };
+    }
+
+    // One link held until `answer`, taken whole: the field starts with `sent`.
+    async function sendWhole(sent: string) {
+      const answer = held<Download[]>();
+      vi.spyOn(api, 'addDownloads').mockReturnValue(answer.promise);
+      render(<App />);
+      const field = screen.getByRole('textbox', { name: 'Links to download' });
+      await userEvent.type(field, sent);
+      await userEvent.click(screen.getByRole('button', { name: 'Download' }));
+      return { field, answer };
+    }
+
+    // More links than one request holds, the first batch held until `answer`, the second refused.
+    async function sendInPart(trailing = '') {
+      const links = manyLinks(MAX_URLS_PER_REQUEST + 1);
+      const answer = held<Download[]>();
+      vi.spyOn(api, 'addDownloads')
+        .mockReturnValueOnce(answer.promise)
+        .mockRejectedValueOnce(new ApiError(400, ApiErrorCode.InvalidRequest, 'not links'));
+      render(<App />);
+      const field = screen.getByRole('textbox', { name: 'Links to download' });
+      await userEvent.click(field);
+      await userEvent.paste(links.join(' ') + trailing);
+      await userEvent.click(screen.getByRole('button', { name: 'Download 201 files' }));
+      return { field, answer, links };
+    }
+
+    async function answered() {
+      await vi.waitFor(() => {
+        expect(screen.getByRole('button', { name: /^Download/ })).toBeEnabled();
+      });
+    }
+
+    it('keeps what was typed after the links the engine refused', async () => {
+      const { field, answer, links } = await sendInPart();
+
+      await userEvent.type(field, ' https://example.com/new.zip');
+      answer.settle('take');
+
+      await vi.waitFor(() => {
+        expect(field).toHaveValue(`${String(links.at(-1))} https://example.com/new.zip`);
+      });
+      expect(field).not.toHaveAttribute('aria-invalid', 'true');
+      expect(screen.queryByText(REFUSAL)).not.toBeInTheDocument();
+    });
+
+    it('keeps what was typed after a link the engine did not take', async () => {
+      const { field, answer } = await sendWhole(A);
+
+      await userEvent.type(field, ` ${B}`);
+      answer.settle('refuse');
+
+      await answered();
+      expect(field).toHaveValue(`${A} ${B}`);
+      expect(field).not.toHaveAttribute('aria-invalid', 'true');
+      expect(screen.queryByText(REFUSAL)).not.toBeInTheDocument();
+    });
+
+    const edits = [
+      {
+        edit: 'a character deleted',
+        keys: '{Backspace}',
+        at: undefined,
+        of: (t: string) => t.slice(0, -1),
+      },
+      { edit: 'text typed before it', keys: 'x', at: 0, of: (t: string) => `x${t}` },
+      {
+        edit: 'text typed inside it',
+        keys: 'x',
+        at: 10,
+        of: (t: string) => `${t.slice(0, 10)}x${t.slice(10)}`,
+      },
+      {
+        edit: 'text glued into its last link',
+        keys: '2',
+        at: undefined,
+        of: (t: string) => `${t}2`,
+      },
+    ];
+
+    it.each(edits)(
+      'leaves the field as it is with $edit, once the link is taken',
+      async ({ keys, at, of }) => {
+        const { field, answer } = await sendWhole(A);
+
+        await userEvent.type(
+          field,
+          keys,
+          at === undefined ? {} : { initialSelectionStart: at, initialSelectionEnd: at },
+        );
+        answer.settle('take');
+
+        await answered();
+        expect(field).toHaveValue(of(A));
+        expect(field).not.toHaveAttribute('aria-invalid', 'true');
+        expect(screen.queryByText(REFUSAL)).not.toBeInTheDocument();
+      },
+    );
+
+    it.each(edits)(
+      'leaves the field as it is with $edit, once part is taken',
+      async ({ keys, at, of }) => {
+        const { field, answer, links } = await sendInPart();
+
+        await userEvent.type(
+          field,
+          keys,
+          at === undefined ? {} : { initialSelectionStart: at, initialSelectionEnd: at },
+        );
+        answer.settle('take');
+
+        await answered();
+        expect(field).toHaveValue(of(links.join(' ')));
+        expect(field).not.toHaveAttribute('aria-invalid', 'true');
+        expect(screen.queryByText(REFUSAL)).not.toBeInTheDocument();
+      },
+    );
+
+    it('keeps the same link typed again once the one sent is taken', async () => {
+      const { field, answer } = await sendWhole(A);
+
+      await userEvent.type(field, ` ${A}`);
+      answer.settle('take');
+
+      await vi.waitFor(() => {
+        expect(field).toHaveValue(A);
+      });
+    });
+
+    it('keeps a link typed straight after the space the text sent ended with', async () => {
+      const { field, answer } = await sendWhole(`${A} `);
+
+      await userEvent.type(field, B);
+      answer.settle('take');
+
+      await vi.waitFor(() => {
+        expect(field).toHaveValue(B);
+      });
+    });
+
+    it('keeps a link typed straight after the space the links refused ended with', async () => {
+      const { field, answer, links } = await sendInPart(' ');
+
+      await userEvent.type(field, 'https://example.com/new.zip');
+      answer.settle('take');
+
+      await vi.waitFor(() => {
+        expect(field).toHaveValue(`${String(links.at(-1))} https://example.com/new.zip`);
+      });
+      expect(field).not.toHaveAttribute('aria-invalid', 'true');
+    });
+
+    it('keeps text glued after a link it leaves whole', async () => {
+      const { field, answer } = await sendWhole(A);
+
+      await userEvent.type(field, `, ${B}`);
+      answer.settle('take');
+
+      await vi.waitFor(() => {
+        expect(field).toHaveValue(`, ${B}`);
+      });
+    });
   });
 
   it('sends nothing from the field when Enter, held to dismiss the last notice, lands on it', async () => {
@@ -459,6 +640,7 @@ describe('App', () => {
         throw new Error('not there');
       }),
       openGroupFolder: vi.fn(async () => undefined),
+      trashDownloads: vi.fn(async () => ({ removed: 0, refused: 0 })),
       chooseDownloadFolder: vi.fn(async () => 'kept'),
       themeChanged: vi.fn(async () => undefined),
       updateOffered: vi.fn(async () => null),
@@ -1143,8 +1325,15 @@ describe('App', () => {
     const groupRow = () =>
       screen.getByTitle('Python course').closest<HTMLElement>('[role="row"]') ?? document.body;
 
-    function shellWith(openGroupFolder: (id: string) => Promise<unknown>) {
+    function shellWith(
+      openGroupFolder: (id: string) => Promise<unknown>,
+      trashDownloads: (ids: readonly string[]) => Promise<unknown> = async () => ({
+        removed: 0,
+        refused: 0,
+      }),
+    ) {
       window.scia = {
+        trashDownloads,
         apiToken: 'token',
         version: '1.0.0',
         platform: 'win32',
@@ -1325,6 +1514,20 @@ describe('App', () => {
       expect(screen.getByRole('button', { name: /^All/ })).toHaveFocus();
     });
 
+    it('says what the system refused to move to the trash, and that its row stays', async () => {
+      const trashDownloads = vi.fn(async () => ({ removed: 0, refused: 1 }));
+      shellWith(async () => undefined, trashDownloads);
+      live.groups = [course];
+      live.downloads = [file('f1', DownloadStatus.Completed)];
+      render(<App />);
+
+      await userEvent.click(within(groupRow()).getByRole('button', { name: 'Move to trash' }));
+      await userEvent.click(within(groupRow()).getByRole('button', { name: 'Move 1 to trash' }));
+
+      expect(trashDownloads).toHaveBeenCalledExactlyOnceWith(['f1']);
+      expect(await screen.findByText(trashRefusedMessage(1))).toBeInTheDocument();
+    });
+
     it("asks main to open the group's folder by the group's id", async () => {
       const openGroupFolder = vi.fn(async () => undefined);
       shellWith(openGroupFolder);
@@ -1477,6 +1680,183 @@ describe('App', () => {
     await userEvent.selectOptions(limit, 'none');
     await vi.waitFor(() => {
       expect(screen.queryByText(/limit\s/)).not.toBeInTheDocument();
+    });
+  });
+  describe('one series of asks of the settings, the page and Settings together (#59)', () => {
+    function heldRead() {
+      let answer: (value: Settings) => void = () => undefined;
+      let fail: (error: unknown) => void = () => undefined;
+      const read = new Promise<Settings>((resolve, reject) => {
+        answer = resolve;
+        fail = reject;
+      });
+      return { read, answer, fail };
+    }
+
+    function comeBack(rerender: (ui: React.ReactNode) => void) {
+      live.connection = 'offline';
+      rerender(<App />);
+      live.connection = 'live';
+      rerender(<App />);
+    }
+
+    it('keeps what Settings changed over the page read asked before it and answered after it', async () => {
+      live.downloads = [aDownload({ bytesPerSecond: MIB })];
+      const late = heldRead();
+      vi.spyOn(api, 'settings').mockReturnValueOnce(late.read).mockResolvedValue(settings);
+      vi.spyOn(api, 'updateSettings')
+        .mockResolvedValueOnce({ ...settings, theme: 'space' })
+        .mockResolvedValueOnce({ ...settings, theme: 'space', speedLimitBytesPerSecond: 5 * MIB });
+      render(<App />);
+      await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      await userEvent.selectOptions(
+        await screen.findByRole('combobox', { name: 'Theme' }),
+        'Space',
+      );
+      await userEvent.selectOptions(
+        screen.getByRole('combobox', { name: 'Speed limit' }),
+        String(5 * MIB),
+      );
+      expect(await screen.findByText(/limit\s5\.0\sMB\/s/)).toBeInTheDocument();
+
+      await act(async () => {
+        late.answer({ ...settings, theme: 'brick', speedLimitBytesPerSecond: MIB });
+        await late.read.catch(() => undefined);
+      });
+
+      expect(document.documentElement.dataset.theme).toBe('space');
+      expect(screen.getByText(/limit\s5\.0\sMB\/s/)).toBeInTheDocument();
+    });
+
+    it('keeps the answer of Settings’ opening read when a later page read fails', async () => {
+      const opening = heldRead();
+      vi.spyOn(api, 'settings')
+        .mockResolvedValueOnce(settings)
+        .mockReturnValueOnce(opening.read)
+        .mockRejectedValueOnce(new Error('not this time'));
+      const { rerender } = render(<App />);
+      await vi.waitFor(() => {
+        expect(document.documentElement.dataset.theme).toBe('black-tie');
+      });
+      await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      comeBack(rerender);
+
+      await act(async () => {
+        opening.answer({ ...settings, theme: 'brick' });
+        await opening.read.catch(() => undefined);
+      });
+
+      await vi.waitFor(() => {
+        expect(screen.getByRole('combobox', { name: 'Theme' })).toHaveValue('brick');
+      });
+    });
+
+    it('keeps a change made in Settings when a later page read fails', async () => {
+      vi.spyOn(api, 'settings')
+        .mockResolvedValueOnce(settings)
+        .mockResolvedValueOnce(settings)
+        .mockRejectedValueOnce(new Error('not this time'));
+      vi.spyOn(api, 'updateSettings').mockResolvedValue({ ...settings, theme: 'space' });
+      const { rerender } = render(<App />);
+      await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      const theme = await screen.findByRole('combobox', { name: 'Theme' });
+      await userEvent.selectOptions(theme, 'Space');
+      await vi.waitFor(() => {
+        expect(document.documentElement.dataset.theme).toBe('space');
+      });
+
+      comeBack(rerender);
+      await vi.waitFor(() => {
+        expect(api.settings).toHaveBeenCalledTimes(3);
+      });
+
+      expect(theme).toHaveValue('space');
+    });
+
+    it('shows in Settings, while it is open, what the page read when the engine came back', async () => {
+      vi.spyOn(api, 'settings')
+        .mockResolvedValueOnce(settings)
+        .mockResolvedValueOnce(settings)
+        .mockResolvedValueOnce({ ...settings, theme: 'brick' });
+      const { rerender } = render(<App />);
+      await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      const theme = await screen.findByRole('combobox', { name: 'Theme' });
+      await vi.waitFor(() => {
+        expect(api.settings).toHaveBeenCalledTimes(2);
+      });
+
+      comeBack(rerender);
+
+      await vi.waitFor(() => {
+        expect(theme).toHaveValue('brick');
+      });
+    });
+
+    function aShell() {
+      const themeChanged = vi.fn(async () => undefined);
+      window.scia = {
+        apiToken: 'token',
+        version: '1.0.0',
+        platform: 'win32',
+        revealDownload: vi.fn(async () => undefined),
+        openDownload: vi.fn(async () => undefined),
+        openGroupFolder: vi.fn(async () => undefined),
+        trashDownloads: vi.fn(async () => ({ removed: 0, refused: 0 })),
+        chooseDownloadFolder: vi.fn(async () => 'kept'),
+        themeChanged,
+        updateOffered: vi.fn(async () => null),
+        onUpdateChanged: vi.fn(() => () => undefined),
+        restartToUpdate: vi.fn(async () => 'nothing'),
+        showUpdateFile: vi.fn(async (): Promise<unknown> => false),
+        openCodePage: vi.fn(async () => undefined),
+        openSupportPage: vi.fn(async () => undefined),
+      };
+      return themeChanged;
+    }
+
+    it('tells main once it learned the settings after reaching the engine, also for the theme the page wears', async () => {
+      const themeChanged = aShell();
+      document.documentElement.dataset.theme = 'black-tie';
+      const { rerender } = render(<App />);
+
+      await vi.waitFor(() => {
+        expect(themeChanged).toHaveBeenCalledOnce();
+      });
+
+      comeBack(rerender);
+
+      await vi.waitFor(() => {
+        expect(themeChanged).toHaveBeenCalledTimes(2);
+      });
+    });
+
+    it('tells main once when the theme it learned differs from the one the page wears', async () => {
+      const themeChanged = aShell();
+      document.documentElement.dataset.theme = 'brick';
+      render(<App />);
+
+      await vi.waitFor(() => {
+        expect(document.documentElement.dataset.theme).toBe('black-tie');
+      });
+
+      expect(themeChanged).toHaveBeenCalledOnce();
+    });
+
+    it('tells main nothing more for a change of another setting kept after that', async () => {
+      const themeChanged = aShell();
+      document.documentElement.dataset.theme = 'black-tie';
+      vi.spyOn(api, 'updateSettings').mockResolvedValue({ ...settings, maxConcurrentDownloads: 4 });
+      render(<App />);
+      await vi.waitFor(() => {
+        expect(themeChanged).toHaveBeenCalledOnce();
+      });
+
+      await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      const group = await screen.findByRole('group', { name: 'Simultaneous downloads' });
+      await userEvent.click(within(group).getByRole('button', { name: 'Increase' }));
+      expect(await within(group).findByText('4')).toBeInTheDocument();
+
+      expect(themeChanged).toHaveBeenCalledOnce();
     });
   });
   describe('magnets', () => {
@@ -3247,6 +3627,7 @@ describe('App, its version and an update', () => {
       revealDownload: vi.fn(async () => undefined),
       openDownload: vi.fn(async () => undefined),
       openGroupFolder: vi.fn(async () => undefined),
+      trashDownloads: vi.fn(async () => ({ removed: 0, refused: 0 })),
       chooseDownloadFolder: vi.fn(async () => 'kept'),
       themeChanged: vi.fn(async () => undefined),
       updateOffered: vi.fn(async (): Promise<unknown> => null),
@@ -3485,4 +3866,270 @@ describe('App, its version and an update', () => {
       expect(within(screen.getByRole('banner')).getByText('1.0.0-beta.17')).toBeVisible();
     },
   );
+});
+
+describe('a search and a kind over the list (#489)', () => {
+  const holiday = aDownload({ id: 'h1', fileName: 'holiday.mp4', url: 'https://mega.nz/f/1' });
+  const report = aDownload({
+    id: 'r1',
+    fileName: 'report.pdf',
+    kind: FileKind.Document,
+    status: DownloadStatus.Completed,
+  });
+  const song = aDownload({
+    id: 's1',
+    fileName: 'song.mp3',
+    kind: FileKind.Audio,
+    status: DownloadStatus.Completed,
+  });
+  const keysOf = () =>
+    screen
+      .queryAllByRole('row')
+      .map((row) => row.dataset.row)
+      .filter((key) => key !== undefined);
+  const searchbox = () => screen.getByRole('searchbox', { name: 'Search downloads' });
+  const kindMenu = () => screen.getByRole('combobox', { name: 'Kind' });
+  const tab = (name: RegExp) => screen.getByRole('button', { name });
+  async function search(text: string) {
+    await userEvent.click(screen.getByRole('button', { name: 'Search downloads' }));
+    await userEvent.type(searchbox(), text);
+  }
+
+  beforeEach(() => {
+    live.downloads = [holiday, report, song];
+  });
+
+  it('narrows the list by a name, a host and a group’s file, every word needed', async () => {
+    live.groups = [{ id: 'g1', name: 'Course' }];
+    live.downloads = [
+      holiday,
+      report,
+      aDownload({ id: 'f1', fileName: 'intro.mp4', group: 'g1' }),
+      aDownload({ id: 'f2', fileName: 'outro.mp4', group: 'g1' }),
+    ];
+    render(<App />);
+
+    await search('HOLI');
+    expect(keysOf()).toEqual(['download:h1']);
+    await userEvent.clear(searchbox());
+    await userEvent.type(searchbox(), 'mega.nz');
+    expect(keysOf()).toEqual(['download:h1']);
+    await userEvent.clear(searchbox());
+    await userEvent.type(searchbox(), 'course intro');
+    expect(keysOf()).toEqual(['group:g1']);
+    await userEvent.click(screen.getByRole('button', { name: 'Files' }));
+    expect(keysOf()).toEqual(['group:g1', 'download:f1']);
+  });
+
+  it('narrows the list by a kind, combined with the tabs, whose counts follow both', async () => {
+    render(<App />);
+    expect(tab(/^All/)).toHaveTextContent('All3');
+
+    await userEvent.selectOptions(kindMenu(), 'Audio');
+    expect(kindMenu()).toHaveValue('audio');
+    expect(keysOf()).toEqual(['download:s1']);
+    expect(tab(/^All/)).toHaveTextContent('All1');
+    expect(tab(/^Completed/)).toHaveTextContent('Completed1');
+    expect(tab(/^In progress/)).toHaveTextContent('In progress0');
+
+    await userEvent.selectOptions(kindMenu(), 'All kinds');
+    await search('re');
+    expect(tab(/^All/)).toHaveTextContent('All1');
+    expect(keysOf()).toEqual(['download:r1']);
+  });
+
+  it('counts every completed download in "Clear completed", whatever the search hides', async () => {
+    render(<App />);
+    await search('song');
+    await userEvent.click(screen.getByRole('button', { name: 'Clear completed' }));
+    expect(screen.getByRole('button', { name: 'Clear 2 completed' })).toBeVisible();
+  });
+
+  it('walks Tab in the drawn order: tabs, Start all, Clear completed, kind, then the search', async () => {
+    live.downloads = [holiday, report, song, aDownload({ id: 'q1', status: DownloadStatus.Ready })];
+    render(<App />);
+    tab(/^All/).focus();
+
+    const stops = [
+      tab(/^In progress/),
+      tab(/^Completed/),
+      screen.getByRole('button', { name: 'Start all' }),
+      screen.getByRole('button', { name: 'Clear completed' }),
+      kindMenu(),
+      screen.getByRole('button', { name: 'Search downloads' }),
+    ];
+    for (const stop of stops) {
+      await userEvent.tab();
+      expect(stop).toHaveFocus();
+    }
+    await userEvent.tab();
+    expect(document.activeElement).toBe(
+      screen.getAllByRole('row').find((row) => row.dataset.row === keysOf()[0]),
+    );
+  });
+
+  it('lands one Tab from the search field in the narrowed list', async () => {
+    render(<App />);
+    await search('song');
+    await userEvent.tab();
+    expect(screen.getByRole('row', { name: /^song\.mp3/ })).toHaveFocus();
+  });
+
+  it('opens the field at Ctrl+F, focused, but not while Settings is open', async () => {
+    render(<App />);
+    await userEvent.keyboard('{Control>}f{/Control}');
+    expect(searchbox()).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    await screen.findByRole('dialog', { name: 'Settings' });
+    await userEvent.keyboard('{Control>}f{/Control}');
+    expect(screen.queryByRole('searchbox')).toBeNull();
+  });
+
+  it('takes a paste in the field as text, adding no link', async () => {
+    const add = vi.spyOn(api, 'addDownloads').mockResolvedValue([]);
+    render(<App />);
+    await userEvent.click(screen.getByRole('button', { name: 'Search downloads' }));
+    await userEvent.paste('https://example.com/a.zip');
+    expect(searchbox()).toHaveValue('https://example.com/a.zip');
+    expect(add).not.toHaveBeenCalled();
+  });
+
+  it('selects at Ctrl+A only the rows shown, and of a group only the files shown', async () => {
+    live.groups = [{ id: 'g1', name: 'Course' }];
+    live.downloads = [
+      holiday,
+      aDownload({ id: 'f1', fileName: 'intro.mp4', group: 'g1' }),
+      aDownload({ id: 'f2', fileName: 'outro.mp4', group: 'g1' }),
+      aDownload({ id: 'f3', fileName: 'extra.mp4', group: 'g1' }),
+    ];
+    render(<App />);
+    await search('intro');
+    screen.getByRole('row', { name: /^Course/ }).focus();
+    await userEvent.keyboard('{Control>}a{/Control}');
+
+    expect(
+      within(screen.getByRole('toolbar', { name: 'Selected downloads' })).getByText('1 selected'),
+    ).toBeVisible();
+  });
+
+  it('lets go of a selected row the search no longer shows, the field and the menu still there', async () => {
+    render(<App />);
+    fireEvent.pointerDown(screen.getByRole('row', { name: /^holiday/ }), { button: 0, buttons: 1 });
+    expect(screen.getByRole('toolbar', { name: 'Selected downloads' })).toBeVisible();
+    expect(kindMenu()).toBeVisible();
+
+    await search('report');
+    expect(screen.queryByRole('toolbar', { name: 'Selected downloads' })).toBeNull();
+    expect(searchbox()).toHaveFocus();
+  });
+
+  it('keeps the focus in the field when the search empties the list', async () => {
+    render(<App />);
+    await search('zzz');
+    expect(screen.getByText('No downloads match “zzz”')).toBeVisible();
+    expect(searchbox()).toHaveFocus();
+  });
+
+  it('hands the focus to the filter in use when the bar leaves, a search in force', async () => {
+    render(<App />);
+    await search('holi');
+    const row = screen.getByRole('row', { name: /^holiday/ });
+    fireEvent.pointerDown(row, { button: 0, buttons: 1 });
+    await userEvent.click(screen.getByRole('button', { name: 'Select none' }));
+    expect(tab(/^All/)).toHaveFocus();
+  });
+
+  it('is reached by Tab after the tabs and their buttons, the menu first, then the list', async () => {
+    render(<App />);
+    tab(/^Completed/).focus();
+    await userEvent.tab();
+    expect(screen.getByRole('button', { name: 'Clear completed' })).toHaveFocus();
+    await userEvent.tab();
+    expect(kindMenu()).toHaveFocus();
+    await userEvent.tab();
+    expect(screen.getByRole('button', { name: 'Search downloads' })).toHaveFocus();
+    await userEvent.tab();
+    expect(screen.getByRole('treegrid', { name: 'Downloads' })).toContainElement(
+      document.activeElement as HTMLElement,
+    );
+  });
+
+  it('is cleared, the kind with it, by an add that lands, and kept by one refused', async () => {
+    const add = vi
+      .spyOn(api, 'addDownloads')
+      .mockRejectedValueOnce(new ApiError(400, ApiErrorCode.InvalidRequest, 'not links'))
+      .mockResolvedValue([]);
+    render(<App />);
+    await userEvent.selectOptions(kindMenu(), 'Audio');
+    await search('song');
+    const field = screen.getByRole('textbox', { name: 'Links to download' });
+
+    await userEvent.type(field, 'https://example.com/a.zip');
+    await userEvent.click(screen.getByRole('button', { name: /^Download/ }));
+    await vi.waitFor(() => {
+      expect(add).toHaveBeenCalledOnce();
+    });
+    expect(searchbox()).toHaveValue('song');
+    expect(kindMenu()).toHaveValue('audio');
+
+    await userEvent.click(screen.getByRole('button', { name: /^Download/ }));
+    await vi.waitFor(() => {
+      expect(screen.queryByRole('searchbox')).toBeNull();
+    });
+    expect(kindMenu()).toHaveValue('all');
+  });
+
+  it('empties the search at the empty list’s "Clear search", the focus in the field', async () => {
+    render(<App />);
+    await search('zzz');
+    const empty = screen.getByText('No downloads match “zzz”').parentElement;
+    if (empty === null) throw new Error('no empty state');
+    await userEvent.click(within(empty).getByRole('button', { name: 'Clear search' }));
+    expect(searchbox()).toHaveValue('');
+    expect(searchbox()).toHaveFocus();
+    expect(keysOf()).toHaveLength(3);
+  });
+
+  it('starts again with no search after a reload: nothing of it is kept', async () => {
+    const { unmount } = render(<App />);
+    await search('song');
+    unmount();
+    render(<App />);
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    expect(keysOf()).toHaveLength(3);
+  });
+
+  describe('said in the status region', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('says how many rows match once the typing pauses, and nothing once it is emptied', async () => {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
+      render(<App />);
+      await user.click(screen.getByRole('button', { name: 'Search downloads' }));
+      await user.type(searchbox(), 'd');
+      act(() => {
+        vi.advanceTimersByTime(1500);
+      });
+      expect(screen.getByRole('status')).toHaveTextContent(/^2 downloads match\.$/);
+
+      await user.type(searchbox(), 'a');
+      act(() => {
+        vi.advanceTimersByTime(1500);
+      });
+      expect(screen.getByRole('status')).toHaveTextContent(/^1 download matches\.$/);
+
+      await user.clear(searchbox());
+      act(() => {
+        vi.advanceTimersByTime(3000);
+      });
+      expect(screen.getByRole('status')).toHaveTextContent(/^1 download matches\.$/);
+    });
+  });
 });

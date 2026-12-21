@@ -15,7 +15,7 @@ import {
 } from '@scia/core';
 import { ZodError } from 'zod';
 import { ApiError } from './api.ts';
-import { formatDuration } from './format.ts';
+import { formatCount, formatDuration } from './format.ts';
 
 // Errors: the fact, then the remedy. No blame, no "Oops". INVALID_REQUEST has no sentence here: it
 // answers links, a choice of files, a setting and a folder alike. An add and a change of a setting
@@ -34,6 +34,15 @@ export const ENGINE_UNREACHABLE = 'Scia’s engine is not responding. Trying aga
 export const FILE_NOT_OPENED = 'Scia could not open the file. It may have been moved or deleted.';
 export const FOLDER_NOT_OPENED =
   'Scia could not open the folder. It may have been moved or deleted.';
+// Main says only that the trash failed, or refused some files: their rows stay in the list (#491).
+// Says both a refusal and a failure after some files went: what stayed is still in the list, and a
+// press again finishes it.
+export const TRASH_NOT_DONE =
+  'Scia could not finish moving the files to the trash. What is left stays in the list: press again to finish.';
+export const trashRefusedMessage = (refused: number): string =>
+  refused === 1
+    ? 'The system refused to move the file to the trash. Its row stays in the list.'
+    : `The system refused to move ${formatCount(refused)} files to the trash. Their rows stay in the list.`;
 
 // Main says only that it failed: no browser took the page. The place is how a person types it.
 const supportPage = new URL(SUPPORT_PAGE);
@@ -84,9 +93,9 @@ const SETTING_CHANGED: Readonly<Record<keyof SettingsPatch, string>> = {
 };
 
 // Refused, out of its range, not answered: what is true of every cause the page can tell is that
-// the change was not kept, and the control shows what the page last learned of the engine. A
-// change kept whose answer was lost is told so too, until a failure is read again (#321). A window
-// the engine does not recognize has a remedy of its own.
+// the change was not kept. The settings are read again after the failure, so the control shows
+// what the engine keeps, and this is said unless the value read again is the one asked for (#59,
+// #321). A window the engine does not recognize has a remedy of its own.
 export function settingNotChangedMessage(setting: keyof SettingsPatch, error: unknown): string {
   if (error instanceof ApiError && error.code === ApiErrorCode.Unauthorized) {
     return errorMessage(error);

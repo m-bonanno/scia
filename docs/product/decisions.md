@@ -226,6 +226,9 @@ The owner's decisions on what Scia does and when, by date, each with its issue. 
 
 ## 1 December 2026
 
+- #491, asked on 8 December 2026 and recorded on the day it lands (#491 changes the decision on #214 below, for the trash action only; Remove keeps the files as before):
+  - "Anche elimina da disco come action?" (asked of the owner, "Also delete from the disk as an action?"): "Sì, nel cestino (Consigliato)" — yes, to the system's trash, where it can be recovered; nothing is deleted for good;
+  - whether `v1.0.0` waits for it: "Fuori dal gate (Consigliato)" — it does not.
 - #434, what a software centre shows for the `.deb`, asked by the session working on it:
   - the developer it names: "Matteo Bonanno (Consigliato)", over "Scia". The packages' `author`, `maintainer` and `copyright` say the same, so on Windows the installer's publisher and the exe's company become "Matteo Bonanno" too;
   - the name and the icon, which COSMIC's page for a `.deb` builds from the package name: "Issue a parte". #434 closes with the summary, the description, the section and the metainfo, and #436 carries the name and the icon in a software centre.
@@ -286,3 +289,15 @@ The roadmap gave these without a date; the issue holds it.
 - The shipped yt-dlp is brought up to date by Scia from yt-dlp's signed releases on GitHub, at most once a day, only while no download runs or waits (#100, [ADR 0011](../adr/0011-yt-dlp-kept-up-to-date.md)).
 - The E2E spec of a copied magnet runs in CI only, with the clipboard answered in main, and no run that opens Electron's windows is made on the owner's machine for it (#139).
 - A page of a known site that plays no video is saved as it stands. Decided on #89 while the owner was away; the owner's to reverse.
+
+## 14 December 2026
+
+- #497, a decision of the owner, taken in chat on 14 December 2026: the owner asked Claude to choose what is better for the length of the CLAUDE.md files, and then to start with the engine. Claude chose: the rationale of a long CLAUDE.md moves verbatim to `docs/development/`, and the file keeps its rules in short form, each with its ADR or issue. The engine goes first (#498); the desktop shell and the renderer are tracked in #499 and #500.
+
+## 21 December 2026
+
+- #59, point 2 (a "last ask paints" piece in `apps/desktop/src/engine/`): "Done by #262" — `lastAsked` already orders main's asks of the theme.
+- #59, point 3 (the page tells main the theme once it has learned the settings): "Build it".
+- A failed change of a setting (#59, #321's fourth point): "Notice unless it landed" — the settings are read again, and the notice is said unless the value read again is the one asked for.
+- Text typed while an add from the field is on its way (#365): the field keeps what was typed after what the engine left of the text sent. When everything was taken, what was typed loses its leading whitespace. The start of the field counts as the text sent only when what follows it leaves its last link or magnet whole, a choice the owner left to the session. A word that is not yet a link at the end of the text sent, made into one by what is typed straight after it, is an accepted edge: the field keeps the fragment, and nothing is sent twice. The page's rules say this in one sentence (`apps/renderer/CLAUDE.md`).
+- The id a run gives Windows (#199): `app.scia.desktop` for a packaged Scia, `app.scia.desktop.dev` for one that is not (`npm start`, the E2E suite, a harness), the line drawn by `app.isPackaged`. A packaged build that is not installed (`release\win-unpacked\Scia.exe`) keeps the installed id, and no harness makes a Start menu shortcut for it. Main logs the id it gave (`app_id`, on Windows only), read by an E2E spec and by the installer's smoke test, since the owner has no Windows computer (#447). Seeing the icon on screen is a line of #334, the owner's sitting (issue comment, 24 November 2026).

@@ -467,6 +467,36 @@ describe('the engine API', () => {
   });
 
   // Main opens a group's folder by its id: the page never sends a path (#214).
+  describe('the trash of downloads (#491)', () => {
+    const plan = {
+      files: [{ id: 'a', path: '/downloads/a.bin' }],
+      folders: [{ path: '/downloads/Course', subfolders: [] }],
+    };
+
+    it('is for the app alone, refuses a body that is not a list of ids, and answers the plan', async () => {
+      const trashPlan = vi.spyOn(manager, 'trashPlan').mockResolvedValue(plan);
+      const trash = (body: unknown, token?: string) =>
+        call('/downloads/trash', {
+          method: 'POST',
+          ...(token === undefined ? {} : { token }),
+          body: typeof body === 'string' ? body : JSON.stringify(body),
+        });
+
+      expect((await trash({ ids: ['a'] })).status).toBe(401);
+      expect((await trash({ ids: ['a'] }, EXTENSION_TOKEN)).status).toBe(403);
+      for (const body of [{}, { ids: [] }, { ids: [1] }, '{ids:']) {
+        const refused = await trash(body, APP_TOKEN);
+        expect(refused.status).toBe(400);
+        expect(await codeOf(refused)).toBe(ApiErrorCode.InvalidRequest);
+      }
+      expect(trashPlan).not.toHaveBeenCalled();
+
+      const answered = await trash({ ids: ['a'] }, APP_TOKEN);
+      expect(answered.status).toBe(200);
+      expect(((await answered.json()) as { data: unknown }).data).toEqual(plan);
+    });
+  });
+
   describe("a group's folder", () => {
     it('is given to the app alone, and is not found for a group the engine does not have', async () => {
       expect((await call('/groups/nope/folder')).status).toBe(401);

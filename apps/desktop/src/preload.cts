@@ -26,7 +26,8 @@ contextBridge.exposeInMainWorld(
     // The page asks and names nothing: main shows the system's folder dialog.
     chooseDownloadFolder: () =>
       ipcRenderer.invoke(BridgeChannel.ChooseDownloadFolder) as Promise<unknown>,
-    // The page says that the theme changed, not which: main asks the engine.
+    // The page says that the theme changed, not which, and once it has learned the settings after
+    // reaching the engine: main asks the engine.
     themeChanged: () => ipcRenderer.invoke(BridgeChannel.ThemeChanged) as Promise<unknown>,
     // The version of an update a quit would install and the one a quit before could not install,
     // each or null (`UpdateState`); main decides.
@@ -47,6 +48,10 @@ contextBridge.exposeInMainWorld(
     // The page names a service; main asks the engine for its code's page, and opens it.
     openCodePage: (id: string) =>
       ipcRenderer.invoke(BridgeChannel.OpenCodePage, id) as Promise<unknown>,
+    // The page names downloads by id; main asks the engine for their files and moves them to the
+    // system's trash (`TrashAnswer`).
+    trashDownloads: (ids: readonly string[]) =>
+      ipcRenderer.invoke(BridgeChannel.TrashDownloads, ids) as Promise<unknown>,
     // The page asks and names nothing: main opens Scia's support page.
     openSupportPage: () => ipcRenderer.invoke(BridgeChannel.OpenSupportPage) as Promise<unknown>,
   }),

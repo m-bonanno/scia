@@ -141,7 +141,9 @@ describe('DownloadManager', () => {
   async function openWithGroup(
     files: readonly Partial<DownloadRecord>[],
     overrides: Partial<ManagerDeps> = {},
-    groups: readonly { id: string; name: string }[] = [{ id: 'course', name: 'Course' }],
+    groups: readonly { id: string; name: string; directory?: string }[] = [
+      { id: 'course', name: 'Course' },
+    ],
   ): Promise<DownloadManager> {
     const downloadsFolder = join(folder.path, 'downloads');
     const file = (patch: Partial<DownloadRecord>): DownloadRecord => ({
@@ -187,7 +189,7 @@ describe('DownloadManager', () => {
       downloads: files.map(file),
       magnets: [],
       bundles: [],
-      groups: groups.map((group) => ({ ...group, directory: downloadsFolder })),
+      groups: groups.map((group) => ({ directory: downloadsFolder, ...group })),
     });
     const downloads = await open(overrides);
     // `open` wakes the magnet watch on a timer of 0 ms, and its first turn is a change and a save
@@ -1389,6 +1391,8 @@ describe('DownloadManager', () => {
     expect(paused.status).toBe(DownloadStatus.Paused);
     expect(paused.downloadedBytes).toBeGreaterThan(0);
     expect(paused.bytesPerSecond).toBe(0);
+    expect([paused.etaSeconds, paused.stalled]).toEqual([null, false]);
+    expect(downloads.find(added!.id)).toMatchObject({ etaSeconds: null, stalled: false });
     expect(existsSync(inDownloads('sample.bin.scia'))).toBe(true);
 
     held.release();
@@ -2352,5 +2356,130 @@ describe('DownloadManager', () => {
     downloads.resume(first!.id);
     expect(downloads.isBusy()).toBe(true);
     expect(told).toEqual([true, false]);
+  });
+
+  describe('trashPlan (#491)', () => {
+    const courseFolder = () => join(folder.path, 'downloads', 'Course');
+    async function finishedInCourse(name: string): Promise<string> {
+      await mkdir(courseFolder(), { recursive: true });
+      await writeFile(join(courseFolder(), name), body);
+      return join(courseFolder(), name);
+    }
+
+    it('answers the finished file of a download, and leaves the file and the row alone', async () => {
+      const { url } = await host();
+      const downloads = await open();
+      const [added] = downloads.add({ urls: [url] });
+      await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
+      const path = inDownloads(downloads.find(added!.id).fileName);
+
+      expect(await downloads.trashPlan([added!.id])).toEqual({
+        files: [{ id: added!.id, path }],
+        folders: [],
+      });
+      expect(Buffer.compare(await readFile(path), body)).toBe(0);
+      expect(downloads.snapshot().downloads.map((download) => download.id)).toEqual([added!.id]);
+    });
+
+    it('stops a running download, throws its unfinished bytes away and takes its row off', async () => {
+      const { url } = await host(HELD);
+      const downloads = await open();
+      const [added] = downloads.add({ urls: [url] });
+      await until(() => downloads.find(added!.id).downloadedBytes > 0);
+
+      expect(await downloads.trashPlan([added!.id])).toEqual({ files: [], folders: [] });
+      expect(downloads.snapshot().downloads).toEqual([]);
+      expect(await readdir(join(folder.path, 'downloads'))).toEqual([]);
+    });
+
+    it('offers a group folder once no row left on the list lies in it', async () => {
+      const first = await finishedInCourse('one.bin');
+      const second = await finishedInCourse('two.bin');
+      const downloads = await openWithGroup(
+        [
+          {
+            id: 'one',
+            fileName: 'one.bin',
+            status: DownloadStatus.Completed,
+            directory: courseFolder(),
+          },
+          {
+            id: 'two',
+            fileName: 'two.bin',
+            status: DownloadStatus.Completed,
+            directory: courseFolder(),
+          },
+        ],
+        {},
+        [{ id: 'course', name: 'Course', directory: courseFolder() }],
+      );
+
+      expect(await downloads.trashPlan(['one', 'two'])).toEqual({
+        files: [
+          { id: 'one', path: first },
+          { id: 'two', path: second },
+        ],
+        folders: [{ path: courseFolder(), subfolders: [] }],
+      });
+    });
+
+    it("names the subfolders Scia made for a group's files, nested ones included", async () => {
+      const part = join(courseFolder(), 'part');
+      await mkdir(join(part, 'deep'), { recursive: true });
+      await writeFile(join(part, 'deep', 'one.bin'), body);
+      const downloads = await openWithGroup(
+        [
+          {
+            id: 'one',
+            fileName: 'one.bin',
+            status: DownloadStatus.Completed,
+            directory: join(part, 'deep'),
+          },
+        ],
+        {},
+        [{ id: 'course', name: 'Course', directory: courseFolder() }],
+      );
+
+      expect((await downloads.trashPlan(['one'])).folders).toEqual([
+        { path: courseFolder(), subfolders: [join(part, 'deep'), part] },
+      ]);
+    });
+
+    it('offers no group folder while a row that stays on the list lies in it', async () => {
+      await finishedInCourse('one.bin');
+      await finishedInCourse('kept.bin');
+      const downloads = await openWithGroup(
+        [
+          {
+            id: 'one',
+            fileName: 'one.bin',
+            status: DownloadStatus.Completed,
+            directory: courseFolder(),
+          },
+          {
+            id: 'kept',
+            fileName: 'kept.bin',
+            status: DownloadStatus.Completed,
+            directory: courseFolder(),
+          },
+        ],
+        {},
+        [{ id: 'course', name: 'Course', directory: courseFolder() }],
+      );
+
+      expect((await downloads.trashPlan(['one'])).folders).toEqual([]);
+    });
+
+    it('offers no folder for a download that is not in a group, and passes over an id it does not know', async () => {
+      const { url } = await host();
+      const downloads = await open();
+      const [added] = downloads.add({ urls: [url] });
+      await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
+
+      expect(await downloads.trashPlan([added!.id, 'nobody'])).toEqual({
+        files: [{ id: added!.id, path: inDownloads(downloads.find(added!.id).fileName) }],
+        folders: [],
+      });
+    });
   });
 });

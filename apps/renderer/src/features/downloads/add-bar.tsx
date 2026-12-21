@@ -1,5 +1,6 @@
 import { Link } from 'lucide-react';
 import { type ReactNode, type Ref, type SubmitEvent, useId, useRef, useState } from 'react';
+import { fieldAfterAdd } from './field-after-add.ts';
 import { type Pasted, pastedIn } from './pasted.ts';
 
 // What became of the links sent from the field. A refusal of the text itself is the field's to
@@ -46,15 +47,12 @@ export function AddBar({ onAdd, inputRef, takesMagnets }: AddBarProps): ReactNod
     const sent = text;
     void onAdd(pasted)
       .then((added) => {
-        // What was typed while the links were on their way is kept, and a failed add never clears
-        // what was typed.
-        const same = holds.current === sent;
-        if (added.taken) {
-          if (same) edit('');
-        } else if (same) {
-          if (added.left !== null) edit(added.left);
-          setRefusal(added.refusal);
-        }
+        // What was typed after the text sent, while its links were on their way, is kept after
+        // what the engine left of it, and a failed add never clears what was typed.
+        const now = holds.current;
+        const field = fieldAfterAdd(sent, now, added.taken ? '' : (added.left ?? sent));
+        if (field !== null) edit(field);
+        if (!added.taken && now === sent) setRefusal(added.refusal);
       })
       .finally(() => {
         setBusy(false);

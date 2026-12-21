@@ -1,6 +1,6 @@
 import { ApiErrorCode, MAX_URLS_PER_REQUEST, type Settings } from '@scia/contracts';
-import { isUpdateState, type UpdateState } from '@scia/contracts/bridge';
-import { DownloadStatus, isUnderWay } from '@scia/core';
+import { isTrashAnswer, isUpdateState, type UpdateState } from '@scia/contracts/bridge';
+import { DownloadStatus, type FileKind, isUnderWay } from '@scia/core';
 import {
   type CSSProperties,
   type ReactNode,
@@ -25,7 +25,16 @@ import type { MagnetActions } from '@/features/downloads/magnet-row.tsx';
 import { FilterTabs, type FilterTabsHandle } from '@/features/downloads/filter-tabs.tsx';
 import { countByFilter, Filter, matchesEntry } from '@/features/downloads/filters.ts';
 import type { GroupActions } from '@/features/downloads/group-row.tsx';
+import { KindMenu, type KindMenuHandle } from '@/features/downloads/kind-menu.tsx';
 import { entriesOf } from '@/features/downloads/list-entries.ts';
+import {
+  bundleShown,
+  isNarrowed,
+  magnetShown,
+  narrowEntry,
+  narrowingOf,
+} from '@/features/downloads/narrowing.ts';
+import { SearchField, type SearchFieldHandle } from '@/features/downloads/search-field.tsx';
 import { barActions, type ByKind } from '@/features/downloads/bar-actions.ts';
 import { SelectionBar, type SelectionBarHandle } from '@/features/downloads/selection-bar.tsx';
 import { shownRows } from '@/features/downloads/selection.ts';
@@ -33,16 +42,18 @@ import {
   actionSentence,
   type BarAction,
   copiedSentence,
+  matchSentence,
   selectedSentence,
   startedNowSentence,
 } from '@/features/downloads/selection-status.ts';
 import { shownName } from '@/features/downloads/shown-name.ts';
 import { useSelection } from '@/features/downloads/use-selection.ts';
 import { removing, useListStatus } from '@/features/downloads/use-list-status.ts';
-import { useStatus } from '@/features/downloads/use-status.ts';
+import { SAY_LATER_MS, useStatus } from '@/features/downloads/use-status.ts';
 import { Notices } from '@/features/notices/notices.tsx';
 import { useNotices } from '@/features/notices/use-notices.ts';
 import { SettingsDialog, type SettingsLayer } from '@/features/settings/settings-dialog.tsx';
+import { useLearnedSettings } from '@/features/settings/use-learned-settings.ts';
 import { UpdateOffer } from '@/features/update/update-offer.tsx';
 import { api, ApiError } from '@/lib/api.ts';
 import { bridge } from '@/lib/bridge.ts';
@@ -54,11 +65,13 @@ import {
   fieldNotTakenMessage,
   FILE_NOT_OPENED,
   FOLDER_NOT_OPENED,
+  TRASH_NOT_DONE,
+  trashRefusedMessage,
   magnetActionMessage,
   pastedNotTakenMessage,
   updateNotInstalledNotice,
 } from '@/lib/messages.ts';
-import { wearTheme } from '@/lib/theme.ts';
+import { tellMainTheTheme, wearTheme } from '@/lib/theme.ts';
 import { TitleBar } from './title-bar.tsx';
 
 const PANEL_ID = 'account-magnets';
@@ -102,6 +115,11 @@ export function App(): ReactNode {
   // The magnets and links the person asked to remove: their leaving says nothing (#336).
   const removedByPerson = useRef(new Set<string>());
   const [filter, setFilter] = useState<Filter>(Filter.All);
+  // What narrows the list besides the filter (#489): in memory only.
+  const [searchText, setSearchText] = useState('');
+  const [kind, setKind] = useState<FileKind | null>(null);
+  const searchField = useRef<SearchFieldHandle>(null);
+  const kindMenu = useRef<KindMenuHandle>(null);
   const { notices, tell, dismiss } = useNotices();
   const [noticesHeight, setNoticesHeight] = useState(0);
   // Whether a press of the pointer is in this task: the focus it gives is not scrolled.
@@ -110,7 +128,6 @@ export function App(): ReactNode {
   const scroller = useRef<HTMLDivElement>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsLayer, setSettingsLayer] = useState<SettingsLayer | null>(null);
-  const [speedLimit, setSpeedLimit] = useState<number | null>(null);
   // "Downloads at once" as the engine last said it: the bar's Start now counts what it can start.
   const [maxConcurrent, setMaxConcurrent] = useState<number | null>(null);
   // Whether AllDebrid is connected, from the last ask: it offers the panel of its magnets, and the
@@ -162,15 +179,24 @@ export function App(): ReactNode {
     return shell.onUpdateChanged(askOffer);
   }, [askOffer]);
 
+  // Main asks the engine the window's theme itself, and an ask that failed left the window in the
+  // theme it started in: once the page learned the settings after reaching the engine, it tells
+  // main, also for the theme it already wears (#59).
+  const themeUntold = useRef(false);
   const keepSettings = useCallback(
-    (settings: Settings) => {
+    (kept: Settings) => {
       askOffer();
-      setSpeedLimit(settings.speedLimitBytesPerSecond);
-      setMaxConcurrent(settings.maxConcurrentDownloads);
-      wearTheme(settings.theme);
+      setMaxConcurrent(kept.maxConcurrentDownloads);
+      const told = wearTheme(kept.theme);
+      // Once: main keeps only its last ask's answer, and a second ask that failed would lose it.
+      if (themeUntold.current) {
+        themeUntold.current = false;
+        if (!told) tellMainTheTheme();
+      }
     },
     [askOffer],
   );
+  const { settings, learn } = useLearnedSettings(keepSettings);
 
   // Learned when the engine is reached, whenever Settings closes, where a service is connected or
   // let go, and when the engine's events say the services changed; an answer to an ask that is no
@@ -197,23 +223,15 @@ export function App(): ReactNode {
   }, []);
 
   // The limit the title bar names and the theme the page wears are the engine's: read when the
-  // engine is reached, and again whenever it comes back. A read that fails all the same is not
-  // reported here: the limit still holds, and Settings, which reports its own read, tells this
-  // page what it learns.
+  // engine is reached, and again whenever it comes back, in one series with Settings' reads and
+  // changes. A read that fails is not reported here: the limit still holds, and Settings, which
+  // reports its own read, learns through the same series.
   const reached = live.connection === Connection.Live;
   useEffect(() => {
-    if (!reached) return undefined;
-    let current = true;
-    api
-      .settings()
-      .then((settings) => {
-        if (current) keepSettings(settings);
-      })
-      .catch(() => undefined);
-    return () => {
-      current = false;
-    };
-  }, [reached, keepSettings]);
+    if (!reached) return;
+    themeUntold.current = true;
+    learn(api.settings()).catch(() => undefined);
+  }, [reached, learn]);
 
   // Asked again when the engine says its services changed: a code confirmed once Settings closed
   // connects one with nobody in Settings (#146).
@@ -260,8 +278,11 @@ export function App(): ReactNode {
         else tell(pastedNotTakenMessage(sent, notTaken[sent], pasted.length));
       }
       const all = links.length + magnets.length;
+      // What was added is seen: a search or a kind could hide it, and its name is not known yet.
       if (refused.length < all) {
         setFilter((current) => (current === Filter.Completed ? Filter.All : current));
+        setSearchText('');
+        setKind(null);
       }
       if (refused.length === 0) return { taken: true };
       return { taken: false, refusal, left: refused.length < all ? refused.join(' ') : null };
@@ -282,6 +303,38 @@ export function App(): ReactNode {
     };
   }, [add]);
 
+  // Ctrl/Cmd+F finds a download (#489); while Settings is open the list is out of reach.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+      if (event.key.toLowerCase() !== 'f') return;
+      event.preventDefault();
+      if (!settingsOpen) searchField.current?.open();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [settingsOpen]);
+
+  // Main moves the finished files of the ids to the system's trash, and says what it refused: the
+  // rows it refused stay (#491). Undefined in a browser tab.
+  const trashFiles = useMemo(() => {
+    const shell = bridge();
+    if (shell === undefined) return undefined;
+    return (ids: readonly string[]) => {
+      shell
+        .trashDownloads(ids)
+        .then((answer) => {
+          if (!isTrashAnswer(answer)) throw new Error('Not an answer of the trash.');
+          if (answer.refused > 0) tell(trashRefusedMessage(answer.refused));
+        })
+        .catch(() => {
+          tell(TRASH_NOT_DONE);
+        });
+    };
+  }, [tell]);
+
   const actions = useMemo((): Omit<RowActions, 'startNow'> => {
     const shell = bridge();
     return {
@@ -297,6 +350,12 @@ export function App(): ReactNode {
       remove: (id) => {
         api.remove(id).catch(report);
       },
+      trash:
+        trashFiles === undefined
+          ? undefined
+          : (id) => {
+              trashFiles([id]);
+            },
       reveal:
         shell === undefined
           ? undefined
@@ -312,7 +371,7 @@ export function App(): ReactNode {
               });
             },
     };
-  }, [report, tell]);
+  }, [report, tell, trashFiles]);
 
   const bundleActions = useMemo(
     (): BundleActions => ({
@@ -355,6 +414,7 @@ export function App(): ReactNode {
       remove: (ids) => {
         api.removeMany(ids).catch(report);
       },
+      trash: trashFiles,
       openFolder:
         shell === undefined
           ? undefined
@@ -364,7 +424,7 @@ export function App(): ReactNode {
               });
             },
     };
-  }, [report, tell]);
+  }, [report, tell, trashFiles]);
 
   // Whether a group is open is kept in memory only: a reload starts with every group closed.
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
@@ -405,22 +465,35 @@ export function App(): ReactNode {
     () => entriesOf(live.downloads, live.groups),
     [live.downloads, live.groups],
   );
+  const narrowing = useMemo(() => narrowingOf(searchText, kind), [searchText, kind]);
+  const narrowed = useMemo(
+    () => entries.flatMap((entry) => narrowEntry(entry, narrowing) ?? []),
+    [entries, narrowing],
+  );
+  const shownMagnets = useMemo(
+    () => live.magnets.filter((magnet) => magnetShown(magnet, narrowing)),
+    [live.magnets, narrowing],
+  );
+  const shownBundles = useMemo(
+    () => live.bundles.filter((bundle) => bundleShown(bundle, narrowing)),
+    [live.bundles, narrowing],
+  );
   // Newest first: what was just added is what the eye looks for. A group's files keep their order.
   const visible = useMemo(
-    () => entries.filter((entry) => matchesEntry(filter, entry)).reverse(),
-    [entries, filter],
+    () => narrowed.filter((entry) => matchesEntry(filter, entry)).reverse(),
+    [narrowed, filter],
   );
   // The rows as the list draws them: what can be selected now. Kept in memory only.
   const rows = useMemo(
     () =>
       shownRows({
-        bundles: live.bundles,
-        magnets: live.magnets,
+        bundles: shownBundles,
+        magnets: shownMagnets,
         entries: visible,
         expanded,
         filter,
       }),
-    [live.bundles, live.magnets, visible, expanded, filter],
+    [shownBundles, shownMagnets, visible, expanded, filter],
   );
   // Said for the person's own gestures only: rows that leave by themselves say nothing, or "None
   // selected" would follow "Removed 5 from the list." as the removed rows leave.
@@ -513,7 +586,36 @@ export function App(): ReactNode {
   const focusFilter = useCallback(() => {
     filterTabs.current?.focus();
   }, []);
-  const counts = countByFilter(entries, live.magnets.length + live.bundles.length);
+  // The tabs count what the search and the kind leave; "Clear completed" clears every completed
+  // download, and counts them all.
+  const counts = countByFilter(narrowed, shownMagnets.length + shownBundles.length);
+  const completedAll = countByFilter(entries).completed;
+  const waitingShown = filter === Filter.Completed ? 0 : shownMagnets.length + shownBundles.length;
+  const rowsShown = visible.length + waitingShown;
+  const otherTab =
+    filter === Filter.Active && counts.completed > 0
+      ? { tab: Filter.Completed, count: counts.completed }
+      : filter === Filter.Completed && counts.active > 0
+        ? { tab: Filter.Active, count: counts.active }
+        : null;
+
+  // How many rows match, said once the typing pauses, after whatever was said before (#489).
+  // Read when the pause ends, not when it begins: the list changes under it four times a second.
+  const shownCount = useRef(rowsShown);
+  useLayoutEffect(() => {
+    shownCount.current = rowsShown;
+  });
+  const { follow } = status;
+  const searched = isNarrowed(narrowing);
+  useEffect(() => {
+    if (!searched) return undefined;
+    const pause = setTimeout(() => {
+      follow(matchSentence(shownCount.current));
+    }, SAY_LATER_MS);
+    return () => {
+      clearTimeout(pause);
+    };
+  }, [searchText, kind, searched, follow]);
 
   const liveRows = useMemo(
     () => ({
@@ -571,7 +673,7 @@ export function App(): ReactNode {
     >
       <TitleBar
         bytesPerSecond={bytesPerSecond}
-        speedLimitBytesPerSecond={speedLimit}
+        speedLimitBytesPerSecond={settings?.speedLimitBytesPerSecond ?? null}
         onOpenSettings={() => {
           setSettingsOpen(true);
         }}
@@ -616,7 +718,7 @@ export function App(): ReactNode {
               inputRef={field}
               takesMagnets={connected}
             />
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {selecting ? (
                 <div ref={barHolder} className="contents">
                   <SelectionBar
@@ -656,6 +758,7 @@ export function App(): ReactNode {
                         }),
                       );
                     }}
+                    onTrash={trashFiles}
                     onSelectNone={selection.none}
                     names={() =>
                       namesOf(
@@ -663,8 +766,8 @@ export function App(): ReactNode {
                         selection.selected,
                         namesByRow({
                           entries: visible,
-                          magnets: live.magnets,
-                          bundles: live.bundles,
+                          magnets: shownMagnets,
+                          bundles: shownBundles,
                         }),
                       )
                     }
@@ -674,7 +777,7 @@ export function App(): ReactNode {
               ) : (
                 <FilterTabs ref={filterTabs} filter={filter} counts={counts} onChange={setFilter} />
               )}
-              {!selecting && (hasReady || counts.completed > 0) && (
+              {!selecting && (hasReady || completedAll > 0) && (
                 <div className="flex gap-2">
                   {hasReady && (
                     <button
@@ -689,9 +792,9 @@ export function App(): ReactNode {
                   )}
                   {/* Last, so that beside the filters it stays put when "Start all" leaves; and
                       the second click of a burst that it slides under only makes it ask. */}
-                  {counts.completed > 0 && (
+                  {completedAll > 0 && (
                     <ClearCompleted
-                      count={counts.completed}
+                      count={completedAll}
                       onClear={() => {
                         api.clearCompleted().catch(report);
                       }}
@@ -700,6 +803,11 @@ export function App(): ReactNode {
                   )}
                 </div>
               )}
+              {/* Drawn while rows are selected too: it says why the list is short (#489). */}
+              <div className="ml-auto flex items-center gap-2">
+                <KindMenu ref={kindMenu} kind={kind} onChange={setKind} />
+                <SearchField ref={searchField} text={searchText} onText={setSearchText} />
+              </div>
             </div>
           </div>
           <div
@@ -720,8 +828,8 @@ export function App(): ReactNode {
               {live.connection !== Connection.Connecting && (
                 <DownloadList
                   entries={visible}
-                  magnets={live.magnets}
-                  bundles={live.bundles}
+                  magnets={shownMagnets}
+                  bundles={shownBundles}
                   filter={filter}
                   actions={rowActions}
                   groupActions={groupActions}
@@ -734,6 +842,15 @@ export function App(): ReactNode {
                   onAskRemove={askRemove}
                   onCopied={copied}
                   scroller={scroller}
+                  narrowed={{ text: searchText.trim(), kind, otherTab }}
+                  onClearSearch={() => {
+                    setSearchText('');
+                    searchField.current?.open();
+                  }}
+                  onShowAllKinds={() => {
+                    setKind(null);
+                    kindMenu.current?.focus();
+                  }}
                 />
               )}
             </div>
@@ -753,7 +870,8 @@ export function App(): ReactNode {
         }}
         onError={report}
         tell={tell}
-        onSettings={keepSettings}
+        settings={settings}
+        learn={learn}
         noticesHeight={noticesHeight}
       />
       {/* Over Settings while it is open: a modal dialog leaves the rest of the page out of reach.

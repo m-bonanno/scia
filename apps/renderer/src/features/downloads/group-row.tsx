@@ -1,6 +1,6 @@
 import type { Download, Group } from '@scia/contracts';
 import { DownloadStatus, isUnfinished } from '@scia/core';
-import { ChevronRight, Folder, FolderOpen, Pause, Play, RotateCw, X } from 'lucide-react';
+import { ChevronRight, Folder, FolderOpen, Pause, Play, RotateCw, Trash2, X } from 'lucide-react';
 import { type ReactNode, useCallback, useId, useRef } from 'react';
 import { FOCUS_RING } from '@/components/button-styles.ts';
 import { ConfirmButton, type ConfirmButtonHandle } from '@/components/confirm-button.tsx';
@@ -21,6 +21,8 @@ export interface GroupActions {
   readonly retry: (ids: readonly string[]) => void;
   // Unfinished bytes go with the files; finished files stay in the folder.
   readonly remove: (ids: readonly string[]) => void;
+  // The finished files go to the system's trash, their rows with them; only inside the desktop app.
+  readonly trash: ((ids: readonly string[]) => void) | undefined;
   // Only inside the desktop app: a browser tab cannot open a folder.
   readonly openFolder: ((groupId: string) => void) | undefined;
 }
@@ -31,6 +33,9 @@ interface GroupRowProps {
   readonly placeOfFile: (file: Download, position: number) => RowPlace;
   readonly group: Group;
   readonly files: readonly Download[];
+  // The files drawn while it is open: every one, but under a search or a kind (#489). The line,
+  // the bar and the group's own actions stay the whole group's.
+  readonly shown: readonly Download[];
   readonly expanded: boolean;
   readonly onToggle: () => void;
   readonly actions: GroupActions;
@@ -60,6 +65,7 @@ export function GroupRow({
   placeOfFile,
   group,
   files,
+  shown,
   expanded,
   onToggle,
   actions,
@@ -98,7 +104,10 @@ export function GroupRow({
   const main = pausing.length > 0 ? PAUSE : paused.length > 0 ? RESUME : undefined;
   const unfinished = files.filter((file) => isUnfinished(file.status)).length;
   const allCompleted = files.every((file) => file.status === DownloadStatus.Completed);
-  const { openFolder } = actions;
+  const finished = files
+    .filter((file) => file.status === DownloadStatus.Completed)
+    .map((file) => file.id);
+  const { openFolder, trash } = actions;
   // Before a file has bytes on the disk, there is no folder to open.
   const hasFolder = files.some(
     (file) => file.downloadedBytes > 0 || file.status === DownloadStatus.Completed,
@@ -226,6 +235,21 @@ export function GroupRow({
                   <FolderOpen size={16} aria-hidden="true" />
                 </IconButton>
               )}
+              {trash !== undefined && finished.length > 0 && (
+                <ConfirmButton
+                  label="Move to trash"
+                  confirmLabel={
+                    unfinished > 0
+                      ? `Move ${formatCount(finished.length)} to trash and delete ${formatCount(unfinished)} unfinished`
+                      : `Move ${formatCount(finished.length)} to trash`
+                  }
+                  onConfirm={() => {
+                    trash(files.map((file) => file.id));
+                  }}
+                >
+                  <Trash2 size={16} aria-hidden="true" />
+                </ConfirmButton>
+              )}
               <ConfirmButton
                 ref={remove}
                 label="Remove"
@@ -260,7 +284,7 @@ export function GroupRow({
         className="mt-3 flex flex-col pl-11"
       >
         {expanded &&
-          files.map((file, index) => (
+          shown.map((file, index) => (
             <DownloadRow
               key={file.id}
               place={placeOfFile(file, index + 1)}
