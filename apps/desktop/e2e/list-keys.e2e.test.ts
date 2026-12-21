@@ -134,10 +134,12 @@ describe('the real app, its list of downloads walked with the keyboard (#442)', 
 
     for (let step = 0; step < 3; step += 1) await page.keyboard.press('ArrowDown');
     await focusComesTo(page, { onRow: true, row: fourth }, 'Three ↓ from the first row');
-    // A completed row's controls: Open, "Show in folder", and its ×.
+    // A completed row's controls: Open, "Show in folder", "Move to trash", and its ×.
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('ArrowRight');
     await focusComesTo(page, { row: fourth, label: 'Show in folder' }, 'Two → from the row');
+    await page.keyboard.press('ArrowRight');
+    await focusComesTo(page, { row: fourth, label: 'Move to trash' }, 'One → more, to the trash');
     await page.keyboard.press('ArrowRight');
     await focusComesTo(page, { row: fourth, label: 'Remove from list' }, 'One → more');
     // A completed row is taken off the list at the first press: nothing to ask.

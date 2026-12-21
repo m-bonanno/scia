@@ -1,6 +1,6 @@
 import { chmod, mkdir, mkdtemp, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EngineAccess } from './engine-access.ts';
 import { trashDownloads } from './trash.ts';
@@ -21,7 +21,7 @@ afterEach(async () => {
 });
 
 const sendToTrash = (path: string) =>
-  rename(path, join(trashFolder, `${String(Date.now())}-${path.split('/').pop()}`));
+  rename(path, join(trashFolder, `${String(Date.now())}-${basename(path)}`));
 
 // An engine that answers the trash plan given and counts the removals it is asked for.
 function engineWith(plan: unknown, removed = { count: 0, unfinished: 0 }) {
