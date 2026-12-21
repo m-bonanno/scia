@@ -4,6 +4,9 @@ export const BridgeChannel = {
   RevealDownload: 'downloads.reveal',
   OpenDownload: 'downloads.open',
   OpenGroupFolder: 'groups.openFolder',
+  // Sends the finished files of the rows the page names to the system's trash, and removes the rows
+  // whose file left: `TrashAnswer`. The page names downloads by id, never a path (#491).
+  TrashDownloads: 'downloads.trash',
   ChooseDownloadFolder: 'settings.chooseDownloadFolder',
   ThemeChanged: 'settings.themeChanged',
   // What main says of the update: `UpdateState`.
@@ -26,6 +29,24 @@ export const SUPPORT_PAGE = 'https://ko-fi.com/notsosnake';
 // Where every release of Scia is, its packages with it: an update a quit could not install is
 // downloaded from there by hand when main cannot show its file (#455).
 export const RELEASES_PAGE = 'https://github.com/m-bonanno/scia/releases';
+
+// What main answers to `trashDownloads` (#491): the rows taken off the list, and the files the
+// system's trash refused, whose rows stay.
+export interface TrashAnswer {
+  readonly removed: number;
+  readonly refused: number;
+}
+
+export function isTrashAnswer(value: unknown): value is TrashAnswer {
+  if (typeof value !== 'object' || value === null) return false;
+  const answer = value as Record<string, unknown>;
+  return (
+    Number.isInteger(answer.removed) &&
+    Number.isInteger(answer.refused) &&
+    (answer.removed as number) >= 0 &&
+    (answer.refused as number) >= 0
+  );
+}
 
 // What main answers to `chooseDownloadFolder`: what became of the folder. Anything that is not
 // about the folder — the system's dialog failing, an engine that fails or is silent — is a

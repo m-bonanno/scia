@@ -128,6 +128,14 @@ export const downloadsRemovedSchema = rowsActedSchema.extend({
 });
 export type DownloadsRemoved = z.infer<typeof downloadsRemovedSchema>;
 
+// What main sends to the system's trash for listed downloads (#491): the finished files, each with
+// its row, and the group folders that hold nothing else of the list. Main checks each on disk.
+export const trashPlanSchema = z.object({
+  files: z.array(z.object({ id: z.string().min(1), path: z.string().min(1) })),
+  folders: z.array(z.string().min(1)),
+});
+export type TrashPlan = z.infer<typeof trashPlanSchema>;
+
 // Magnets pasted into the page, for the connected service to fetch (#137).
 export const addMagnetsSchema = z.object({
   magnets: z.array(magnetUri).min(1).max(MAX_URLS_PER_REQUEST),

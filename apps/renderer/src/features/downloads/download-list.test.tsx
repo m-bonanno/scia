@@ -20,6 +20,7 @@ const rowActions = (): RowActions => ({
   pause: vi.fn(),
   resume: vi.fn(),
   remove: vi.fn(),
+  trash: vi.fn(),
   reveal: undefined,
   open: undefined,
 });
@@ -53,6 +54,7 @@ function listOf(
         resume: vi.fn(),
         retry: vi.fn(),
         remove: vi.fn(),
+        trash: vi.fn(),
         openFolder: undefined,
       }}
       expanded={new Set()}
@@ -340,11 +342,13 @@ describe('DownloadList', () => {
       expect(control('Open')).toHaveFocus();
       await userEvent.keyboard('{ArrowRight}');
       expect(control('Show in folder')).toHaveFocus();
+      await userEvent.keyboard('{ArrowRight}');
+      expect(control('Move to trash')).toHaveFocus();
       await userEvent.keyboard('{ArrowRight}{ArrowRight}');
       expect(control('Remove from list')).toHaveFocus();
       await userEvent.keyboard('{ArrowLeft}');
-      expect(control('Show in folder')).toHaveFocus();
-      await userEvent.keyboard('{ArrowLeft}{ArrowLeft}');
+      expect(control('Move to trash')).toHaveFocus();
+      await userEvent.keyboard('{ArrowLeft}{ArrowLeft}{ArrowLeft}');
       expect(row).toHaveFocus();
     });
 

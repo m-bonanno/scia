@@ -16,7 +16,7 @@ import { App } from './app.tsx';
 import { api, ApiError } from '@/lib/api.ts';
 import type * as Live from '@/lib/live.ts';
 import { formatCount } from '@/lib/format.ts';
-import { ENGINE_UNREACHABLE, FOLDER_NOT_OPENED } from '@/lib/messages.ts';
+import { ENGINE_UNREACHABLE, FOLDER_NOT_OPENED, trashRefusedMessage } from '@/lib/messages.ts';
 import { aDownload } from '@/test/a-download.ts';
 
 const MIB = 1024 * 1024;
@@ -107,6 +107,7 @@ describe('App', () => {
       revealDownload: vi.fn(async () => undefined),
       openDownload,
       openGroupFolder: vi.fn(async () => undefined),
+      trashDownloads: vi.fn(async () => ({ removed: 0, refused: 0 })),
       chooseDownloadFolder: vi.fn(async () => 'kept'),
       themeChanged: vi.fn(async () => undefined),
       updateOffered: vi.fn(async () => null),
@@ -639,6 +640,7 @@ describe('App', () => {
         throw new Error('not there');
       }),
       openGroupFolder: vi.fn(async () => undefined),
+      trashDownloads: vi.fn(async () => ({ removed: 0, refused: 0 })),
       chooseDownloadFolder: vi.fn(async () => 'kept'),
       themeChanged: vi.fn(async () => undefined),
       updateOffered: vi.fn(async () => null),
@@ -1323,8 +1325,15 @@ describe('App', () => {
     const groupRow = () =>
       screen.getByTitle('Python course').closest<HTMLElement>('[role="row"]') ?? document.body;
 
-    function shellWith(openGroupFolder: (id: string) => Promise<unknown>) {
+    function shellWith(
+      openGroupFolder: (id: string) => Promise<unknown>,
+      trashDownloads: (ids: readonly string[]) => Promise<unknown> = async () => ({
+        removed: 0,
+        refused: 0,
+      }),
+    ) {
       window.scia = {
+        trashDownloads,
         apiToken: 'token',
         version: '1.0.0',
         platform: 'win32',
@@ -1503,6 +1512,20 @@ describe('App', () => {
       rerender(<App />);
 
       expect(screen.getByRole('button', { name: /^All/ })).toHaveFocus();
+    });
+
+    it('says what the system refused to move to the trash, and that its row stays', async () => {
+      const trashDownloads = vi.fn(async () => ({ removed: 0, refused: 1 }));
+      shellWith(async () => undefined, trashDownloads);
+      live.groups = [course];
+      live.downloads = [file('f1', DownloadStatus.Completed)];
+      render(<App />);
+
+      await userEvent.click(within(groupRow()).getByRole('button', { name: 'Move to trash' }));
+      await userEvent.click(within(groupRow()).getByRole('button', { name: 'Move 1 to trash' }));
+
+      expect(trashDownloads).toHaveBeenCalledExactlyOnceWith(['f1']);
+      expect(await screen.findByText(trashRefusedMessage(1))).toBeInTheDocument();
     });
 
     it("asks main to open the group's folder by the group's id", async () => {
@@ -1778,6 +1801,7 @@ describe('App', () => {
         revealDownload: vi.fn(async () => undefined),
         openDownload: vi.fn(async () => undefined),
         openGroupFolder: vi.fn(async () => undefined),
+        trashDownloads: vi.fn(async () => ({ removed: 0, refused: 0 })),
         chooseDownloadFolder: vi.fn(async () => 'kept'),
         themeChanged,
         updateOffered: vi.fn(async () => null),
@@ -3525,6 +3549,7 @@ describe('App, its version and an update', () => {
       revealDownload: vi.fn(async () => undefined),
       openDownload: vi.fn(async () => undefined),
       openGroupFolder: vi.fn(async () => undefined),
+      trashDownloads: vi.fn(async () => ({ removed: 0, refused: 0 })),
       chooseDownloadFolder: vi.fn(async () => 'kept'),
       themeChanged: vi.fn(async () => undefined),
       updateOffered: vi.fn(async (): Promise<unknown> => null),

@@ -26,6 +26,8 @@ interface SelectionBarProps {
   readonly onResume: (ids: readonly string[]) => void;
   readonly onRetry: (ids: ByKind) => void;
   readonly onRemove: (ids: ByKind) => void;
+  // Undefined outside the desktop app: a browser tab cannot send a file to the trash (#491).
+  readonly onTrash: ((ids: readonly string[]) => void) | undefined;
   readonly onSelectNone: () => void;
   // The selected rows' names, one a line, for Ctrl/Cmd+C in the bar.
   readonly names: () => readonly string[];
@@ -34,7 +36,7 @@ interface SelectionBarProps {
 }
 
 // In the order drawn: an action that leaves under the focus hands it to the next one present.
-const ORDER = ['start', 'pause', 'resume', 'retry', 'remove'] as const;
+const ORDER = ['start', 'pause', 'resume', 'retry', 'trash', 'remove'] as const;
 type Action = (typeof ORDER)[number];
 
 function Word({
@@ -71,12 +73,13 @@ export function SelectionBar({
   onResume,
   onRetry,
   onRemove,
+  onTrash,
   onSelectNone,
   names,
   onCopied,
   ref,
 }: SelectionBarProps): ReactNode {
-  const { total, start, pause, resume, retry, remove, unfinished } = actions;
+  const { total, start, pause, resume, retry, remove, unfinished, trash } = actions;
   const toolbar = useRef<HTMLDivElement>(null);
   const removeButton = useRef<ConfirmButtonHandle>(null);
   useImperativeHandle(
@@ -142,6 +145,19 @@ export function SelectionBar({
       {word('retry', 'Retry', countOfKinds(retry), () => {
         onRetry(retry);
       })}
+      {onTrash !== undefined && trash.length > 0 && (
+        <span className="contents" data-holds="trash" ref={holder}>
+          <ConfirmButton
+            shape="word"
+            confirmLabel={`Move ${formatCount(trash.length)} to trash`}
+            onConfirm={() => {
+              onTrash(trash);
+            }}
+          >
+            {actionLabel('Move to trash', trash.length, total)}
+          </ConfirmButton>
+        </span>
+      )}
       <span className="contents" data-holds="remove" ref={holder}>
         {/* Rows a press takes away together are not brought back: it always asks. */}
         <ConfirmButton

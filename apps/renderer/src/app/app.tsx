@@ -1,5 +1,5 @@
 import { ApiErrorCode, MAX_URLS_PER_REQUEST, type Settings } from '@scia/contracts';
-import { isUpdateState, type UpdateState } from '@scia/contracts/bridge';
+import { isTrashAnswer, isUpdateState, type UpdateState } from '@scia/contracts/bridge';
 import { DownloadStatus, type FileKind, isUnderWay } from '@scia/core';
 import {
   type CSSProperties,
@@ -63,6 +63,8 @@ import {
   fieldNotTakenMessage,
   FILE_NOT_OPENED,
   FOLDER_NOT_OPENED,
+  TRASH_NOT_DONE,
+  trashRefusedMessage,
   magnetActionMessage,
   pastedNotTakenMessage,
   updateNotInstalledNotice,
@@ -309,6 +311,24 @@ export function App(): ReactNode {
     };
   }, [settingsOpen]);
 
+  // Main moves the finished files of the ids to the system's trash, and says what it refused: the
+  // rows it refused stay (#491). Undefined in a browser tab.
+  const trashFiles = useMemo(() => {
+    const shell = bridge();
+    if (shell === undefined) return undefined;
+    return (ids: readonly string[]) => {
+      shell
+        .trashDownloads(ids)
+        .then((answer) => {
+          if (!isTrashAnswer(answer)) throw new Error('Not an answer of the trash.');
+          if (answer.refused > 0) tell(trashRefusedMessage(answer.refused));
+        })
+        .catch(() => {
+          tell(TRASH_NOT_DONE);
+        });
+    };
+  }, [tell]);
+
   const actions = useMemo((): RowActions => {
     const shell = bridge();
     return {
@@ -324,6 +344,12 @@ export function App(): ReactNode {
       remove: (id) => {
         api.remove(id).catch(report);
       },
+      trash:
+        trashFiles === undefined
+          ? undefined
+          : (id) => {
+              trashFiles([id]);
+            },
       reveal:
         shell === undefined
           ? undefined
@@ -339,7 +365,7 @@ export function App(): ReactNode {
               });
             },
     };
-  }, [report, tell]);
+  }, [report, tell, trashFiles]);
 
   const bundleActions = useMemo(
     (): BundleActions => ({
@@ -382,6 +408,7 @@ export function App(): ReactNode {
       remove: (ids) => {
         api.removeMany(ids).catch(report);
       },
+      trash: trashFiles,
       openFolder:
         shell === undefined
           ? undefined
@@ -391,7 +418,7 @@ export function App(): ReactNode {
               });
             },
     };
-  }, [report, tell]);
+  }, [report, tell, trashFiles]);
 
   // Whether a group is open is kept in memory only: a reload starts with every group closed.
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
@@ -693,6 +720,7 @@ export function App(): ReactNode {
                         }),
                       );
                     }}
+                    onTrash={trashFiles}
                     onSelectNone={selection.none}
                     names={() =>
                       namesOf(

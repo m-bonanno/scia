@@ -19,6 +19,8 @@ export interface BarActions {
   readonly remove: ByKind;
   // Downloads whose bytes a removal throws away: what Remove asks "Delete N unfinished" for.
   readonly unfinished: number;
+  // Finished downloads: their files go to the system's trash (#491).
+  readonly trash: readonly string[];
 }
 
 // The list as the engine last said it, by id.
@@ -71,6 +73,7 @@ export function barActions(selected: ReadonlySet<string>, live: LiveRows): BarAc
       bundles: idsWhere(bundles, all),
     },
     unfinished: idsWhere(downloads, isUnfinished).length,
+    trash: idsWhere(downloads, (status) => status === DownloadStatus.Completed),
   };
 }
 

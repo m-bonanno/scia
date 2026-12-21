@@ -1,0 +1,123 @@
+import { mkdir, mkdtemp, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { EngineAccess } from './engine-access.ts';
+import { trashDownloads } from './trash.ts';
+
+// The system's trash is a folder of this spec's: a file sent to it is moved there, which is what
+// the real trash does on this disk. Where it is the system's, the spec says so by its name.
+let root: string;
+let trashFolder: string;
+
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), 'scia-trash-'));
+  trashFolder = join(root, 'fake-system-trash');
+  await mkdir(trashFolder);
+});
+
+afterEach(async () => {
+  await rm(root, { recursive: true, force: true });
+});
+
+const sendToTrash = (path: string) =>
+  rename(path, join(trashFolder, `${String(Date.now())}-${path.split('/').pop()}`));
+
+// An engine that answers the trash plan given and counts the removals it is asked for.
+function engineWith(plan: unknown, removed = { count: 0, unfinished: 0 }) {
+  const fetch = vi.fn<EngineAccess['fetch']>(async (url) =>
+    Response.json(url.endsWith('/downloads/trash') ? { data: plan } : { data: removed }, {
+      status: 200,
+    }),
+  );
+  return { engine: { origin: 'http://127.0.0.1:47821', apiToken: 'token', fetch }, fetch };
+}
+
+const removalsOf = (fetch: ReturnType<typeof engineWith>['fetch']) =>
+  fetch.mock.calls
+    .filter(([url]) => url.endsWith('/downloads/remove'))
+    .map(([, init]) => JSON.parse(init.body ?? '{}') as { ids: string[] });
+
+describe('trashDownloads', () => {
+  it('sends each finished file to the trash and takes its row off the list', async () => {
+    const path = join(root, 'film.mkv');
+    await writeFile(path, 'film');
+    const { engine, fetch } = engineWith(
+      { files: [{ id: 'a', path }], folders: [] },
+      { count: 1, unfinished: 0 },
+    );
+
+    expect(await trashDownloads(['a'], engine, 1000, sendToTrash)).toEqual({
+      removed: 1,
+      refused: 0,
+    });
+    expect(await readdir(root)).toEqual(['fake-system-trash']);
+    expect(removalsOf(fetch)).toEqual([{ ids: ['a'] }]);
+  });
+
+  it('takes the row off the list when its file is already gone, with no notice to give', async () => {
+    const trash = vi.fn(sendToTrash);
+    const { engine, fetch } = engineWith(
+      { files: [{ id: 'a', path: join(root, 'gone.mkv') }], folders: [] },
+      { count: 1, unfinished: 0 },
+    );
+
+    expect(await trashDownloads(['a'], engine, 1000, trash)).toEqual({ removed: 1, refused: 0 });
+    expect(trash).not.toHaveBeenCalled();
+    expect(removalsOf(fetch)).toEqual([{ ids: ['a'] }]);
+  });
+
+  it('keeps the row of a file the trash refuses, and says how many it refused', async () => {
+    const path = join(root, 'held.mkv');
+    await writeFile(path, 'held');
+    const refusing = async () => {
+      throw new Error('The file is in use.');
+    };
+    const { engine, fetch } = engineWith(
+      { files: [{ id: 'held', path }], folders: [] },
+      { count: 1, unfinished: 0 },
+    );
+
+    expect(await trashDownloads(['held'], engine, 1000, refusing)).toEqual({
+      removed: 0,
+      refused: 1,
+    });
+    expect(removalsOf(fetch)).toEqual([]);
+    expect(await readdir(root)).toEqual(['fake-system-trash', 'held.mkv']);
+  });
+
+  it('sends a group folder only when it holds nothing but empty folders, and keeps one with a file in it', async () => {
+    const folder = join(root, 'Course');
+    await mkdir(join(folder, 'part', 'empty'), { recursive: true });
+    const { engine } = engineWith({ files: [], folders: [folder] });
+    await trashDownloads(['g'], engine, 1000, sendToTrash);
+    expect(await readdir(trashFolder)).toEqual([expect.stringContaining('Course')]);
+
+    const kept = join(root, 'Other');
+    await mkdir(kept);
+    await writeFile(join(kept, 'someone-elses.bin'), 'mine');
+    const other = engineWith({ files: [], folders: [kept] });
+    await trashDownloads(['g'], other.engine, 1000, sendToTrash);
+    expect(await readdir(kept)).toEqual(['someone-elses.bin']);
+  });
+
+  it('never sends what is not an id, nor asks the engine', async () => {
+    const { engine, fetch } = engineWith({ files: [], folders: [] });
+
+    for (const ids of [[], ['../settings'], [''], 'a', { ids: ['a'] }, [42], ['x'.repeat(65)]]) {
+      await expect(trashDownloads(ids, engine, 1000, sendToTrash)).rejects.toThrow(
+        'Not a download id.',
+      );
+    }
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('refuses an engine that does not answer the plan', async () => {
+    const fetch = vi.fn<EngineAccess['fetch']>(async () => new Response('', { status: 500 }));
+    const engine = { origin: 'http://127.0.0.1:47821', apiToken: 'token', fetch };
+
+    await expect(trashDownloads(['a'], engine, 1000, sendToTrash)).rejects.toThrow(
+      'The engine does not answer the trash request.',
+    );
+  });
+});

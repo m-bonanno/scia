@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
 import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { isAbsolute, join, resolve } from 'node:path';
+import { isAbsolute, join, resolve, sep } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import {
   type AccountMagnet,
@@ -13,6 +13,7 @@ import {
   type Settings,
   type SettingsPatch,
   type Snapshot,
+  type TrashPlan,
 } from '@scia/contracts';
 import { DEFAULT_THEME } from '@scia/contracts/theme';
 import {
@@ -384,6 +385,11 @@ function ofTheSitesLink(error: unknown): unknown {
 
 function partPathOf(record: DownloadRecord): string {
   return join(record.directory, `${record.fileName}${PART_SUFFIX}`);
+}
+
+// Whether a download's folder is the folder or inside it.
+function isWithin(directory: string, folder: string): boolean {
+  return directory === folder || directory.startsWith(folder + sep);
 }
 
 // The queue, the names, the state on disk. What a single download does on the network and the
@@ -910,7 +916,7 @@ export class DownloadManager {
     record.failureStatus = null;
   }
 
-  // The unfinished bytes go; a finished file never does (the owner, #214).
+  // The unfinished bytes go; a finished file stays: only the trash action sends it away (#214, #491).
   remove(id: string): Promise<void> {
     return this.#removing(async () => {
       const record = this.#record(id);
@@ -958,6 +964,48 @@ export class DownloadManager {
         const refused = thrown.find((result) => result.status === 'rejected');
         if (refused !== undefined) throw refused.reason;
         return { count: leaving.size, unfinished };
+      }),
+    );
+  }
+
+  // What a trash request sends to the system's trash (#491). The unfinished rows leave here, their
+  // bytes thrown away as a removal does: nothing is left to restart. A running one is stopped first,
+  // so no byte lands in a file being trashed. The finished rows stay until main says their file left
+  // (a removal); a group's folder is offered only when no row that stays lies in it.
+  trashPlan(ids: readonly string[]): Promise<TrashPlan> {
+    return this.#removing(() =>
+      this.#holding(async () => {
+        const listed = this.#listed(ids);
+        const groups = new Set(listed.map((record) => record.group));
+        for (const record of listed) this.#forgetTitle(record);
+        await Promise.all(
+          listed.flatMap((record) => {
+            const running = this.#running.get(record.id);
+            return running === undefined ? [] : [this.#stop(running, StopIntent.Remove)];
+          }),
+        );
+        // Read after the waits: a run that was stopped may have completed meanwhile.
+        const finished = this.#listed(ids).filter(
+          (record) => record.status === DownloadStatus.Completed,
+        );
+        const unfinished = this.#listed(ids).filter(
+          (record) => record.status !== DownloadStatus.Completed,
+        );
+        if (unfinished.length > 0) await this.removeMany(unfinished.map((record) => record.id));
+        const staying = new Set(finished);
+        const remaining = this.#records.filter((record) => !staying.has(record));
+        const folders = this.#groups
+          .filter((group) => groups.has(group.id))
+          .map((group) => group.directory)
+          .filter((directory) =>
+            remaining.every((record) => !isWithin(record.directory, directory)),
+          );
+        return {
+          files: finished
+            .filter((record) => this.#records.includes(record))
+            .map((record) => ({ id: record.id, path: join(record.directory, record.fileName) })),
+          folders: [...new Set(folders)],
+        };
       }),
     );
   }

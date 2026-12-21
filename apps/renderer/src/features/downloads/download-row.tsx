@@ -14,6 +14,7 @@ import {
   Pause,
   Play,
   RotateCw,
+  Trash2,
   X,
 } from 'lucide-react';
 import { type ReactNode, useCallback, useId, useLayoutEffect, useRef } from 'react';
@@ -45,6 +46,8 @@ export interface RowActions {
   readonly resume: (id: string) => void;
   // Unfinished bytes go with the row; a finished file stays where it is.
   readonly remove: (id: string) => void;
+  // A finished file goes to the system's trash, its row with it; only inside the desktop app.
+  readonly trash: ((id: string) => void) | undefined;
   // Only inside the desktop app: a browser tab cannot open a folder.
   readonly reveal: ((id: string) => void) | undefined;
   readonly open: ((id: string) => void) | undefined;
@@ -103,7 +106,7 @@ export function DownloadRow({ place, download, actions }: DownloadRowProps): Rea
   const failed = status === DownloadStatus.Failed;
   const main = MAIN[status];
   const program = download.kind === FileKind.Program;
-  const { open, reveal } = actions;
+  const { open, reveal, trash } = actions;
   const openButton = useRef<ConfirmButtonHandle>(null);
   const name = shownName(download);
   const nameId = useId();
@@ -208,6 +211,17 @@ export function DownloadRow({ place, download, actions }: DownloadRowProps): Rea
               >
                 <FolderOpen size={16} aria-hidden="true" />
               </IconButton>
+            )}
+            {completed && trash !== undefined && (
+              <ConfirmButton
+                label="Move to trash"
+                confirmLabel="Move file to trash"
+                onConfirm={() => {
+                  trash(id);
+                }}
+              >
+                <Trash2 size={16} aria-hidden="true" />
+              </ConfirmButton>
             )}
             <ConfirmButton
               label={
