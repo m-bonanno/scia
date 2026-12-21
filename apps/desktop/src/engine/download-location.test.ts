@@ -14,6 +14,8 @@ const download = {
   totalBytes: 10,
   downloadedBytes: 10,
   bytesPerSecond: 0,
+  smoothedBytesPerSecond: 0,
+  stalled: false,
   etaSeconds: null,
   resumable: true,
   segments: [],

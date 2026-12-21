@@ -20,6 +20,12 @@ describe('statusLine', () => {
     );
   });
 
+  it('says Stalled in place of a number once nothing arrived for a whole window', () => {
+    const line = statusLine(aDownload({ etaSeconds: null, stalled: true, bytesPerSecond: 0 }));
+    expect(line).toMatch(/· Stalled$/);
+    expect(line).not.toMatch(/left/);
+  });
+
   it('leaves out what it does not know', () => {
     expect(
       statusLine(aDownload({ totalBytes: null, etaSeconds: null, downloadedBytes: 5 * MIB })),
