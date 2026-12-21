@@ -206,6 +206,25 @@ describe('the rows selected', () => {
   });
 });
 
+// The search field and the kind menu (#489): every pair they draw, in every state.
+describe('the search and the kind menu', () => {
+  it('hold every pairing they draw', () => {
+    for (const pair of [
+      // The placeholder, the field's icon, the folded button and the menu at rest.
+      ['muted-foreground', 'background', TEXT],
+      // What is typed.
+      ['foreground', 'background', TEXT],
+      // The menu with a kind chosen, its chevron, and the × under the pointer.
+      ['foreground', 'tonal', TEXT],
+      ['muted-foreground', 'tonal', TEXT],
+      // The focus outline of the field, the menu and the buttons.
+      ['ring', 'background', NOT_TEXT],
+    ] as const) {
+      expect(PAIRS).toContainEqual(pair);
+    }
+  });
+});
+
 // A token the page names by a class (`bg-paused`) is one Tailwind knows: a class it does not know
 // it drops without a word, and the page draws nothing there (#260).
 describe('the names of the tokens', () => {

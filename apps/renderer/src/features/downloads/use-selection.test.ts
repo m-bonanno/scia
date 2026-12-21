@@ -7,11 +7,10 @@ import { useSelection } from './use-selection.ts';
 import { aDownload } from '@/test/a-download.ts';
 
 const plain = (id: string): ListEntry => ({ kind: 'download', download: aDownload({ id }) });
-const group = (id: string, ...files: string[]): ListEntry => ({
-  kind: 'group',
-  group: { id, name: id },
-  files: files.map((file) => aDownload({ id: file, group: id })),
-});
+const group = (id: string, ...files: string[]): ListEntry => {
+  const all = files.map((file) => aDownload({ id: file, group: id }));
+  return { kind: 'group', group: { id, name: id }, files: all, shown: all };
+};
 
 const rowsOf = (entries: readonly ListEntry[], expanded: readonly string[] = []): ShownRow[] =>
   shownRows({ bundles: [], magnets: [], entries, expanded: new Set(expanded), filter: Filter.All });

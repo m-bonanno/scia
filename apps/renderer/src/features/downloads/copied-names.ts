@@ -29,7 +29,8 @@ export function namesByRow({ entries, magnets, bundles }: Named): ReadonlyMap<st
 }
 
 // One line a selected row, in the list's order: a group selected whole by its folder's name, one
-// selected in part by its selected files' — said by its own row, open or closed.
+// selected in part by its selected files' — said by its own row, open or closed. A group a search
+// narrowed is never selected whole: its folder's name would claim files not selected (#489).
 export function namesOf(
   rows: readonly ShownRow[],
   selected: ReadonlySet<string>,
@@ -42,8 +43,8 @@ export function namesOf(
   return rows.flatMap((row) => {
     if (row.parent !== null) return [];
     const state = stateOf(row, selected);
-    if (state === 'all') return named(row.key);
-    return state === 'some' ? row.items.filter((item) => selected.has(item)).flatMap(named) : [];
+    if (state === 'all' && row.whole) return named(row.key);
+    return state !== 'none' ? row.items.filter((item) => selected.has(item)).flatMap(named) : [];
   });
 }
 

@@ -58,6 +58,7 @@ function rowActions(overrides: Partial<RowActions> = {}): RowActions {
 
 interface Drawn {
   readonly files: readonly Download[];
+  readonly shown?: readonly Download[];
   readonly expanded?: boolean;
   readonly onToggle?: () => void;
   readonly actions?: GroupActions;
@@ -66,6 +67,7 @@ interface Drawn {
 
 function drawn({
   files,
+  shown = files,
   expanded = false,
   onToggle = vi.fn(),
   actions = groupActions(),
@@ -75,10 +77,11 @@ function drawn({
     <GroupRow
       place={aPlace(rowKeyOf('group', COURSE.id))}
       placeOfFile={(file, position) =>
-        aPlace(rowKeyOf('download', file.id), { level: 2, position, of: files.length })
+        aPlace(rowKeyOf('download', file.id), { level: 2, position, of: shown.length })
       }
       group={COURSE}
       files={files}
+      shown={shown}
       expanded={expanded}
       onToggle={onToggle}
       actions={actions}
@@ -96,6 +99,18 @@ function filesList(): HTMLElement {
 }
 
 const groupRow = () => screen.getByRole('row', { name: /^Python course \S/ });
+
+describe('GroupRow narrowed by a search (#489)', () => {
+  it('opens into the files it shows, its line and its Remove still the whole group’s', async () => {
+    const files = [completed(), completed(), queued()];
+    render(drawn({ files, shown: [files[2]!], expanded: true }));
+
+    expect(within(filesList()).getAllByRole('row')).toHaveLength(1);
+    expect(groupRow()).toHaveAccessibleName(/2 of 3 done/);
+    await userEvent.click(within(groupRow()).getByRole('button', { name: 'Remove' }));
+    expect(within(groupRow()).getByRole('button', { name: 'Delete 1 unfinished' })).toBeVisible();
+  });
+});
 
 describe('GroupRow (#214)', () => {
   it('is a row of the tree grid, named by its name and its line, that says whether it is open', () => {

@@ -31,6 +31,9 @@ interface GroupRowProps {
   readonly placeOfFile: (file: Download, position: number) => RowPlace;
   readonly group: Group;
   readonly files: readonly Download[];
+  // The files drawn while it is open: every one, but under a search or a kind (#489). The line,
+  // the bar and the group's own actions stay the whole group's.
+  readonly shown: readonly Download[];
   readonly expanded: boolean;
   readonly onToggle: () => void;
   readonly actions: GroupActions;
@@ -60,6 +63,7 @@ export function GroupRow({
   placeOfFile,
   group,
   files,
+  shown,
   expanded,
   onToggle,
   actions,
@@ -260,7 +264,7 @@ export function GroupRow({
         className="mt-3 flex flex-col pl-11"
       >
         {expanded &&
-          files.map((file, index) => (
+          shown.map((file, index) => (
             <DownloadRow
               key={file.id}
               place={placeOfFile(file, index + 1)}

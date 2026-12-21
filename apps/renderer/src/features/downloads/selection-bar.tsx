@@ -120,7 +120,7 @@ export function SelectionBar({
       ref={toolbar}
       role="toolbar"
       aria-label="Selected downloads"
-      className="flex flex-1 flex-wrap items-center gap-2"
+      className="flex min-w-80 flex-1 flex-wrap items-center gap-2"
       onKeyDown={(event) => {
         if (event.key === 'Escape') onSelectNone();
         else if (event.key === 'Delete' && !event.repeat) removeButton.current?.press();
