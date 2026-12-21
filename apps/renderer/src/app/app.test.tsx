@@ -3842,6 +3842,36 @@ describe('a search and a kind over the list (#489)', () => {
     expect(screen.getByRole('button', { name: 'Clear 2 completed' })).toBeVisible();
   });
 
+  it('walks Tab in the drawn order: tabs, Start all, Clear completed, kind, then the search', async () => {
+    live.downloads = [holiday, report, song, aDownload({ id: 'q1', status: DownloadStatus.Ready })];
+    render(<App />);
+    tab(/^All/).focus();
+
+    const stops = [
+      tab(/^In progress/),
+      tab(/^Completed/),
+      screen.getByRole('button', { name: 'Start all' }),
+      screen.getByRole('button', { name: 'Clear completed' }),
+      kindMenu(),
+      screen.getByRole('button', { name: 'Search downloads' }),
+    ];
+    for (const stop of stops) {
+      await userEvent.tab();
+      expect(stop).toHaveFocus();
+    }
+    await userEvent.tab();
+    expect(document.activeElement).toBe(
+      screen.getAllByRole('row').find((row) => row.dataset.row === keysOf()[0]),
+    );
+  });
+
+  it('lands one Tab from the search field in the narrowed list', async () => {
+    render(<App />);
+    await search('song');
+    await userEvent.tab();
+    expect(screen.getByRole('row', { name: /^song\.mp3/ })).toHaveFocus();
+  });
+
   it('opens the field at Ctrl+F, focused, but not while Settings is open', async () => {
     render(<App />);
     await userEvent.keyboard('{Control>}f{/Control}');

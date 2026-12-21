@@ -65,6 +65,14 @@ describe('SearchField (#489)', () => {
     expect(screen.queryByRole('button', { name: 'Clear search' })).toBeNull();
   });
 
+  it('keeps its × out of the Tab order: one Tab from the field leaves it', async () => {
+    render(<Field initial="holiday" />);
+    expect(screen.getByRole('button', { name: 'Clear search' })).toHaveAttribute('tabindex', '-1');
+    searchbox().focus();
+    await userEvent.tab();
+    expect(screen.getByRole('button', { name: 'Elsewhere' })).toHaveFocus();
+  });
+
   it('is emptied by Escape while it holds text, and stays open with the focus', async () => {
     render(<Field />);
     await userEvent.click(folded());
@@ -108,7 +116,6 @@ describe('SearchField (#489)', () => {
   it('reached again by Tab while it holds text, is emptied by Escape and stays open', async () => {
     render(<Field initial="cat" />);
     screen.getByRole('button', { name: 'Elsewhere' }).focus();
-    await userEvent.tab({ shift: true });
     await userEvent.tab({ shift: true });
     expect(searchbox()).toHaveFocus();
     await userEvent.keyboard('{Escape}');
