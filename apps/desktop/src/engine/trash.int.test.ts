@@ -119,26 +119,30 @@ describe('trashDownloads', () => {
     expect(await readdir(made)).toEqual(['someone-elses.bin']);
   });
 
-  it('answers the rows it can when a folder cannot be read after a file left', async () => {
-    const path = join(root, 'film.mkv');
-    await writeFile(path, 'film');
-    const folder = join(root, 'Locked');
-    await mkdir(folder);
-    await chmod(folder, 0o000);
-    try {
-      const { engine, fetch } = engineWith(
-        { files: [{ id: 'a', path }], folders: [{ path: folder, subfolders: [] }] },
-        { count: 1, unfinished: 0 },
-      );
-      expect(await trashDownloads(['a'], engine, 1000, sendToTrash)).toEqual({
-        removed: 1,
-        refused: 0,
-      });
-      expect(removalsOf(fetch)).toEqual([{ ids: ['a'] }]);
-    } finally {
-      await chmod(folder, 0o755);
-    }
-  });
+  // Windows does not deny a read by mode, so the folder would be sent away there: Linux proves it.
+  it.skipIf(process.platform === 'win32')(
+    'answers the rows it can when a folder cannot be read after a file left',
+    async () => {
+      const path = join(root, 'film.mkv');
+      await writeFile(path, 'film');
+      const folder = join(root, 'Locked');
+      await mkdir(folder);
+      await chmod(folder, 0o000);
+      try {
+        const { engine, fetch } = engineWith(
+          { files: [{ id: 'a', path }], folders: [{ path: folder, subfolders: [] }] },
+          { count: 1, unfinished: 0 },
+        );
+        expect(await trashDownloads(['a'], engine, 1000, sendToTrash)).toEqual({
+          removed: 1,
+          refused: 0,
+        });
+        expect(removalsOf(fetch)).toEqual([{ ids: ['a'] }]);
+      } finally {
+        await chmod(folder, 0o755);
+      }
+    },
+  );
 
   it('never sends what is not an id, nor asks the engine', async () => {
     const { engine, fetch } = engineWith({ files: [], folders: [] });
