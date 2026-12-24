@@ -53,3 +53,10 @@ apps/desktop/tools/
 
 # Partial downloads
 *.scia
+
+# Impeccable, the design skill, installed on each computer (.claude/skills/README.md): the skill, its
+# agents and its working files. PRODUCT.md, DESIGN.md and its shared settings are committed
+.claude/skills/impeccable/
+.claude/agents/impeccable-*.md
+.impeccable/*
+!.impeccable/config.json

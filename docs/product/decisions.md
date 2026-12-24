@@ -305,3 +305,4 @@ The roadmap gave these without a date; the issue holds it.
 ## 24 December 2026
 
 - #515, whether what a script sees in a virtual machine with Windows ticks a line of Windows of `v1.0.0`'s gate, asked with what had been seen there on `v1.0.0-beta.81` and `.82`: "Sì, valgono" (in chat). It changes #447's entry of 2 December, under which a beta tester's report alone ticked such a line; a report still does.
+- Impeccable, a design skill, is set up for this project and Claude Code (#514): installed on each computer and ignored by git, with only `PRODUCT.md`, `DESIGN.md` and its shared settings in the repository, and with its design hook on. The guiding phrase of `DESIGN.md` is the canon's own, "Minimal is the product".
