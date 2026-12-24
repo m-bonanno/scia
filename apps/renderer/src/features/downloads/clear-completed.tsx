@@ -38,7 +38,7 @@ export function ClearCompleted({ count, onClear, onLeaveFocused }: ClearComplete
     >
       <ConfirmButton
         shape="word"
-        icon={{ drawn: <X size={16} aria-hidden="true" />, tooltip: 'Clear completed' }}
+        icon={{ drawn: <X aria-hidden="true" />, tooltip: 'Clear completed' }}
         confirmLabel={`Clear ${formatCount(count)} completed`}
         onConfirm={onClear}
       >

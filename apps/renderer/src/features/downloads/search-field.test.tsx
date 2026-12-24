@@ -48,7 +48,9 @@ describe('SearchField (#489)', () => {
   it('says its shortcut in its tooltip (#536)', () => {
     render(<SearchField text="" onText={vi.fn()} />);
     const button = screen.getByRole('button', { name: 'Search downloads' });
-    expect(button).toHaveAttribute('title', 'Search downloads (Ctrl+F)');
+    expect(button).toHaveAttribute('data-tip', 'Search downloads (Ctrl+F)');
+    // Assistive technology is told the keys apart: it does not read the tooltip.
+    expect(button).toHaveAttribute('aria-keyshortcuts', 'Control+F');
   });
 
   it('is folded at rest, into a button', () => {

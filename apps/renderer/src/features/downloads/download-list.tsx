@@ -61,7 +61,7 @@ const ROW = '[role="row"]';
 
 // A row's own controls, in the order drawn: an open group's files are beside its row, not in it.
 const controlsOf = (row: Element): HTMLElement[] => [
-  ...row.querySelectorAll<HTMLElement>('button, input'),
+  ...row.querySelectorAll<HTMLElement>('button, [role="checkbox"]'),
 ];
 
 // Where a key moves the focus from `target`, inside the list's rows: the focus only, nothing pressed.
@@ -316,7 +316,7 @@ export function DownloadList({
       return;
     }
     // A press of a control is the control's alone.
-    if (event.target.closest('button, input, label') !== null) return;
+    if (event.target.closest('button, label') !== null) return;
     const key = event.target.closest<HTMLElement>(ROW)?.dataset.row;
     if (key === undefined) return;
     if (event.target.closest('[data-tile]') !== null) {

@@ -107,20 +107,20 @@ describe('the real app, with a link that opens into several files (#181)', () =>
 
     const focused = await page.evaluate(
       () =>
-        document.activeElement?.closest('label')?.textContent ?? document.activeElement?.tagName,
+        document.activeElement?.closest('[data-line]')?.textContent ??
+        document.activeElement?.tagName,
     );
     expect(
       await files
         .getByRole('checkbox', { name: /Episode 20\.mkv/ })
-        .evaluate((input) => input === document.activeElement),
+        .evaluate((box) => box === document.activeElement),
       `The focus is on ${String(focused)}`,
     ).toBe(true);
-    // The box drawn beside the focused control, with the 4 px its outline reaches beyond it (2 px
+    // The focused box, with the 4 px its outline reaches beyond it (2 px
     // wide, 2 px away), against what the list shows of itself.
     const seen = await page.evaluate(() => {
-      const input = document.activeElement;
-      const box = input?.nextElementSibling?.getBoundingClientRect();
-      const list = input?.closest('label')?.parentElement;
+      const box = document.activeElement?.getBoundingClientRect();
+      const list = document.activeElement?.closest('[data-line]')?.parentElement;
       const shown = list?.getBoundingClientRect();
       if (box === undefined || list === null || list === undefined || shown === undefined) {
         return null;

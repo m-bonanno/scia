@@ -1,13 +1,6 @@
+import { Button } from '@viraui/react';
 import { type ReactNode, type Ref, useImperativeHandle, useRef, useState } from 'react';
 import { cn } from '@/lib/cn.ts';
-import {
-  ACTION_BESIDE_FILTERS,
-  DESTRUCTIVE_TEXT_BUTTON,
-  FOCUS_RING,
-  ICON_BUTTON,
-  TEXT_BUTTON,
-  WORD_BESIDE_FILTERS,
-} from './button-styles.ts';
 import { useGridTabIndex } from './in-grid.ts';
 import { useOnePress } from './one-press.ts';
 
@@ -63,15 +56,14 @@ type ConfirmButtonProps = Shared &
 // - the repeats of Enter held down do nothing. Of Enter alone: a held Tab must walk on.
 export function ConfirmButton(props: ConfirmButtonProps): ReactNode {
   const { confirmLabel, onConfirm, children, ref } = props;
-  const label = props.shape === 'word' ? undefined : props.label;
-  const icon = props.shape === 'word' ? props.icon : undefined;
-  const destructive = props.destructive === true;
+  const word = props.shape === 'word';
+  const label = word ? undefined : props.label;
+  const icon = word ? props.icon : undefined;
+  const shortcut = word ? props.shortcut : undefined;
   const tooltip =
-    props.shape === 'word'
-      ? props.shortcut === undefined
-        ? icon?.tooltip
-        : `${props.children} (${props.shortcut})`
-      : props.label;
+    props.shape === 'word' && props.shortcut !== undefined
+      ? `${props.children} (${props.shortcut})`
+      : (label ?? icon?.tooltip);
   const [armed, setArmed] = useState(false);
   // Nothing left to ask — the download finished under an armed "Delete": the question goes.
   if (armed && confirmLabel === undefined) setArmed(false);
@@ -94,34 +86,26 @@ export function ConfirmButton(props: ConfirmButtonProps): ReactNode {
     [asking],
   );
 
+  // In a tight line only its icon is left of it, a square as an icon button is, until it asks.
+  const folds = icon !== undefined && !asking;
+
   return (
-    <button
-      type="button"
+    <Button
       ref={element}
+      size="s"
+      variant={asking || (word && icon === undefined) ? 'secondary' : 'flat'}
+      // Its figures are of one width, so that a count that changes does not move the box.
+      className={cn(
+        'tabular-nums',
+        asking &&
+          (props.destructive === true ? 'destructive-fill' : icon !== undefined && 'solid-fill'),
+        folds && 'tight:gap-0 tight:px-2',
+      )}
       tabIndex={tabIndex}
+      addon={word ? icon?.drawn : asking ? undefined : children}
       aria-label={asking ? undefined : label}
-      title={asking ? undefined : tooltip}
-      className={
-        label === undefined
-          ? asking && destructive
-            ? DESTRUCTIVE_TEXT_BUTTON
-            : icon === undefined || asking
-              ? cn(
-                  TEXT_BUTTON,
-                  // Its ground at once: in a tight line it covers what is under the question.
-                  icon !== undefined && 'gap-1.5 transition-none! tight:pl-2',
-                )
-              : ACTION_BESIDE_FILTERS
-          : asking
-            ? cn(
-                'h-8 shrink-0 rounded-lg px-2.5 text-sm font-semibold tabular-nums',
-                destructive
-                  ? 'bg-destructive text-destructive-foreground'
-                  : 'bg-tonal text-foreground',
-                FOCUS_RING,
-              )
-            : ICON_BUTTON
-      }
+      aria-keyshortcuts={asking ? undefined : shortcut}
+      data-tip={asking ? undefined : tooltip}
       onKeyDown={press.onKeyDown}
       onClick={(event) => {
         const repeated = press.sawTheOneBefore(event);
@@ -137,39 +121,30 @@ export function ConfirmButton(props: ConfirmButtonProps): ReactNode {
         setArmed(false);
       }}
     >
-      {icon?.drawn}
-      {label === undefined ? (
-        // Both words in one cell, the one not said hidden: the box is the wider of the two from
-        // the start, and the question takes no room the word did not have. Its figures are of one
-        // width, so that a count that changes does not move the box.
-        <span
-          className={cn(
-            'grid tabular-nums',
-            // Beside an icon both begin where it ends, or the shorter one would stand away from it.
-            icon === undefined ? 'justify-items-center' : 'justify-items-start',
-            icon !== undefined && !asking && WORD_BESIDE_FILTERS,
-          )}
-        >
-          <span
-            aria-hidden={asking || undefined}
-            className={cn('col-start-1 row-start-1', asking && 'invisible')}
-          >
-            {children}
-          </span>
-          {confirmLabel !== undefined && (
-            <span
-              aria-hidden={!asking || undefined}
-              className={cn('col-start-1 row-start-1 font-semibold', !asking && 'invisible')}
-            >
-              {confirmLabel}
-            </span>
-          )}
-        </span>
-      ) : asking ? (
-        confirmLabel
-      ) : (
-        children
-      )}
-    </button>
+      {word
+        ? // Both words in one cell, the one not said hidden: the box is the wider of the two from the
+          // start, and the question takes no room the word did not have. Beside an icon both begin
+          // where it ends, or the shorter one would stand away from it.
+          [children, confirmLabel].map(
+            (said, index) =>
+              said !== undefined && (
+                <span
+                  key={index}
+                  aria-hidden={asking !== (index === 1) || undefined}
+                  className={cn(
+                    'col-start-1 row-start-1',
+                    icon !== undefined && 'justify-self-start',
+                    asking !== (index === 1) && 'invisible',
+                    folds && 'tight:sr-only',
+                  )}
+                >
+                  {said}
+                </span>
+              ),
+          )
+        : asking
+          ? confirmLabel
+          : undefined}
+    </Button>
   );
 }

@@ -190,7 +190,7 @@ export function AccountMagnets({ id, again, onClose, tell }: AccountMagnetsProps
           onKeyDown={swallowHeldEnter}
           onClick={onClose}
         >
-          <X size={16} aria-hidden="true" />
+          <X aria-hidden="true" />
         </IconButton>
       </div>
       <div className="room-under-notices min-h-0 flex-1 overflow-y-auto">

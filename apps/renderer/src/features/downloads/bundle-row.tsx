@@ -1,9 +1,11 @@
 import type { Bundle } from '@scia/contracts';
 import { BundleStatus } from '@scia/core';
+import { Text } from '@viraui/react';
 import { FolderOpen, RotateCw, X } from 'lucide-react';
 import { type ReactNode, useId, useRef, useState } from 'react';
 import { FOCUS_RING, PRIMARY_BUTTON } from '@/components/button-styles.ts';
 import { CheckBox } from '@/components/check-box.tsx';
+import { CutText } from '@/components/cut-text.tsx';
 import { IconButton } from '@/components/icon-button.tsx';
 import { useGridTabIndex } from '@/components/in-grid.ts';
 import { useOnePress } from '@/components/one-press.ts';
@@ -16,6 +18,8 @@ import { bundleLine } from './bundle-line.ts';
 import { countOf } from './selection-status.ts';
 import { cardGround, type RowPlace, rowAttributes } from './row-place.ts';
 import { RowTile } from './row-tile.tsx';
+
+const BOX = '[role="checkbox"]';
 
 export interface BundleActions {
   // The files chosen, by their place in the list, become downloads: whether the engine took them.
@@ -89,7 +93,7 @@ export function BundleRow({ place, bundle, actions }: BundleRowProps): ReactNode
                   actions.retry(id);
                 }}
               >
-                <RotateCw size={16} aria-hidden="true" />
+                <RotateCw aria-hidden="true" />
               </IconButton>
             )}
             <IconButton
@@ -100,7 +104,7 @@ export function BundleRow({ place, bundle, actions }: BundleRowProps): ReactNode
                 if (!removePress.sawTheOneBefore(event)) actions.remove(id);
               }}
             >
-              <X size={16} aria-hidden="true" />
+              <X aria-hidden="true" />
             </IconButton>
           </div>
         </div>
@@ -147,18 +151,16 @@ function FileChoice({
       className="mt-3 min-w-0"
       onKeyDown={(event) => {
         const { target, currentTarget } = event;
-        if (!(target instanceof HTMLInputElement) || target.type !== 'checkbox') return;
+        if (!(target instanceof HTMLElement) || !target.matches(BOX)) return;
         if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
         // Past either end the key goes nowhere: kept from the list, it would leave the row.
         event.preventDefault();
-        const boxes = [
-          ...currentTarget.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
-        ];
+        const boxes = [...currentTarget.querySelectorAll<HTMLElement>(BOX)];
         const to = boxes[boxes.indexOf(target) + (event.key === 'ArrowDown' ? 1 : -1)];
         if (to === undefined) return;
         to.focus();
         // Inside the scroller, the box and its outline, which its line's padding holds, in sight.
-        to.closest('label')?.scrollIntoView({ block: 'nearest' });
+        to.closest('[data-line]')?.scrollIntoView({ block: 'nearest' });
       }}
     >
       <legend className="sr-only">{`Files of ${bundle.name}`}</legend>
@@ -169,9 +171,10 @@ function FileChoice({
         onChange={(on) => {
           setTicked(on ? new Set(bundle.files.map((_, index) => index)) : new Set());
         }}
-        className="py-1 text-sm font-medium"
       >
-        All files
+        <Text size="s" weight="semibold">
+          All files
+        </Text>
       </CheckBox>
       {/* Room on every side for the boxes' focus outline, which the scroller would cut. */}
       <div className="-mx-1 max-h-60 overflow-y-auto px-1 py-0.5">
@@ -189,14 +192,11 @@ function FileChoice({
                 return next;
               });
             }}
-            className="py-1 text-sm"
           >
-            <span className="min-w-0 flex-1 truncate" title={file.name}>
-              {file.name}
-            </span>
-            <span className="shrink-0 text-muted-foreground tabular-nums">
+            <CutText>{file.name}</CutText>
+            <Text size="s" trim={false} tone="muted" whiteSpace="nowrap" className="tabular-nums">
               {formatBytes(file.size)}
-            </span>
+            </Text>
           </CheckBox>
         ))}
       </div>

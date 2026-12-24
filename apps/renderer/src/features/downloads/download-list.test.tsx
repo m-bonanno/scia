@@ -557,7 +557,7 @@ describe('DownloadList', () => {
         Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
       });
 
-      it('reaches its boxes at →, walks them at ↓, ticks at Space, and leaves the list at Tab', async () => {
+      it('reaches its boxes at →, walks them at ↓, ticks at Space, goes on to its Download, and leaves the list at Tab', async () => {
         render(
           <>
             {listOf([finished('report')], [], { bundles: [bundle] })}
@@ -578,6 +578,8 @@ describe('DownloadList', () => {
         expect(last).toHaveFocus();
         await userEvent.keyboard(' ');
         expect(last).not.toBeChecked();
+        await userEvent.keyboard('{ArrowRight}');
+        expect(within(row).getByRole('button', { name: 'Download 1 file' })).toHaveFocus();
         await userEvent.tab();
         expect(screen.getByRole('button', { name: 'After' })).toHaveFocus();
       });

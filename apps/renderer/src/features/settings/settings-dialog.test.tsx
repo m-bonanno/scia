@@ -935,8 +935,14 @@ describe('SettingsDialog', () => {
     render(<Dialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />);
     const simultaneous = await screen.findByRole('group', { name: 'Simultaneous downloads' });
 
-    expect(within(simultaneous).getByRole('button', { name: 'Decrease' })).toBeDisabled();
-    expect(within(simultaneous).getByRole('button', { name: 'Increase' })).toBeEnabled();
+    expect(within(simultaneous).getByRole('button', { name: 'Decrease' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    expect(within(simultaneous).getByRole('button', { name: 'Increase' })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
   });
 
   // The extension is not published: a code to paste into it asks for a step nobody can take (the

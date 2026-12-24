@@ -1040,9 +1040,9 @@ describe('App', () => {
     const startAll = screen.getByRole('button', { name: 'Start all' });
     // An icon and no ground: beside the filters, it does not look like the one in use (#531).
     expect(startAll.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
-    expect(startAll).not.toHaveClass('bg-tonal');
+    expect(startAll).toHaveAttribute('data-variant', 'flat');
     // In a narrow window the icon alone, with its name (#534).
-    expect(startAll).toHaveAttribute('title', 'Start all');
+    expect(startAll).toHaveAttribute('data-tip', 'Start all');
     expect(within(startAll).getByText('Start all')).toHaveClass('tight:sr-only');
     await userEvent.click(startAll);
 

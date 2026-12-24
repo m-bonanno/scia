@@ -7,4 +7,38 @@
     scrollbar-width: auto;
     scrollbar-color: auto;
   }
+
+  /* What a button throws away is asked in the full colour, not in ViraUI's wash of it, whose words
+     are under 4.5:1 in seven light themes. */
+  .destructive-fill {
+    --vui-button-background: var(--destructive);
+    --vui-button-color: var(--destructive-foreground);
+  }
+  /* A question that lies over what is beside it: ViraUI's ground lets it through. */
+  .solid-fill {
+    --vui-button-background: var(--tonal);
+  }
+
+  /* ViraUI draws an empty box with its ground alone, under 3:1 in every theme. */
+  .check-box {
+    --vui-checkbox-border-color: var(--muted-foreground);
+  }
+  /* The system drops grounds and shadows, which are all there is of a box. */
+  @media (forced-colors: active) {
+    .check-box {
+      border: 1px solid;
+    }
+  }
+
+  /* ViraUI slides its box from one control to the next; a new one would come from the corner of the
+     page. Over the notices, which are drawn beside it in Settings. */
+  [data-tip-box] {
+    z-index: 11;
+    transition: none;
+  }
+
+  /* A long name without a space is cut at its end, not where its last word would begin. */
+  .cut-text {
+    word-break: break-all;
+  }
 }

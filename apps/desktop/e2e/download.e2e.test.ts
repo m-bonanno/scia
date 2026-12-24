@@ -138,24 +138,16 @@ describe('the real app downloads', () => {
       await clear.waitFor();
     }
 
-    // How wide the button is for its question, measured in the button's own font, whatever the
-    // button is made of: the question in its weight, semibold, and in the figures its own text is
-    // drawn in (read apart, below).
+    // How wide the button is for its question, measured in the button, whatever it is made of, so in
+    // the letters, the weight and the figures it draws.
     const questionWidth = () =>
       clear.evaluate((button) => {
         const style = getComputedStyle(button);
-        const asked = [...button.querySelectorAll('span')].find(
-          (span) => span.children.length === 0 && span.textContent === 'Clear 2 completed',
-        );
         const probe = document.createElement('span');
-        // The shorthand resets the figures.
-        probe.style.font = style.font;
-        probe.style.fontWeight = '600';
-        probe.style.fontVariantNumeric = getComputedStyle(asked ?? button).fontVariantNumeric;
         probe.style.whiteSpace = 'nowrap';
         probe.style.position = 'absolute';
         probe.textContent = 'Clear 2 completed';
-        document.body.append(probe);
+        button.append(probe);
         const words = probe.getBoundingClientRect().width;
         probe.remove();
         // Its icon stands before either word.
@@ -164,6 +156,8 @@ describe('the real app downloads', () => {
           words +
           parseFloat(style.paddingLeft) +
           parseFloat(style.paddingRight) +
+          parseFloat(style.borderLeftWidth) +
+          parseFloat(style.borderRightWidth) +
           icon +
           parseFloat(style.columnGap)
         );

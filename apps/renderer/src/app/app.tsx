@@ -12,8 +12,8 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { Button } from '@viraui/react';
 import { Play } from 'lucide-react';
-import { ACTION_BESIDE_FILTERS, WORD_BESIDE_FILTERS } from '@/components/button-styles.ts';
 import { AccountMagnets } from '@/features/account/account-magnets.tsx';
 import { type Added, AddBar } from '@/features/downloads/add-bar.tsx';
 import { type Pasted, pastedIn } from '@/features/downloads/pasted.ts';
@@ -805,17 +805,18 @@ export function App(): ReactNode {
               {!selecting && (hasReady || completedAll > 0) && (
                 <div className="flex gap-1">
                   {hasReady && (
-                    <button
-                      type="button"
-                      title="Start all"
-                      className={ACTION_BESIDE_FILTERS}
+                    <Button
+                      size="s"
+                      variant="flat"
+                      addon={<Play aria-hidden="true" />}
+                      className="tight:gap-0 tight:px-2"
+                      data-tip="Start all"
                       onClick={() => {
                         api.startReady().catch(report);
                       }}
                     >
-                      <Play size={16} aria-hidden="true" />
-                      <span className={WORD_BESIDE_FILTERS}>Start all</span>
-                    </button>
+                      <span className="tight:sr-only">Start all</span>
+                    </Button>
                   )}
                   {/* Last, so that beside the filters it stays put when "Start all" leaves; and
                       the second click of a burst that it slides under only makes it ask. */}

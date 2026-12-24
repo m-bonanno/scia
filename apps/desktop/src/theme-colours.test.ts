@@ -194,12 +194,9 @@ describe('the rows selected', () => {
       ['ring', 'background', NOT_TEXT],
       ['ring', 'surface', NOT_TEXT],
       ['ring', 'surface-hover', NOT_TEXT],
-      // The bar: "N selected", its words at rest and under the pointer, "Select none", and Remove
-      // asking to throw unfinished bytes away.
+      // The bar: "N selected", and Remove asking to throw unfinished bytes away. The grounds of its
+      // other words are ViraUI's, below.
       ['foreground', 'background', TEXT],
-      ['foreground', 'tonal', TEXT],
-      ['foreground', 'border', TEXT],
-      ['muted-foreground', 'background', TEXT],
       ['destructive-foreground', 'destructive', TEXT],
     ] as const) {
       expect(PAIRS).toContainEqual(pair);
@@ -248,6 +245,25 @@ describe('the colours the themes give ViraUI', () => {
     ),
   );
   const tokenOf = (name: string) => /^var\(--([\w-]+)\)$/.exec(given.get(name) ?? '')?.[1];
+
+  // A button's ground is that ink over whatever is under the button, 3 % more of it under the
+  // pointer.
+  it.each(variants)('keep a button’s words readable in $theme, $scheme', ({ theme, scheme }) => {
+    const { foreground = '', ...tokens } = tokensOf(theme, scheme);
+    const ink = Number(/ (\d+)%\)$/.exec(given.get('global-contrast') ?? '')?.[1]) / 100 + 0.03;
+    const channel = (hex: string, start: number) => parseInt(hex.slice(start, start + 2), 16);
+    const inked = (ground: string) =>
+      `#${[1, 3, 5]
+        .map((start) => channel(ground, start) * (1 - ink) + channel(foreground, start) * ink)
+        .map((mixed) => Math.round(mixed).toString(16).padStart(2, '0'))
+        .join('')}`;
+    const ratios = ['background', 'surface', 'surface-hover', 'tonal'].map((under) => [
+      under,
+      contrast(foreground, inked(tokens[under] ?? '')),
+    ]);
+
+    expect(ratios.filter(([, ratio]) => !(Number(ratio) >= TEXT))).toEqual([]);
+  });
 
   it('are tokens every theme defines', () => {
     const tokens = Object.keys(tokensOf(DEFAULT_THEME, ColourScheme.Dark));

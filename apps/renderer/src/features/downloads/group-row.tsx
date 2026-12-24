@@ -166,7 +166,6 @@ export function GroupRow({
               }}
             >
               <ChevronRight
-                size={16}
                 aria-hidden="true"
                 className={cn(
                   'transition-transform motion-reduce:transition-none',
@@ -224,7 +223,7 @@ export function GroupRow({
                       if (!retryPress.sawTheOneBefore(event)) actions.retry(failed);
                     }}
                   >
-                    <RotateCw size={16} aria-hidden="true" />
+                    <RotateCw aria-hidden="true" />
                   </IconButton>
                 </span>
               )}
@@ -236,7 +235,7 @@ export function GroupRow({
                     if (!folderPress.sawTheOneBefore(event)) openFolder(group.id);
                   }}
                 >
-                  <FolderOpen size={16} aria-hidden="true" />
+                  <FolderOpen aria-hidden="true" />
                 </IconButton>
               )}
               {trash !== undefined && finished.length > 0 && (
@@ -252,7 +251,7 @@ export function GroupRow({
                     trash(files.map((file) => file.id));
                   }}
                 >
-                  <Trash2 size={16} aria-hidden="true" />
+                  <Trash2 aria-hidden="true" />
                 </ConfirmButton>
               )}
               <ConfirmButton
@@ -269,7 +268,7 @@ export function GroupRow({
                   actions.remove(files.map((file) => file.id));
                 }}
               >
-                <X size={16} aria-hidden="true" />
+                <X aria-hidden="true" />
               </ConfirmButton>
             </div>
           </div>

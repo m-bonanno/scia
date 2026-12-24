@@ -1,3 +1,4 @@
+import { Button } from '@viraui/react';
 import {
   type ReactNode,
   type Ref,
@@ -6,10 +7,8 @@ import {
   useLayoutEffect,
   useRef,
 } from 'react';
-import { QUIET_BUTTON, TEXT_BUTTON } from '@/components/button-styles.ts';
 import { ConfirmButton, type ConfirmButtonHandle } from '@/components/confirm-button.tsx';
 import { useOnePress } from '@/components/one-press.ts';
-import { cn } from '@/lib/cn.ts';
 import { formatCount } from '@/lib/format.ts';
 import {
   actionLabel,
@@ -55,16 +54,17 @@ function Word({
 }): ReactNode {
   const press = useOnePress();
   return (
-    <button
-      type="button"
-      className={cn(TEXT_BUTTON, 'tabular-nums')}
+    <Button
+      size="s"
+      variant="secondary"
+      className="tabular-nums"
       onKeyDown={press.onKeyDown}
       onClick={(event) => {
         if (!press.sawTheOneBefore(event)) onPress();
       }}
     >
       {label}
-    </button>
+    </Button>
   );
 }
 
@@ -185,14 +185,16 @@ export function SelectionBar({
           Remove
         </ConfirmButton>
       </span>
-      <button
-        type="button"
-        className={cn(QUIET_BUTTON, 'ml-auto')}
-        title="Select none (Esc)"
+      <Button
+        size="s"
+        variant="flat"
+        className="ml-auto"
+        aria-keyshortcuts="Escape"
+        data-tip="Select none (Esc)"
         onClick={onSelectNone}
       >
         Select none
-      </button>
+      </Button>
     </div>
   );
 }

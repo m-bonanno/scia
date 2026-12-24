@@ -242,7 +242,6 @@ function TimedNotice({
     >
       <IconButton
         label="Dismiss"
-        onTonal
         // The focus moves to the next notice's ×: Enter held down would dismiss them all.
         onKeyDown={swallowHeldEnter}
         onClick={(event) => {
@@ -250,7 +249,7 @@ function TimedNotice({
           onDismiss(id);
         }}
       >
-        <X size={16} aria-hidden="true" />
+        <X aria-hidden="true" />
       </IconButton>
     </NoticeItem>
   );

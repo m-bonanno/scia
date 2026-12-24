@@ -58,7 +58,7 @@ describe('InGrid', () => {
     between(controls());
 
     expect(screen.getByRole('button', { name: 'Pause' })).not.toHaveAttribute('tabindex');
-    expect(screen.getByRole('checkbox', { name: 'Day 1.mkv' })).not.toHaveAttribute('tabindex');
+    expect(screen.getByRole('checkbox', { name: 'Day 1.mkv' })).toHaveAttribute('tabindex', '0');
 
     await userEvent.tab();
     await userEvent.tab();

@@ -67,10 +67,6 @@ const MADE_BY_HAND = [
 // What was drawn by hand before ViraUI (#548), and how many of them each file has: lint leaves the
 // file alone, and scripts/lint-rules.test.mjs holds the number. A step that converts one lowers it.
 export const NOT_YET_VIRA = {
-  'apps/renderer/src/app/app.tsx': 1,
-  'apps/renderer/src/components/check-box.tsx': 1,
-  'apps/renderer/src/components/confirm-button.tsx': 1,
-  'apps/renderer/src/components/icon-button.tsx': 1,
   'apps/renderer/src/components/select.tsx': 1,
   'apps/renderer/src/features/account/account-magnets.tsx': 1,
   'apps/renderer/src/features/downloads/add-bar.tsx': 2,
@@ -78,7 +74,6 @@ export const NOT_YET_VIRA = {
   'apps/renderer/src/features/downloads/download-list.tsx': 1,
   'apps/renderer/src/features/downloads/filter-tabs.tsx': 1,
   'apps/renderer/src/features/downloads/search-field.tsx': 1,
-  'apps/renderer/src/features/downloads/selection-bar.tsx': 2,
   'apps/renderer/src/features/settings/integrations.tsx': 8,
   'apps/renderer/src/features/settings/setting-switch.tsx': 2,
   'apps/renderer/src/features/settings/settings-dialog.tsx': 2,
