@@ -37,6 +37,7 @@ export function MagnetRow({ place, magnet, actions }: MagnetRowProps): ReactNode
   // Retry leaves the row under its own press: the focus goes to Remove, which stays.
   const remove = useRef<HTMLButtonElement>(null);
   const total = magnet.totalBytes ?? 0;
+  const line = magnetLine(magnet);
   return (
     <div
       {...rowAttributes(place, `${nameId} ${lineId}`)}
@@ -63,8 +64,9 @@ export function MagnetRow({ place, magnet, actions }: MagnetRowProps): ReactNode
                 'text-sm tabular-nums',
                 failed ? 'text-destructive' : 'truncate text-muted-foreground',
               )}
+              title={failed ? undefined : line}
             >
-              {magnetLine(magnet)}
+              {line}
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-0.5">
