@@ -41,6 +41,18 @@ describe('KindMenu (#489)', () => {
     expect(screen.getByRole('combobox')).toHaveClass('bg-tonal', 'text-foreground');
   });
 
+  it('is an icon named by its tooltip at rest, and says the kind once one is chosen (#534)', () => {
+    const { rerender } = render(<KindMenu kind={null} onChange={vi.fn()} />);
+    const menu = screen.getByRole('combobox', { name: 'Kind' });
+    expect(menu).toHaveClass('w-8');
+    expect(menu).toHaveAttribute('title', 'All kinds');
+
+    rerender(<KindMenu kind={FileKind.Video} onChange={vi.fn()} />);
+    expect(menu).toBeInTheDocument();
+    expect(menu).not.toHaveClass('w-8');
+    expect(menu).not.toHaveAttribute('title');
+  });
+
   it('takes the focus when asked', () => {
     const handle = createRef<KindMenuHandle>();
     render(<KindMenu ref={handle} kind={null} onChange={vi.fn()} />);

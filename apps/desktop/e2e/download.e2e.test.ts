@@ -99,7 +99,7 @@ describe('the real app downloads', () => {
     ).toBe(true);
   });
 
-  it('asks in place: "Clear completed" keeps its box at the first press, where its question would not fit beside the filters (#215)', async () => {
+  it('asks in place: "Clear completed" keeps its box at the first press, and in the smallest window opens over its line, which stays one (#215, #534)', async () => {
     const profile = await run.profile();
     const one = run.keep(
       await startRangeServer({ body: randomBytes(1024 * 1024), fileName: 'report.pdf' }),
@@ -138,50 +138,35 @@ describe('the real app downloads', () => {
       await clear.waitFor();
     }
 
-    // A row with room for the word and not for the question: there a button that grew as it
-    // asked went to the next line, from under the pointer. Each is measured in the button's own
-    // font, whatever the button is made of — the question in its weight, semibold, and in the
-    // figures its own text is drawn in (read apart, below).
-    const measure = () =>
+    // How wide the button is for its question, measured in the button's own font, whatever the
+    // button is made of: the question in its weight, semibold, and in the figures its own text is
+    // drawn in (read apart, below).
+    const questionWidth = () =>
       clear.evaluate((button) => {
-        const filters = document.querySelector('[role="group"][aria-label="Filter downloads"]');
-        const row = filters?.parentElement;
-        if (!filters || !row) return undefined;
         const style = getComputedStyle(button);
         const asked = [...button.querySelectorAll('span')].find(
           (span) => span.children.length === 0 && span.textContent === 'Clear 2 completed',
         );
+        const probe = document.createElement('span');
         // The shorthand resets the figures.
-        const figures = getComputedStyle(asked ?? button).fontVariantNumeric;
-        const widthOf = (text: string, weight: string) => {
-          const probe = document.createElement('span');
-          probe.style.font = style.font;
-          probe.style.fontWeight = weight;
-          probe.style.fontVariantNumeric = figures;
-          probe.style.whiteSpace = 'nowrap';
-          probe.style.position = 'absolute';
-          probe.textContent = text;
-          document.body.append(probe);
-          const width = probe.getBoundingClientRect().width;
-          probe.remove();
-          return width;
-        };
+        probe.style.font = style.font;
+        probe.style.fontWeight = '600';
+        probe.style.fontVariantNumeric = getComputedStyle(asked ?? button).fontVariantNumeric;
+        probe.style.whiteSpace = 'nowrap';
+        probe.style.position = 'absolute';
+        probe.textContent = 'Clear 2 completed';
+        document.body.append(probe);
+        const words = probe.getBoundingClientRect().width;
+        probe.remove();
         // Its icon stands before either word.
         const icon = button.querySelector('svg')?.getBoundingClientRect().width ?? 0;
-        const around =
+        return (
+          words +
           parseFloat(style.paddingLeft) +
           parseFloat(style.paddingRight) +
           icon +
-          parseFloat(style.columnGap);
-        const before =
-          filters.getBoundingClientRect().width + parseFloat(getComputedStyle(row).columnGap);
-        return {
-          viewport: window.innerWidth,
-          row: row.getBoundingClientRect().width,
-          forWord: Math.ceil(before + widthOf('Clear completed', style.fontWeight) + around),
-          forQuestion: Math.floor(before + widthOf('Clear 2 completed', '600') + around),
-          question: widthOf('Clear 2 completed', '600') + around,
-        };
+          parseFloat(style.columnGap)
+        );
       });
     // What the button draws: its width, whether each of its two words is seen, and the figures
     // of the question.
@@ -201,18 +186,8 @@ describe('the real app downloads', () => {
           ),
         };
       });
-    // Below the width at which the column stops growing, the row follows the viewport.
-    await viewportOf(page, 700, 720);
-    const wide = await measure();
-    expect(wide).toBeDefined();
-    const target = Math.floor(((wide?.forWord ?? 0) + (wide?.forQuestion ?? 0)) / 2);
-    await viewportOf(page, 700 - ((wide?.row ?? 0) - target), 720);
-    const narrow = await measure();
-    expect(
-      narrow?.row === target && narrow.forWord <= narrow.row && narrow.row < narrow.forQuestion,
-      `the premise: ${JSON.stringify({ wide, target, narrow })}`,
-    ).toBe(true);
-
+    await viewportOf(page, 1040, 720);
+    const forQuestion = await questionWidth();
     await clear.focus();
     const atRest = await clear.boundingBox();
     const rest = await drawn(clear);
@@ -223,9 +198,9 @@ describe('the real app downloads', () => {
     // Each hold in turn, so that a line taken away fails at its own: the box at the press first;
     // then the box at rest, the question's own width; at rest the word seen and the question not;
     // while it asks, the other way round; and the question's figures, of one width.
-    const numbers = JSON.stringify({ atRest, asking, rest, asked, narrow });
+    const numbers = JSON.stringify({ atRest, asking, rest, asked, forQuestion });
     expect(asking, numbers).toEqual(atRest);
-    expect(Math.abs(rest.width - (narrow?.question ?? 0)), numbers).toBeLessThanOrEqual(1);
+    expect(Math.abs(rest.width - forQuestion), numbers).toBeLessThanOrEqual(1);
     expect({ word: rest.word, question: rest.question }, numbers).toEqual({
       word: ['visible'],
       question: ['hidden'],
@@ -235,6 +210,34 @@ describe('the real app downloads', () => {
       question: ['visible'],
     });
     expect(rest.figures, numbers).toEqual(['tabular-nums']);
+
+    // At the window's smallest it is an icon until it asks (#534): the question opens to its right,
+    // over what is there, and nothing else moves. The line is one line all along.
+    await page.keyboard.press('Tab');
+    await clear.waitFor();
+    await viewportOf(page, 640, 480);
+    const line = () =>
+      page.evaluate(() => {
+        const filters = document.querySelector('[role="group"][aria-label="Filter downloads"]');
+        const kind = document.querySelector('select[aria-label="Kind"]');
+        const list = document.querySelector('[role="treegrid"]');
+        return {
+          filters: filters?.getBoundingClientRect().top,
+          kind: kind?.getBoundingClientRect().top,
+          list: list?.getBoundingClientRect().top,
+        };
+      });
+    const before = await line();
+    const icon = await clear.boundingBox();
+    expect(icon?.width).toBe(32);
+    expect(before.kind).toBe(before.filters);
+    await clear.click();
+    await question.waitFor();
+    const open = await question.boundingBox();
+    expect([open?.x, open?.y]).toEqual([icon?.x, icon?.y]);
+    expect(await line()).toEqual(before);
+    // Inside the page, whose title bar follows the real window and not the size emulated.
+    expect((open?.x ?? 0) + (open?.width ?? 0)).toBeLessThanOrEqual(640);
   });
 
   // The engine takes at most MAX_URLS_PER_REQUEST links in one request (#142): the page sends a
