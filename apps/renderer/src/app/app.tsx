@@ -72,6 +72,7 @@ import {
   updateNotInstalledNotice,
 } from '@/lib/messages.ts';
 import { tellMainTheTheme, wearTheme } from '@/lib/theme.ts';
+import { useStillRows } from './still-rows.ts';
 import { TitleBar } from './title-bar.tsx';
 
 const PANEL_ID = 'account-magnets';
@@ -626,6 +627,7 @@ export function App(): ReactNode {
     [live.downloads, live.magnets, live.bundles],
   );
   const selecting = selection.selected.size > 0;
+  const { line: lineAbove, rows: listRoom } = useStillRows(selecting, narrowing);
   const selectionBar = useRef<SelectionBarHandle>(null);
   const askRemove = useCallback(() => {
     selectionBar.current?.askRemove();
@@ -718,7 +720,7 @@ export function App(): ReactNode {
               inputRef={field}
               takesMagnets={connected}
             />
-            <div className="flex flex-wrap items-center gap-2">
+            <div ref={lineAbove} className="flex flex-wrap content-start items-center gap-2">
               {selecting ? (
                 <div ref={barHolder} className="contents">
                   <SelectionBar
@@ -824,7 +826,7 @@ export function App(): ReactNode {
               selection.none();
             }}
           >
-            <div className="mx-auto w-full max-w-3xl px-6 pt-1 pb-8">
+            <div ref={listRoom} className="mx-auto w-full max-w-3xl px-6 pt-1 pb-8">
               {live.connection !== Connection.Connecting && (
                 <DownloadList
                   entries={visible}
