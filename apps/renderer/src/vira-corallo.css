@@ -1,0 +1,12 @@
+/* Corallo's letters and corners, which the other themes leave as ViraUI's: Oxanium, then Geist for
+   the alphabets it lacks. Apart from the themes' own sheet, whose tokens every theme sets. */
+:root:not([data-theme]),
+:root[data-theme='corallo'] {
+  --font-family-body: 'Oxanium Variable', 'Geist Variable', system-ui, sans-serif;
+  --font-family-heading: 'Oxanium Variable', 'Geist Variable', system-ui, sans-serif;
+  --radius-xs: 0.375rem;
+  --radius-s: 0.75rem;
+  --radius-m: 1.125rem;
+  --radius-l: 2.25rem;
+  --corner-shape: round;
+}

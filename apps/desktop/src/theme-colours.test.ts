@@ -259,20 +259,28 @@ describe('the colours the themes give ViraUI', () => {
     expect(foreign).toEqual([]);
   });
 
-  // Both sheets set the same names on `:root`: the later one wins, and a name ViraUI no longer has
-  // would be set for nothing.
-  it('reach ViraUI: names of its theme, loaded after it', () => {
-    const main = join(RENDERER, 'main.tsx');
-    const theirs = readFileSync(createRequire(main).resolve('@viraui/foundation/vira.css'), 'utf8');
-    const loaded = [...readFileSync(main, 'utf8').matchAll(/^import '(.+\.css)';$/gm)].map(
-      ([, name]) => name,
-    );
+  // Each sheet sets the same names as ViraUI's on `:root`: the later one wins, and a name ViraUI no
+  // longer has would be set for nothing.
+  it.each(['vira-theme.css', 'vira-corallo.css'])(
+    'reach ViraUI: %s sets names of its theme, and is loaded after it',
+    (own) => {
+      const main = join(RENDERER, 'main.tsx');
+      const theirs = readFileSync(
+        createRequire(main).resolve('@viraui/foundation/vira.css'),
+        'utf8',
+      );
+      const loaded = [...readFileSync(main, 'utf8').matchAll(/^import '(.+\.css)';$/gm)].map(
+        ([, name]) => name,
+      );
+      const names = [...sheet(own).matchAll(/^\s*--([\w-]+):/gm)].map(([, name = '']) => name);
 
-    expect([...given.keys()].filter((name) => !theirs.includes(`--${name}:`))).toEqual([]);
-    expect(loaded.indexOf('./vira-theme.css')).toBeGreaterThan(
-      loaded.indexOf('@viraui/foundation/vira.css'),
-    );
-  });
+      expect(names).not.toEqual([]);
+      expect(names.filter((name) => !theirs.includes(`--${name}:`))).toEqual([]);
+      expect(loaded.indexOf(`./${own}`)).toBeGreaterThan(
+        loaded.indexOf('@viraui/foundation/vira.css'),
+      );
+    },
+  );
 
   it.each([
     ['text', 'global-foreground', TEXT],
