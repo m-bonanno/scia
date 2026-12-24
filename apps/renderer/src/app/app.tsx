@@ -73,7 +73,7 @@ import {
   updateNotInstalledNotice,
 } from '@/lib/messages.ts';
 import { tellMainTheTheme, wearTheme } from '@/lib/theme.ts';
-import { useStillRows } from './still-rows.ts';
+import { useStillRows, type View } from './still-rows.ts';
 import { TitleBar } from './title-bar.tsx';
 
 const PANEL_ID = 'account-magnets';
@@ -628,7 +628,12 @@ export function App(): ReactNode {
     [live.downloads, live.magnets, live.bundles],
   );
   const selecting = selection.selected.size > 0;
-  const { line: lineAbove, rows: listRoom } = useStillRows(selecting, narrowing);
+  const words = narrowing.words.join(' ');
+  const view = useMemo(
+    (): View => [filter === Filter.All ? '' : filter, kind ?? '', words],
+    [filter, kind, words],
+  );
+  const { line: lineAbove, rows: listRoom } = useStillRows(selecting, view);
   const selectionBar = useRef<SelectionBarHandle>(null);
   const askRemove = useCallback(() => {
     selectionBar.current?.askRemove();

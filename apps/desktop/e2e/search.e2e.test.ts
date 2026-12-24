@@ -56,14 +56,14 @@ async function rowsShown(page: Page, count: number): Promise<void> {
 }
 
 // Every row completed and drawn so: rows that still change would move.
-async function aLongList(run: Run): Promise<Scia> {
+async function aLongList(run: Run, names: readonly string[] = NAMES): Promise<Scia> {
   const profile = await run.profile();
   const host = run.keep(await startRangeServer({ body: randomBytes(2 * KIB) }));
   const scia = await run.launch(profile);
   await viewportOf(scia.page, 1040, 720);
-  await paste(scia.page, ...NAMES.map((name) => host.url.replace(/sample\.bin$/, name)));
+  await paste(scia.page, ...names.map((name) => host.url.replace(/sample\.bin$/, name)));
   await until(() => allCompleted(scia.page), 150_000);
-  await until(async () => (await drawnCompleted(scia.page)) === NAMES.length, 30_000);
+  await until(async () => (await drawnCompleted(scia.page)) === names.length, 30_000);
   return scia;
 }
 
@@ -238,6 +238,54 @@ describe('the real app, a download found by a search and a kind (#489)', () => {
       await page.screenshot({ path: await captureTo(name) });
     }
   }, 240_000);
+});
+
+describe('the real app, its list shown from its first row (#544)', () => {
+  const run = useRun();
+
+  it('opens a search and a filter at the top, and shows every row again where they were left', async () => {
+    const { page } = await aLongList(run, [
+      ...numbered('report', 1, 15, 'pdf'),
+      ...numbered('holiday', 1, 15, 'mp4'),
+    ]);
+    const list = page.getByRole('treegrid', { name: 'Downloads' });
+    const scrollTop = () => list.evaluate((grid) => grid.closest('.list-room')?.scrollTop);
+    const isAt = (top: number, when: string) =>
+      until(async () => (await scrollTop()) === top).catch(async () => {
+        throw new Error(`${when}: scrolled by ${String(await scrollTop())}, not ${String(top)}`);
+      });
+    // Resolved once the page was told of the scroll, a frame later.
+    await list.evaluate(
+      (grid) =>
+        new Promise<void>((resolve) => {
+          const area = grid.closest('.list-room');
+          if (area === null) throw new Error('The list scrolls in no area.');
+          area.addEventListener(
+            'scroll',
+            () => {
+              resolve();
+            },
+            { once: true },
+          );
+          area.scrollTop = 1000;
+        }),
+    );
+
+    await page.keyboard.press('Control+f');
+    await searchboxOf(page).fill('report');
+    await rowsShown(page, 15);
+    await isAt(0, 'A search');
+    await page.keyboard.press('Escape');
+    await rowsShown(page, 30);
+    await isAt(1000, 'The search emptied');
+
+    await page.keyboard.press('Escape');
+    await foldedOf(page).waitFor();
+    await tabOf(page, 'Completed', 30).click();
+    await isAt(0, 'Another filter');
+    await tabOf(page, 'All', 30).click();
+    await isAt(1000, 'Every row again');
+  }, 120_000);
 });
 
 describe('the real app, its list under the field above (#537)', () => {

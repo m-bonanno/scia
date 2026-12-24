@@ -7,21 +7,32 @@ interface StillRows {
   readonly rows: RefObject<HTMLDivElement | null>;
 }
 
+// What narrows the list, a step each, '' where nothing does: the filter, the kind, the search.
+export type View = readonly string[];
+
+// Whether the second is the first, or the first narrowed further.
+const holds = (wider: View, view: View): boolean =>
+  wider.every((step, at) => step === '' || step === view[at]);
+
 // Keeps the rows where they are on the screen while the line above them changes height under a
 // person's gesture (#525): a selection never makes it shorter, and what the bar or the open search
 // takes from the list, the list scrolls by, until it is given back. A line that grows at rest
 // moves the list, or it would cover the newest row for good.
+// A view opens on its first row; the one it narrowed is shown again where it was left (#544).
 export function useStillRows(
   selecting: boolean,
-  // What the list is narrowed by, by identity: a search or a kind that changes leaves no row to
-  // hold still, and what it found is shown whole.
-  narrowing: unknown,
+  // By identity: what the list shows, once it changes, leaves no row to hold still.
+  view: View,
 ): StillRows {
   const line = useRef<HTMLDivElement>(null);
   const rows = useRef<HTMLDivElement>(null);
   const height = useRef(0);
   // How much of the list's scroll is owed to the line.
   const taken = useRef(0);
+  // The scroll at the height last told.
+  const last = useRef(0);
+  // The views that hold the one shown, which is the last, and the scroll each was left at.
+  const trail = useRef<{ readonly view: View; top: number }[]>([]);
   const selectingNow = useRef(selecting);
 
   useLayoutEffect(() => {
@@ -57,29 +68,37 @@ export function useStillRows(
   });
 
   useLayoutEffect(() => {
+    const area = rows.current?.parentElement ?? null;
+    if (area === null) return;
+    // As last scrolled to: what is shown now may be shorter, and the browser has cut the scroll.
+    const left = trail.current.at(-1);
+    if (left !== undefined) left.top = last.current - taken.current;
+    trail.current = trail.current.filter((each) => holds(each.view, view));
+    const back = trail.current.find((each) => holds(view, each.view));
+    if (back === undefined) trail.current.push({ view, top: 0 });
     scrollBy.current(-taken.current);
+    area.scrollTop = back?.top ?? 0;
+    last.current = area.scrollTop;
     // What the line grew by in the same moment is not taken from what was found: the observer,
     // told after this, would scroll the first match under the line.
     height.current = line.current?.getBoundingClientRect().height ?? height.current;
-  }, [narrowing]);
+  }, [view]);
 
   useLayoutEffect(() => {
     const watched = line.current;
     const area = rows.current?.parentElement ?? null;
     if (watched === null || area === null) return undefined;
-    // The scroll at the height last told.
-    let last = area.scrollTop;
     const onScroll = () => {
       anchor.current();
       const told = Math.abs(watched.getBoundingClientRect().height - height.current) < 1;
-      if (told) last = area.scrollTop;
+      if (told) last.current = area.scrollTop;
     };
     // At the end of its list an area that grows has its scroll cut short by the browser, which
     // says so before the observer is told: the scroll it had is the last one, or near it.
     const beforeTheCut = (grown: number) => {
       const top = area.scrollTop;
       if (top < area.scrollHeight - area.clientHeight - 1) return top;
-      return Math.min(Math.max(last, top), top + grown);
+      return Math.min(Math.max(last.current, top), top + grown);
     };
     const observer = new ResizeObserver(([entry]) => {
       const next = entry?.borderBoxSize[0]?.blockSize ?? height.current;
@@ -90,7 +109,7 @@ export function useStillRows(
         watched.contains(document.activeElement);
       if (grown < 0) scrollBy.current(-Math.min(taken.current, -grown), beforeTheCut(-grown));
       else if (selectingNow.current || searching) scrollBy.current(grown);
-      last = area.scrollTop;
+      last.current = area.scrollTop;
     });
     observer.observe(watched);
     area.addEventListener('scroll', onScroll, { passive: true });
