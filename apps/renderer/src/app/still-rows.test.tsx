@@ -175,6 +175,20 @@ describe('useStillRows', () => {
     expect(rows().style.minHeight).toBe('');
   });
 
+  it('shows the first match whole when the search opens and narrows before the observer is told', () => {
+    const { rerender } = render(<Page selecting={false} narrowing="" />);
+    drawn(32);
+    resized(32);
+    screen.getByRole('textbox', { name: 'Search' }).focus();
+    drawn(72);
+
+    rerender(<Page selecting={false} narrowing="a" />);
+    resized(72);
+
+    expect(scroller().scrollTop).toBe(0);
+    expect(rows().style.minHeight).toBe('');
+  });
+
   it('covers no row when the line grows at rest', () => {
     render(<Page selecting={false} />);
     resized(32);

@@ -152,6 +152,19 @@ const scrollerOf = (page: Page) =>
     return { scrollTop: area?.scrollTop ?? 0, bottom: box?.bottom ?? 0 };
   });
 
+// Resolved once a frame is drawn: the list scrolls by what the line above it takes just before.
+const drawn = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            resolve();
+          });
+        });
+      }),
+  );
+
 const centreOf = async (page: Page, index: number) => {
   const box = await rowsOf(page).nth(index).boundingBox();
   if (box === null) throw new Error(`Row ${String(index)} is not drawn.`);
@@ -484,20 +497,8 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
           area.scrollTop = area.scrollHeight;
         });
       await toTheEnd();
-      // Read once a frame is drawn: the list scrolls by what the line takes just before it is.
-      const drawn = () =>
-        page.evaluate(
-          () =>
-            new Promise<void>((resolve) => {
-              requestAnimationFrame(() => {
-                requestAnimationFrame(() => {
-                  resolve();
-                });
-              });
-            }),
-        );
       const topOf = async () => {
-        await drawn();
+        await drawn(page);
         return (await centreOf(page, 3)).top;
       };
       const barHeight = () =>
@@ -527,11 +528,42 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
 
       await search.fill('gone');
       await until(async () => (await rowsOf(page).count()) === 1);
-      await drawn();
+      await drawn(page);
       const { scrollTop } = await scrollerOf(page);
       expect(scrollTop, 'The one match, shown whole').toBe(0);
     },
   );
+
+  it('shows the first match whole when the search is typed in as it opens (#542)', async () => {
+    const { scia } = await completedRows(run, 4);
+    const { page } = scia;
+    await windowOf(scia, 1040, 720);
+    // A kind chosen says its word, and leaves the open search no room on the line.
+    await page.getByRole('combobox', { name: 'Kind' }).selectOption('other');
+    await drawn(page);
+
+    // In one task of the page, which no key pressed from here is sure to be: the text is there
+    // before a frame tells the list how tall the line has become.
+    await page.evaluate(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true }));
+      // React draws the field in a microtask.
+      await Promise.resolve();
+      const field = document.activeElement;
+      if (!(field instanceof HTMLInputElement)) throw new Error('The search is not open.');
+      const value = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+      value?.set?.call(field, 'file');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await drawn(page);
+
+    const search = page.getByRole('searchbox', { name: 'Search downloads' });
+    expect(await search.inputValue()).toBe('file');
+    const filters = await filtersOf(page).boundingBox();
+    const field = await search.boundingBox();
+    expect(field?.y, 'The search takes a second line').toBeGreaterThan(filters?.y ?? Infinity);
+    const { scrollTop } = await scrollerOf(page);
+    expect(scrollTop, 'The first match, shown whole').toBe(0);
+  });
 
   it('wraps the bar holding every action at 640 × 720 with the account’s panel open, cutting and overlapping nothing', async () => {
     const profile = await run.profile();
