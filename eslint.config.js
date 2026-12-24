@@ -53,6 +53,35 @@ const RENDERER_SYNTAX = [
   },
 ];
 
+const MADE_BY_HAND = [
+  {
+    selector: 'JSXOpeningElement[name.name=/^(?:button|dialog|input|select|textarea)$/]',
+    message:
+      'A control made by hand: the interface is built with ViraUI, a component used through its props (CLAUDE.md, "Nothing in the interface is made by hand").',
+  },
+];
+
+// What was drawn by hand before ViraUI (#548): a step that converts one takes it off the list.
+export const NOT_YET_VIRA = [
+  'apps/renderer/src/app/app.tsx',
+  'apps/renderer/src/components/check-box.tsx',
+  'apps/renderer/src/components/confirm-button.tsx',
+  'apps/renderer/src/components/icon-button.tsx',
+  'apps/renderer/src/components/select.tsx',
+  'apps/renderer/src/features/account/account-magnets.tsx',
+  'apps/renderer/src/features/downloads/add-bar.tsx',
+  'apps/renderer/src/features/downloads/bundle-row.tsx',
+  'apps/renderer/src/features/downloads/download-list.tsx',
+  'apps/renderer/src/features/downloads/filter-tabs.tsx',
+  'apps/renderer/src/features/downloads/search-field.tsx',
+  'apps/renderer/src/features/downloads/selection-bar.tsx',
+  'apps/renderer/src/features/settings/integrations.tsx',
+  'apps/renderer/src/features/settings/setting-switch.tsx',
+  'apps/renderer/src/features/settings/settings-dialog.tsx',
+  'apps/renderer/src/features/settings/support-scia.tsx',
+  'apps/renderer/src/features/update/update-offer.tsx',
+];
+
 const SEPARATOR =
   'A hard-coded `\\` separator: build the path with `path.join`, since CI runs every spec on Linux and on Windows (docs/development/testing.md, "Writing a spec").';
 
@@ -230,6 +259,13 @@ export default tseslint.config(
     files: ['apps/renderer/src/**/*.{ts,tsx}'],
     ignores: SPECS,
     rules: { 'no-restricted-syntax': ['error', ...RENDERER_SYNTAX, ...FIXED_TEMP_FOLDER] },
+  },
+  {
+    files: ['apps/renderer/src/**/*.tsx'],
+    ignores: [...SPECS, ...NOT_YET_VIRA],
+    rules: {
+      'no-restricted-syntax': ['error', ...MADE_BY_HAND, ...RENDERER_SYNTAX, ...FIXED_TEMP_FOLDER],
+    },
   },
 
   {
