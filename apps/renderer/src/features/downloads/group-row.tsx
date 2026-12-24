@@ -189,6 +189,7 @@ export function GroupRow({
                   // A failure's sentence ends with its remedy: it wraps rather than lose it.
                   !line.wraps && 'truncate',
                 )}
+                title={line.wraps ? undefined : line.parts.map(partText).join(SEPARATOR)}
               >
                 {line.parts.map((part, index) => (
                   // The parts of one line in a fixed order: their places are their keys.

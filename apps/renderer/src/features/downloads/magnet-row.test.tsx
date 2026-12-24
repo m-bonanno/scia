@@ -88,4 +88,12 @@ describe('MagnetRow', () => {
     expect(actions.retry).toHaveBeenCalledExactlyOnceWith('m1');
     expect(item.queryByRole('progressbar')).not.toBeInTheDocument();
   });
+
+  it('says the whole of a line that can be cut in its tooltip', () => {
+    const { item } = row(fetching);
+    const line = item.getByText(/is fetching it/);
+
+    expect(line).toHaveClass('truncate');
+    expect(line).toHaveAttribute('title', line.textContent);
+  });
 });

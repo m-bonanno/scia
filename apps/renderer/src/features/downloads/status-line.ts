@@ -142,6 +142,15 @@ function progressText(download: Download): string {
   return download.totalBytes === null ? done : `${done} of ${formatBytes(download.totalBytes)}`;
 }
 
+const restartsOnResume = (download: Download): boolean =>
+  download.status === DownloadStatus.Paused && !download.resumable && download.downloadedBytes > 0;
+
+// A line that must not lose its end wraps: a failure's, which ends with its remedy, and the one
+// that says a resume loses the bytes. Any other is cut where the row ends: it changes while a
+// download runs, and one that wrapped and unwrapped would move the list.
+export const statusLineWraps = (download: Download): boolean =>
+  download.status === DownloadStatus.Failed || restartsOnResume(download);
+
 // The one line under a file's name: where it is, how fast, how long. Facts first; that it
 // goes through a service comes last, and stays when the file is there.
 export function statusLine(download: Download): string {
@@ -170,9 +179,7 @@ export function statusLine(download: Download): string {
         'Paused',
         ...(download.timeline === null ? [] : percentText(download)),
         progressText(download),
-        ...(download.resumable || download.downloadedBytes === 0
-          ? []
-          : ['will restart from the beginning']),
+        ...(restartsOnResume(download) ? ['will restart from the beginning'] : []),
         ...origin,
       ].join(SEPARATOR);
     case DownloadStatus.Downloading: {

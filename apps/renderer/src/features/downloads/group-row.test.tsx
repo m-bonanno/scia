@@ -468,6 +468,12 @@ describe('GroupRow (#214)', () => {
     expect(trash).not.toHaveClass('bg-destructive');
   });
 
+  it('says the whole of a line that can be cut in its tooltip, as it is seen', () => {
+    render(drawn({ files: [completed(), queued()] }));
+
+    expect(screen.getByTitle(/^1\/2 · Queued$/)).toHaveClass('truncate');
+  });
+
   it('offers no trash while no file of the group is finished', () => {
     render(drawn({ files: [queued(), queued()], actions: groupActions() }));
 
