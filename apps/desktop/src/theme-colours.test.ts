@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { ColourScheme, DEFAULT_THEME, Theme, THEMES, WINDOW_COLOURS } from '@scia/contracts/theme';
 import { describe, expect, it } from 'vitest';
@@ -236,7 +237,7 @@ describe('the names of the tokens', () => {
 });
 
 // ViraUI's components draw with their own variables, which read the themes' tokens (#549): each
-// colour is one the pairs above hold, in every theme and both variants.
+// colour but the ink of its fills is one the pairs above hold, in every theme and both variants.
 describe('the colours the themes give ViraUI', () => {
   const given = new Map(
     [...sheet('vira-theme.css').matchAll(/^\s*--([\w-]+):\s*(.+);$/gm)].map(
@@ -255,6 +256,21 @@ describe('the colours the themes give ViraUI', () => {
     expect(foreign).toEqual([]);
   });
 
+  // Both sheets set the same names on `:root`: the later one wins, and a name ViraUI no longer has
+  // would be set for nothing.
+  it('reach ViraUI: names of its theme, loaded after it', () => {
+    const main = join(RENDERER, 'main.tsx');
+    const theirs = readFileSync(createRequire(main).resolve('@viraui/foundation/vira.css'), 'utf8');
+    const loaded = [...readFileSync(main, 'utf8').matchAll(/^import '(.+\.css)';$/gm)].map(
+      ([, name]) => name,
+    );
+
+    expect([...given.keys()].filter((name) => !theirs.includes(`--${name}:`))).toEqual([]);
+    expect(loaded.indexOf('./vira-theme.css')).toBeGreaterThan(
+      loaded.indexOf('@viraui/foundation/vira.css'),
+    );
+  });
+
   it.each([
     ['text', 'global-foreground', TEXT],
     ['secondary text', 'global-muted', TEXT],
@@ -268,8 +284,8 @@ describe('the colours the themes give ViraUI', () => {
     }
   });
 
-  // ViraUI draws a button at rest and a menu's highlighted item with this ink alone: given a
-  // theme's opaque `border`, neither was told from its ground (1.04:1 in light).
+  // ViraUI thins this ink itself, to 10 % for a button at rest in light: a theme's `border`,
+  // thinned so, is 1.04:1 on the page.
   it('leave the ink of its fills translucent, over any ground', () => {
     expect(given.get('global-contrast')).toMatch(
       /^oklab\(from var\(--foreground\) l a b \/ \d+%\)$/,
@@ -282,7 +298,7 @@ describe('the page’s style sheets', () => {
     (name) => name.endsWith('.css') && name !== 'themes.css',
   );
 
-  it.each(sheets)('%s names no colour that is not a token', (name) => {
+  it.each(sheets)('%s writes no hex and no colour function of its own', (name) => {
     const rules = sheet(name).replace(/\/\*[\s\S]*?\*\//g, '');
     const raw =
       /#[\da-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\((?!from var\()/gi;

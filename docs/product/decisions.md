@@ -325,3 +325,4 @@ The roadmap gave these without a date; the issue holds it.
   - the rule that nothing is made by hand, in `CLAUDE.md`: "Sì (Recommended)".
   - the default theme: Corallo, the owner's own ("lo standard, l'unico custom che ho fatto"), a tenth theme with its own letters and corners; asked with its pictures, "Sì, così". Who already uses Scia keeps the theme they have.
   - Settings' two numbers, whether they can be typed: "Sì, si scrive".
+  - what stays Scia's own though ViraUI has a component for it — the page's scroll bars, the bar of a download of unknown size, the full text of a name cut short: put to the owner with #549's pull request, since #548 said ViraUI had nothing for them.

@@ -280,24 +280,46 @@ describe('a control made by hand in the renderer (CLAUDE.md, #548)', () => {
     },
   );
 
-  it('leaves ViraUI’s components, the other tags and the specs alone', async () => {
-    const drawn = 'export const a = <Dialog.Sheet><Button /><span /></Dialog.Sheet>;';
+  it.each([
+    ['<div role="dialog" />'],
+    ['<ul role="menu" />'],
+    ['<li role="menuitemradio" />'],
+    ['<span role="button" tabIndex={0} />'],
+    ['<a href="https://scia.app" />'],
+  ])('flags a window, a menu, a button or a link made of another tag: %s', async (drawn) => {
+    expect(await flagsOf(COMPONENT, `export const a = ${drawn};`)).toEqual([BY_HAND]);
+  });
 
-    expect(await flagsOf(COMPONENT, drawn)).toEqual([]);
+  it.each([
+    ['<Dialog.Sheet><Button /><span /></Dialog.Sheet>'],
+    ['<Text render={<a href="https://scia.app" />} />'],
+    ['<Row role="button" />'],
+    ['<div role="treegrid"><div role="row"><div role="gridcell" /></div></div>'],
+  ])(
+    'leaves ViraUI’s components, a link drawn by one and the list’s own grid alone: %s',
+    async (drawn) => {
+      expect(await flagsOf(COMPONENT, `export const a = ${drawn};`)).toEqual([]);
+    },
+  );
+
+  it('leaves the specs alone', async () => {
     expect(await flagsOf(RENDERER_SPEC, 'export const a = <button />;')).toEqual([]);
   });
 
-  it.each(NOT_YET_VIRA)('leaves %s alone while it still has one, and no longer', async (path) => {
-    const code = await readFile(new URL(`../${path}`, import.meta.url), 'utf8');
+  it.each(Object.entries(NOT_YET_VIRA))(
+    'leaves %s alone while it still has its %i, no more and no fewer',
+    async (path, count) => {
+      const code = await readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
-    expect(await flagsOf(path, code)).toEqual([]);
-    expect(await flagsOf(COMPONENT, code)).toContainEqual(BY_HAND);
-  });
+      expect(await flagsOf(path, code)).toEqual([]);
+      expect(await flagsOf(COMPONENT, code)).toEqual(Array(count).fill(BY_HAND));
+    },
+  );
 
   it('keeps the other rules of the page, in a file named and in any other', async () => {
     const both = "export const a = <i title={(1).toFixed(1)} style={{ color: '#fff' }} />;";
 
-    for (const path of [COMPONENT, NOT_YET_VIRA[0]]) {
+    for (const path of [COMPONENT, Object.keys(NOT_YET_VIRA)[0]]) {
       expect(await flagsOf(path, both)).toEqual(expect.arrayContaining([RAW_COLOUR, TO_FIXED]));
     }
   });

@@ -101,6 +101,8 @@
 @layer base {
   html {
     --scrollbar: 8px;
+    /* The browser's own is a grey box over whatever a finger taps. */
+    -webkit-tap-highlight-color: transparent;
     @apply font-sans;
   }
   body {

@@ -41,7 +41,9 @@
     appearance: button;
     cursor: default;
   }
-  dialog:focus-visible {
+  /* What shows the browser's own focus outline: a window, and an area that scrolls. */
+  :is(dialog, .overflow-y-auto):focus-visible {
+    corner-shape: round;
     outline: revert;
     outline-offset: revert;
   }
