@@ -238,13 +238,13 @@ A row arrives in 180ms (ease-out, 4px up), a stretch grows in 300ms (linear), an
 
 ### Do:
 
-- **Do** use the shared styles of `apps/renderer/src/components/` before writing a new one.
+- **Do** use a ViraUI component before writing anything (`CLAUDE.md`, "Nothing in the interface is made by hand").
 - **Do** add a new token, or a new pairing of two, to the contrast spec: 4.5:1 for text, 3:1 for a bar, an icon or the focus outline.
 - **Do** keep the segment bar.
 
 ### Don't:
 
-- **Don't** add a shadow, a gradient, a decorative line or a second accent.
+- **Don't** add a shadow, but for what opens above the page, a gradient, a decorative line or a second accent.
 - **Don't** replace a focus outline with a shadow, or remove it.
 - **Don't** add motion that says nothing.
 - **Don't** use an icon that is not lucide's, or an emoji.

@@ -1,8 +1,9 @@
+import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { ESLint } from 'eslint';
 import tseslint from 'typescript-eslint';
 import { describe, expect, it } from 'vitest';
-import config from '../eslint.config.js';
+import config, { NOT_YET_VIRA } from '../eslint.config.js';
 
 // eslint.config.js as `npm run lint` reads it, with type-aware linting off: the examples are text
 // at paths no tsconfig holds, and the rules held here read no types. Imported here rather than
@@ -41,6 +42,7 @@ const PAGE = [COMPONENT, PAGE_MODULE];
 const RAW_COLOUR = expect.stringMatching(/^A raw colour/);
 const DARK = expect.stringMatching(/^No `dark:` variant/);
 const TO_FIXED = expect.stringMatching(/^Never `toFixed`/);
+const BY_HAND = expect.stringMatching(/^A control made by hand/);
 const SEPARATOR = expect.stringMatching(/^A hard-coded `\\` separator/);
 const SLEEP = expect.stringMatching(/^A fixed sleep/);
 const TEMP_FOLDER = expect.stringMatching(/^A folder of a fixed name/);
@@ -264,6 +266,62 @@ describe('`toFixed` in the renderer (apps/renderer/CLAUDE.md)', () => {
 
     expect(await flagsOf(ENGINE, code)).toEqual([]);
     expect(await flagsOf(RENDERER_SPEC, code)).toEqual([]);
+  });
+});
+
+describe('a control made by hand in the renderer (CLAUDE.md, #548)', () => {
+  it.each([['button'], ['dialog'], ['input'], ['select'], ['textarea']])(
+    'flags a <%s>, wherever it is drawn',
+    async (tag) => {
+      expect(await flagsOf(COMPONENT, `export const a = <${tag} />;`)).toEqual([BY_HAND]);
+      expect(await flagsOf(COMPONENT, `export const a = <Row render={<${tag} />} />;`)).toEqual([
+        BY_HAND,
+      ]);
+    },
+  );
+
+  it.each([
+    ['<div role="dialog" />'],
+    ['<ul role="menu" />'],
+    ['<li role="menuitemradio" />'],
+    ['<span role="button" tabIndex={0} />'],
+    ['<a href="https://scia.app" />'],
+  ])('flags a window, a menu, a button or a link made of another tag: %s', async (drawn) => {
+    expect(await flagsOf(COMPONENT, `export const a = ${drawn};`)).toEqual([BY_HAND]);
+  });
+
+  it.each([
+    ['<Dialog.Sheet><Button /><span /></Dialog.Sheet>'],
+    ['<Text render={<a href="https://scia.app" />} />'],
+    ['<Row role="button" />'],
+    ['<div role="treegrid"><div role="row"><div role="gridcell" /></div></div>'],
+  ])(
+    'leaves ViraUI’s components, a link drawn by one and the list’s own grid alone: %s',
+    async (drawn) => {
+      expect(await flagsOf(COMPONENT, `export const a = ${drawn};`)).toEqual([]);
+    },
+  );
+
+  it('leaves the specs alone', async () => {
+    expect(await flagsOf(RENDERER_SPEC, 'export const a = <button />;')).toEqual([]);
+  });
+
+  it.each(Object.entries(NOT_YET_VIRA))(
+    'leaves %s alone while it still has its %i, no more and no fewer',
+    async (path, count) => {
+      const code = await readFile(new URL(`../${path}`, import.meta.url), 'utf8');
+
+      expect(await flagsOf(path, code)).toEqual([]);
+      expect(await flagsOf(COMPONENT, code)).toEqual(Array(count).fill(BY_HAND));
+    },
+  );
+
+  it('keeps the other rules of the page, in a file named and in any other', async () => {
+    const both = "export const a = <i title={(1).toFixed(1)} style={{ color: '#fff' }} />;";
+
+    for (const path of [COMPONENT, Object.keys(NOT_YET_VIRA)[0]]) {
+      expect(await flagsOf(path, both)).toEqual(expect.arrayContaining([RAW_COLOUR, TO_FIXED]));
+    }
   });
 });
 

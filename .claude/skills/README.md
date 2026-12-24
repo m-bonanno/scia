@@ -34,6 +34,19 @@ Each `SKILL.md` is the toolkit's text, unchanged but for the one frontmatter lin
 | `run-nx-checks`                                                                            | Scia has no Nx.                                                                                                                                   |
 | `verify-understanding`                                                                     | A teach-back over a `review-ticket` review, which is not vendored, and named by none of the skills brought in.                                    |
 
+## ViraUI's skills
+
+[ViraUI](https://viraui.dev) publishes skills for whoever builds with it, and the root `CLAUDE.md`, "Nothing in the interface is made by hand", asks for them before any change of the interface (the owner, 24 December 2026, #548). They are not vendored: each computer installs them, for the person rather than the project, and nothing of them enters the repository.
+
+```bash
+npx skills add vira-soft/viraui-skills --global
+```
+
+- **Which one**: `viraui-design` for any change of the interface; `viraui-setup` for how ViraUI is loaded; `viraui-motion` for a transition; `viraui-a11y` for an audit; `viraui-breakui` to try a screen with the worst data. `viraui-explore` only when asked for.
+- **They ask to look for updates** once in a session (`npx skills check`). An update is taken on the person's yes, and read first.
+- **The specs of the installed version win over a skill's words**: `node_modules/@viraui/react/dist/specs/`; and the types win over a spec's example.
+- **The canon wins** over a skill's taste: [`apps/renderer/CLAUDE.md`](../../apps/renderer/CLAUDE.md).
+
 ## Impeccable, the design skill
 
 [Impeccable](https://github.com/pbakaus/impeccable) (Apache 2.0) refines the interface: `/impeccable critique`, `audit`, `polish`, `harden`, `clarify`. It is not of the plan phase and not vendored: each computer installs it, and git ignores it (the owner, 24 December 2026, #514). It reads two files at the root, [`PRODUCT.md`](../../PRODUCT.md) and [`DESIGN.md`](../../DESIGN.md), and its shared settings, `.impeccable/config.json`.

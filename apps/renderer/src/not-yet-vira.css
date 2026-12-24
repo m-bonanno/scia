@@ -1,0 +1,64 @@
+/* For the controls still made by hand (#548): what Tailwind's reset gave them, and what ViraUI's
+   adds to bare tags taken back. In ViraUI's own reset layer and after its rules, so ViraUI's
+   components and Tailwind's utilities both win over it. A step of #548 deletes the lines it no
+   longer needs, and the last one the file. */
+@layer viraui.preflight {
+  *,
+  ::before,
+  ::after,
+  ::backdrop {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    border: 0 solid;
+  }
+  ul {
+    padding: 0;
+    font-size: inherit;
+    list-style: none;
+  }
+  p {
+    min-block-size: 0;
+    font-size: inherit;
+    line-height: inherit;
+  }
+  svg {
+    display: block;
+  }
+  /* Never `font: inherit`: ViraUI's buttons declare no line height, and would take the page's. */
+  button,
+  input,
+  select {
+    font-family: inherit;
+    font-size: inherit;
+    font-weight: inherit;
+    color: inherit;
+    border-radius: 0;
+    background-color: transparent;
+  }
+  button {
+    display: inline-block;
+    appearance: button;
+    cursor: default;
+  }
+  /* What shows the browser's own focus outline: a window, and an area that scrolls. */
+  :is(dialog, .overflow-y-auto):focus-visible {
+    corner-shape: round;
+    outline: revert;
+    outline-offset: revert;
+  }
+  [class*='rounded'],
+  [class*='rounded']::before,
+  [class*='rounded']::after {
+    corner-shape: round;
+  }
+  [hidden] {
+    display: none !important;
+  }
+  /* ViraUI sets the weight as an axis, which wins over `font-weight`, and makes every digit
+     tabular, which Scia asks for where numbers change. */
+  body {
+    font-variation-settings: normal;
+    font-variant-numeric: normal;
+  }
+}

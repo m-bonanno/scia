@@ -1,5 +1,7 @@
-@import 'tailwindcss';
-@import '@fontsource-variable/geist';
+@layer viraui.preflight, viraui.components, viraui.overrides, theme, base, utilities;
+/* Without Tailwind's reset: ViraUI's is in its place. */
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities);
 @import './themes.css';
 
 @theme inline {
@@ -18,6 +20,12 @@
   --color-border: var(--border);
   --color-ring: var(--ring);
   --color-overlay: var(--overlay);
+}
+
+/* ViraUI gives these two names other values: the classes carry Tailwind's numbers, not the names. */
+@theme inline {
+  --radius-xl: 0.75rem;
+  --radius-2xl: 1rem;
 }
 
 @theme {
@@ -93,12 +101,18 @@
 @layer base {
   html {
     --scrollbar: 8px;
+    /* The browser's own is a grey box over whatever a finger taps. */
+    -webkit-tap-highlight-color: transparent;
     @apply font-sans;
   }
   body {
     @apply bg-background text-foreground antialiased;
     margin: 0;
     overflow: hidden;
+  }
+  /* Nothing of the page, whatever its `z-index`, lies over what ViraUI opens beside it. */
+  #root {
+    isolation: isolate;
   }
   /* The scrollbar is the page's own (#154): 8 px, always there where an area scrolls, no arrow
      buttons, the thumb in the secondary text's colour, which every theme holds above the 3:1 a
@@ -122,7 +136,7 @@
   /* Chromium does not clip a scrollbar to its area's rounding: the track of Settings starts and
      ends where its corners do (`rounded-2xl`), or the thumb is drawn on the veil beyond them. */
   dialog::-webkit-scrollbar-track {
-    margin-block: var(--radius-2xl);
+    margin-block: 1rem;
   }
   /* A button that does nothing for now — disabled, or `aria-disabled` to keep the focus — does
      not offer itself to the pointer. */

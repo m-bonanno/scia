@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { ColourScheme, DEFAULT_THEME, Theme, THEMES, WINDOW_COLOURS } from '@scia/contracts/theme';
 import { describe, expect, it } from 'vitest';
@@ -6,14 +7,11 @@ import { titleBarOverlay } from './engine/title-bar.ts';
 
 type Tokens = Record<string, string | undefined>;
 
-const styles = readFileSync(
-  join(import.meta.dirname, '..', '..', 'renderer', 'src', 'themes.css'),
-  'utf8',
-);
-const pageRules = readFileSync(
-  join(import.meta.dirname, '..', '..', 'renderer', 'src', 'styles.css'),
-  'utf8',
-);
+const RENDERER = join(import.meta.dirname, '..', '..', 'renderer', 'src');
+const sheet = (name: string) => readFileSync(join(RENDERER, name), 'utf8');
+
+const styles = sheet('themes.css');
+const pageRules = sheet('styles.css');
 
 // A block without a name is the default theme's: the page wears it before anything names one.
 function themesOf(css: string): Map<string, Tokens> {
@@ -238,6 +236,77 @@ describe('the names of the tokens', () => {
   );
 });
 
+// ViraUI's components draw with their own variables, which read the themes' tokens (#549): each
+// colour but the ink of its fills is one the pairs above hold, in every theme and both variants.
+describe('the colours the themes give ViraUI', () => {
+  const given = new Map(
+    [...sheet('vira-theme.css').matchAll(/^\s*--([\w-]+):\s*(.+);$/gm)].map(
+      ([, name = '', value = '']) => [name, value],
+    ),
+  );
+  const tokenOf = (name: string) => /^var\(--([\w-]+)\)$/.exec(given.get(name) ?? '')?.[1];
+
+  it('are tokens every theme defines', () => {
+    const tokens = Object.keys(tokensOf(DEFAULT_THEME, ColourScheme.Dark));
+    const foreign = [...given].filter(
+      ([, value]) => !tokens.includes(/var\(--([\w-]+)\)/.exec(value)?.[1] ?? ''),
+    );
+
+    expect(given.size).toBeGreaterThan(0);
+    expect(foreign).toEqual([]);
+  });
+
+  // Both sheets set the same names on `:root`: the later one wins, and a name ViraUI no longer has
+  // would be set for nothing.
+  it('reach ViraUI: names of its theme, loaded after it', () => {
+    const main = join(RENDERER, 'main.tsx');
+    const theirs = readFileSync(createRequire(main).resolve('@viraui/foundation/vira.css'), 'utf8');
+    const loaded = [...readFileSync(main, 'utf8').matchAll(/^import '(.+\.css)';$/gm)].map(
+      ([, name]) => name,
+    );
+
+    expect([...given.keys()].filter((name) => !theirs.includes(`--${name}:`))).toEqual([]);
+    expect(loaded.indexOf('./vira-theme.css')).toBeGreaterThan(
+      loaded.indexOf('@viraui/foundation/vira.css'),
+    );
+  });
+
+  it.each([
+    ['text', 'global-foreground', TEXT],
+    ['secondary text', 'global-muted', TEXT],
+    ['a placeholder', 'global-disabled-foreground', TEXT],
+    ['a link', 'global-interactive-text', TEXT],
+    ['a failure', 'highlight-red', TEXT],
+    ['the focus outline', 'global-outline', NOT_TEXT],
+  ])('hold %s on the page and on a card', (_, ink, least) => {
+    for (const ground of ['global-background', 'base-1']) {
+      expect(PAIRS).toContainEqual([tokenOf(ink), tokenOf(ground), least]);
+    }
+  });
+
+  // ViraUI thins this ink itself, to 10 % for a button at rest in light: a theme's `border`,
+  // thinned so, is 1.04:1 on the page.
+  it('leave the ink of its fills translucent, over any ground', () => {
+    expect(given.get('global-contrast')).toMatch(
+      /^oklab\(from var\(--foreground\) l a b \/ \d+%\)$/,
+    );
+  });
+});
+
+describe('the page’s style sheets', () => {
+  const sheets = readdirSync(RENDERER, { recursive: true, encoding: 'utf8' }).filter(
+    (name) => name.endsWith('.css') && name !== 'themes.css',
+  );
+
+  it.each(sheets)('%s writes no hex and no colour function of its own', (name) => {
+    const rules = sheet(name).replace(/\/\*[\s\S]*?\*\//g, '');
+    const raw =
+      /#[\da-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\((?!from var\()/gi;
+
+    expect(rules.match(raw)).toBeNull();
+  });
+});
+
 // The scrollbar is the page's own, in its tokens: the system's has arrow buttons and no theme.
 describe('the scrollbar', () => {
   const groundOf = (selector: string) => {
@@ -260,6 +329,15 @@ describe('the scrollbar', () => {
   // draws its arrow buttons again.
   it('is not handed back to the system by the standard properties', () => {
     expect(pageRules).not.toMatch(/scrollbar-(width|color)\s*:/);
+  });
+
+  it('is taken back from ViraUI, whose reset sets them on everything', () => {
+    const everything = /\*,\s*::before,\s*::after\s*\{([^}]*)\}/.exec(
+      sheet('vira-overrides.css'),
+    )?.[1];
+
+    expect(everything).toContain('scrollbar-width: auto;');
+    expect(everything).toContain('scrollbar-color: auto;');
   });
 });
 
