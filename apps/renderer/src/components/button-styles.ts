@@ -35,10 +35,11 @@ const QUIET_BUTTON_SHAPE = cn(
 export const QUIET_BUTTON = cn(QUIET_BUTTON_SHAPE, 'hover:bg-tonal');
 
 // An action beside the filters: its icon, which no filter has, and no ground, which is the filter
-// in use's (#531). Where the window is narrower than the list's column (max-w-3xl, `md`) the icon
-// is all of it, a square as an icon button is, so that the filters' line stays one (#534).
-export const ACTION_BESIDE_FILTERS = cn(QUIET_BUTTON, 'gap-1.5 max-md:px-2');
-export const WORD_BESIDE_FILTERS = 'max-md:sr-only';
+// in use's (#531). Where the list's column is narrower than its full 45rem — a small window, or the
+// account's panel open — the icon is all of it, a square as an icon button is, so that the filters'
+// line stays one (#534).
+export const ACTION_BESIDE_FILTERS = cn(QUIET_BUTTON, 'gap-1.5 @max-[45rem]:px-2');
+export const WORD_BESIDE_FILTERS = '@max-[45rem]:sr-only';
 
 // The quiet one on a `tonal` ground (the question of an update): under the pointer, the next tone.
 export const QUIET_BUTTON_ON_TONAL = cn(QUIET_BUTTON_SHAPE, 'hover:bg-border');

@@ -30,11 +30,11 @@ export function ClearCompleted({ count, onClear, onLeaveFocused }: ClearComplete
     };
   }, []);
   return (
-    // In a narrow window it takes an icon's room, and the question lies over what is beside it: a
+    // In a narrow column it takes an icon's room, and the question lies over what is beside it: a
     // line that folded as it asks would move the list (#534).
     <span
       ref={holder}
-      className="contents max-md:relative max-md:z-10 max-md:flex max-md:w-8 max-md:whitespace-nowrap"
+      className="contents @max-[45rem]:relative @max-[45rem]:z-10 @max-[45rem]:flex @max-[45rem]:w-8 @max-[45rem]:whitespace-nowrap"
     >
       <ConfirmButton
         shape="word"

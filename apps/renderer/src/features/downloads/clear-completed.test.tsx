@@ -26,13 +26,13 @@ describe('ClearCompleted (#215)', () => {
     const words = button.querySelector('svg + span');
 
     expect(button).toHaveAttribute('title', 'Clear completed');
-    expect(words).toHaveClass('max-md:sr-only');
+    expect(words).toHaveClass('@max-[45rem]:sr-only');
 
     await userEvent.click(button);
 
     expect(button).toHaveAccessibleName('Clear 2 completed');
     expect(button).not.toHaveAttribute('title');
-    expect(words).not.toHaveClass('max-md:sr-only');
+    expect(words).not.toHaveClass('@max-[45rem]:sr-only');
   });
 
   it('moves no focus when it is drawn again with another way to hand it on', () => {

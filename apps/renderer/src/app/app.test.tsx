@@ -1043,7 +1043,7 @@ describe('App', () => {
     expect(startAll).not.toHaveClass('bg-tonal');
     // In a narrow window the icon alone, with its name (#534).
     expect(startAll).toHaveAttribute('title', 'Start all');
-    expect(within(startAll).getByText('Start all')).toHaveClass('max-md:sr-only');
+    expect(within(startAll).getByText('Start all')).toHaveClass('@max-[45rem]:sr-only');
     await userEvent.click(startAll);
 
     expect(startReady).toHaveBeenCalledOnce();

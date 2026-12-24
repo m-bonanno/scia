@@ -41,7 +41,7 @@ type ConfirmButtonProps = Shared &
     | {
         readonly shape: 'word';
         // Before either word, so that the box stays as wide; with it, no ground until it asks. In
-        // a narrow window it stands for the word, which is its tooltip, and the question opens it.
+        // a narrow column it stands for the word, which is its tooltip, and the question opens it.
         readonly icon?: { readonly drawn: ReactNode; readonly tooltip: string };
       }
   );
@@ -97,7 +97,11 @@ export function ConfirmButton(props: ConfirmButtonProps): ReactNode {
           ? asking && destructive
             ? DESTRUCTIVE_TEXT_BUTTON
             : icon === undefined || asking
-              ? cn(TEXT_BUTTON, icon !== undefined && 'gap-1.5 max-md:pl-2')
+              ? cn(
+                  TEXT_BUTTON,
+                  // Its ground at once: in a narrow column it covers what is under the question.
+                  icon !== undefined && 'gap-1.5 transition-none! @max-[45rem]:pl-2',
+                )
               : ACTION_BESIDE_FILTERS
           : asking
             ? cn(
