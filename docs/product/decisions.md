@@ -316,3 +316,12 @@ The roadmap gave these without a date; the issue holds it.
 - #537, the look of the downloads list that Impeccable's critique found: "Tutti, in due PR (Recommended)" — the rows under the field with the scroll bar too, no arrival played again at a change of filter, a still bar that does not read as 25 %, the list in sight with the text at 200 %. How is the session's.
 - #544, where a list scrolled down is shown as a search narrows it: from its first row, and once the search is emptied "Dov'eri prima (Recommended)" — where it was left, over the top. The filters the same: "Sì, anche i filtri (Recommended)" — each change of filter opens on the first row, and "All" is found again where it was left. Over the search and the kinds alone.
 - #545, how the filters' line stays one line as "Start all" appears during a search: "Icone mentre cerchi (Recommended)" — while the search is open or a kind is chosen, "Start all" and "Clear completed" are their icons alone at every width; the smallest window with a search, a kind and both may still fold. Over a list that moves then.
+- #548, the interface built with ViraUI, the component library another project of the owner's already uses: "vorrei implementare viraUI correttamente al 100%", with ViraUI's own skills ("Usa LE skill per favore come da documentazione"). Asked one by one:
+  - the look: "Forme Vira, colori Scia (Recommended)" — ViraUI's shapes and Scia's themes, with the window's layout, keys and behaviours. "No shadows" of the page's rules falls only for what opens above the page.
+  - when: "Prima della v1.0.0 (Recommended)" — the hand proofs of the interface and the captures (#156) are made once, on the final interface.
+  - Settings: "Foglio dal basso (Recommended)" — a sheet from the bottom, over the dialog in the centre.
+  - ViraUI's theme underneath: "Vira (Recommended)". The charts package from the start, though no screen draws one: "Sì".
+  - Tailwind: "Via del tutto alla fine (Recommended)" — its reset now, the rest once nothing is made by hand.
+  - the rule that nothing is made by hand, in `CLAUDE.md`: "Sì (Recommended)".
+  - the default theme: Corallo, the owner's own ("lo standard, l'unico custom che ho fatto"), a tenth theme with its own letters and corners; asked with its pictures, "Sì, così". Who already uses Scia keeps the theme they have.
+  - Settings' two numbers, whether they can be typed: "Sì, si scrive".

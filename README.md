@@ -101,4 +101,4 @@ The help Scia needs most takes no code: try a beta and say what you saw, report 
 
 ## Licence
 
-[MIT](LICENSE). The installer also carries yt-dlp's own build, unchanged, under its licence: [`apps/desktop/third-party/yt-dlp`](apps/desktop/third-party/yt-dlp/README.txt); and the engine bundles mux.js, under the Apache License 2.0: [`apps/desktop/third-party/mux.js`](apps/desktop/third-party/mux.js/README.txt).
+[MIT](LICENSE). The installer also carries yt-dlp's own build, unchanged, under its licence: [`apps/desktop/third-party/yt-dlp`](apps/desktop/third-party/yt-dlp/README.txt); the engine bundles mux.js, under the Apache License 2.0: [`apps/desktop/third-party/mux.js`](apps/desktop/third-party/mux.js/README.txt); and the interface is built with [ViraUI](https://viraui.dev), which is proprietary and free to use, not MIT: [`apps/desktop/third-party/viraui`](apps/desktop/third-party/viraui/README.txt).
