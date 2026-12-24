@@ -302,3 +302,23 @@ describe('the window colours main paints with', () => {
     });
   });
 });
+
+// DESIGN.md writes the default theme's colours a second time, for the design skill to read.
+describe('the colours DESIGN.md records', () => {
+  const design = readFileSync(join(import.meta.dirname, '..', '..', '..', 'DESIGN.md'), 'utf8');
+  const colours = /^colors:\n((?: {2}.+\n)+)/m.exec(design)?.[1] ?? '';
+  const recorded: Tokens = {};
+  for (const [, token, value] of colours.matchAll(/^ {2}([\w-]+): '(.+)'$/gm)) {
+    if (token !== undefined) recorded[token] = value;
+  }
+
+  it('are the default theme’s, the light variant’s under names ending in -light', () => {
+    const light = Object.entries(tokensOf(DEFAULT_THEME, ColourScheme.Light)).map(
+      ([token, value]) => [`${token}-light`, value],
+    );
+    expect(recorded).toEqual({
+      ...tokensOf(DEFAULT_THEME, ColourScheme.Dark),
+      ...Object.fromEntries(light),
+    });
+  });
+});

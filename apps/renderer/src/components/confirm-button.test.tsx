@@ -69,7 +69,7 @@ describe('ConfirmButton', () => {
     expect(screen.getByRole('button', { name: 'Run' })).toBeInTheDocument();
   });
 
-  it('goes back by itself after a moment, keeping the focus', async () => {
+  it('asks for as long as the focus is on it, however long that is', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const onConfirm = vi.fn();
     render(aButton(onConfirm));
@@ -78,11 +78,25 @@ describe('ConfirmButton', () => {
     await user.tab();
     await user.keyboard('{Enter}');
     act(() => {
-      vi.advanceTimersByTime(3000);
+      vi.advanceTimersByTime(60 * 60_000);
     });
 
-    expect(screen.getByRole('button', { name: 'Open' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Run' })).toHaveFocus();
     expect(onConfirm).not.toHaveBeenCalled();
+
+    await user.keyboard('{Enter}');
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+
+  // The window's blur leaves the button the document's focus: someone who comes back to the window
+  // finds no question asked before they left.
+  it('goes back when the window loses the activation', async () => {
+    render(aButton(vi.fn()));
+    await userEvent.click(screen.getByRole('button', { name: 'Open' }));
+
+    fireEvent.blur(screen.getByRole('button', { name: 'Run' }));
+
+    expect(screen.getByRole('button', { name: 'Open' })).toHaveFocus();
   });
 
   it('goes back when the focus leaves it', async () => {
