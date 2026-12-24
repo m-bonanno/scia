@@ -11,14 +11,23 @@ function Field({ initial = '', onText }: { initial?: string; onText?: (text: str
   const [text, setText] = useState(initial);
   return (
     <>
-      <SearchField
-        ref={handle}
-        text={text}
-        onText={(next) => {
-          onText?.(next);
-          setText(next);
+      <div
+        onBlur={(event) => {
+          handle.current?.lineBlurred(event);
         }}
-      />
+      >
+        <SearchField
+          ref={handle}
+          text={text}
+          onText={(next) => {
+            onText?.(next);
+            setText(next);
+          }}
+        />
+        <button type="button" tabIndex={-1}>
+          Beside it
+        </button>
+      </div>
       <button type="button">Elsewhere</button>
       <button
         type="button"
@@ -103,6 +112,16 @@ describe('SearchField (#489)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Elsewhere' }));
     expect(screen.queryByRole('searchbox')).toBeNull();
     expect(screen.getByRole('button', { name: 'Elsewhere' })).toHaveFocus();
+  });
+
+  it('stays open while the focus is on what its line holds, which its fold would move (#545)', async () => {
+    render(<Field />);
+    await userEvent.click(folded());
+    await userEvent.click(screen.getByRole('button', { name: 'Beside it' }));
+    expect(searchbox()).toBeVisible();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Elsewhere' }));
+    expect(screen.queryByRole('searchbox')).toBeNull();
   });
 
   it('folds nothing when the window loses the activation', async () => {

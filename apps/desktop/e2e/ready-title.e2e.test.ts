@@ -99,8 +99,8 @@ describe('the ready row of a video’s page, in the real app (#285)', () => {
     expect((await downloadsOf(page)).map((download) => download.title)).toEqual([TITLE, null]);
   });
 
-  // A line that folds moves the list (#534). Both actions there, and counts of three digits, written
-  // in the page: a list of as many would say no more of the line's room.
+  // A line that folds moves the list (#534, #545). Both actions there, and counts of three digits,
+  // written in the page: a list of as many would say no more of the line's room.
   it('keeps the filters on one line with "Start all" and "Clear completed" there', async () => {
     const profile = await run.profile();
     const file = run.keep(
@@ -114,9 +114,8 @@ describe('the ready row of a video’s page, in the real app (#285)', () => {
     await page.getByRole('button', { name: 'Clear completed' }).waitFor();
     await page.getByRole('button', { name: 'Start all' }).waitFor();
 
-    for (const width of [1040, 640]) {
-      await viewportOf(page, width, 720);
-      const line = await page.evaluate(() => {
+    const lineOf = () =>
+      page.evaluate(() => {
         const filters = document.querySelector('[role="group"][aria-label="Filter downloads"]');
         for (const count of filters?.querySelectorAll('button span') ?? []) {
           if (count.firstChild !== null) count.firstChild.nodeValue = '888';
@@ -130,8 +129,40 @@ describe('the ready row of a video’s page, in the real app (#285)', () => {
         }
         return { height: row?.getBoundingClientRect().height, text: filters?.textContent };
       });
-      expect(line, String(width)).toEqual({ height: 32, text: 'All888In progress888Completed888' });
+    const one = { height: 32, text: 'All888In progress888Completed888' };
+    const kind = page.getByRole('combobox', { name: 'Kind' });
+    const search = page.getByRole('searchbox', { name: 'Search downloads' });
+    for (const width of [1040, 640]) {
+      await viewportOf(page, width, 720);
+      expect(await lineOf(), `At rest, ${String(width)}`).toEqual(one);
+
+      await kind.selectOption({ label: 'Document' });
+      expect(await lineOf(), `A kind, ${String(width)}`).toEqual(one);
+      await page.keyboard.press('Control+F');
+      await search.fill('notes');
+      // The smallest window has no room for a kind, a search and both actions.
+      if (width === 1040) expect(await lineOf(), 'A kind and a search').toEqual(one);
+      await kind.selectOption({ label: 'All kinds' });
+      expect(await lineOf(), `A search, ${String(width)}`).toEqual(one);
+
+      await search.fill('');
+      await search.press('Escape');
+      await search.waitFor({ state: 'detached' });
     }
+
+    // The words come back as the empty search folds, which waits for the focus to leave the line:
+    // the second click of a double click would land on "Start all".
+    await viewportOf(page, 1040, 720);
+    await page.keyboard.press('Control+F');
+    await search.waitFor();
+    await page.getByRole('button', { name: 'Clear completed' }).dblclick();
+    await page.getByRole('button', { name: /^Clear \d+ completed$/ }).waitFor();
+    expect((await downloadsOf(page)).map((download) => download.status).sort()).toEqual([
+      'completed',
+      'ready',
+    ]);
+    await page.getByRole('textbox', { name: 'Links to download' }).click();
+    await search.waitFor({ state: 'detached' });
   });
 
   // docs/design/ready-links.png and its light variant, taken from the real app by CI: a video's page

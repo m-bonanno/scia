@@ -216,7 +216,7 @@ The bigger the thing, the rounder: 4px for a check box, 6px for the update's but
 
 ### Filters
 
-Three text buttons with their counts, the one in use on `tonal`. While rows are selected the selection's bar takes their place. Beside them "Start all" and "Clear completed", when there is what they act on, have an icon and no ground, and are their icons alone where the column is narrower than its full width. At the end of the line, whatever is selected, stand a menu of kinds, an icon at rest and its word on `tonal` once a kind is chosen, and the search: an icon that opens into a field 32px tall with 8px corners, on `background`, with the focus outline. In a column under 320px, the smallest window with the account's panel open, the filters have 8px at their sides instead of 12px, and wrap when their counts still do not fit.
+Three text buttons with their counts, the one in use on `tonal`. While rows are selected the selection's bar takes their place. Beside them "Start all" and "Clear completed", when there is what they act on, have an icon and no ground, and are their icons alone where the column is narrower than its full width, and while the search is open or a kind is chosen. At the end of the line, whatever is selected, stand a menu of kinds, an icon at rest and its word on `tonal` once a kind is chosen, and the search: an icon that opens into a field 32px tall with 8px corners, on `background`, with the focus outline. In a column under 320px, the smallest window with the account's panel open, the filters have 8px at their sides instead of 12px, and wrap when their counts still do not fit.
 
 ### A row
 

@@ -535,10 +535,11 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
   );
 
   it('shows the first match whole when the search is typed in as it opens (#542)', async () => {
-    const { scia } = await completedRows(run, 4);
+    const { scia } = await completedRows(run, 12);
     const { page } = scia;
-    await windowOf(scia, 1040, 720);
-    // A kind chosen says its word, and leaves the open search no room on the line.
+    await windowOf(scia, 640, 720);
+    // A kind chosen says its word, and with counts of two digits leaves the open search no room on
+    // the line of the smallest window.
     await page.getByRole('combobox', { name: 'Kind' }).selectOption('other');
     await drawn(page);
 
@@ -561,6 +562,39 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
     const filters = await filtersOf(page).boundingBox();
     const field = await search.boundingBox();
     expect(field?.y, 'The search takes a second line').toBeGreaterThan(filters?.y ?? Infinity);
+    const { scrollTop } = await scrollerOf(page);
+    expect(scrollTop, 'The first match, shown whole').toBe(0);
+  });
+
+  it('moves no row as the search opens on a second line, and covers none when the line folds later (#545)', async () => {
+    const { scia } = await completedRows(run, 12);
+    const { page } = scia;
+    await windowOf(scia, 640, 720);
+    await page.getByRole('combobox', { name: 'Kind' }).selectOption('other');
+    const topOf = async () => {
+      await drawn(page);
+      return (await centreOf(page, 3)).top;
+    };
+    const atRest = await topOf();
+
+    await page.keyboard.press('Control+F');
+    const search = page.getByRole('searchbox', { name: 'Search downloads' });
+    await search.waitFor();
+    expect(await topOf(), 'The search open').toBe(atRest);
+    const filters = await filtersOf(page).boundingBox();
+    const secondLine = async () => (await search.boundingBox())?.y;
+    expect(await secondLine(), 'The search takes a second line').toBeGreaterThan(
+      filters?.y ?? Infinity,
+    );
+
+    // Folded by something else than the search, which was typed in on a line of one.
+    await windowOf(scia, 1040, 720);
+    await search.fill('file');
+    await drawn(page);
+    expect(await secondLine(), 'One line').toBe(filters?.y);
+    await windowOf(scia, 640, 720);
+    await drawn(page);
+    expect(await secondLine(), 'A second line again').toBeGreaterThan(filters?.y ?? Infinity);
     const { scrollTop } = await scrollerOf(page);
     expect(scrollTop, 'The first match, shown whole').toBe(0);
   });

@@ -44,7 +44,7 @@ type ConfirmButtonProps = Shared &
         // Said at rest: while it asks, the keys do not answer.
         readonly shortcut?: string;
         // Before either word, so that the box stays as wide; with it, no ground until it asks. In
-        // a narrow column it stands for the word, which is its tooltip, and the question opens it.
+        // a tight line it stands for the word, which is its tooltip, and the question opens it.
         readonly icon?: { readonly drawn: ReactNode; readonly tooltip: string };
       }
   );
@@ -108,8 +108,8 @@ export function ConfirmButton(props: ConfirmButtonProps): ReactNode {
             : icon === undefined || asking
               ? cn(
                   TEXT_BUTTON,
-                  // Its ground at once: in a narrow column it covers what is under the question.
-                  icon !== undefined && 'gap-1.5 transition-none! @max-[45rem]:pl-2',
+                  // Its ground at once: in a tight line it covers what is under the question.
+                  icon !== undefined && 'gap-1.5 transition-none! tight:pl-2',
                 )
               : ACTION_BESIDE_FILTERS
           : asking

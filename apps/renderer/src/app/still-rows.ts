@@ -36,6 +36,8 @@ export function useStillRows(
   // The scroll at the height last told.
   const last = useRef(0);
   const selectingNow = useRef(selecting);
+  // The search takes the focus as it is drawn, in the frame whose end tells the line's height.
+  const opening = useRef(false);
 
   useLayoutEffect(() => {
     selectingNow.current = selecting;
@@ -102,22 +104,34 @@ export function useStillRows(
       if (top < area.scrollHeight - area.clientHeight - 1) return top;
       return Math.min(Math.max(last.current, top), top + grown);
     };
+    // The search is a new field each time it opens; the window coming back to the front gives the
+    // same one the focus again.
+    let opened: EventTarget | null = null;
+    const onFocus = ({ target }: FocusEvent) => {
+      if (!(target instanceof HTMLInputElement) || target === opened) return;
+      opened = target;
+      opening.current = true;
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          opening.current = false;
+        }),
+      );
+    };
     const observer = new ResizeObserver(([entry]) => {
       const next = entry?.borderBoxSize[0]?.blockSize ?? height.current;
       const grown = next - height.current;
       height.current = next;
-      const searching =
-        document.activeElement instanceof HTMLInputElement &&
-        watched.contains(document.activeElement);
       if (grown < 0) scrollBy.current(-Math.min(taken.current, -grown), beforeTheCut(-grown));
-      else if (selectingNow.current || searching) scrollBy.current(grown);
+      else if (selectingNow.current || opening.current) scrollBy.current(grown);
       last.current = area.scrollTop;
     });
     observer.observe(watched);
     area.addEventListener('scroll', onScroll, { passive: true });
+    watched.addEventListener('focusin', onFocus);
     return () => {
       observer.disconnect();
       area.removeEventListener('scroll', onScroll);
+      watched.removeEventListener('focusin', onFocus);
     };
   }, []);
 
