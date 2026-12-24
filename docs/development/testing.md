@@ -154,10 +154,10 @@ What the E2E suite can hold is held there. What it cannot — something the syst
 
 ### The trial machine
 
-A virtual machine with Windows 11, on the owner's computer, in which a released beta is installed and driven (#515). It sees what the system draws, and its proof ticks a line of Windows of the gate, as [the roadmap](../product/roadmap.md)'s key says. A run there:
+A virtual machine with Windows 11, on the owner's computer, in which a release is installed and driven (#515). It sees what the system draws, and its proof ticks a line of Windows of the gate, as [the roadmap](../product/roadmap.md)'s key says. A run there:
 
 1. Starts from the machine's clean snapshot, or says from what else.
 2. Installs a release's own installer, downloaded there, its SHA-256 the one GitHub gives: never a build of a branch, but to try that branch, which ticks nothing.
-3. Sends the machine's mouse and keys, not the page's protocol, and captures the screen for each thing the line asks for. Someone looks at each capture, and `logs/main.log` is read.
-4. Downloads from a local host, as above. No key and no account of a person's is typed there.
+3. Sends the machine's mouse and keys, not the page's protocol, and captures the screen for each thing the line asks for. The session that runs it, or a person, looks at each capture, and reads `logs/main.log`.
+4. Downloads from a local host, as above, but for a line that asks for a real site: there, a public page, and an album the owner picked (#266). No key and no account of a person's is typed there: a line that asks for one stays with the owner.
 5. Is written in [evidence.md](../product/evidence.md) with the beta, Windows' build and what was not seen. A line seen in part stays open.
