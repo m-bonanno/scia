@@ -9,7 +9,6 @@ import {
 import { QUIET_BUTTON, TEXT_BUTTON } from '@/components/button-styles.ts';
 import { ConfirmButton, type ConfirmButtonHandle } from '@/components/confirm-button.tsx';
 import { useOnePress } from '@/components/one-press.ts';
-import { shortcutProps } from '@/components/shortcut.ts';
 import { cn } from '@/lib/cn.ts';
 import { formatCount } from '@/lib/format.ts';
 import {
@@ -172,7 +171,7 @@ export function SelectionBar({
         <ConfirmButton
           ref={removeButton}
           shape="word"
-          shortcut={{ shown: 'Delete', keys: 'Delete' }}
+          shortcut="Delete"
           confirmLabel={
             unfinished > 0
               ? `Delete ${formatCount(unfinished)} unfinished`
@@ -189,7 +188,7 @@ export function SelectionBar({
       <button
         type="button"
         className={cn(QUIET_BUTTON, 'ml-auto')}
-        {...shortcutProps('Select none', { shown: 'Esc', keys: 'Escape' })}
+        title="Select none (Esc)"
         onClick={onSelectNone}
       >
         Select none

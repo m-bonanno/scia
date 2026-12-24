@@ -68,7 +68,7 @@ export function SearchField({ text, onText, ref }: SearchFieldProps): ReactNode 
       <IconButton
         ref={button}
         label="Search downloads"
-        shortcut={{ shown: 'Ctrl+F', keys: 'Control+F Meta+F' }}
+        shortcut="Ctrl+F"
         onClick={() => {
           next.current = 'input';
           setOpen(true);

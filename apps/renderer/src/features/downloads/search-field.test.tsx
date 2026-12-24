@@ -40,7 +40,6 @@ describe('SearchField (#489)', () => {
     render(<SearchField text="" onText={vi.fn()} />);
     const button = screen.getByRole('button', { name: 'Search downloads' });
     expect(button).toHaveAttribute('title', 'Search downloads (Ctrl+F)');
-    expect(button).toHaveAttribute('aria-keyshortcuts', 'Control+F Meta+F');
   });
 
   it('is folded at rest, into a button', () => {

@@ -3,7 +3,6 @@ import { cn } from '@/lib/cn.ts';
 import { DESTRUCTIVE_TEXT_BUTTON, FOCUS_RING, ICON_BUTTON, TEXT_BUTTON } from './button-styles.ts';
 import { useGridTabIndex } from './in-grid.ts';
 import { useOnePress } from './one-press.ts';
-import { type Shortcut, shortcutProps } from './shortcut.ts';
 
 export interface ConfirmButtonHandle {
   // One press from elsewhere — a double click on the row the button is in. It takes the focus,
@@ -36,7 +35,7 @@ type ConfirmButtonProps = Shared &
         readonly shape: 'word';
         readonly children: string;
         // Said at rest: while it asks, the keys do not answer.
-        readonly shortcut?: Shortcut;
+        readonly shortcut?: string;
       }
   );
 
@@ -56,6 +55,10 @@ export function ConfirmButton(props: ConfirmButtonProps): ReactNode {
   const { confirmLabel, onConfirm, children, ref } = props;
   const label = props.shape === 'word' ? undefined : props.label;
   const destructive = props.destructive === true;
+  const tooltip =
+    props.shape === 'word'
+      ? props.shortcut && `${props.children} (${props.shortcut})`
+      : props.label;
   const [armed, setArmed] = useState(false);
   // Nothing left to ask — the download finished under an armed "Delete": the question goes.
   if (armed && confirmLabel === undefined) setArmed(false);
@@ -84,11 +87,7 @@ export function ConfirmButton(props: ConfirmButtonProps): ReactNode {
       ref={element}
       tabIndex={tabIndex}
       aria-label={asking ? undefined : label}
-      title={asking ? undefined : label}
-      {...(!asking &&
-        props.shape === 'word' &&
-        props.shortcut &&
-        shortcutProps(props.children, props.shortcut))}
+      title={asking ? undefined : tooltip}
       className={
         label === undefined
           ? asking && destructive

@@ -63,10 +63,10 @@ describe('the empty list', () => {
     expect(under(Filter.Completed, FileKind.Other).title).toBe('No completed other files');
   });
 
-  it('under a kind alone, says how many of it the other tab holds (#536)', () => {
+  it('under a kind alone, says how many rows the other tab holds, a group being one whatever its files (#536)', () => {
     const hint = (filter: Filter, tab: Filter, count: number) =>
       emptyState({ filter, text: '', kind: FileKind.Video, otherTab: { tab, count } }).hint;
-    expect(hint(Filter.Completed, Filter.Active, 2)).toBe('2 videos in progress.');
-    expect(hint(Filter.Active, Filter.Completed, 1)).toBe('1 completed video.');
+    expect(hint(Filter.Completed, Filter.Active, 2)).toBe('2 downloads in progress.');
+    expect(hint(Filter.Active, Filter.Completed, 1)).toBe('1 completed download.');
   });
 });

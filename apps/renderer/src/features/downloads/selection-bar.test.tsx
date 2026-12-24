@@ -92,10 +92,8 @@ describe('SelectionBar', () => {
     const none = screen.getByRole('button', { name: 'Select none' });
     // Its keys are said where a person looks for what a button does (#536).
     expect(none).toHaveAttribute('title', 'Select none (Esc)');
-    expect(none).toHaveAttribute('aria-keyshortcuts', 'Escape');
     const remove = screen.getByRole('button', { name: 'Remove' });
     expect(remove).toHaveAttribute('title', 'Remove (Delete)');
-    expect(remove).toHaveAttribute('aria-keyshortcuts', 'Delete');
     await userEvent.click(none);
 
     expect(on.onStart).toHaveBeenCalledExactlyOnceWith(['r']);

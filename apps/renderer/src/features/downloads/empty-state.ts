@@ -80,15 +80,15 @@ export function emptyState({
     };
   }
   if (kind !== null) {
-    const noun = KIND_NOUNS[kind];
+    // Rows, as the tabs count them: a group is one, whatever files of the kind it has.
     return {
-      title: NONE_OF_KIND[filter](`${noun}s`),
+      title: NONE_OF_KIND[filter](`${KIND_NOUNS[kind]}s`),
       hint:
         otherTab === null
           ? null
           : otherTab.tab === Filter.Completed
-            ? `${countOf(otherTab.count, `completed ${noun}`)}.`
-            : `${countOf(otherTab.count, noun)} in progress.`,
+            ? `${countOf(otherTab.count, 'completed download')}.`
+            : `${countOf(otherTab.count, 'download')} in progress.`,
       action: 'all-kinds',
     };
   }
