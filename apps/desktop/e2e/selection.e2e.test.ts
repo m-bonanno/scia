@@ -642,19 +642,14 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
       await settled(scia, 'light');
       await page.screenshot({ path: await captureTo('selected-rows-light.png') });
 
-      // The question goes back by itself after a moment: asked again for each variant.
-      const remove = barOf(page).getByRole('button', { name: 'Remove', exact: true });
-      const asking = barOf(page).getByRole('button', { name: 'Delete 3 unfinished', exact: true });
+      await barOf(page).getByRole('button', { name: 'Remove', exact: true }).click();
+      await barOf(page).getByRole('button', { name: 'Delete 3 unfinished', exact: true }).waitFor();
       for (const [variant, name] of [
         ['dark', 'selected-rows-remove.png'],
         ['light', 'selected-rows-remove-light.png'],
       ] as const) {
         await settled(scia, variant);
-        await remove.click();
-        await asking.waitFor();
-        await settled(scia, variant);
         await page.screenshot({ path: await captureTo(name) });
-        await remove.waitFor({ timeout: 10_000 });
       }
     });
   });

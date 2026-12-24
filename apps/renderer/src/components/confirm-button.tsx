@@ -1,10 +1,8 @@
-import { type ReactNode, type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { type ReactNode, type Ref, useImperativeHandle, useRef, useState } from 'react';
 import { cn } from '@/lib/cn.ts';
 import { DESTRUCTIVE_TEXT_BUTTON, FOCUS_RING, ICON_BUTTON, TEXT_BUTTON } from './button-styles.ts';
 import { useGridTabIndex } from './in-grid.ts';
 import { useOnePress } from './one-press.ts';
-
-const CONFIRM_FOR_MS = 3000;
 
 export interface ConfirmButtonHandle {
   // One press from elsewhere — a double click on the row the button is in. It takes the focus,
@@ -37,8 +35,9 @@ type ConfirmButtonProps = Shared &
   );
 
 // A button for what must not happen by a slip. The first press turns it, in place, into the
-// word of what it is about to do; the second does it. It goes back by itself after a moment,
-// or when the focus leaves it. It is one element all along, so the focus stays on it.
+// word of what it is about to do; the second does it. It goes back when the focus leaves it or the
+// window loses the activation, and never by itself: a slow reader keeps the question (#528). It is
+// one element all along, so the focus stays on it.
 //
 // A press is one press however it is repeated, or one gesture would ask and answer itself:
 // - the later clicks of a burst do nothing while the button asks, whoever saw the burst begin:
@@ -72,16 +71,6 @@ export function ConfirmButton(props: ConfirmButtonProps): ReactNode {
     }),
     [asking],
   );
-
-  useEffect(() => {
-    if (!asking) return undefined;
-    const timer = setTimeout(() => {
-      setArmed(false);
-    }, CONFIRM_FOR_MS);
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [asking]);
 
   return (
     <button
