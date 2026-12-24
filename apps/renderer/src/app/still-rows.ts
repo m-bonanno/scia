@@ -58,6 +58,9 @@ export function useStillRows(
 
   useLayoutEffect(() => {
     scrollBy.current(-taken.current);
+    // What the line grew by in the same moment is not taken from what was found: the observer,
+    // told after this, would scroll the first match under the line.
+    height.current = line.current?.getBoundingClientRect().height ?? height.current;
   }, [narrowing]);
 
   useLayoutEffect(() => {
