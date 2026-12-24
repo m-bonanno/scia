@@ -1,3 +1,4 @@
+import { X } from 'lucide-react';
 import { type ReactNode, useCallback, useLayoutEffect, useRef } from 'react';
 import { ConfirmButton } from '@/components/confirm-button.tsx';
 import { formatCount } from '@/lib/format.ts';
@@ -32,6 +33,7 @@ export function ClearCompleted({ count, onClear, onLeaveFocused }: ClearComplete
     <span ref={holder} className="contents">
       <ConfirmButton
         shape="word"
+        icon={<X size={16} aria-hidden="true" />}
         confirmLabel={`Clear ${formatCount(count)} completed`}
         onConfirm={onClear}
       >

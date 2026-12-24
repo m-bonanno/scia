@@ -1037,7 +1037,11 @@ describe('App', () => {
       aDownload({ id: 'b', status: DownloadStatus.Ready }),
     ];
     rerender(<App />);
-    await userEvent.click(screen.getByRole('button', { name: 'Start all' }));
+    const startAll = screen.getByRole('button', { name: 'Start all' });
+    // An icon and no ground: beside the filters, it does not look like the one in use (#531).
+    expect(startAll.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+    expect(startAll).not.toHaveClass('bg-tonal');
+    await userEvent.click(startAll);
 
     expect(startReady).toHaveBeenCalledOnce();
   });
