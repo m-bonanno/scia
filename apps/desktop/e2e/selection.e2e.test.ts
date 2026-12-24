@@ -453,6 +453,56 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
     expect(region).toEqual({ display: 'block', text: '' });
   });
 
+  it.each([
+    // A list shorter than its area, one longer than it, and the smallest window.
+    [1040, 720],
+    [1040, 420],
+    [640, 420],
+  ])(
+    'moves no row as the bar takes one line or two, comes and goes, at %i × %i (#525)',
+    async (width, height) => {
+      const profile = await run.profile();
+      const done = run.keep(await startRangeServer({ body: randomBytes(256 * KIB) }));
+      const gone = run.keep(await startRangeServer({ body: Buffer.alloc(0), status: 404 }));
+      const running = await slowHost(run, 'running.bin');
+      const resting = await slowHost(run, 'resting.bin');
+      const scia = await run.launch(profile);
+      const { page } = scia;
+      await failed(page, gone.url.replace(/sample\.bin$/, 'gone.zip'), 'gone.zip');
+      await completed(page, done.url.replace(/sample\.bin$/, 'notes.txt'), 'notes.txt');
+      await paste(page, resting.url);
+      await arrived(page, 'resting.bin');
+      await paused(page, 'resting.bin');
+      await paste(page, running.url);
+      await arrived(page, 'running.bin');
+      await windowOf(scia, width, height);
+      // From the end of the list, where the browser cuts the scroll short as the area grows.
+      await page.getByRole('treegrid', { name: 'Downloads' }).evaluate((grid) => {
+        const area = grid.closest('.overflow-y-auto');
+        if (area === null) throw new Error('The list scrolls in no area.');
+        area.scrollTop = area.scrollHeight;
+      });
+      const topOf = async () => (await centreOf(page, 3)).top;
+      const barHeight = () =>
+        barOf(page).evaluate((bar) => Math.round(bar.getBoundingClientRect().height));
+      const atRest = await topOf();
+
+      await rowOf(page, 'gone.zip').locator('[data-tile]').click();
+      await barOf(page).getByText('1 selected', { exact: true }).waitFor();
+      const oneLine = await barHeight();
+      expect(await topOf(), 'One row selected').toBe(atRest);
+
+      await page.keyboard.press('Control+A');
+      await barOf(page).getByText('4 selected', { exact: true }).waitFor();
+      expect(await barHeight(), 'The bar takes a second line').toBeGreaterThan(oneLine);
+      expect(await topOf(), 'Every row selected').toBe(atRest);
+
+      await barOf(page).getByRole('button', { name: 'Select none', exact: true }).click();
+      await filtersOf(page).waitFor();
+      expect(await topOf(), 'None selected again').toBe(atRest);
+    },
+  );
+
   it('wraps the bar holding every action at 640 × 720 with the account’s panel open, cutting and overlapping nothing', async () => {
     const profile = await run.profile();
     const host = run.keep(await startRangeServer({ body: randomBytes(256 * KIB) }));
