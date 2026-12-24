@@ -43,8 +43,9 @@ CI=1 npx --yes impeccable@4.13.20 install --providers=claude --scope=project
 ```
 
 - **Once in each checkout**: a worktree does not see the main checkout's copy.
-- **`CI=1`** keeps the installer from registering a program with Chrome and Brave, which it otherwise does without asking and which only its browser extension uses.
+- **`CI=1`** keeps the installer from registering a program with the browsers it finds, which it otherwise does without asking and which only its browser extension uses.
 - **It installs a hook** in `.claude/settings.local.json`, beside the guard of `.claude/settings.json`, which it leaves alone. The hook runs when a session starts, after each edit and at the end of a turn, outside the sandbox and the permission prompts, and can download the skill's engine into `~/.impeccable`. Add `--no-hooks` to go without it; `/impeccable hooks off` turns it off for the whole project.
+- **It can start by itself**: its description loads into every session where it is installed, so a session asked for a change of the interface may choose it.
 - **The canon wins**: [`apps/renderer/CLAUDE.md`](../../apps/renderer/CLAUDE.md) over the skill's taste. The interface is refined, not redesigned: no `bolder`, no `overdrive`. A finding that goes against a behaviour written there is a question for the owner.
 - **`DESIGN.md` records what is there.** A PR that changes a token, a shared component or a measure it names changes it too; a spec holds its colours to `themes.css`. Its companion file, `.impeccable/design.json`, is not made: it would be a third copy of the same facts, for the skill's live mode alone.
 - **A new version** is read before it is installed, and its number changed here.

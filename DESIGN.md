@@ -53,6 +53,10 @@ typography:
     fontFamily: 'Geist Variable, ui-sans-serif, system-ui, sans-serif'
     fontSize: '0.875rem'
     fontWeight: 500
+  label-strong:
+    fontFamily: 'Geist Variable, ui-sans-serif, system-ui, sans-serif'
+    fontSize: '0.875rem'
+    fontWeight: 600
   small:
     fontFamily: 'Geist Variable, ui-sans-serif, system-ui, sans-serif'
     fontSize: '0.75rem'
@@ -68,7 +72,7 @@ components:
   button-primary:
     backgroundColor: '{colors.accent}'
     textColor: '{colors.accent-foreground}'
-    typography: '{typography.label}'
+    typography: '{typography.label-strong}'
     rounded: '{rounded.lg}'
     height: '32px'
     padding: '0 12px'
@@ -104,6 +108,8 @@ components:
     textColor: '{colors.foreground}'
     rounded: '{rounded.xl}'
     padding: '12px 16px'
+  row-card-hover:
+    backgroundColor: '{colors.surface-hover}'
   row-card-selected:
     backgroundColor: '{colors.surface-hover}'
   row-tile:
@@ -148,7 +154,7 @@ The default theme is monochrome, by the owner's decision: the red of a failure i
 ### Neutral
 
 - **Background** (`background`): the page.
-- **Surface** (`surface`, `surface-hover` when selected): a row's card, the add field, the Settings dialog.
+- **Surface** (`surface`; a card selected or under the pointer, `surface-hover`): a row's card, the add field, the Settings dialog.
 - **Tonal** (`tonal`): a bar's track, a row's tile, a text button, the filter in use, a notice.
 - **Text** (`foreground`, `muted-foreground`): the name, and what is said of it.
 - **Border** (`border`): a field's boundary, and a text button under the pointer.
@@ -198,7 +204,7 @@ The bigger the thing, the rounder: 4px for a check box, 6px for the update's but
 ### Buttons
 
 - **Primary**: the accent. The field's "Download" is its larger form, 36px tall with 12px corners.
-- **Text**: `tonal`, one step lighter under the pointer (`border`).
+- **Text**: `tonal`, the next tone under the pointer (`border`).
 - **Quiet**: a text button without its ground, for the way back.
 - **Icon**: 32px, no ground until the pointer is on it, always with a label.
 - **Asking**: an icon or a text button that turns, in place, into the word of what it is about to do. It is `destructive` when bytes would be lost.
@@ -210,7 +216,7 @@ The bigger the thing, the rounder: 4px for a check box, 6px for the update's but
 
 ### Filters
 
-Three text buttons with their counts, the one in use on `tonal`. While rows are selected the selection's bar takes their place.
+Three text buttons with their counts, the one in use on `tonal`. While rows are selected the selection's bar takes their place. At the end of the line, whatever is selected, stand a menu of kinds, on `tonal` once a kind is chosen, and the search: an icon that opens into a field 32px tall with 8px corners, on `background`, with the focus outline.
 
 ### A row
 
