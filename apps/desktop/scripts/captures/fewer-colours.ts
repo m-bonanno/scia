@@ -11,7 +11,7 @@ function distance(one: number, other: number): number {
 // The pictures of one film with `most` colours among them all: the most used stay, and a pixel of
 // any other, such as the edge of a letter, takes the nearest of those. One choice for the whole
 // film: chosen frame by frame, a still pixel would change its tone as the film plays. A GIF holds
-// 256 colours a frame (gif.ts), and Corallo's loop has some 700 in one.
+// 256 colours a frame (gif.ts), and Corallo's loop has 700 to 900 in one.
 export function withFewerColours(pictures: readonly Picture[], most: number): Picture[] {
   const uses = new Map<number, number>();
   for (const { rgba } of pictures) {
