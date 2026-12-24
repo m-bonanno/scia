@@ -4,7 +4,8 @@ import { startRangeServer } from '@scia/server/testing/range-server.ts';
 import type { Page } from 'playwright-core';
 import { describe, expect, it } from 'vitest';
 import { decodePng } from '../scripts/captures/decode-png.ts';
-import { encodeGif } from '../scripts/captures/gif.ts';
+import { withFewerColours } from '../scripts/captures/fewer-colours.ts';
+import { encodeGif, MOST_COLOURS } from '../scripts/captures/gif.ts';
 import { paced, type Shot } from '../scripts/captures/pace.ts';
 import {
   allCompleted,
@@ -153,10 +154,12 @@ describe('Scia at work, the loop of the README', () => {
       } finally {
         await film.halt();
       }
-      const frames = paced(shots, PACING).map(({ picture, ms }) => ({
-        picture: decodePng(picture),
-        ms,
-      }));
+      const played = paced(shots, PACING);
+      const pictures = withFewerColours(
+        played.map(({ picture }) => decodePng(picture)),
+        MOST_COLOURS,
+      );
+      const frames = pictures.map((picture, at) => ({ picture, ms: played[at]?.ms ?? 0 }));
 
       expect(frames.length).toBeGreaterThan(10);
       for (const { picture } of frames)
