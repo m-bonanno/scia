@@ -241,7 +241,7 @@ export function GroupRow({
                   label="Move to trash"
                   confirmLabel={
                     unfinished > 0
-                      ? `Move ${formatCount(finished.length)} to trash and delete ${formatCount(unfinished)} unfinished`
+                      ? `Trash ${formatCount(finished.length)}, delete ${formatCount(unfinished)} unfinished`
                       : `Move ${formatCount(finished.length)} to trash`
                   }
                   destructive={unfinished > 0}

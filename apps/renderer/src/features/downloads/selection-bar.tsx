@@ -171,6 +171,7 @@ export function SelectionBar({
         <ConfirmButton
           ref={removeButton}
           shape="word"
+          shortcut="Delete"
           confirmLabel={
             unfinished > 0
               ? `Delete ${formatCount(unfinished)} unfinished`
@@ -184,7 +185,12 @@ export function SelectionBar({
           Remove
         </ConfirmButton>
       </span>
-      <button type="button" className={cn(QUIET_BUTTON, 'ml-auto')} onClick={onSelectNone}>
+      <button
+        type="button"
+        className={cn(QUIET_BUTTON, 'ml-auto')}
+        title="Select none (Esc)"
+        onClick={onSelectNone}
+      >
         Select none
       </button>
     </div>

@@ -87,6 +87,8 @@ From #531 "Clear completed" and "Start all" have an icon and no ground at rest. 
 
 From #534 the menu of kinds is a funnel until a kind is chosen, and in a narrow column "Start all" and "Clear completed" are their icons. Every capture CI's E2E suite takes was taken again with it, from its run on #535's head `9167333` (run 51602757024), and read before it was committed; the six of `find-a-download*.png`, listed above since #489, are in the folder from here.
 
+From #536 a paused download says its percentage. The five captures CI's E2E suite takes that show one were retaken with it, from its run on #538's head `e96046c` (run 51607341525), and read before they were committed: `downloads-paused.png` and the four of `selected-rows*.png`.
+
 From #133 the title bar names the version beside "Scia" (or offers an update there); the captures above taken before it show the title bar without it, and are retaken in #156.
 
 `update-while-downloading.png` and its light twin were retaken for #156 on 24 December 2026 from the installed `v1.0.0-beta.81`, which had downloaded the real `v1.0.0-beta.82`, in the trial Windows machine (#523): the E2E suite cannot offer an update. They are cut from the machine's screen, not read from the page, so the window's own buttons are in them, and the pointer in the dark one.

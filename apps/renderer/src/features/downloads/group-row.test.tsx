@@ -384,7 +384,7 @@ describe('GroupRow (#214)', () => {
 
   it('takes the focus from a file it collapses onto its disclosure, by a press or a double click', () => {
     const onToggle = vi.fn();
-    render(drawn({ files: [aFile(), queued()], expanded: true, onToggle }));
+    render(drawn({ files: [aFile(), paused()], expanded: true, onToggle }));
     const fileButton = () =>
       within(filesList()).getAllByRole('button', { name: 'Cancel and delete' })[1];
 
@@ -439,7 +439,7 @@ describe('GroupRow (#214)', () => {
     const trash = screen.getByRole('button', { name: 'Move to trash' });
 
     await userEvent.click(trash);
-    expect(trash).toHaveAccessibleName('Move 2 to trash and delete 1 unfinished');
+    expect(trash).toHaveAccessibleName('Trash 2, delete 1 unfinished');
     expect(trash).toHaveClass('bg-destructive');
     expect(actions.trash).not.toHaveBeenCalled();
     await userEvent.click(trash);
@@ -455,7 +455,7 @@ describe('GroupRow (#214)', () => {
 
     await userEvent.click(trash);
 
-    expect(trash).toHaveAccessibleName('Move 1 to trash and delete 1 unfinished');
+    expect(trash).toHaveAccessibleName('Trash 1, delete 1 unfinished');
   });
 
   it('asks for the trash of a group whose files are all finished without the destructive colour', async () => {

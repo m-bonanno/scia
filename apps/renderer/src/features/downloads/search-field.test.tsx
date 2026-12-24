@@ -36,6 +36,12 @@ const folded = () => screen.getByRole('button', { name: 'Search downloads' });
 const searchbox = () => screen.getByRole('searchbox', { name: 'Search downloads' });
 
 describe('SearchField (#489)', () => {
+  it('says its shortcut in its tooltip (#536)', () => {
+    render(<SearchField text="" onText={vi.fn()} />);
+    const button = screen.getByRole('button', { name: 'Search downloads' });
+    expect(button).toHaveAttribute('title', 'Search downloads (Ctrl+F)');
+  });
+
   it('is folded at rest, into a button', () => {
     render(<Field />);
     expect(folded()).toBeVisible();
@@ -46,7 +52,7 @@ describe('SearchField (#489)', () => {
     render(<Field />);
     await userEvent.click(folded());
     expect(searchbox()).toHaveFocus();
-    expect(searchbox()).toHaveAttribute('placeholder', 'Search by name or site');
+    expect(searchbox()).toHaveAttribute('placeholder', 'Name or site');
   });
 
   it('says what is typed', async () => {

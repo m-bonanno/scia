@@ -1,6 +1,6 @@
 import type { FileKind } from '@scia/core';
 import { Filter } from './filters.ts';
-import { KIND_LABELS } from './narrowing.ts';
+import { KIND_LABELS, KIND_NOUNS } from './narrowing.ts';
 import { countOf } from './selection-status.ts';
 
 export interface EmptyState {
@@ -51,8 +51,14 @@ function otherTabSentence({
     : `${countOf(count, 'download')} in progress ${verb(count)}.`;
 }
 
+const NONE_OF_KIND: Readonly<Record<Filter, (plural: string) => string>> = {
+  all: (plural) => `No ${plural}`,
+  active: (plural) => `No ${plural} in progress`,
+  completed: (plural) => `No completed ${plural}`,
+};
+
 // What an empty list says (#489's product designer): with a search, what was searched and where
-// else it matches; with a kind alone, that none is of it.
+// else it matches; with a kind alone, that none is of it, and how many the other tab holds.
 export function emptyState({
   filter,
   text,
@@ -73,6 +79,18 @@ export function emptyState({
       action: 'clear-search',
     };
   }
-  if (kind !== null) return { title: 'No downloads of this kind', hint: null, action: 'all-kinds' };
+  if (kind !== null) {
+    // Rows, as the tabs count them: a group is one, whatever files of the kind it has.
+    return {
+      title: NONE_OF_KIND[filter](`${KIND_NOUNS[kind]}s`),
+      hint:
+        otherTab === null
+          ? null
+          : otherTab.tab === Filter.Completed
+            ? `${countOf(otherTab.count, 'completed download')}.`
+            : `${countOf(otherTab.count, 'download')} in progress.`,
+      action: 'all-kinds',
+    };
+  }
   return { ...EMPTY[filter], action: null };
 }
