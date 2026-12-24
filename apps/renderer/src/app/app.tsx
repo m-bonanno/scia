@@ -710,7 +710,7 @@ export function App(): ReactNode {
       />
       <div className="relative flex min-h-0 flex-1">
         {/* With the page enlarged the list keeps a row's height, and what is above it scrolls away
-            (#537): at the smallest window no other size reaches it. `useStillRows` alone keeps the
+            (#537); at the smallest window three notices ask for it too. `useStillRows` alone keeps the
             rows where they are, so the browser's own anchoring is off. */}
         <main className="flex min-h-0 min-w-0 flex-1 scroll-pb-(--notices-height) flex-col overflow-y-auto [overflow-anchor:none]">
           {/* Inside Settings while it is open: a modal dialog leaves the rest of the page out of
