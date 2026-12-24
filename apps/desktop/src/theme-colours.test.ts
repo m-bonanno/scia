@@ -366,6 +366,18 @@ describe('the extension’s pages', () => {
       expect(tokensOf(DEFAULT_THEME, scheme)).toMatchObject(own);
     },
   );
+
+  // One colour for both variants, white on it: the light accent, the darker of the two.
+  it('have a badge in the light accent of the default theme', () => {
+    const background = readFileSync(
+      join(import.meta.dirname, '..', '..', 'extension', 'src', 'background.ts'),
+      'utf8',
+    );
+
+    expect(/BADGE_COLOUR = '(#[0-9a-f]{6})'/.exec(background)?.[1]).toBe(
+      tokensOf(DEFAULT_THEME, ColourScheme.Light).accent,
+    );
+  });
 });
 
 // The window's own buttons, focused and not, are an icon on the title bar's ground (#155).
