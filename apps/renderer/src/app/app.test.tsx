@@ -4091,6 +4091,24 @@ describe('a search and a kind over the list (#489)', () => {
       expect(area().scrollTop, 'Every row').toBe(500);
     });
 
+    it('stays where it is at an add with nothing narrowed, also for a later search', async () => {
+      const add = vi.spyOn(api, 'addDownloads').mockResolvedValue([]);
+      render(<App />);
+      scrolledTo(500);
+      const field = screen.getByRole('textbox', { name: 'Links to download' });
+
+      await userEvent.type(field, 'https://example.com/a.zip{Enter}');
+      await vi.waitFor(() => {
+        expect(add).toHaveBeenCalledOnce();
+        expect(field).toHaveValue('');
+      });
+      expect(area().scrollTop, 'The add').toBe(500);
+      await search('song');
+      await userEvent.clear(searchbox());
+
+      expect(area().scrollTop, 'The search emptied').toBe(500);
+    });
+
     it('shows the new row, the first, once an add empties the search', async () => {
       vi.spyOn(api, 'addDownloads').mockResolvedValue([]);
       render(<App />);
