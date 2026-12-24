@@ -58,6 +58,7 @@ import { useLearnedSettings } from '@/features/settings/use-learned-settings.ts'
 import { UpdateOffer } from '@/features/update/update-offer.tsx';
 import { api, ApiError } from '@/lib/api.ts';
 import { bridge } from '@/lib/bridge.ts';
+import { cn } from '@/lib/cn.ts';
 import { Connection, useLive } from '@/lib/live.ts';
 import {
   bundleActionMessage,
@@ -656,6 +657,11 @@ export function App(): ReactNode {
     filterTabs.current?.focus();
   });
 
+  // The bar takes the filters' place, and the focus with the one that had it.
+  useLayoutEffect(() => {
+    if (selecting && document.activeElement === document.body) searchField.current?.fold();
+  }, [selecting]);
+
   // How tall the notices are, for the room every area that scrolls beneath them keeps under its
   // end (`room-under-notices` in styles.css). Settings, inside this element, keeps its own.
   const noticesRoom = { '--notices-height': `${String(noticesHeight)}px` } as CSSProperties;
@@ -732,7 +738,12 @@ export function App(): ReactNode {
               inputRef={field}
               takesMagnets={connected}
             />
-            <div ref={lineAbove} className="flex flex-wrap content-start items-center gap-2">
+            <div
+              ref={lineAbove}
+              data-kind={kind ?? undefined}
+              onBlur={(event) => searchField.current?.lineBlurred(event)}
+              className="filters-line flex flex-wrap content-start items-center gap-2"
+            >
               {selecting ? (
                 <div ref={barHolder} className="contents">
                   <SelectionBar
@@ -820,9 +831,16 @@ export function App(): ReactNode {
                 </div>
               )}
               {/* Drawn while rows are selected too: it says why the list is short (#489). */}
-              <div className="ml-auto flex items-center gap-2">
+              <div
+                className={cn('ml-auto flex items-center gap-2', !selecting && 'grow justify-end')}
+              >
                 <KindMenu ref={kindMenu} kind={kind} onChange={setKind} />
-                <SearchField ref={searchField} text={searchText} onText={setSearchText} />
+                <SearchField
+                  ref={searchField}
+                  text={searchText}
+                  onText={setSearchText}
+                  flexible={!selecting}
+                />
               </div>
             </div>
           </div>

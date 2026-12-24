@@ -1043,7 +1043,7 @@ describe('App', () => {
     expect(startAll).not.toHaveClass('bg-tonal');
     // In a narrow window the icon alone, with its name (#534).
     expect(startAll).toHaveAttribute('title', 'Start all');
-    expect(within(startAll).getByText('Start all')).toHaveClass('@max-[45rem]:sr-only');
+    expect(within(startAll).getByText('Start all')).toHaveClass('tight:sr-only');
     await userEvent.click(startAll);
 
     expect(startReady).toHaveBeenCalledOnce();
@@ -4063,6 +4063,43 @@ describe('a search and a kind over the list (#489)', () => {
     expect(screen.getByRole('treegrid', { name: 'Downloads' })).toContainElement(
       document.activeElement as HTMLElement,
     );
+  });
+
+  // The stylesheet reads these two, and makes "Start all" and "Clear completed" their icons.
+  it('says on the filters’ line that a kind is chosen, and holds the open search in it (#545)', async () => {
+    render(<App />);
+    const line = tab(/^All/).closest('.filters-line');
+    expect(line).not.toHaveAttribute('data-kind');
+
+    await userEvent.selectOptions(kindMenu(), 'Audio');
+    expect(line).toHaveAttribute('data-kind', 'audio');
+    await search('song');
+
+    expect(line).toContainElement(searchbox());
+  });
+
+  it('keeps the empty search open while the focus is in the filters’ line, and folds it after (#545)', async () => {
+    render(<App />);
+    await userEvent.click(screen.getByRole('button', { name: 'Search downloads' }));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Clear completed' }));
+    expect(searchbox()).toBeVisible();
+    await userEvent.click(screen.getByRole('textbox', { name: 'Links to download' }));
+
+    expect(screen.queryByRole('searchbox')).toBeNull();
+  });
+
+  it('folds the empty search when a row pressed takes the filter in focus off the page (#545)', async () => {
+    render(<App />);
+    await userEvent.click(screen.getByRole('button', { name: 'Search downloads' }));
+    await userEvent.click(tab(/^All/));
+    expect(searchbox()).toBeVisible();
+
+    // The bar takes the filters' place at the press, before the focus moves: no blur is heard.
+    fireEvent.pointerDown(screen.getAllByRole('row')[0]!, { button: 0, buttons: 1 });
+
+    expect(screen.getByRole('toolbar', { name: 'Selected downloads' })).toBeVisible();
+    expect(screen.queryByRole('searchbox')).toBeNull();
   });
 
   describe('in a list scrolled down (#544)', () => {

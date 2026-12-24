@@ -16,12 +16,19 @@ import { cn } from '@/lib/cn.ts';
 export interface SearchFieldHandle {
   // Ctrl/Cmd+F, and the empty list's "Clear search": open, focused, its text selected.
   open(): void;
+  // The focus leaves something in its line. The empty field folds once it is out of the line:
+  // folding moves what is beside it, which may be under a press (#545).
+  lineBlurred(event: FocusEvent<HTMLElement>): void;
+  // The focus left the line with what held it, which React draws without a blur.
+  fold(): void;
 }
 
 interface SearchFieldProps {
   // The app's, so that an add can empty it.
   readonly text: string;
   readonly onText: (text: string) => void;
+  // It gives up some of its width before the line folds.
+  readonly flexible?: boolean;
   readonly ref?: Ref<SearchFieldHandle>;
 }
 
@@ -29,8 +36,8 @@ type Next = 'input' | 'input-select' | 'button';
 
 // Folded into its icon at rest: the filter row has no room for a field beside the tabs and their
 // buttons (#489). It never folds while it holds text, which says why the list is short.
-export function SearchField({ text, onText, ref }: SearchFieldProps): ReactNode {
-  // The focus is in the field, or on its way there.
+export function SearchField({ text, onText, flexible = false, ref }: SearchFieldProps): ReactNode {
+  // The focus is in the field, on its way there, or gone from it to what is in its line.
   const [open, setOpen] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -59,6 +66,14 @@ export function SearchField({ text, onText, ref }: SearchFieldProps): ReactNode 
         input.current.focus();
         input.current.select();
       },
+      lineBlurred: (event) => {
+        // The window losing the activation moves no focus, and folds nothing.
+        if (event.currentTarget.contains(event.relatedTarget) || isWindowBlur(event)) return;
+        setOpen(false);
+      },
+      fold: () => {
+        setOpen(false);
+      },
     }),
     [],
   );
@@ -78,19 +93,12 @@ export function SearchField({ text, onText, ref }: SearchFieldProps): ReactNode 
       </IconButton>
     );
   }
-  const onBlur = (event: FocusEvent<HTMLDivElement>) => {
-    if (event.currentTarget.contains(event.relatedTarget)) return;
-    // The window losing the activation moves no focus, and folds nothing.
-    if (isWindowBlur(event)) return;
-    setOpen(false);
-  };
   return (
     <div
-      className="relative flex min-w-32 items-center"
+      className={cn('relative flex items-center', flexible ? 'w-32 max-w-48 grow' : 'w-48')}
       onFocus={() => {
         setOpen(true);
       }}
-      onBlur={onBlur}
     >
       <Search
         size={16}
@@ -118,7 +126,7 @@ export function SearchField({ text, onText, ref }: SearchFieldProps): ReactNode 
           setOpen(false);
         }}
         className={cn(
-          'h-8 w-48 min-w-32 rounded-lg border border-border bg-background pr-8 pl-8 text-sm text-foreground placeholder:text-muted-foreground',
+          'h-8 w-full rounded-lg border border-border bg-background pr-8 pl-8 text-sm text-foreground placeholder:text-muted-foreground',
           '[&::-webkit-search-cancel-button]:appearance-none',
           FOCUS_RING,
         )}

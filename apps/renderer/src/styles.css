@@ -45,6 +45,17 @@
   }
 }
 
+/* The filters' line short of room: the list's column narrower than its full 45rem (#534), or a kind
+   chosen or the search open in the line (#545). */
+@custom-variant tight {
+  @container (width < 45rem) {
+    @slot;
+  }
+  .filters-line:is([data-kind], :has(input[type='search'])) & {
+    @slot;
+  }
+}
+
 /* The window has no system title bar: the page draws its own, as wide as the window's own
    buttons leave it (env(titlebar-area-width)), and the whole of it moves the window. */
 @utility title-bar {

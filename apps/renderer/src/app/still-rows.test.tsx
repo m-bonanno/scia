@@ -65,6 +65,8 @@ function scrolledTo(top: number): void {
   scroller().dispatchEvent(new Event('scroll'));
 }
 
+const frame = () => new Promise(requestAnimationFrame);
+
 describe('useStillRows', () => {
   beforeEach(() => {
     vi.stubGlobal('ResizeObserver', Watching);
@@ -249,6 +251,24 @@ describe('useStillRows', () => {
 
       expect(scroller().scrollTop).toBe(3000);
     });
+  });
+
+  it('covers no row when the line grows once the search has opened (#545)', async () => {
+    render(<Page />);
+    drawn(32);
+    resized(32);
+    const search = screen.getByRole('textbox', { name: 'Search' });
+    search.focus();
+    await frame();
+    await frame();
+    // The window comes back to the front, and gives its field the focus again.
+    search.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+
+    drawn(72);
+    resized(72);
+
+    expect(scroller().scrollTop).toBe(0);
+    expect(rows().style.minHeight).toBe('');
   });
 
   it('covers no row when the line grows at rest', () => {
