@@ -9,6 +9,8 @@ export default mergeConfig(
       name: 'unit-renderer',
       ...workerCap,
       environment: 'jsdom',
+      // ViraUI's components import their CSS, which Node cannot load by itself.
+      server: { deps: { inline: [/@viraui\//] } },
       include: ['src/**/*.test.{ts,tsx}'],
       exclude: ['**/node_modules/**'],
       setupFiles: ['./src/test/setup.ts'],

@@ -1,0 +1,10 @@
+@layer viraui.overrides {
+  /* The page draws its own scroll bars (#154): Chromium lets these two win over its
+     pseudo-elements, and ViraUI sets them on everything. */
+  *,
+  ::before,
+  ::after {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+}

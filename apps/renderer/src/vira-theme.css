@@ -1,0 +1,20 @@
+/* Scia's tokens given to ViraUI, once: every theme and both variants follow. */
+:root {
+  --base-1: var(--surface);
+  --base-2: var(--surface-hover);
+  --base-3: var(--tonal);
+  --base-4: var(--border);
+  --base-5: var(--muted-foreground);
+  --base-6: var(--foreground);
+  --base-7: var(--foreground);
+  --global-background: var(--background);
+  --global-foreground: var(--foreground);
+  --global-primary: var(--accent);
+  --global-muted: var(--muted-foreground);
+  --global-disabled-foreground: var(--muted-foreground);
+  --global-interactive-text: var(--foreground);
+  --global-outline: var(--ring);
+  --highlight-red: var(--destructive);
+  /* A translucent ink, as ViraUI's own: it makes its other tones by changing the alpha. */
+  --global-contrast: oklab(from var(--foreground) l a b / 11%);
+}
