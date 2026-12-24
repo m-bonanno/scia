@@ -13,7 +13,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { Play } from 'lucide-react';
-import { ACTION_BESIDE_FILTERS } from '@/components/button-styles.ts';
+import { ACTION_BESIDE_FILTERS, WORD_BESIDE_FILTERS } from '@/components/button-styles.ts';
 import { AccountMagnets } from '@/features/account/account-magnets.tsx';
 import { type Added, AddBar } from '@/features/downloads/add-bar.tsx';
 import { type Pasted, pastedIn } from '@/features/downloads/pasted.ts';
@@ -715,7 +715,7 @@ export function App(): ReactNode {
           {settingsOpen && settingsLayer !== null
             ? createPortal(statusRegion, settingsLayer.element)
             : statusRegion}
-          <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-6 pt-4 pb-4">
+          <div className="@container mx-auto flex w-full max-w-3xl flex-col gap-4 px-6 pt-4 pb-4">
             <AddBar
               onAdd={(pasted) => add(pasted, true)}
               inputRef={field}
@@ -781,17 +781,18 @@ export function App(): ReactNode {
                 <FilterTabs ref={filterTabs} filter={filter} counts={counts} onChange={setFilter} />
               )}
               {!selecting && (hasReady || completedAll > 0) && (
-                <div className="flex gap-2">
+                <div className="flex gap-1">
                   {hasReady && (
                     <button
                       type="button"
+                      title="Start all"
                       className={ACTION_BESIDE_FILTERS}
                       onClick={() => {
                         api.startReady().catch(report);
                       }}
                     >
                       <Play size={16} aria-hidden="true" />
-                      Start all
+                      <span className={WORD_BESIDE_FILTERS}>Start all</span>
                     </button>
                   )}
                   {/* Last, so that beside the filters it stays put when "Start all" leaves; and

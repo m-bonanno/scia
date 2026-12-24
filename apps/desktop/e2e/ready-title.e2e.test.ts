@@ -99,6 +99,41 @@ describe('the ready row of a video’s page, in the real app (#285)', () => {
     expect((await downloadsOf(page)).map((download) => download.title)).toEqual([TITLE, null]);
   });
 
+  // A line that folds moves the list (#534). Both actions there, and counts of three digits, written
+  // in the page: a list of as many would say no more of the line's room.
+  it('keeps the filters on one line with "Start all" and "Clear completed" there', async () => {
+    const profile = await run.profile();
+    const file = run.keep(
+      await startRangeServer({ body: randomBytes(64 * 1024), fileName: 'notes.pdf' }),
+    );
+    await readyRows(profile, [
+      { url: file.url.replace(/[^/]+$/, 'later.zip'), fileName: 'later.zip', title: null },
+    ]);
+    const { page } = await run.launch(profile);
+    await paste(page, file.url);
+    await page.getByRole('button', { name: 'Clear completed' }).waitFor();
+    await page.getByRole('button', { name: 'Start all' }).waitFor();
+
+    for (const width of [1040, 640]) {
+      await viewportOf(page, width, 720);
+      const line = await page.evaluate(() => {
+        const filters = document.querySelector('[role="group"][aria-label="Filter downloads"]');
+        for (const count of filters?.querySelectorAll('button span') ?? []) {
+          if (count.firstChild !== null) count.firstChild.nodeValue = '888';
+        }
+        const row = filters?.parentElement;
+        // The question gives its button its width before it is asked.
+        for (const words of row?.querySelectorAll('button span') ?? []) {
+          if (words.childElementCount === 0 && words.textContent === 'Clear 1 completed') {
+            words.textContent = 'Clear 888 completed';
+          }
+        }
+        return { height: row?.getBoundingClientRect().height, text: filters?.textContent };
+      });
+      expect(line, String(width)).toEqual({ height: 32, text: 'All888In progress888Completed888' });
+    }
+  });
+
   // docs/design/ready-links.png and its light variant, taken from the real app by CI: a video's page
   // by its title, a program and a PDF "Ready", beside a running download, "Start all" beside the
   // filters.

@@ -20,6 +20,21 @@ describe('ClearCompleted (#215)', () => {
     expect(button.querySelector('svg')).toBe(icon);
   });
 
+  it('is an icon with its name in a narrow window, and says its question there (#534)', async () => {
+    render(<ClearCompleted count={2} onClear={vi.fn()} onLeaveFocused={vi.fn()} />);
+    const button = screen.getByRole('button', { name: 'Clear completed' });
+    const words = button.querySelector('svg + span');
+
+    expect(button).toHaveAttribute('title', 'Clear completed');
+    expect(words).toHaveClass('@max-[45rem]:sr-only');
+
+    await userEvent.click(button);
+
+    expect(button).toHaveAccessibleName('Clear 2 completed');
+    expect(button).not.toHaveAttribute('title');
+    expect(words).not.toHaveClass('@max-[45rem]:sr-only');
+  });
+
   it('moves no focus when it is drawn again with another way to hand it on', () => {
     const first = vi.fn();
     const second = vi.fn();

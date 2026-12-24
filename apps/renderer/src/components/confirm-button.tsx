@@ -6,6 +6,7 @@ import {
   FOCUS_RING,
   ICON_BUTTON,
   TEXT_BUTTON,
+  WORD_BESIDE_FILTERS,
 } from './button-styles.ts';
 import { useGridTabIndex } from './in-grid.ts';
 import { useOnePress } from './one-press.ts';
@@ -42,8 +43,9 @@ type ConfirmButtonProps = Shared &
         readonly children: string;
         // Said at rest: while it asks, the keys do not answer.
         readonly shortcut?: string;
-        // Before either word, so that the box stays as wide; with it, no ground until it asks.
-        readonly icon?: ReactNode;
+        // Before either word, so that the box stays as wide; with it, no ground until it asks. In
+        // a narrow column it stands for the word, which is its tooltip, and the question opens it.
+        readonly icon?: { readonly drawn: ReactNode; readonly tooltip: string };
       }
   );
 
@@ -66,7 +68,9 @@ export function ConfirmButton(props: ConfirmButtonProps): ReactNode {
   const destructive = props.destructive === true;
   const tooltip =
     props.shape === 'word'
-      ? props.shortcut && `${props.children} (${props.shortcut})`
+      ? props.shortcut === undefined
+        ? icon?.tooltip
+        : `${props.children} (${props.shortcut})`
       : props.label;
   const [armed, setArmed] = useState(false);
   // Nothing left to ask — the download finished under an armed "Delete": the question goes.
@@ -102,7 +106,11 @@ export function ConfirmButton(props: ConfirmButtonProps): ReactNode {
           ? asking && destructive
             ? DESTRUCTIVE_TEXT_BUTTON
             : icon === undefined || asking
-              ? cn(TEXT_BUTTON, 'gap-1.5')
+              ? cn(
+                  TEXT_BUTTON,
+                  // Its ground at once: in a narrow column it covers what is under the question.
+                  icon !== undefined && 'gap-1.5 transition-none! @max-[45rem]:pl-2',
+                )
               : ACTION_BESIDE_FILTERS
           : asking
             ? cn(
@@ -129,7 +137,7 @@ export function ConfirmButton(props: ConfirmButtonProps): ReactNode {
         setArmed(false);
       }}
     >
-      {icon}
+      {icon?.drawn}
       {label === undefined ? (
         // Both words in one cell, the one not said hidden: the box is the wider of the two from
         // the start, and the question takes no room the word did not have. Its figures are of one
@@ -139,6 +147,7 @@ export function ConfirmButton(props: ConfirmButtonProps): ReactNode {
             'grid tabular-nums',
             // Beside an icon both begin where it ends, or the shorter one would stand away from it.
             icon === undefined ? 'justify-items-center' : 'justify-items-start',
+            icon !== undefined && !asking && WORD_BESIDE_FILTERS,
           )}
         >
           <span
