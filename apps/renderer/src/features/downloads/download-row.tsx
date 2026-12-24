@@ -27,7 +27,7 @@ import { cardGround, type RowPlace, rowAttributes } from './row-place.ts';
 import { RowTile } from './row-tile.tsx';
 import { SegmentBar } from './segment-bar.tsx';
 import { shownName } from './shown-name.ts';
-import { statusLine } from './status-line.ts';
+import { statusLine, statusLineWraps } from './status-line.ts';
 
 const KIND_ICON: Readonly<Record<FileKind, LucideIcon>> = {
   video: Film,
@@ -116,6 +116,8 @@ export function DownloadRow({ place, download, actions }: DownloadRowProps): Rea
   const name = shownName(download);
   const nameId = useId();
   const lineId = useId();
+  const line = statusLine(download);
+  const wraps = statusLineWraps(download);
   // A file of a group, inside the group's card: the card's ground is the group's.
   const nested = place.level === 2;
   const selected = place.selected === 'all';
@@ -176,11 +178,12 @@ export function DownloadRow({ place, download, actions }: DownloadRowProps): Rea
               id={lineId}
               className={cn(
                 'text-sm tabular-nums',
-                // A failure's sentence ends with its remedy: it wraps rather than lose it.
-                failed ? 'text-destructive' : 'truncate text-muted-foreground',
+                failed ? 'text-destructive' : 'text-muted-foreground',
+                !wraps && 'truncate',
               )}
+              title={wraps ? undefined : line}
             >
-              {statusLine(download)}
+              {line}
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-0.5">
