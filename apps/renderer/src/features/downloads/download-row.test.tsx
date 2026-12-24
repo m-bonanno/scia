@@ -379,6 +379,34 @@ describe('DownloadRow', () => {
     expect(screen.getByText(/^Paused/)).toHaveClass('truncate');
   });
 
+  it.each([DownloadStatus.Queued, DownloadStatus.Paused, DownloadStatus.Failed])(
+    'takes a %s download with nothing downloaded off the list at one press (#536)',
+    async (status) => {
+      const row = actions();
+      const { rerender } = render(
+        <DownloadRow
+          place={PLACE}
+          download={aDownload({ status, downloadedBytes: 0 })}
+          actions={row}
+        />,
+      );
+      await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
+      expect(row.remove).toHaveBeenCalledExactlyOnceWith('d1');
+
+      rerender(<DownloadRow place={PLACE} download={aDownload({ status })} actions={row} />);
+      expect(screen.getByRole('button', { name: 'Cancel and delete' })).toBeInTheDocument();
+    },
+  );
+
+  it('asks of a running download even before its first byte, which may land under the press (#536)', async () => {
+    const row = actions();
+    render(
+      <DownloadRow place={PLACE} download={aDownload({ downloadedBytes: 0 })} actions={row} />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel and delete' }));
+    expect(row.remove).not.toHaveBeenCalled();
+  });
+
   it('asks once more before throwing away unfinished bytes', async () => {
     const row = actions();
     render(<DownloadRow place={PLACE} download={aDownload()} actions={row} />);

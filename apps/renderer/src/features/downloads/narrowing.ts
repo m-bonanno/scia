@@ -24,6 +24,17 @@ export const KIND_LABELS: Readonly<Record<FileKind, string>> = {
   other: 'Other',
 };
 
+// One download of a kind, in a sentence; more of them take an "s".
+export const KIND_NOUNS: Readonly<Record<FileKind, string>> = {
+  video: 'video',
+  audio: 'audio file',
+  archive: 'archive',
+  program: 'program',
+  document: 'document',
+  image: 'image',
+  other: 'other file',
+};
+
 // What a search and the kind menu keep of the list (#489): in memory only, never sent anywhere.
 export interface Narrowing {
   readonly words: readonly string[];

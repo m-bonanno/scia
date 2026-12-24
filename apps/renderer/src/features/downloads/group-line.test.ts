@@ -126,7 +126,7 @@ describe('groupLine', () => {
   it('says a group is paused when nothing runs or waits, its failures left to Retry', () => {
     expect(
       lineOf([completed(), paused({ downloadedBytes: 50 * MIB }), paused(), failed()]),
-    ).toMatch(/^Paused · 1\/4 · 150\sMB of 400\sMB$/);
+    ).toMatch(/^Paused · 1\/4 · 37% · 150\sMB of 400\sMB$/);
   });
 
   it('says a paused group only the bytes it has when a size is not known', () => {
@@ -138,7 +138,7 @@ describe('groupLine', () => {
   it('says the service of a paused group', () => {
     const via = 'alldebrid' as const;
     expect(lineOf([paused({ via }), completed({ via })])).toMatch(
-      /^Paused · 1\/2 · 100\sMB of 200\sMB · via AllDebrid$/,
+      /^Paused · 1\/2 · 50% · 100\sMB of 200\sMB · via AllDebrid$/,
     );
   });
 

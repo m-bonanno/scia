@@ -177,7 +177,7 @@ export function statusLine(download: Download): string {
     case DownloadStatus.Paused:
       return [
         'Paused',
-        ...(download.timeline === null ? [] : percentText(download)),
+        ...percentText(download),
         progressText(download),
         ...(restartsOnResume(download) ? ['will restart from the beginning'] : []),
         ...origin,

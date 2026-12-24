@@ -68,6 +68,7 @@ export function SearchField({ text, onText, ref }: SearchFieldProps): ReactNode 
       <IconButton
         ref={button}
         label="Search downloads"
+        shortcut={{ shown: 'Ctrl+F', keys: 'Control+F Meta+F' }}
         onClick={() => {
           next.current = 'input';
           setOpen(true);
@@ -100,7 +101,7 @@ export function SearchField({ text, onText, ref }: SearchFieldProps): ReactNode 
         ref={input}
         type="search"
         aria-label="Search downloads"
-        placeholder="Search by name or site"
+        placeholder="Name or site"
         value={text}
         onChange={(event) => {
           onText(event.target.value);

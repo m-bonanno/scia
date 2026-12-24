@@ -3,6 +3,7 @@ import { cn } from '@/lib/cn.ts';
 import { DESTRUCTIVE_TEXT_BUTTON, FOCUS_RING, ICON_BUTTON, TEXT_BUTTON } from './button-styles.ts';
 import { useGridTabIndex } from './in-grid.ts';
 import { useOnePress } from './one-press.ts';
+import { type Shortcut, shortcutProps } from './shortcut.ts';
 
 export interface ConfirmButtonHandle {
   // One press from elsewhere — a double click on the row the button is in. It takes the focus,
@@ -31,7 +32,12 @@ type ConfirmButtonProps = Shared &
         readonly shape?: 'icon';
         readonly label: string;
       }
-    | { readonly shape: 'word' }
+    | {
+        readonly shape: 'word';
+        readonly children: string;
+        // Said at rest: while it asks, the keys do not answer.
+        readonly shortcut?: Shortcut;
+      }
   );
 
 // A button for what must not happen by a slip. The first press turns it, in place, into the
@@ -79,6 +85,10 @@ export function ConfirmButton(props: ConfirmButtonProps): ReactNode {
       tabIndex={tabIndex}
       aria-label={asking ? undefined : label}
       title={asking ? undefined : label}
+      {...(!asking &&
+        props.shape === 'word' &&
+        props.shortcut &&
+        shortcutProps(props.children, props.shortcut))}
       className={
         label === undefined
           ? asking && destructive
