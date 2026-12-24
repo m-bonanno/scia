@@ -62,6 +62,18 @@
    focus under them is kept out of the scroll padding — by Chromium for Tab, by the app's root,
    which scrolls every focus `nearest`, for one the page moves (WCAG 2.2, 2.4.11). The page says
    how tall they are (`--notices-height`, on the app's root); Settings says its own. */
+/* The scroll bar's room is kept on both sides of the list, bar or not, and taken back from the
+   rows' own margins: they stay under the field above, `max-w-3xl px-6` (#537). */
+@utility list-room {
+  scrollbar-gutter: stable both-edges;
+  /* A row's height clear of the notices, whatever the window: the page scrolls for the rest. */
+  min-height: calc(6rem + var(--notices-height, 0px));
+}
+@utility list-rows {
+  max-width: calc(48rem - 2 * var(--scrollbar));
+  padding-inline: calc(1.5rem - var(--scrollbar));
+}
+
 @utility room-under-notices {
   padding-bottom: var(--notices-height, 0px);
   scroll-padding-bottom: var(--notices-height, 0px);
@@ -69,6 +81,7 @@
 
 @layer base {
   html {
+    --scrollbar: 8px;
     @apply font-sans;
   }
   body {
@@ -81,8 +94,8 @@
      bar needs on each ground that scrolls. Chromium's pseudo-elements, not `scrollbar-width` and
      `scrollbar-color`: with those Chromium keeps the system's arrows, and they win over these. */
   ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+    width: var(--scrollbar);
+    height: var(--scrollbar);
   }
   ::-webkit-scrollbar-track,
   ::-webkit-scrollbar-corner {

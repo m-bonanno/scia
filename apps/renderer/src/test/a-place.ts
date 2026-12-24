@@ -9,6 +9,7 @@ export function aPlace(rowKey: string, overrides: Partial<RowPlace> = {}): RowPl
     tabStop: false,
     selected: 'none',
     anySelected: false,
+    arrives: false,
     rowRef: () => undefined,
     ...overrides,
   };

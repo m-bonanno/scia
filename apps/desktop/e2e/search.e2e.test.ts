@@ -239,3 +239,56 @@ describe('the real app, a download found by a search and a kind (#489)', () => {
     }
   }, 240_000);
 });
+
+describe('the real app, its list under the field above (#537)', () => {
+  const run = useRun();
+
+  it('keeps the rows as wide as the field, scrolling or not, and in reach with the page enlarged', async () => {
+    const profile = await run.profile();
+    const host = run.keep(await startRangeServer({ body: randomBytes(2 * KIB) }));
+    const { page } = await run.launch(profile);
+    const add = async (names: readonly string[], drawn: number) => {
+      await paste(page, ...names.map((name) => host.url.replace(/sample\.bin$/, name)));
+      await until(async () => (await drawnCompleted(page)) === drawn, 60_000);
+    };
+    const measured = () =>
+      page.evaluate(() => {
+        const row = document.querySelector('[role="treegrid"] [role="row"]');
+        const field = document.querySelector('main form');
+        const room = document.querySelector('[role="treegrid"]')?.closest('.list-room');
+        if (!row || !field || !room) throw new Error('Not drawn');
+        const [r, f] = [row.getBoundingClientRect(), field.getBoundingClientRect()];
+        return {
+          left: r.left - f.left,
+          right: r.right - f.right,
+          scrolls: room.scrollHeight > room.clientHeight,
+          room: room.clientHeight,
+        };
+      });
+    await viewportOf(page, 1040, 720);
+    await add(numbered('one', 1, 1, 'zip'), 1);
+    expect(await measured()).toMatchObject({ left: 0, right: 0, scrolls: false });
+    await add(numbered('more', 1, 19, 'zip'), 20);
+    expect(await measured()).toMatchObject({ left: 0, right: 0, scrolls: true });
+
+    // The smallest window at a zoom of 200 %.
+    await viewportOf(page, 320, 210);
+    const { left, right, room } = await measured();
+    expect([left, right]).toEqual([0, 0]);
+    expect(room).toBeGreaterThanOrEqual(90);
+    const over = () =>
+      page.getByRole('main').evaluate((area) => area.scrollWidth - area.clientWidth);
+    expect(await over(), 'Nothing wider than the window').toBe(0);
+    await rowsOf(page).first().focus();
+    await page.keyboard.press('Control+a');
+    await page.getByRole('toolbar', { name: 'Selected downloads' }).waitFor();
+    expect(await over(), 'Nor with rows selected').toBe(0);
+    await page.keyboard.press('Escape');
+    await page.getByRole('toolbar', { name: 'Selected downloads' }).waitFor({ state: 'detached' });
+    await page.keyboard.press('End');
+    const last = await rowsOf(page).last().boundingBox();
+    if (last === null) throw new Error('Not drawn');
+    expect(last.y).toBeGreaterThanOrEqual(0);
+    expect(last.y + last.height).toBeLessThanOrEqual(210);
+  }, 120_000);
+});

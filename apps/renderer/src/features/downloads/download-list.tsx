@@ -154,6 +154,16 @@ export function DownloadList({
   const shownMagnets = waiting ? [...magnets].reverse() : [];
   const drawn = shownRows({ bundles, magnets, entries, expanded, filter });
   const rowsByKey = new Map(drawn.map((row) => [row.key, row]));
+  // The rows never drawn before play their arrival. A link pasted under another filter or a search is
+  // one of them too: the row is first drawn as both are cleared.
+  const showing = `${filter} ${narrowed.kind ?? ''} ${narrowed.text}`;
+  const [seen, setSeen] = useState(() => {
+    const keys = new Set(rowsByKey.keys());
+    return { showing, known: keys, arrived: keys };
+  });
+  const arriving = drawn.filter((row) => !seen.known.has(row.key)).map((row) => row.key);
+  if (arriving.length > 0 || showing !== seen.showing)
+    setSeen({ showing, known: new Set([...seen.known, ...arriving]), arrived: new Set(arriving) });
   const grid = useRef<HTMLDivElement>(null);
   // The row the focus was in as it left, read before it is taken out of the page.
   const leaving = useRef<string | null>(null);
@@ -232,6 +242,7 @@ export function DownloadList({
       tabStop: rowKey === drawnStop && !(stopShown && inControl),
       selected: row === undefined ? 'none' : stateOf(row, selection.selected),
       anySelected: selection.selected.size > 0,
+      arrives: seen.arrived.has(rowKey),
       rowRef,
     };
   };

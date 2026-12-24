@@ -89,6 +89,8 @@ From #534 the menu of kinds is a funnel until a kind is chosen, and in a narrow 
 
 From #536 a paused download says its percentage. The five captures CI's E2E suite takes that show one were retaken with it, from its run on #538's head `e96046c` (run 51607341525), and read before they were committed: `downloads-paused.png` and the four of `selected-rows*.png`.
 
+From #537 the rows stay as wide as the field with a scroll bar beside them, and the filters have narrower sides beside the account's panel. The eight captures CI's E2E suite takes that show a scroll bar, `find-a-download.png`, `find-a-download-narrow.png`, the four of `selected-rows*.png` and the light twins of the first two, were retaken with it from its run on #541's head `008717e` (run 51608630333); `the-account-magnets-narrow.png` and its light twin from the run on `8e7accd` (run 51611048614), which narrowed those sides. All were read before they were committed.
+
 From #133 the title bar names the version beside "Scia" (or offers an update there); the captures above taken before it show the title bar without it, and are retaken in #156.
 
 `update-while-downloading.png` and its light twin were retaken for #156 on 24 December 2026 from the installed `v1.0.0-beta.81`, which had downloaded the real `v1.0.0-beta.82`, in the trial Windows machine (#523): the E2E suite cannot offer an update. They are cut from the machine's screen, not read from the page, so the window's own buttons are in them, and the pointer in the dark one.

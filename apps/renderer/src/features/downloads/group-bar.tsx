@@ -1,6 +1,7 @@
 import type { Download } from '@scia/contracts';
 import { DownloadStatus } from '@scia/core';
 import type { ReactNode } from 'react';
+import { UnmeasuredBar } from '@/components/unmeasured-bar.tsx';
 import { cn } from '@/lib/cn.ts';
 import { FILL } from './bar-fill.ts';
 
@@ -44,12 +45,7 @@ export function GroupBar({ files }: { readonly files: readonly Download[] }): Re
         aria-label="Progress"
       >
         {files.some((file) => file.status === DownloadStatus.Downloading) && (
-          <div
-            className={cn(
-              'h-full w-1/4 animate-indeterminate rounded-full',
-              FILL[DownloadStatus.Downloading],
-            )}
-          />
+          <UnmeasuredBar fill={FILL[DownloadStatus.Downloading]} />
         )}
       </div>
     );

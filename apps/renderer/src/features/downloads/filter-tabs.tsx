@@ -29,7 +29,7 @@ export function FilterTabs({ filter, counts, onChange, ref }: FilterTabsProps): 
     [],
   );
   return (
-    <div className="flex items-center gap-1" role="group" aria-label="Filter downloads">
+    <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Filter downloads">
       {Object.values(Filter).map((option) => (
         <button
           key={option}
@@ -40,7 +40,7 @@ export function FilterTabs({ filter, counts, onChange, ref }: FilterTabsProps): 
             onChange(option);
           }}
           className={cn(
-            'flex h-8 items-center gap-1.5 rounded-lg px-3 text-sm font-medium whitespace-nowrap transition-colors',
+            'flex h-8 items-center gap-1.5 rounded-lg px-3 text-sm font-medium whitespace-nowrap transition-colors @max-[20rem]:px-2',
             'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
             option === filter
               ? 'bg-tonal text-foreground'
