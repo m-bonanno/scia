@@ -131,7 +131,7 @@ The E2E suite runs in CI alone, so an E2E spec's holds are seen failing there, o
 - **It runs on a Windows runner, never on a person's computer; the Linux packages have a smoke test of their own** (below). An install replaces the Scia installed on the machine: the spec refuses to start without `CI=true`, Windows, `SCIA_INSTALLER` and `SCIA_VERSION`. On a person's computer the packaged app is tried unpacked, which installs nothing: `npx electron-builder --config electron-builder.yml --dir --publish never` in `apps/desktop`, then `launchInstalled(profile, 'release/win-unpacked/Scia.exe')`.
 - **Where it runs** ([ADR 0008](../adr/0008-the-delivery-pipeline.md)): on every PR that changes more than docs (#380) and in a burn-in, on an installer packaged from the commit at version `0.0.0` (`gates.yml`, `Installer smoke (Windows)`); in every release, on the installer with the release's version, **before its files are attached** (`release.yml`): a failure attaches nothing.
 - **A release's smoke test reaches GitHub.** At a release's version the updater is on (ADR 0007) and reads this repository's releases; at `0.0.0`, on a PR, it is off and nothing leaves the runner. The spec refuses a run in which an update was installed at the quit: what was tried is what is uninstalled.
-- **What it does not reach**: an install over an earlier Scia, and the update from one release to the next; SmartScreen on a downloaded installer; a person's hand. Those stay with a person — on Windows a beta tester, whose report is the proof ([`release-flow.md`](./release-flow.md), "Releasing"; "Proving the real app", below).
+- **What it does not reach**: an install over an earlier Scia, and the update from one release to the next; SmartScreen on a downloaded installer; a person's hand. Those stay with a person — on Windows the trial machine, or a beta tester's report, is the proof ([`release-flow.md`](./release-flow.md), "Releasing"; "The trial machine", below).
 
 ## The Linux packages' smoke test
 
@@ -143,7 +143,7 @@ The E2E suite runs in CI alone, so an E2E spec's holds are seen failing there, o
 
 ## Proving the real app
 
-What the E2E suite can hold is held there. What it cannot — something the system draws, a timing it cannot set up, a run longer than a CI job — is proven by hand, and the PR body says what ran. **A run on Linux never proves Windows.** The owner has no Windows computer any more (2 December 2026, #447): what is to be seen on Windows is left to be seen in the PR body, and a beta tester's report ticks its line, as [the roadmap](../product/roadmap.md)'s key says. A run by hand:
+What the E2E suite can hold is held there. What it cannot — something the system draws, a timing it cannot set up, a run longer than a CI job — is proven by hand, and the PR body says what ran. **A run on Linux never proves Windows.** The owner has no Windows computer any more (2 December 2026, #447): what is to be seen on Windows is seen in the trial machine (below), or left to be seen in the PR body, and the machine or a beta tester's report ticks its line, as [the roadmap](../product/roadmap.md)'s key says. A run by hand:
 
 1. `npm start` — builds everything and launches Electron with `--user-data-dir=.dev-profile --port=47822`.
 2. Do the thing; then read `apps/desktop/.dev-profile/logs/main.log`. A healthy-looking window has hidden a dead subsystem before: **read the log**.
@@ -151,3 +151,13 @@ What the E2E suite can hold is held there. What it cannot — something the syst
 4. To drive the window from a script, add `--remote-debugging-port=<n>` and speak the DevTools protocol to it. Such harnesses are not committed.
 5. To close the window as its X does, send it the system's close message (`(Get-Process -Id <pid>).CloseMainWindow()` on Windows): the page's own `window.close()` and the protocol's `Browser.close` are different roads, and neither is the person's.
 6. An unpackaged run (`npm start`, a harness) gives Windows `app.scia.desktop.dev`, never the installed `app.scia.desktop`; without a Start menu shortcut carrying that id, Windows shows no notification for it. A harness that needs one makes a shortcut with `app.scia.desktop.dev` and removes it when it ends. No harness makes a shortcut with `app.scia.desktop`, nor any shortcut for a packaged build that is not installed (`release\win-unpacked\Scia.exe`), whose notifications show only through the installed Scia's own shortcut (#199).
+
+### The trial machine
+
+A virtual machine with Windows 11, on the owner's computer, in which a release is installed and driven (#515). It sees what the system draws, and its proof ticks a line of Windows of the gate, as [the roadmap](../product/roadmap.md)'s key says. A run there:
+
+1. Starts from the machine's clean snapshot, or says from what else.
+2. Installs a release's own installer, downloaded there, its SHA-256 the one GitHub gives: never a build of a branch, but to try that branch, which ticks nothing.
+3. Sends the machine's mouse and keys, not the page's protocol, and captures the screen for each thing the line asks for. The session that runs it, or a person, looks at each capture, and reads `logs/main.log`.
+4. Downloads from a local host, as above, but for a line that asks for a real site: there, a public page, and an album the owner picked (#266). No key and no account of a person's is typed there: a line that asks for one stays with the owner.
+5. Is written in [evidence.md](../product/evidence.md) with the beta, Windows' build and what was not seen. A line seen in part stays open.
