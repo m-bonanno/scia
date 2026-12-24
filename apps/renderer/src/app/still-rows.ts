@@ -10,6 +10,9 @@ interface StillRows {
 // What narrows the list, a step each, '' where nothing does: the filter, the kind, the search.
 export type View = readonly string[];
 
+// The views that hold the one shown, which is the last, and the scroll each was left at.
+export type Trail = readonly { readonly view: View; top: number }[];
+
 // Whether the second is the first, or the first narrowed further.
 const holds = (wider: View, view: View): boolean =>
   wider.every((step, at) => step === '' || step === view[at]);
@@ -23,6 +26,7 @@ export function useStillRows(
   selecting: boolean,
   // By identity: what the list shows, once it changes, leaves no row to hold still.
   view: View,
+  trailRef: RefObject<Trail>,
 ): StillRows {
   const line = useRef<HTMLDivElement>(null);
   const rows = useRef<HTMLDivElement>(null);
@@ -31,8 +35,6 @@ export function useStillRows(
   const taken = useRef(0);
   // The scroll at the height last told.
   const last = useRef(0);
-  // The views that hold the one shown, which is the last, and the scroll each was left at.
-  const trail = useRef<{ readonly view: View; top: number }[]>([]);
   const selectingNow = useRef(selecting);
 
   useLayoutEffect(() => {
@@ -71,18 +73,18 @@ export function useStillRows(
     const area = rows.current?.parentElement ?? null;
     if (area === null) return;
     // As last scrolled to: what is shown now may be shorter, and the browser has cut the scroll.
-    const left = trail.current.at(-1);
+    const left = trailRef.current.at(-1);
     if (left !== undefined) left.top = last.current - taken.current;
-    trail.current = trail.current.filter((each) => holds(each.view, view));
-    const back = trail.current.find((each) => holds(view, each.view));
-    if (back === undefined) trail.current.push({ view, top: 0 });
+    trailRef.current = trailRef.current.filter((each) => holds(each.view, view));
+    const back = trailRef.current.find((each) => holds(view, each.view));
+    if (back === undefined) trailRef.current = [...trailRef.current, { view, top: 0 }];
     scrollBy.current(-taken.current);
     area.scrollTop = back?.top ?? 0;
     last.current = area.scrollTop;
     // What the line grew by in the same moment is not taken from what was found: the observer,
     // told after this, would scroll the first match under the line.
     height.current = line.current?.getBoundingClientRect().height ?? height.current;
-  }, [view]);
+  }, [view, trailRef]);
 
   useLayoutEffect(() => {
     const watched = line.current;

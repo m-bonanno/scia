@@ -4065,6 +4065,44 @@ describe('a search and a kind over the list (#489)', () => {
     );
   });
 
+  describe('in a list scrolled down (#544)', () => {
+    const area = () => {
+      const found = screen.getByRole('treegrid', { name: 'Downloads' }).closest('.list-room');
+      if (found === null) throw new Error('The list scrolls in no area.');
+      return found;
+    };
+    const scrolledTo = (top: number) => {
+      area().scrollTop = top;
+      fireEvent.scroll(area());
+    };
+
+    it('shows a kind from its first row, and every kind again where the list was left', async () => {
+      render(<App />);
+      scrolledTo(500);
+
+      await userEvent.selectOptions(kindMenu(), 'Video');
+      expect(area().scrollTop).toBe(0);
+      await userEvent.selectOptions(kindMenu(), 'All kinds');
+
+      expect(area().scrollTop).toBe(500);
+    });
+
+    it('shows the new row, the first, once an add empties the search', async () => {
+      vi.spyOn(api, 'addDownloads').mockResolvedValue([]);
+      render(<App />);
+      scrolledTo(500);
+      await search('song');
+
+      const field = screen.getByRole('textbox', { name: 'Links to download' });
+      await userEvent.type(field, 'https://example.com/a.zip{Enter}');
+      await vi.waitFor(() => {
+        expect(screen.queryByRole('searchbox')).toBeNull();
+      });
+
+      expect(area().scrollTop).toBe(0);
+    });
+  });
+
   it('is cleared, the kind with it, by an add that lands, and kept by one refused', async () => {
     const add = vi
       .spyOn(api, 'addDownloads')

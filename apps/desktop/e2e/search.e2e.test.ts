@@ -243,7 +243,7 @@ describe('the real app, a download found by a search and a kind (#489)', () => {
 describe('the real app, its list shown from its first row (#544)', () => {
   const run = useRun();
 
-  it('opens a search and a filter at the top, and shows every row again where they were left', async () => {
+  it('opens a search, a kind and a filter at the top, and shows every row again where they were left', async () => {
     const { page } = await aLongList(run, [
       ...numbered('report', 1, 15, 'pdf'),
       ...numbered('holiday', 1, 15, 'mp4'),
@@ -281,6 +281,13 @@ describe('the real app, its list shown from its first row (#544)', () => {
 
     await page.keyboard.press('Escape');
     await foldedOf(page).waitFor();
+    await kindOf(page).selectOption({ label: 'Document' });
+    await rowsShown(page, 15);
+    await isAt(0, 'A kind');
+    await kindOf(page).selectOption({ label: 'All kinds' });
+    await rowsShown(page, 30);
+    await isAt(1000, 'Every kind again');
+
     await tabOf(page, 'Completed', 30).click();
     await isAt(0, 'Another filter');
     await tabOf(page, 'All', 30).click();

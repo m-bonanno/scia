@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useRef } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { useStillRows, type View } from './still-rows.ts';
+import { type Trail, useStillRows, type View } from './still-rows.ts';
 
 let resized: (height: number) => void = () => undefined;
 
@@ -34,7 +34,7 @@ function Page({
   readonly selecting?: boolean;
   readonly view?: View;
 }): ReactNode {
-  const { line, rows } = useStillRows(selecting, view);
+  const { line, rows } = useStillRows(selecting, view, useRef<Trail>([]));
   return (
     <>
       <div ref={line} data-testid="line">
@@ -244,6 +244,7 @@ describe('useStillRows', () => {
       expect(scroller().scrollTop).toBe(3040);
 
       rerender(<Page view={searched('a')} />);
+      expect(scroller().scrollTop, 'The search').toBe(0);
       rerender(<Page />);
 
       expect(scroller().scrollTop).toBe(3000);
