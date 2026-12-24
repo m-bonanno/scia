@@ -15,6 +15,8 @@ Anyone who downloads files: they paste a link and want to forget about it. The w
 | **[Laws of UX](https://lawsofux.com)** | Fitts, Hick (few choices), Doherty (< 400 ms to visible feedback) |
 | **WCAG 2.2 AA**                        | Contrast, visible focus, labels, status messages                  |
 
+[`DESIGN.md`](../../DESIGN.md) records this system for the design skill Impeccable ([how it is set up](../../.claude/skills/README.md)); where they differ, this file wins. A change to a token, a shared component or a measure it names changes it too.
+
 ### Hard visual rules
 
 - **Tokens, never raw colours.** Colours come from the CSS variables of `src/themes.css`, named for Tailwind in `src/styles.css` (`bg-surface`, `text-muted-foreground`, …). No hex in components, no `dark:` variant, no class that names a theme: a colour that changes is a token, defined by every theme in its dark and in its light variant. Lint refuses, in the page's code, a hex, a colour function, a class of Tailwind's own palette — for each utility of the version installed that takes one — and `dark:` or `not-dark:` (the root `eslint.config.js`).

@@ -125,7 +125,7 @@ Mechanics in [`docs/development/release-flow.md`](./docs/development/release-flo
 ```
 docs/
 ├── product/       # vision, roadmap, integrations, evidence, decisions
-├── design/        # screenshots and, later, the design system
+├── design/        # screenshots and the themes; the design system is recorded in DESIGN.md, at the root
 ├── adr/           # architecture decision records, numbered, never rewritten — superseded
 └── development/   # runbooks
 ```

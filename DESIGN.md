@@ -1,0 +1,250 @@
+---
+name: Scia
+description: A download manager with one window, one field and one list.
+colors:
+  background: '#111111'
+  surface: '#202020'
+  surface-hover: '#282828'
+  tonal: '#333333'
+  foreground: '#e3e3e3'
+  muted-foreground: '#9e9e9e'
+  accent: '#e3e3e3'
+  paused: '#808080'
+  accent-foreground: '#111111'
+  destructive: '#ff8585'
+  destructive-foreground: '#2b0707'
+  border: '#424242'
+  ring: '#e3e3e3'
+  overlay: 'rgb(0 0 0 / 60%)'
+  background-light: '#e3e3e3'
+  surface-light: '#f3f3f3'
+  surface-hover-light: '#ebebeb'
+  tonal-light: '#d3d3d3'
+  foreground-light: '#111111'
+  muted-foreground-light: '#424242'
+  accent-light: '#202020'
+  paused-light: '#424242'
+  accent-foreground-light: '#e3e3e3'
+  destructive-light: '#b42828'
+  destructive-foreground-light: '#ffffff'
+  border-light: '#bdbdbd'
+  ring-light: '#202020'
+  overlay-light: 'rgb(17 17 17 / 40%)'
+typography:
+  code:
+    fontFamily: 'ui-monospace, monospace'
+    fontSize: '1.5rem'
+    fontWeight: 500
+    letterSpacing: '0.1em'
+  title:
+    fontFamily: 'Geist Variable, ui-sans-serif, system-ui, sans-serif'
+    fontSize: '1rem'
+    fontWeight: 600
+  row-name:
+    fontFamily: 'Geist Variable, ui-sans-serif, system-ui, sans-serif'
+    fontSize: '0.9375rem'
+    fontWeight: 500
+    lineHeight: 1.375
+  body:
+    fontFamily: 'Geist Variable, ui-sans-serif, system-ui, sans-serif'
+    fontSize: '0.875rem'
+    fontWeight: 400
+  label:
+    fontFamily: 'Geist Variable, ui-sans-serif, system-ui, sans-serif'
+    fontSize: '0.875rem'
+    fontWeight: 500
+  label-strong:
+    fontFamily: 'Geist Variable, ui-sans-serif, system-ui, sans-serif'
+    fontSize: '0.875rem'
+    fontWeight: 600
+  small:
+    fontFamily: 'Geist Variable, ui-sans-serif, system-ui, sans-serif'
+    fontSize: '0.75rem'
+    fontWeight: 400
+rounded:
+  box: '4px'
+  md: '6px'
+  lg: '8px'
+  xl: '12px'
+  2xl: '16px'
+  full: '9999px'
+components:
+  button-primary:
+    backgroundColor: '{colors.accent}'
+    textColor: '{colors.accent-foreground}'
+    typography: '{typography.label-strong}'
+    rounded: '{rounded.lg}'
+    height: '32px'
+    padding: '0 12px'
+  button-text:
+    backgroundColor: '{colors.tonal}'
+    textColor: '{colors.foreground}'
+    typography: '{typography.label}'
+    rounded: '{rounded.lg}'
+    height: '32px'
+    padding: '0 12px'
+  button-text-hover:
+    backgroundColor: '{colors.border}'
+  button-destructive:
+    backgroundColor: '{colors.destructive}'
+    textColor: '{colors.destructive-foreground}'
+    rounded: '{rounded.lg}'
+    height: '32px'
+    padding: '0 12px'
+  button-icon:
+    textColor: '{colors.muted-foreground}'
+    rounded: '{rounded.lg}'
+    size: '32px'
+  button-icon-hover:
+    backgroundColor: '{colors.tonal}'
+    textColor: '{colors.foreground}'
+  add-field:
+    backgroundColor: '{colors.surface}'
+    textColor: '{colors.foreground}'
+    rounded: '{rounded.2xl}'
+    height: '48px'
+  row-card:
+    backgroundColor: '{colors.surface}'
+    textColor: '{colors.foreground}'
+    rounded: '{rounded.xl}'
+    padding: '12px 16px'
+  row-card-hover:
+    backgroundColor: '{colors.surface-hover}'
+  row-card-selected:
+    backgroundColor: '{colors.surface-hover}'
+  row-tile:
+    backgroundColor: '{colors.tonal}'
+    textColor: '{colors.muted-foreground}'
+    rounded: '{rounded.lg}'
+    size: '36px'
+  segment-bar:
+    backgroundColor: '{colors.tonal}'
+    rounded: '{rounded.full}'
+    height: '4px'
+  notice:
+    backgroundColor: '{colors.tonal}'
+    textColor: '{colors.foreground}'
+    rounded: '{rounded.xl}'
+---
+
+# Design System: Scia
+
+A record of the interface as it is, for the design skill Impeccable. The rules are in [`apps/renderer/CLAUDE.md`](apps/renderer/CLAUDE.md), which wins over this file, and the colours in [`apps/renderer/src/themes.css`](apps/renderer/src/themes.css). The colours above are the default theme's, Black Tie: the dark variant, then the light one under names ending in `-light`. A spec (`apps/desktop/src/theme-colours.test.ts`) holds them to the stylesheet.
+
+## Overview
+
+**Creative North Star: "Minimal is the product"**
+
+One screen, one field, one list. The window is often small and in a corner, so a row says its state in one line and one bar, and everything else keeps out of the way.
+
+**Key Characteristics:**
+
+- Two levels told apart by tone, with no shadow and no decorative line.
+- One accent, for progress and the primary action.
+- The segment bar: each connection drawn where it is in the file.
+
+## Colors
+
+The default theme is monochrome, by the owner's decision: the red of a failure is its only colour. There are nine themes, each a whole set of the same fourteen tokens in a dark and a light variant. The person chooses the theme and the system the variant. Where each colour comes from, and its contrast: [`docs/design/themes.md`](docs/design/themes.md).
+
+### Primary
+
+- **Accent** (`accent`, text on it `accent-foreground`): progress, the primary action, a ticked box, selected text.
+
+### Neutral
+
+- **Background** (`background`): the page.
+- **Surface** (`surface`; a card selected or under the pointer, `surface-hover`): a row's card, the add field, the Settings dialog.
+- **Tonal** (`tonal`): a bar's track, a row's tile, a text button, the filter in use, a notice.
+- **Text** (`foreground`, `muted-foreground`): the name, and what is said of it.
+- **Border** (`border`): a field's boundary, and a text button under the pointer.
+- **Ring** (`ring`): the focus outline.
+- **Overlay** (`overlay`): the veil behind a dialog.
+
+### States
+
+- **Destructive** (`destructive`, text on it `destructive-foreground`): a failure, and a question whose answer throws bytes away.
+- **Paused** (`paused`): a paused bar.
+- A ready or a queued bar is `muted-foreground`.
+
+**The Token Rule.** A component names a token, never a raw colour, a theme or a `dark:` variant. Lint refuses the rest.
+
+## Typography
+
+**Font:** Geist Variable, shipped with the app, over the system's sans. The system's monospace is used once.
+
+### Hierarchy
+
+- **Title** (600, 16px): the heading of Settings.
+- **Row name** (500, 15px, line height 1.375): the name of a download, and the text of the add field at weight 400.
+- **Body** (400, 14px): a row's line, hints, notices.
+- **Label** (500, 14px; 600 on the primary action and on a question): buttons, filters, the names of settings.
+- **Small** (400, 12px): the version, the lines of the account's panel.
+- **Code** (monospace, 500, 24px, tracking 0.1em): the code that connects a service.
+
+**The Tabular Rule.** Numbers are `tabular-nums` and go through `apps/renderer/src/lib/format.ts`.
+
+## Layout
+
+- The window opens at 1040 by 720 and is never smaller than 640 by 420. There are no breakpoints: a line of controls wraps.
+- One column, at most 768px wide and centred, with 24px at its sides. The field and the filters stay; the list scrolls under them.
+- The account's panel stands beside the list, which narrows.
+- Spacing is Tailwind's 4px scale: 8px between cards, 12px between a tile, its text and the bar, 16px between the field and the filters.
+
+## Elevation & Depth
+
+No shadows. Depth is tone: `background`, `surface` on it, `tonal` on both. Settings lies over an `overlay` veil; a notice and the update's question are `tonal`.
+
+## Shapes
+
+The bigger the thing, the rounder: 4px for a check box, 6px for the update's button, 8px for buttons and tiles, 12px for cards, notices and the field's own button, 16px for the field and Settings. Bars and switches are fully round. The icons are lucide's.
+
+## Components
+
+### Buttons
+
+- **Primary**: the accent. The field's "Download" is its larger form, 36px tall with 12px corners.
+- **Text**: `tonal`, the next tone under the pointer (`border`).
+- **Quiet**: a text button without its ground, for the way back.
+- **Icon**: 32px, no ground until the pointer is on it, always with a label.
+- **Asking**: an icon or a text button that turns, in place, into the word of what it is about to do. It is `destructive` when bytes would be lost.
+- Every one has the focus outline (2px, 2px off, `ring`). A button that does nothing for now is at 40% opacity.
+
+### The add field
+
+48px tall, a link icon, the text, the primary action inside it. Its boundary turns to the accent while it is in use. A refusal is said under it in `destructive`.
+
+### Filters
+
+Three text buttons with their counts, the one in use on `tonal`. While rows are selected the selection's bar takes their place. At the end of the line, whatever is selected, stand a menu of kinds, on `tonal` once a kind is chosen, and the search: an icon that opens into a field 32px tall with 8px corners, on `background`, with the focus outline.
+
+### A row
+
+A card with a 36px tile of the file's kind, the name, one line of state, its actions as icon buttons, and the segment bar under them until it is completed. The tile is the row's check box. A link of several files is one card that opens onto a row for each.
+
+### The segment bar (signature)
+
+4px tall on a `tonal` track. Each connection fills its own stretch, in the colour of the download's state. When the size is unknown, one stretch moves along the track.
+
+### Notices
+
+At the bottom of the window, at most 448px wide, with a `destructive` icon and a "Dismiss" button. They stack, the newest last.
+
+### Motion
+
+A row arrives in 180ms (ease-out, 4px up), a stretch grows in 300ms (linear), and colours change under the pointer. `prefers-reduced-motion` turns all of it off.
+
+## Do's and Don'ts
+
+### Do:
+
+- **Do** use the shared styles of `apps/renderer/src/components/` before writing a new one.
+- **Do** add a new token, or a new pairing of two, to the contrast spec: 4.5:1 for text, 3:1 for a bar, an icon or the focus outline.
+- **Do** keep the segment bar.
+
+### Don't:
+
+- **Don't** add a shadow, a gradient, a decorative line or a second accent.
+- **Don't** replace a focus outline with a shadow, or remove it.
+- **Don't** add motion that says nothing.
+- **Don't** use an icon that is not lucide's, or an emoji.
