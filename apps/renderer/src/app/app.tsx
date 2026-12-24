@@ -73,7 +73,7 @@ import {
   updateNotInstalledNotice,
 } from '@/lib/messages.ts';
 import { tellMainTheTheme, wearTheme } from '@/lib/theme.ts';
-import { useStillRows } from './still-rows.ts';
+import { type Trail, useStillRows, type View } from './still-rows.ts';
 import { TitleBar } from './title-bar.tsx';
 
 const PANEL_ID = 'account-magnets';
@@ -120,6 +120,7 @@ export function App(): ReactNode {
   // What narrows the list besides the filter (#489): in memory only.
   const [searchText, setSearchText] = useState('');
   const [kind, setKind] = useState<FileKind | null>(null);
+  const trail = useRef<Trail>([]);
   const searchField = useRef<SearchFieldHandle>(null);
   const kindMenu = useRef<KindMenuHandle>(null);
   const { notices, tell, dismiss } = useNotices();
@@ -285,6 +286,8 @@ export function App(): ReactNode {
         setFilter((current) => (current === Filter.Completed ? Filter.All : current));
         setSearchText('');
         setKind(null);
+        // Nor would it be seen in a list shown again where it was left: it is the first row (#544).
+        trail.current = trail.current.slice(-1);
       }
       if (refused.length === 0) return { taken: true };
       return { taken: false, refusal, left: refused.length < all ? refused.join(' ') : null };
@@ -628,7 +631,12 @@ export function App(): ReactNode {
     [live.downloads, live.magnets, live.bundles],
   );
   const selecting = selection.selected.size > 0;
-  const { line: lineAbove, rows: listRoom } = useStillRows(selecting, narrowing);
+  const words = narrowing.words.join(' ');
+  const view = useMemo(
+    (): View => [filter === Filter.All ? '' : filter, kind ?? '', words],
+    [filter, kind, words],
+  );
+  const { line: lineAbove, rows: listRoom } = useStillRows(selecting, view, trail);
   const selectionBar = useRef<SelectionBarHandle>(null);
   const askRemove = useCallback(() => {
     selectionBar.current?.askRemove();

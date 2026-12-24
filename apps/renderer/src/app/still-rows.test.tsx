@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useRef } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { useStillRows } from './still-rows.ts';
+import { type Trail, useStillRows, type View } from './still-rows.ts';
 
 let resized: (height: number) => void = () => undefined;
 
@@ -24,14 +24,17 @@ class Watching implements ResizeObserver {
   }
 }
 
+const EVERY_ROW: View = ['', '', ''];
+const searched = (words: string, filter = ''): View => [filter, '', words];
+
 function Page({
-  selecting,
-  narrowing = '',
+  selecting = false,
+  view = EVERY_ROW,
 }: {
-  readonly selecting: boolean;
-  readonly narrowing?: string;
+  readonly selecting?: boolean;
+  readonly view?: View;
 }): ReactNode {
-  const { line, rows } = useStillRows(selecting, narrowing);
+  const { line, rows } = useStillRows(selecting, view, useRef<Trail>([]));
   return (
     <>
       <div ref={line} data-testid="line">
@@ -164,29 +167,88 @@ describe('useStillRows', () => {
   });
 
   it('gives the room back once the search narrows the list, so that its first match is whole', () => {
-    const { rerender } = render(<Page selecting={false} narrowing="" />);
+    const { rerender } = render(<Page />);
     resized(32);
     screen.getByRole('textbox', { name: 'Search' }).focus();
     resized(72);
 
-    rerender(<Page selecting={false} narrowing="a" />);
+    rerender(<Page view={searched('a')} />);
 
     expect(scroller().scrollTop).toBe(0);
     expect(rows().style.minHeight).toBe('');
   });
 
   it('shows the first match whole when the search opens and narrows before the observer is told', () => {
-    const { rerender } = render(<Page selecting={false} narrowing="" />);
+    const { rerender } = render(<Page />);
     drawn(32);
     resized(32);
     screen.getByRole('textbox', { name: 'Search' }).focus();
     drawn(72);
 
-    rerender(<Page selecting={false} narrowing="a" />);
+    rerender(<Page view={searched('a')} />);
     resized(72);
 
     expect(scroller().scrollTop).toBe(0);
     expect(rows().style.minHeight).toBe('');
+  });
+
+  describe('as what the list shows changes (#544)', () => {
+    const inProgress: View = ['in-progress', '', ''];
+    const completed: View = ['completed', '', ''];
+
+    it('shows it from its first row, each time', () => {
+      const { rerender } = render(<Page />);
+
+      for (const view of [searched('a'), searched('ab'), ['', 'video', ''], inProgress]) {
+        scrolledTo(3000);
+        rerender(<Page view={view} />);
+        expect(scroller().scrollTop, view.join()).toBe(0);
+      }
+    });
+
+    it('shows every row again where they were left', () => {
+      const { rerender } = render(<Page />);
+      scrolledTo(3000);
+
+      rerender(<Page view={searched('a')} />);
+      scrolledTo(200);
+      rerender(<Page view={searched('a', 'in-progress')} />);
+      rerender(<Page view={inProgress} />);
+      expect(scroller().scrollTop, 'A filter not left scrolled').toBe(0);
+      rerender(<Page />);
+
+      expect(scroller().scrollTop).toBe(3000);
+    });
+
+    it('shows a filter where it was left once its search is cleared, and not from another filter', () => {
+      const { rerender } = render(<Page view={inProgress} />);
+      scrolledTo(900);
+
+      rerender(<Page view={searched('a', 'in-progress')} />);
+      rerender(<Page view={inProgress} />);
+      expect(scroller().scrollTop, 'Its search cleared').toBe(900);
+
+      rerender(<Page view={completed} />);
+      rerender(<Page view={inProgress} />);
+      expect(scroller().scrollTop, 'Back from another filter').toBe(0);
+    });
+
+    it('counts where the rows were without what the open search took', () => {
+      const { rerender } = render(<Page />);
+      drawn(32);
+      resized(32);
+      scrolledTo(3000);
+      screen.getByRole('textbox', { name: 'Search' }).focus();
+      drawn(72);
+      resized(72);
+      expect(scroller().scrollTop).toBe(3040);
+
+      rerender(<Page view={searched('a')} />);
+      expect(scroller().scrollTop, 'The search').toBe(0);
+      rerender(<Page />);
+
+      expect(scroller().scrollTop).toBe(3000);
+    });
   });
 
   it('covers no row when the line grows at rest', () => {
