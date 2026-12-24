@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
-import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import {
@@ -59,6 +59,7 @@ import type { LinkResolver } from './link-resolver.ts';
 import { describeFailure, type Logger } from './logger.ts';
 import type { MagnetFile, MagnetService } from './magnet-service.ts';
 import { MagnetWatch, nameOfMagnet } from './magnet-watch.ts';
+import { makeFolder } from './make-folder.ts';
 import {
   type ChosenMedia,
   chooseMedia,
@@ -1268,7 +1269,7 @@ export class DownloadManager {
     const folder = resolve(directory);
     const probe = join(folder, `.scia-${randomUUID()}${PART_SUFFIX}`);
     try {
-      await mkdir(folder, { recursive: true });
+      await makeFolder(folder);
       await writeFile(probe, '', { flag: 'wx' });
       await rm(probe);
     } catch {
@@ -1919,7 +1920,7 @@ export class DownloadManager {
       // So are the picture and the sound of a pair that a new reading made something else: a
       // page's video only, the one kind of download that is ever a pair.
       if (kind !== 'pair' && record.named && record.fromPage) await this.#removePair(record);
-      await mkdir(record.directory, { recursive: true }).catch((error: unknown) => {
+      await makeFolder(record.directory).catch((error: unknown) => {
         throw new DiskError('The folder could not be made.', { cause: error });
       });
       if (kind === 'hls' || remote === null) {
