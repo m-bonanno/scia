@@ -1,8 +1,8 @@
 # Themes
 
-Scia wears one of nine themes, chosen in Settings; Black Tie is the default. Each is one of the "Minimal" palettes of color-hex.com — [palette 5244](https://www.color-hex.com/color-palette/5244) and the eight it lists as related (#52). Which variant a theme shows, light or dark, is the system's choice.
+Scia wears one of ten themes, chosen in Settings; Corallo, the owner's own, is the default (#550), and a profile that already had a theme keeps it. The other nine are "Minimal" palettes of color-hex.com — [palette 5244](https://www.color-hex.com/color-palette/5244) and the eight it lists as related (#52). Which variant a theme shows, light or dark, is the system's choice.
 
-A palette is five flat colours; a theme is the fourteen tokens of `apps/renderer/src/themes.css`, in two variants. This page says, token by token, what each theme took from its palette and what it had to make: **bold** is a colour of the palette as the page has it, the rest are tones of the palette's own hues (the same hue, lighter or darker, less saturated for the grounds).
+A palette is five flat colours; a theme is the sixteen tokens of `apps/renderer/src/themes.css`, in two variants. This page says, token by token, what each theme took from its palette and what it had to make: **bold** is a colour of the palette as the page has it, the rest are tones of the palette's own hues (the same hue, lighter or darker, less saturated for the grounds).
 
 Three things no palette gives, in any theme:
 
@@ -10,21 +10,52 @@ Three things no palette gives, in any theme:
 - **The red of a failure** (`destructive`). Only Space has a red: too dark to be seen on a dark ground, and on a light one too close to the near-black of the text to say that something failed.
 - **Every pair at WCAG 2.2 AA.** The numbers below are computed, and a spec holds them (`apps/desktop/src/theme-colours.test.ts`): 4.5:1 for text on every ground it is written on, 3:1 for a bar on its track, an icon, the scrollbar's thumb, the window's own buttons and the focus outline on every ground it is drawn on.
 
-Two tokens are not held as the others are, and say so here so that the next theme does not have to guess. `border` is two things. It is the ground of a text button under the pointer, where the spec holds the text on it at 4.5:1 (5.92:1 at the lowest, Brick light). And it is the boundary of the two fields, held to no ratio as a line: between 1.39:1 and 2.33:1 against the page, 1.55:1 to 1.99:1 on the dialog's surface. So a field is never known by its line: WCAG 1.4.11 asks 3:1 of what identifies a control, and something inside the field, held at the contrast of text, carries it (the owner, #66). The add bar's field is known by its icon and its placeholder, both `muted-foreground` and held — not by its fill, which is not held: its `surface` on the page is 1.08:1 to 1.25:1. The key's field of a service has no icon and no fill: its placeholder, "Paste your API key", in `muted-foreground` on the dialog's `surface`, held at 4.5:1 by the spec, draws it at rest. A field that comes after, with nothing else, has the same. `overlay` is the one token held to no contrast: the veil a dialog draws over the page, the darkest colour of the theme at 40 % on light — the palette's own where it has one — and black at 60 % on dark.
+Two tokens are not held as the others are, and say so here so that the next theme does not have to guess. `border` is two things. It is the ground of a text button under the pointer, where the spec holds the text on it at 4.5:1 (5.92:1 at the lowest, Brick light). And it is the boundary of the two fields, held to no ratio as a line: between 1.39:1 and 2.33:1 against the page, 1.55:1 to 1.99:1 on the dialog's surface. So a field is never known by its line: WCAG 1.4.11 asks 3:1 of what identifies a control, and something inside the field, held at the contrast of text, carries it (the owner, #66). The add bar's field is known by its icon and its placeholder, both `muted-foreground` and held — not by its fill, which is not held: its `surface` on the page is 1.07:1 to 1.25:1. The key's field of a service has no icon and no fill: its placeholder, "Paste your API key", in `muted-foreground` on the dialog's `surface`, held at 4.5:1 by the spec, draws it at rest. A field that comes after, with nothing else, has the same. `overlay` is the one token held to no contrast: the veil a dialog draws over the page, the darkest colour of the theme at 40 % on light — the palette's own where it has one — and black at 60 % on dark.
 
-The interface is being built with ViraUI (#548), whose components draw with variables of their own. `apps/renderer/src/vira-theme.css` gives them the tokens of this page, once, so a theme is still these fourteen and nothing more: the grounds are `surface`, `surface-hover` and `tonal`, a primary button is `accent`, a placeholder `muted-foreground`, the focus outline `ring`. One is made, `--global-contrast`, the ink of a button at rest and of a menu's highlighted item: `foreground` at 11 %. ViraUI paints it at an alpha of its own for a button at rest in light (10 %) and for a highlighted item (12 %); the 11 % is what a button at rest in dark and one under the pointer are drawn from. So it is `foreground` and not `border`, which thinned to 10 % is 1.04:1 on the page in light. With it a button at rest is 1.20:1 to 1.35:1 on the page, and a highlighted item 1.24:1 to 1.43:1 in its menu. Their text, `foreground`, is 7.29:1 at the lowest, which no spec holds yet: each control's own pairs come with the control. ViraUI's `destructive` button writes the red on the same red at 12 %, under 4.5:1 on the page in seven light themes: the step that uses one gives it another pair, as `destructive-foreground` on `destructive`, and adds it to the spec.
+The interface is being built with ViraUI (#548), whose components draw with variables of their own. `apps/renderer/src/vira-theme.css` gives them the tokens of this page, once, so a theme's colours are still these sixteen and nothing more: the grounds are `surface`, `surface-hover` and `tonal`, a switch and a check box are `accent` (a primary button takes `primary`, from the step that brings the first), a placeholder `muted-foreground`, the focus outline `ring`. One is made, `--global-contrast`, the ink of a button at rest and of a menu's highlighted item: `foreground` at 11 %. ViraUI paints it at an alpha of its own for a button at rest in light (10 %) and for a highlighted item (12 %); the 11 % is what a button at rest in dark and one under the pointer are drawn from. So it is `foreground` and not `border`, which thinned to 10 % is 1.04:1 on the page in light. With it a button at rest is 1.18:1 to 1.38:1 on the page, and a highlighted item 1.23:1 to 1.41:1 in its menu. Their text, `foreground`, is 7.29:1 at the lowest, which no spec holds yet: each control's own pairs come with the control. ViraUI's `destructive` button writes the red on the same red at 12 %, under 4.5:1 on the page in seven light themes: the step that uses one gives it another pair, as `destructive-foreground` on `destructive`, and adds it to the spec.
 
 Selected text is not a token: it is `accent-foreground` on `accent`, in every theme, and the same spec holds that.
 
-A paused bar has a tone of its own, `paused` (the owner, #58). In 15 of the 18 variants it is the hue of the secondary text, darkened until it is darker than the accent and still 3:1 or more on its track: about 3.2:1 on the dark tracks, and 1.8:1 under the accent on the light ones. Black Tie light, Earth dark and Wood Floor dark keep the paused bar they had, the secondary text's own tone, lighter than the accent: there, a tone darker than the accent could differ from it by 1.29:1, 1.16:1 and 1.34:1 at most, less than the lighter one does (1.62:1, 1.60:1 and 1.46:1). The row's "Paused" says the rest. The spec holds the tone at 3:1 on the track, and its order against the accent in each variant, the three exceptions written as a list. A ready or a queued bar stays `muted-foreground`.
+A paused bar has a tone of its own, `paused` (the owner, #58). In 17 of the 20 variants it is the hue of the secondary text, darkened until it is darker than the accent and still 3:1 or more on its track: about 3.2:1 on the dark tracks, and 1.8:1 under the accent on the light ones, 1.5:1 in Corallo. Black Tie light, Earth dark and Wood Floor dark keep the paused bar they had, the secondary text's own tone, lighter than the accent: there, a tone darker than the accent could differ from it by 1.29:1, 1.16:1 and 1.34:1 at most, less than the lighter one does (1.62:1, 1.60:1 and 1.46:1). The row's "Paused" says the rest. The spec holds the tone at 3:1 on the track, and its order against the accent in each variant, the three exceptions written as a list. A ready or a queued bar stays `muted-foreground`.
 
-Captures of every theme, from the real app: [`themes/`](./themes/); the default one is the captures of [`README.md`](./README.md).
+Captures of the themes, from the real app: [`themes/`](./themes/); Corallo and Black Tie are in the captures of [`README.md`](./README.md).
+
+## Corallo
+
+The owner's own, brought from another of their products (#550): coral, `#ff7f50`, on near-black or on light grey. It is the only theme that also sets letters and corners, in `apps/renderer/src/vira-corallo.css`: Oxanium, then Geist for the alphabets Oxanium lacks, and round corners larger than ViraUI's own, which the controls take as they are converted (#548).
+
+Coral is a light colour: on the light variant it is 1.89:1 on a bar's track and 2.41:1 on a card, too little for a bar or an icon. So there it is only the ground of the main button, with dark words on it (7.56:1), and the accent is a darker coral. That ground is a token of its own, `primary`, with its words, `primary-foreground`; in the other nine themes the two are the accent and its foreground. The button's ground is held to no contrast: its words say what it is.
+
+The accent is never the colour of words: on the page in light it is 4.23:1. Because it is an orange, the failure colour is moved toward crimson, as in Brick. On dark the two are equally light (1.01:1): a failed bar and a running one differ by hue, and the row says the failure in words.
+
+| Token                    | Dark              | Light             |
+| ------------------------ | ----------------- | ----------------- |
+| `background`             | `#070707`         | `#f3f3f3`         |
+| `surface`                | `#161616`         | `#fbfbfb`         |
+| `surface-hover`          | `#1f1f1f`         | `#efefef`         |
+| `tonal`                  | `#2a2a2a`         | `#e0e0e0`         |
+| `foreground`             | `#fff9f5`         | `#473729`         |
+| `muted-foreground`       | `#9c9c9c`         | `#5c5c5c`         |
+| `accent`                 | `#ff7f50`         | `#c94a14`         |
+| `paused`                 | `#767676`         | `#585858`         |
+| `accent-foreground`      | `#111111`         | `#ffffff`         |
+| `primary`                | `#ff7f50`         | `#ff7f50`         |
+| `primary-foreground`     | `#111111`         | `#111111`         |
+| `destructive`            | `#ff7a9c`         | `#a3123f`         |
+| `destructive-foreground` | `#2b0712`         | `#ffffff`         |
+| `border`                 | `#3d3d3d`         | `#c4c4c4`         |
+| `ring`                   | `#ff7f50`         | `#c94a14`         |
+| `overlay`                | `#000000` at 60 % | `#111111` at 40 % |
+
+Lowest contrast — text: 5.23:1 dark, 4.69:1 light (white on the accent); marks: 3.16:1 dark (the paused bar on its track), 3.56:1 light (the accent on `tonal`).
+
+The tables below leave out `primary` and `primary-foreground`, which are the accent and its foreground.
 
 ## Black Tie
 
 [Palette 5244](https://www.color-hex.com/color-palette/5244): `#202020` `#e3e3e3` `#424242` `#111111`.
 
-Monochrome, by the owner’s decision: the accent is the palette’s own light grey on dark and its dark grey on light, and the only colour left is the red of a failure. `#424242` is 1.88:1 on `#111111`, so it cannot be the secondary text of the dark variant: it is the field’s boundary there, and the secondary text of the light one. A paused bar is told from a running one by tone alone: 3.08:1 between them on dark, 1.62:1 on light.
+Monochrome, by the owner’s decision, and the default until Corallo: the accent is the palette’s own light grey on dark and its dark grey on light, and the only colour left is the red of a failure. `#424242` is 1.88:1 on `#111111`, so it cannot be the secondary text of the dark variant: it is the field’s boundary there, and the secondary text of the light one. A paused bar is told from a running one by tone alone: 3.08:1 between them on dark, 1.62:1 on light.
 
 | Token                    | Dark              | Light                 |
 | ------------------------ | ----------------- | --------------------- |

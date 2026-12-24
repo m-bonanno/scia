@@ -19,7 +19,7 @@ export const DESKTOP_DIR = join(import.meta.dirname, '..', '..');
 // The drawing every icon of the app is drawn from: the mark of `@scia/contracts/mark`, which the
 // page's logo draws too (#88), on its tile, written by the script before it draws.
 export const ICON_SOURCE = 'assets/icon.svg';
-// The owner's choice (#81): the default theme's dark variant, the colours the window wears.
+// The owner's choice (#81): Black Tie's dark variant, whatever the default theme (#550).
 export const ICON_COLOURS = WINDOW_COLOURS['black-tie'].dark;
 export const ICON_LOCK = 'scripts/icons/icons.lock.json';
 

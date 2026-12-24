@@ -74,9 +74,8 @@ describe('the committed icons', () => {
     expect(read(ICON_SOURCE).toString('utf8')).toBe(iconSvg(MARK, ICON_COLOURS));
   });
 
-  // The owner's choice (#81): the mark in the default theme's dark variant, the colours the
-  // window wears. A change of Black Tie fails here until the icon is drawn again.
-  it('wear the default theme’s dark variant: its foreground on its background', () => {
+  // The owner's choice (#81, #550). A change of Black Tie fails here until the icon is drawn again.
+  it('wear Black Tie’s dark variant: its foreground on its background', () => {
     const svg = read(ICON_SOURCE).toString('utf8');
     const { background, foreground } = WINDOW_COLOURS['black-tie'].dark;
 

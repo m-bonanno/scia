@@ -50,7 +50,7 @@
 
 - 🖥️ **The system tray**: close the window, and the downloads go on. Where the desktop draws no tray, as GNOME as installed, closing the window quits Scia, and the downloads go on at its next start.
 - 🔔 **Notifications** when a download completes or fails while you are in another window.
-- 🎨 **Nine colour themes**, each light and dark, following the system.
+- 🎨 **Ten colour themes**, each light and dark, following the system.
 - 🛡️ **Downloads marked as from the network**, and a second press to run a program (Windows).
 - 🔄 **Updates itself** from this repository's releases, without stopping a download.
 
