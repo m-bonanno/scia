@@ -121,7 +121,7 @@ export function DownloadRow({ place, download, actions }: DownloadRowProps): Rea
   const wraps = statusLineWraps(download);
   // A file of a group, inside the group's card: the card's ground is the group's.
   const nested = place.level === 2;
-  const arrival = useArrival();
+  const arrival = useArrival(place);
   const selected = place.selected === 'all';
   // Read as the main action leaves, before it is taken out of the page: its row, which stays,
   // takes a focus it held once the change is drawn, if the focus went nowhere since.

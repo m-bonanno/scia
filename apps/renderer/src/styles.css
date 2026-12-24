@@ -66,6 +66,8 @@
    rows' own margins: they stay under the field above, `max-w-3xl px-6` (#537). */
 @utility list-room {
   scrollbar-gutter: stable both-edges;
+  /* A row's height clear of the notices, whatever the window: the page scrolls for the rest. */
+  min-height: calc(6rem + var(--notices-height, 0px));
 }
 @utility list-rows {
   max-width: calc(48rem - 2 * var(--scrollbar));

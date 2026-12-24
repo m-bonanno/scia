@@ -710,8 +710,9 @@ export function App(): ReactNode {
       />
       <div className="relative flex min-h-0 flex-1">
         {/* With the page enlarged the list keeps a row's height, and what is above it scrolls away
-            (#537): at the smallest window no other size reaches it. */}
-        <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
+            (#537): at the smallest window no other size reaches it. `useStillRows` alone keeps the
+            rows where they are, so the browser's own anchoring is off. */}
+        <main className="flex min-h-0 min-w-0 flex-1 scroll-pb-(--notices-height) flex-col overflow-y-auto [overflow-anchor:none]">
           {/* Inside Settings while it is open: a modal dialog leaves the rest of the page out of
               reach of a screen reader, this region with it (#336). */}
           {settingsOpen && settingsLayer !== null
@@ -819,7 +820,7 @@ export function App(): ReactNode {
           </div>
           <div
             ref={scroller}
-            className="list-room room-under-notices min-h-24 flex-1 overflow-y-auto"
+            className="list-room room-under-notices flex-1 overflow-y-auto"
             // A press on the empty area around the list selects none; one on its scroll bar, which
             // lies outside the area's client width, scrolls only. The list says itself what a
             // press inside it does.

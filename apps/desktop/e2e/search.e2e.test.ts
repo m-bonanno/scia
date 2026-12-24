@@ -276,12 +276,15 @@ describe('the real app, its list under the field above (#537)', () => {
     const { left, right, room } = await measured();
     expect([left, right]).toEqual([0, 0]);
     expect(room).toBeGreaterThanOrEqual(90);
-    const main = page.getByRole('main');
-    expect(
-      await main.evaluate((area) => area.scrollWidth - area.clientWidth),
-      'Nothing wider than the window',
-    ).toBe(0);
+    const over = () =>
+      page.getByRole('main').evaluate((area) => area.scrollWidth - area.clientWidth);
+    expect(await over(), 'Nothing wider than the window').toBe(0);
     await rowsOf(page).first().focus();
+    await page.keyboard.press('Control+a');
+    await page.getByRole('toolbar', { name: 'Selected downloads' }).waitFor();
+    expect(await over(), 'Nor with rows selected').toBe(0);
+    await page.keyboard.press('Escape');
+    await page.getByRole('toolbar', { name: 'Selected downloads' }).waitFor({ state: 'detached' });
     await page.keyboard.press('End');
     const last = await rowsOf(page).last().boundingBox();
     if (last === null) throw new Error('Not drawn');

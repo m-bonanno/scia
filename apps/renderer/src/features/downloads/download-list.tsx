@@ -16,7 +16,6 @@ import { Logo } from '@/app/logo.tsx';
 import { TEXT_BUTTON } from '@/components/button-styles.ts';
 import { InGrid } from '@/components/in-grid.ts';
 import { cn } from '@/lib/cn.ts';
-import { ShownAgain } from './arrival.ts';
 import { type BundleActions, BundleRow } from './bundle-row.tsx';
 import { copyNames, namesByRow, namesOf } from './copied-names.ts';
 import { DownloadRow, type RowActions } from './download-row.tsx';
@@ -143,16 +142,6 @@ export function DownloadList({
   onCopied,
   scroller,
 }: DownloadListProps): ReactNode {
-  // The rows drawn with a change of what is shown were in the list before it; the next ones to come
-  // are new. Set as it draws, before any row does.
-  const showing = `${filter} ${narrowed.kind ?? ''} ${narrowed.text}`;
-  const [shown, setShown] = useState({ showing, entries, magnets, bundles, again: false });
-  if (shown.showing !== showing) setShown({ showing, entries, magnets, bundles, again: true });
-  else if (
-    shown.again &&
-    (shown.entries !== entries || shown.magnets !== magnets || shown.bundles !== bundles)
-  )
-    setShown({ ...shown, again: false });
   // The row Tab lands on: the one last focused, and whether the focus is on one of its controls,
   // from which Shift+Tab must leave the list rather than land on the row itself.
   const [stop, setStop] = useState<string | null>(null);
@@ -165,6 +154,16 @@ export function DownloadList({
   const shownMagnets = waiting ? [...magnets].reverse() : [];
   const drawn = shownRows({ bundles, magnets, entries, expanded, filter });
   const rowsByKey = new Map(drawn.map((row) => [row.key, row]));
+  // The rows never drawn before play their arrival. A link pasted under another filter or a search is
+  // one of them too: the row is first drawn as both are cleared.
+  const showing = `${filter} ${narrowed.kind ?? ''} ${narrowed.text}`;
+  const [seen, setSeen] = useState(() => {
+    const keys = new Set(rowsByKey.keys());
+    return { showing, known: keys, arrived: keys };
+  });
+  const arriving = drawn.filter((row) => !seen.known.has(row.key)).map((row) => row.key);
+  if (arriving.length > 0 || showing !== seen.showing)
+    setSeen({ showing, known: new Set([...seen.known, ...arriving]), arrived: new Set(arriving) });
   const grid = useRef<HTMLDivElement>(null);
   // The row the focus was in as it left, read before it is taken out of the page.
   const leaving = useRef<string | null>(null);
@@ -243,6 +242,7 @@ export function DownloadList({
       tabStop: rowKey === drawnStop && !(stopShown && inControl),
       selected: row === undefined ? 'none' : stateOf(row, selection.selected),
       anySelected: selection.selected.size > 0,
+      arrives: seen.arrived.has(rowKey),
       rowRef,
     };
   };
@@ -371,76 +371,74 @@ export function DownloadList({
     if (extending && from !== undefined && reached !== undefined) selection.extend(from, reached);
   };
   return (
-    <ShownAgain value={shown.again}>
-      <InGrid value={true}>
-        <div
-          ref={grid}
-          role="treegrid"
-          aria-label="Downloads"
-          aria-multiselectable="true"
-          className="flex flex-col gap-2 select-none"
-          onPointerDown={onPointerDown}
-          onFocus={onFocus}
-          onBlur={onBlur}
-          onKeyDown={onKeyDown}
-          onCopy={(event) => {
-            copyNames(
-              event,
-              namesOf(drawn, selection.selected, namesByRow({ entries, magnets, bundles })),
-              onCopied,
-            );
-          }}
-        >
-          {shownBundles.map((bundle, index) => (
-            <BundleRow
-              key={bundle.id}
-              place={placed(rowKeyOf('bundle', bundle.id), 1, index + 1, of)}
-              bundle={bundle}
-              actions={bundleActions}
+    <InGrid value={true}>
+      <div
+        ref={grid}
+        role="treegrid"
+        aria-label="Downloads"
+        aria-multiselectable="true"
+        className="flex flex-col gap-2 select-none"
+        onPointerDown={onPointerDown}
+        onFocus={onFocus}
+        onBlur={onBlur}
+        onKeyDown={onKeyDown}
+        onCopy={(event) => {
+          copyNames(
+            event,
+            namesOf(drawn, selection.selected, namesByRow({ entries, magnets, bundles })),
+            onCopied,
+          );
+        }}
+      >
+        {shownBundles.map((bundle, index) => (
+          <BundleRow
+            key={bundle.id}
+            place={placed(rowKeyOf('bundle', bundle.id), 1, index + 1, of)}
+            bundle={bundle}
+            actions={bundleActions}
+          />
+        ))}
+        {shownMagnets.map((magnet, index) => (
+          <MagnetRow
+            key={magnet.id}
+            place={placed(rowKeyOf('magnet', magnet.id), 1, magnetsFrom + index + 1, of)}
+            magnet={magnet}
+            actions={magnetActions}
+          />
+        ))}
+        {entries.map((entry, index) =>
+          entry.kind === 'download' ? (
+            <DownloadRow
+              key={entry.download.id}
+              place={placed(
+                rowKeyOf('download', entry.download.id),
+                1,
+                entriesFrom + index + 1,
+                of,
+              )}
+              download={entry.download}
+              actions={actions}
             />
-          ))}
-          {shownMagnets.map((magnet, index) => (
-            <MagnetRow
-              key={magnet.id}
-              place={placed(rowKeyOf('magnet', magnet.id), 1, magnetsFrom + index + 1, of)}
-              magnet={magnet}
-              actions={magnetActions}
+          ) : (
+            <GroupRow
+              key={entry.group.id}
+              place={placed(rowKeyOf('group', entry.group.id), 1, entriesFrom + index + 1, of)}
+              placeOfFile={(file, position) =>
+                placed(rowKeyOf('download', file.id), 2, position, entry.shown.length)
+              }
+              group={entry.group}
+              files={entry.files}
+              shown={entry.shown}
+              expanded={expanded.has(entry.group.id)}
+              onToggle={() => {
+                onToggle(entry.group.id);
+              }}
+              actions={groupActions}
+              rowActions={actions}
             />
-          ))}
-          {entries.map((entry, index) =>
-            entry.kind === 'download' ? (
-              <DownloadRow
-                key={entry.download.id}
-                place={placed(
-                  rowKeyOf('download', entry.download.id),
-                  1,
-                  entriesFrom + index + 1,
-                  of,
-                )}
-                download={entry.download}
-                actions={actions}
-              />
-            ) : (
-              <GroupRow
-                key={entry.group.id}
-                place={placed(rowKeyOf('group', entry.group.id), 1, entriesFrom + index + 1, of)}
-                placeOfFile={(file, position) =>
-                  placed(rowKeyOf('download', file.id), 2, position, entry.shown.length)
-                }
-                group={entry.group}
-                files={entry.files}
-                shown={entry.shown}
-                expanded={expanded.has(entry.group.id)}
-                onToggle={() => {
-                  onToggle(entry.group.id);
-                }}
-                actions={groupActions}
-                rowActions={actions}
-              />
-            ),
-          )}
-        </div>
-      </InGrid>
-    </ShownAgain>
+          ),
+        )}
+      </div>
+    </InGrid>
   );
 }

@@ -38,7 +38,7 @@ const SERVICE = SERVICE_NAME.alldebrid;
 // they are there instead.
 export function BundleRow({ place, bundle, actions }: BundleRowProps): ReactNode {
   const { id } = bundle;
-  const arrival = useArrival();
+  const arrival = useArrival(place);
   const nameId = useId();
   const lineId = useId();
   const failed = bundle.status === BundleStatus.Failed;

@@ -31,7 +31,7 @@ const SERVICE = SERVICE_NAME.alldebrid;
 // list and they are there instead.
 export function MagnetRow({ place, magnet, actions }: MagnetRowProps): ReactNode {
   const { id } = magnet;
-  const arrival = useArrival();
+  const arrival = useArrival(place);
   const nameId = useId();
   const lineId = useId();
   const failed = magnet.status === MagnetStatus.Failed;

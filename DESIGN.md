@@ -187,7 +187,7 @@ The default theme is monochrome, by the owner's decision: the red of a failure i
 ## Layout
 
 - The window opens at 1040 by 720 and is never smaller than 640 by 420. There are no breakpoints: a line of controls wraps.
-- One column, at most 768px wide and centred, with 24px at its sides. The field and the filters stay; the list scrolls under them.
+- One column, at most 768px wide and centred, with 24px at its sides. The field and the filters stay; the list scrolls under them, the scroll bar's 8px kept on both its sides so that the rows stay as wide as the field. With the page enlarged the list keeps 96px, and the field and the filters scroll away.
 - The account's panel stands beside the list, which narrows.
 - Spacing is Tailwind's 4px scale: 8px between cards, 12px between a tile, its text and the bar, 16px between the field and the filters.
 
@@ -232,7 +232,7 @@ At the bottom of the window, at most 448px wide, with a `destructive` icon and a
 
 ### Motion
 
-A row arrives in 180ms (ease-out, 4px up), a stretch grows in 300ms (linear), and colours change under the pointer. `prefers-reduced-motion` turns all of it off.
+A row arrives in 180ms (ease-out, 4px up), a stretch grows in 300ms (linear), and colours change under the pointer. `prefers-reduced-motion` turns all of it off: a bar without a measure, which moves otherwise, is a dashed line then.
 
 ## Do's and Don'ts
 

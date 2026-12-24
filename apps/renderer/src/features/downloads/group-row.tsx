@@ -73,7 +73,7 @@ export function GroupRow({
   rowActions,
 }: GroupRowProps): ReactNode {
   const filesId = useId();
-  const arrival = useArrival();
+  const arrival = useArrival(place);
   const nameId = useId();
   const lineId = useId();
   const disclosure = useRef<HTMLButtonElement>(null);
