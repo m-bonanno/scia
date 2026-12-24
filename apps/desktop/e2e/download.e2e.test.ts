@@ -225,7 +225,6 @@ describe('the real app downloads', () => {
           filters: filters?.getBoundingClientRect().top,
           kind: kind?.getBoundingClientRect().top,
           list: list?.getBoundingClientRect().top,
-          over: document.documentElement.scrollWidth - window.innerWidth,
         };
       });
     const before = await line();
@@ -237,7 +236,8 @@ describe('the real app downloads', () => {
     const open = await question.boundingBox();
     expect([open?.x, open?.y]).toEqual([icon?.x, icon?.y]);
     expect(await line()).toEqual(before);
-    expect(before.over).toBe(0);
+    // Inside the page, whose title bar follows the real window and not the size emulated.
+    expect((open?.x ?? 0) + (open?.width ?? 0)).toBeLessThanOrEqual(640);
   });
 
   // The engine takes at most MAX_URLS_PER_REQUEST links in one request (#142): the page sends a
