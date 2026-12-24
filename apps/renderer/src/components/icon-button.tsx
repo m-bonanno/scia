@@ -8,6 +8,8 @@ interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   readonly label: string;
   // It sits on a `tonal` ground, not on the background or a surface.
   readonly onTonal?: boolean;
+  // The keys that do the same, said in the tooltip: "Ctrl+F".
+  readonly shortcut?: string;
   readonly children: ReactNode;
   readonly ref?: Ref<HTMLButtonElement>;
 }
@@ -15,6 +17,7 @@ interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 export function IconButton({
   label,
   onTonal = false,
+  shortcut,
   children,
   className,
   ref,
@@ -26,7 +29,7 @@ export function IconButton({
       ref={ref}
       type="button"
       aria-label={label}
-      title={label}
+      title={shortcut === undefined ? label : `${label} (${shortcut})`}
       className={cn(onTonal ? ICON_BUTTON_ON_TONAL : ICON_BUTTON, className)}
       {...rest}
       tabIndex={rest.tabIndex ?? gridTabIndex}

@@ -132,7 +132,7 @@ describe('the empty list under a search or a kind (#489)', () => {
         onShowAllKinds,
       }),
     );
-    expect(screen.getByText('No downloads of this kind')).toBeVisible();
+    expect(screen.getByText('No images')).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Show all kinds' }));
     expect(onShowAllKinds).toHaveBeenCalledOnce();
   });

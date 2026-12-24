@@ -40,6 +40,9 @@ type ConfirmButtonProps = Shared &
       }
     | {
         readonly shape: 'word';
+        readonly children: string;
+        // Said at rest: while it asks, the keys do not answer.
+        readonly shortcut?: string;
         // Before either word, so that the box stays as wide; with it, no ground until it asks. In
         // a narrow column it stands for the word, which is its tooltip, and the question opens it.
         readonly icon?: { readonly drawn: ReactNode; readonly tooltip: string };
@@ -63,6 +66,12 @@ export function ConfirmButton(props: ConfirmButtonProps): ReactNode {
   const label = props.shape === 'word' ? undefined : props.label;
   const icon = props.shape === 'word' ? props.icon : undefined;
   const destructive = props.destructive === true;
+  const tooltip =
+    props.shape === 'word'
+      ? props.shortcut === undefined
+        ? icon?.tooltip
+        : `${props.children} (${props.shortcut})`
+      : props.label;
   const [armed, setArmed] = useState(false);
   // Nothing left to ask — the download finished under an armed "Delete": the question goes.
   if (armed && confirmLabel === undefined) setArmed(false);
@@ -91,7 +100,7 @@ export function ConfirmButton(props: ConfirmButtonProps): ReactNode {
       ref={element}
       tabIndex={tabIndex}
       aria-label={asking ? undefined : label}
-      title={asking ? undefined : (label ?? icon?.tooltip)}
+      title={asking ? undefined : tooltip}
       className={
         label === undefined
           ? asking && destructive

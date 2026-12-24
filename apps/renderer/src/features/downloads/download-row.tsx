@@ -117,6 +117,10 @@ export function DownloadRow({ place, download, actions }: DownloadRowProps): Rea
   const name = shownName(download);
   const nameId = useId();
   const lineId = useId();
+  // Nothing is lost with a download that has no byte and is not running: it goes at one press. A
+  // running one may get its first byte under the press.
+  const asksToDelete =
+    isUnfinished(status) && (download.downloadedBytes > 0 || status === DownloadStatus.Downloading);
   const line = statusLine(download);
   const wraps = statusLineWraps(download);
   // A file of a group, inside the group's card: the card's ground is the group's.
@@ -246,14 +250,8 @@ export function DownloadRow({ place, download, actions }: DownloadRowProps): Rea
               </ConfirmButton>
             )}
             <ConfirmButton
-              label={
-                isUnfinished(status)
-                  ? 'Cancel and delete'
-                  : completed
-                    ? 'Remove from list'
-                    : 'Remove'
-              }
-              confirmLabel={isUnfinished(status) ? 'Delete' : undefined}
+              label={asksToDelete ? 'Cancel and delete' : completed ? 'Remove from list' : 'Remove'}
+              confirmLabel={asksToDelete ? 'Delete' : undefined}
               destructive
               onConfirm={() => {
                 actions.remove(id);

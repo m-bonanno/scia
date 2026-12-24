@@ -45,10 +45,10 @@ describe('statusLine', () => {
 
   it('warns that a pause will cost the bytes when the host cannot resume', () => {
     expect(statusLine(aDownload({ status: DownloadStatus.Paused }))).toBe(
-      'Paused · 420\u00a0MB of 1,000\u00a0MB',
+      'Paused · 42% · 420\u00a0MB of 1,000\u00a0MB',
     );
     expect(statusLine(aDownload({ status: DownloadStatus.Paused, resumable: false }))).toBe(
-      'Paused · 420\u00a0MB of 1,000\u00a0MB · will restart from the beginning',
+      'Paused · 42% · 420\u00a0MB of 1,000\u00a0MB · will restart from the beginning',
     );
   });
 
@@ -79,7 +79,7 @@ describe('statusLine', () => {
       '42% · 420\u00a0MB of 1,000\u00a0MB · 10.0\u00a0MB/s · 58\u00a0s left · via AllDebrid',
     );
     expect(through({ status: DownloadStatus.Paused })).toBe(
-      'Paused · 420\u00a0MB of 1,000\u00a0MB · via AllDebrid',
+      'Paused · 42% · 420\u00a0MB of 1,000\u00a0MB · via AllDebrid',
     );
     expect(through({ status: DownloadStatus.Completed, downloadedBytes: 1000 * MIB })).toBe(
       '1,000\u00a0MB · Completed · via AllDebrid',
@@ -181,7 +181,7 @@ describe('statusLine', () => {
       '42% · 420\u00a0MB of 1,000\u00a0MB · 10.0\u00a0MB/s · 58\u00a0s left · MP4\u00a01080p',
     );
     expect(video({ status: DownloadStatus.Paused })).toBe(
-      'Paused · 420\u00a0MB of 1,000\u00a0MB · MP4\u00a01080p',
+      'Paused · 42% · 420\u00a0MB of 1,000\u00a0MB · MP4\u00a01080p',
     );
     expect(video({ status: DownloadStatus.Completed, downloadedBytes: 1000 * MIB })).toBe(
       '1,000\u00a0MB · Completed · MP4\u00a01080p',

@@ -89,7 +89,12 @@ describe('SelectionBar', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Pause 3 of 5' }));
     await userEvent.click(screen.getByRole('button', { name: 'Resume 1 of 5' }));
     await userEvent.click(screen.getByRole('button', { name: 'Retry 1 of 5' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Select none' }));
+    const none = screen.getByRole('button', { name: 'Select none' });
+    // Its keys are said where a person looks for what a button does (#536).
+    expect(none).toHaveAttribute('title', 'Select none (Esc)');
+    const remove = screen.getByRole('button', { name: 'Remove' });
+    expect(remove).toHaveAttribute('title', 'Remove (Delete)');
+    await userEvent.click(none);
 
     expect(on.onStart).toHaveBeenCalledExactlyOnceWith(['r']);
     expect(on.onStartNow).toHaveBeenCalledExactlyOnceWith(['a']);
