@@ -482,7 +482,22 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
         if (area === null) throw new Error('The list scrolls in no area.');
         area.scrollTop = area.scrollHeight;
       });
-      const topOf = async () => (await centreOf(page, 3)).top;
+      // Read once a frame is drawn: the list scrolls by what the line takes just before it is.
+      const drawn = () =>
+        page.evaluate(
+          () =>
+            new Promise<void>((resolve) => {
+              requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                  resolve();
+                });
+              });
+            }),
+        );
+      const topOf = async () => {
+        await drawn();
+        return (await centreOf(page, 3)).top;
+      };
       const barHeight = () =>
         barOf(page).evaluate((bar) => Math.round(bar.getBoundingClientRect().height));
       const atRest = await topOf();
@@ -500,6 +515,17 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
       await barOf(page).getByRole('button', { name: 'Select none', exact: true }).click();
       await filtersOf(page).waitFor();
       expect(await topOf(), 'None selected again').toBe(atRest);
+
+      await page.keyboard.press('Control+F');
+      const search = page.getByRole('searchbox', { name: 'Search downloads' });
+      await search.waitFor();
+      expect(await topOf(), 'The search open').toBe(atRest);
+
+      await search.fill('gone');
+      await until(async () => (await rowsOf(page).count()) === 1);
+      await drawn();
+      const { scrollTop } = await scrollerOf(page);
+      expect(scrollTop, 'The one match, shown whole').toBe(0);
     },
   );
 

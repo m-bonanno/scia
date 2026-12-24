@@ -1,5 +1,5 @@
 import { act, render, screen } from '@testing-library/react';
-import { type ReactNode, useRef } from 'react';
+import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useStillRows } from './still-rows.ts';
 
@@ -24,15 +24,20 @@ class Watching implements ResizeObserver {
   }
 }
 
-function Page({ selecting }: { readonly selecting: boolean }): ReactNode {
-  const scroller = useRef<HTMLDivElement>(null);
-  const { line, rows } = useStillRows(scroller, selecting);
+function Page({
+  selecting,
+  narrowing = '',
+}: {
+  readonly selecting: boolean;
+  readonly narrowing?: string;
+}): ReactNode {
+  const { line, rows } = useStillRows(selecting, narrowing);
   return (
     <>
       <div ref={line} data-testid="line">
         <input aria-label="Search" />
       </div>
-      <div ref={scroller} data-testid="scroller">
+      <div data-testid="scroller">
         <div ref={rows} data-testid="rows" />
       </div>
     </>
@@ -42,16 +47,6 @@ function Page({ selecting }: { readonly selecting: boolean }): ReactNode {
 const line = () => screen.getByTestId('line');
 const scroller = () => screen.getByTestId('scroller');
 const rows = () => screen.getByTestId('rows');
-
-// The line's height as the page lays it out, whatever the observer was told.
-function drawn(height: number): void {
-  line().getBoundingClientRect = () => new DOMRect(0, 0, 0, height);
-}
-
-function scrolledTo(top: number): void {
-  scroller().scrollTop = top;
-  scroller().dispatchEvent(new Event('scroll'));
-}
 
 describe('useStillRows', () => {
   beforeEach(() => {
@@ -76,7 +71,8 @@ describe('useStillRows', () => {
 
     resized(72);
     expect(scroller().scrollTop).toBe(40);
-    expect(rows().style.minHeight).toBe('calc(100% + 40px)');
+    expect(rows().style.minHeight).toBe('100%');
+    expect(rows().style.marginBottom).toBe('40px');
 
     rerender(<Page selecting={false} />);
     resized(32);
@@ -84,23 +80,33 @@ describe('useStillRows', () => {
     expect(rows().style.minHeight).toBe('');
   });
 
-  it('counts from where the list was before the browser cut its scroll short', () => {
+  it('keeps a scroll made as the line changes, such as a row brought into sight by its focus', () => {
     const { rerender } = render(<Page selecting={false} />);
     resized(32);
-    drawn(32);
-    scrolledTo(500);
+    scroller().scrollTop = 500;
+    rerender(<Page selecting />);
+
+    scroller().scrollTop = 564;
+    resized(72);
+    expect(scroller().scrollTop).toBe(604);
+
+    scroller().scrollTop = 540;
+    resized(32);
+    expect(scroller().scrollTop).toBe(500);
+  });
+
+  it('leaves a list at its top at its top for a row that is added, and any other to the browser', () => {
+    const { rerender } = render(<Page selecting={false} />);
+    resized(32);
     rerender(<Page selecting />);
     resized(72);
-    drawn(72);
-    scrolledTo(540);
-
-    // The area grows by 40 as the line gives them back: the end of the list comes 40 px sooner,
-    // and the browser has moved the scroll there, and said so, before the observer is told.
-    drawn(32);
-    scrolledTo(500);
+    expect(rows().style.overflowAnchor).toBe('none');
     resized(32);
+    expect(rows().style.overflowAnchor).toBe('');
 
-    expect(scroller().scrollTop).toBe(500);
+    scroller().scrollTop = 500;
+    resized(72);
+    expect(rows().style.overflowAnchor).toBe('');
   });
 
   it('holds the rows as the search opens in the line', () => {
@@ -111,6 +117,18 @@ describe('useStillRows', () => {
     resized(72);
 
     expect(scroller().scrollTop).toBe(40);
+  });
+
+  it('gives the room back once the search narrows the list, so that its first match is whole', () => {
+    const { rerender } = render(<Page selecting={false} narrowing="" />);
+    resized(32);
+    screen.getByRole('textbox', { name: 'Search' }).focus();
+    resized(72);
+
+    rerender(<Page selecting={false} narrowing="a" />);
+
+    expect(scroller().scrollTop).toBe(0);
+    expect(rows().style.marginBottom).toBe('');
   });
 
   it('covers no row when the line grows at rest', () => {

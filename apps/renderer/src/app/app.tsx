@@ -627,7 +627,7 @@ export function App(): ReactNode {
     [live.downloads, live.magnets, live.bundles],
   );
   const selecting = selection.selected.size > 0;
-  const { line: lineAbove, rows: listRoom } = useStillRows(scroller, selecting);
+  const { line: lineAbove, rows: listRoom } = useStillRows(selecting, narrowing);
   const selectionBar = useRef<SelectionBarHandle>(null);
   const askRemove = useCallback(() => {
     selectionBar.current?.askRemove();
