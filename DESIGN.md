@@ -92,16 +92,14 @@ components:
   button-destructive:
     backgroundColor: '{colors.destructive}'
     textColor: '{colors.destructive-foreground}'
-    rounded: '{rounded.lg}'
+    typography: '{typography.label}'
+    rounded: '{rounded.xl}'
     height: '32px'
-    padding: '0 12px'
+    padding: '0 8px'
   button-icon:
-    textColor: '{colors.muted-foreground}'
-    rounded: '{rounded.lg}'
-    size: '32px'
-  button-icon-hover:
-    backgroundColor: '{colors.tonal}'
     textColor: '{colors.foreground}'
+    rounded: '{rounded.xl}'
+    size: '32px'
   add-field:
     backgroundColor: '{colors.surface}'
     textColor: '{colors.foreground}'
@@ -183,7 +181,7 @@ The default theme is Corallo, the owner's own: coral on near-black, or on light 
 - **Title** (600, 16px): the heading of Settings.
 - **Row name** (500, 15px, line height 1.375): the name of a download, and the text of the add field at weight 400.
 - **Body** (400, 14px): a row's line, hints, notices.
-- **Label** (500, 14px; 600 on the primary action and on a question): buttons, filters, the names of settings.
+- **Label** (500, 14px; 600 on the primary action): buttons, filters, the names of settings.
 - **Small** (400, 12px): the version, the lines of the account's panel.
 - **Code** (monospace, 500, 24px, tracking 0.1em): the code that connects a service.
 
@@ -202,18 +200,18 @@ No shadows. Depth is tone: `background`, `surface` on it, `tonal` on both. Setti
 
 ## Shapes
 
-The bigger the thing, the rounder: 4px for a check box, 6px for the update's button, 8px for buttons and tiles, 12px for cards, notices and the field's own button, 16px for the field and Settings. Bars and switches are fully round. The icons are lucide's.
+The bigger the thing, the rounder: 4px for a check box, 6px for the update's button, 8px for buttons and tiles, 12px for cards, notices and the field's own button, 16px for the field and Settings. The controls that are ViraUI's take the theme's own corners: in Corallo 6px for a check box and 12px for a button. Bars and switches are fully round. The icons are lucide's.
 
 ## Components
 
 ### Buttons
 
 - **Primary**: `primary`. The field's "Download" is its larger form, 36px tall with 12px corners.
-- **Text**: `tonal`, the next tone under the pointer (`border`).
-- **Quiet**: a text button without its ground, for the way back.
-- **Icon**: 32px, no ground until the pointer is on it, always with a label.
+- **Text**: ViraUI's `secondary`, `foreground` thinned over what is under it, a little more of it under the pointer. Those of Settings, of the title bar, of the account's panel and of an empty list are still `tonal`, then `border`, until their step of #548.
+- **Quiet**: a text button without its ground, for the way back and beside the filters: ViraUI's `flat`. Those of Settings and of the update's question are still drawn by hand, in `muted-foreground`, until their step of #548.
+- **Icon**: 32px with a 14px icon, no ground until the pointer is on it, always with a label and a tooltip.
 - **Asking**: an icon or a text button that turns, in place, into the word of what it is about to do. It is `destructive` when bytes would be lost.
-- Every one has the focus outline (2px, 2px off, `ring`). A button that does nothing for now is at 40% opacity.
+- Every one has the focus outline (2px, 2px off, `ring`). A button that does nothing for now is at 40% opacity; an icon button, in `muted-foreground`.
 
 ### The add field
 

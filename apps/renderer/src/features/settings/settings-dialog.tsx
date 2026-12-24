@@ -191,7 +191,7 @@ export function SettingsDialog({
             Settings
           </h2>
           <IconButton ref={close} label="Close" onClick={onClose}>
-            <X size={16} aria-hidden="true" />
+            <X aria-hidden="true" />
           </IconButton>
         </div>
         <div className="flex flex-col gap-6 px-6 pb-6">
@@ -329,7 +329,7 @@ function Stepper({ label, hint, value, min, max, onChange }: StepperProps): Reac
             onChange(value - 1);
           }}
         >
-          <Minus size={16} aria-hidden="true" />
+          <Minus aria-hidden="true" />
         </IconButton>
         <output className="w-7 text-center text-[0.9375rem] font-medium tabular-nums">
           {value}
@@ -341,7 +341,7 @@ function Stepper({ label, hint, value, min, max, onChange }: StepperProps): Reac
             onChange(value + 1);
           }}
         >
-          <Plus size={16} aria-hidden="true" />
+          <Plus aria-hidden="true" />
         </IconButton>
       </div>
     </div>

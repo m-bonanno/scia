@@ -89,7 +89,7 @@ export function SearchField({ text, onText, flexible = false, ref }: SearchField
           setOpen(true);
         }}
       >
-        <Search size={16} aria-hidden="true" />
+        <Search aria-hidden="true" />
       </IconButton>
     );
   }
@@ -142,7 +142,7 @@ export function SearchField({ text, onText, flexible = false, ref }: SearchField
             onText('');
           }}
         >
-          <X size={16} aria-hidden="true" />
+          <X aria-hidden="true" />
         </IconButton>
       )}
     </div>

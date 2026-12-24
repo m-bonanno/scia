@@ -84,7 +84,7 @@ export function MagnetRow({ place, magnet, actions }: MagnetRowProps): ReactNode
                   actions.retry(id);
                 }}
               >
-                <RotateCw size={16} aria-hidden="true" />
+                <RotateCw aria-hidden="true" />
               </IconButton>
             )}
             <IconButton
@@ -95,7 +95,7 @@ export function MagnetRow({ place, magnet, actions }: MagnetRowProps): ReactNode
                 if (!removePress.sawTheOneBefore(event)) actions.remove(id);
               }}
             >
-              <X size={16} aria-hidden="true" />
+              <X aria-hidden="true" />
             </IconButton>
           </div>
         </div>

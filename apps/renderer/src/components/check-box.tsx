@@ -1,6 +1,6 @@
-import { Check, Minus } from 'lucide-react';
-import { type ReactNode, useEffect, useRef } from 'react';
-import { cn } from '@/lib/cn.ts';
+import { Field } from '@base-ui/react/field';
+import { Checkbox, Stack } from '@viraui/react';
+import { type ReactNode, useId } from 'react';
 import { useGridTabIndex } from './in-grid.ts';
 
 interface CheckBoxProps {
@@ -11,58 +11,50 @@ interface CheckBoxProps {
   readonly held?: boolean;
   readonly onChange: (checked: boolean) => void;
   readonly children: ReactNode;
-  readonly className?: string;
 }
 
-// A box to tick, the system's own control under a box drawn in the page's tokens: its edge in
-// `muted-foreground` and, ticked, the accent with its mark — each held by the contrast spec on the
-// grounds a row has. The label is everything beside it, so the whole line is pressed, and it is
-// what a box reached by the arrows is scrolled into sight by, with its line.
+// A box to tick and, beside it, the words that name it: the whole line is pressed, and is what a
+// box reached by the arrows is scrolled into sight with (`data-line`). The words are not the box's
+// own `label`, which neither cuts a long name nor reaches the end of the line.
 export function CheckBox({
   checked,
   mixed = false,
   held = false,
   onChange,
   children,
-  className,
 }: CheckBoxProps): ReactNode {
-  const box = useRef<HTMLInputElement>(null);
-  const tabIndex = useGridTabIndex();
-  useEffect(() => {
-    if (box.current !== null) box.current.indeterminate = mixed;
-  }, [mixed]);
-  const on = checked || mixed;
+  const words = useId();
+  // Not a native input: without a number it would leave the Tab order everywhere.
+  const tabIndex = useGridTabIndex() ?? 0;
   return (
-    <label className={cn('relative flex min-w-0 cursor-pointer items-center gap-3', className)}>
-      <input
-        ref={box}
-        type="checkbox"
-        tabIndex={tabIndex}
-        checked={checked}
-        aria-disabled={held ? true : undefined}
-        onChange={(event) => {
-          // Held, the press is refused: React gives `checked` back, and the mixed state the
-          // browser cleared at the click is given back here.
-          if (held) event.target.indeterminate = mixed;
-          else onChange(event.target.checked);
-        }}
-        className="peer sr-only"
-      />
-      <span
-        aria-hidden="true"
-        className={cn(
-          'flex size-4 shrink-0 items-center justify-center rounded border-2 transition-colors motion-reduce:transition-none',
-          on ? 'border-accent bg-accent text-accent-foreground' : 'border-muted-foreground',
-          'peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring',
-        )}
+    <Stack
+      render={<label data-line="" className="cursor-pointer" />}
+      direction="row"
+      columnGap="s"
+      vAlign="center"
+      vPadding="xs"
+    >
+      <Field.Root>
+        <Checkbox
+          className="check-box"
+          aria-labelledby={words}
+          tabIndex={tabIndex}
+          checked={checked}
+          indeterminate={mixed}
+          readOnly={held}
+          onCheckedChange={onChange}
+        />
+      </Field.Root>
+      <Stack
+        id={words}
+        direction="row"
+        columnGap="s"
+        vAlign="center"
+        hAlign="space-between"
+        fullWidth
       >
-        {mixed ? (
-          <Minus size={12} strokeWidth={3} />
-        ) : checked ? (
-          <Check size={12} strokeWidth={3} />
-        ) : null}
-      </span>
-      {children}
-    </label>
+        {children}
+      </Stack>
+    </Stack>
   );
 }

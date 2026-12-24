@@ -138,24 +138,16 @@ describe('the real app downloads', () => {
       await clear.waitFor();
     }
 
-    // How wide the button is for its question, measured in the button's own font, whatever the
-    // button is made of: the question in its weight, semibold, and in the figures its own text is
-    // drawn in (read apart, below).
+    // How wide the button is for its question, measured in the button, whatever it is made of, so in
+    // the letters, the weight and the figures it draws.
     const questionWidth = () =>
       clear.evaluate((button) => {
         const style = getComputedStyle(button);
-        const asked = [...button.querySelectorAll('span')].find(
-          (span) => span.children.length === 0 && span.textContent === 'Clear 2 completed',
-        );
         const probe = document.createElement('span');
-        // The shorthand resets the figures.
-        probe.style.font = style.font;
-        probe.style.fontWeight = '600';
-        probe.style.fontVariantNumeric = getComputedStyle(asked ?? button).fontVariantNumeric;
         probe.style.whiteSpace = 'nowrap';
         probe.style.position = 'absolute';
         probe.textContent = 'Clear 2 completed';
-        document.body.append(probe);
+        button.append(probe);
         const words = probe.getBoundingClientRect().width;
         probe.remove();
         // Its icon stands before either word.
@@ -164,12 +156,14 @@ describe('the real app downloads', () => {
           words +
           parseFloat(style.paddingLeft) +
           parseFloat(style.paddingRight) +
+          parseFloat(style.borderLeftWidth) +
+          parseFloat(style.borderRightWidth) +
           icon +
           parseFloat(style.columnGap)
         );
       });
-    // What the button draws: its width, whether each of its two words is seen, and the figures
-    // of the question.
+    // What the button draws: its width, whether each of its two words is seen, how high each is,
+    // and the figures of the question.
     const drawn = (button: Locator) =>
       button.evaluate((element) => {
         const spans = (text: string) =>
@@ -181,6 +175,9 @@ describe('the real app downloads', () => {
           width: element.getBoundingClientRect().width,
           word: seen('Clear completed'),
           question: seen('Clear 2 completed'),
+          tops: ['Clear completed', 'Clear 2 completed'].flatMap((text) =>
+            spans(text).map((span) => Math.round(span.getBoundingClientRect().top)),
+          ),
           figures: spans('Clear 2 completed').map(
             (span) => getComputedStyle(span).fontVariantNumeric,
           ),
@@ -196,11 +193,13 @@ describe('the real app downloads', () => {
     const asking = await question.boundingBox();
     const asked = await drawn(question);
     // Each hold in turn, so that a line taken away fails at its own: the box at the press first;
-    // then the box at rest, the question's own width; at rest the word seen and the question not;
-    // while it asks, the other way round; and the question's figures, of one width.
+    // then the box at rest, the question's own width; the two words in one place, not one under the
+    // other; at rest the word seen and the question not; while it asks, the other way round; and
+    // the question's figures, of one width.
     const numbers = JSON.stringify({ atRest, asking, rest, asked, forQuestion });
     expect(asking, numbers).toEqual(atRest);
     expect(Math.abs(rest.width - forQuestion), numbers).toBeLessThanOrEqual(1);
+    expect(rest.tops, numbers).toEqual([rest.tops[0], rest.tops[0]]);
     expect({ word: rest.word, question: rest.question }, numbers).toEqual({
       word: ['visible'],
       question: ['hidden'],

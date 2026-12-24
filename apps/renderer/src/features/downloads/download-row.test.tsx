@@ -3,8 +3,12 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { DownloadRow, type RowActions } from './download-row.tsx';
+import * as statusLines from './status-line.ts';
 import { aDownload } from '@/test/a-download.ts';
 import { aPlace } from '@/test/a-place.ts';
+
+// As it is, and counted: a row asks for its line once each time it is drawn.
+vi.mock('./status-line.ts', { spy: true });
 
 const PLACE = aPlace('download:d1');
 const FILE = aPlace('download:d1', { level: 2 });
@@ -67,6 +71,28 @@ describe('DownloadRow', () => {
       />,
     );
     expect(row).toHaveAttribute('tabindex', '0');
+  });
+
+  // The engine sends the whole list again four times a second, most of it as it was.
+  it('is not drawn again for the same download at the same place', () => {
+    const drawn = vi.mocked(statusLines.statusLine);
+    const row = actions();
+    const rowOf = (downloadedBytes: number, at = PLACE, by = row) => (
+      <DownloadRow place={{ ...at }} download={aDownload({ downloadedBytes })} actions={by} />
+    );
+    const selected = { ...PLACE, selected: 'all' } as const;
+    const { rerender } = render(rowOf(4));
+    drawn.mockClear();
+
+    rerender(rowOf(4));
+    expect(drawn).not.toHaveBeenCalled();
+
+    rerender(rowOf(5));
+    expect(drawn).toHaveBeenCalledTimes(1);
+    rerender(rowOf(5, selected));
+    expect(drawn).toHaveBeenCalledTimes(2);
+    rerender(rowOf(5, selected, actions()));
+    expect(drawn).toHaveBeenCalledTimes(3);
   });
 
   it('drops its card ground inside a group, and keeps everything else', async () => {

@@ -62,11 +62,11 @@ export function TitleBar({
             onKeyDown={swallowHeldEnter}
             onClick={magnets.onToggle}
           >
-            <Magnet size={16} aria-hidden="true" />
+            <Magnet aria-hidden="true" />
           </IconButton>
         )}
         <IconButton label="Settings" className="no-drag" onClick={onOpenSettings}>
-          <Settings size={16} aria-hidden="true" />
+          <Settings aria-hidden="true" />
         </IconButton>
       </div>
     </header>

@@ -32,7 +32,7 @@ export function KindMenu({ kind, onChange, ref }: KindMenuProps): ReactNode {
       aria-label="Kind"
       value={kind ?? ALL}
       options={OPTIONS}
-      {...(kind === null && { icon: <Funnel size={16} />, title: 'All kinds' })}
+      {...(kind === null && { icon: <Funnel size={14} />, title: 'All kinds' })}
       onChange={(value) => {
         onChange(KIND_ORDER.find((each) => each === value) ?? null);
       }}

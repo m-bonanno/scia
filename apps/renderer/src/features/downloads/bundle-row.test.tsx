@@ -91,7 +91,7 @@ describe('BundleRow', () => {
     expect(actions.start).not.toHaveBeenCalled();
 
     await userEvent.click(item.getByRole('checkbox', { name: /notes\.nfo/ }));
-    expect((all as HTMLInputElement).indeterminate).toBe(true);
+    expect(all).toBePartiallyChecked();
     await userEvent.click(all);
     expect(item.getByRole('button', { name: 'Download 3 files' })).not.toHaveAttribute(
       'aria-disabled',
@@ -140,7 +140,7 @@ describe('BundleRow', () => {
     expect(download).toHaveAccessibleName('Download 3 files');
     for (const box of item.getAllByRole('checkbox')) {
       expect(box).toBeChecked();
-      expect(box).toHaveAttribute('aria-disabled', 'true');
+      expect(box).toHaveAttribute('aria-readonly', 'true');
     }
 
     settle(false);
@@ -160,19 +160,19 @@ describe('BundleRow', () => {
         settle = resolve;
       }),
     );
-    const all = item.getByRole<HTMLInputElement>('checkbox', { name: 'All files' });
+    const all = item.getByRole('checkbox', { name: 'All files' });
     await userEvent.click(item.getByRole('checkbox', { name: /Day 2\.mkv/ }));
     await userEvent.click(item.getByRole('button', { name: 'Download 2 files' }));
 
     await userEvent.click(all);
 
-    expect(all.indeterminate).toBe(true);
+    expect(all).toBePartiallyChecked();
     expect(all).not.toBeChecked();
     settle(false);
     await vi.waitFor(() => {
-      expect(all).not.toHaveAttribute('aria-disabled');
+      expect(all).not.toHaveAttribute('aria-readonly');
     });
-    expect(all.indeterminate).toBe(true);
+    expect(all).toBePartiallyChecked();
   });
 
   it('keeps the choice held once the engine took it, while the row is on its way out', async () => {
@@ -268,7 +268,7 @@ describe('BundleRow', () => {
 
       await userEvent.keyboard('{ArrowDown}');
       expect(box(/^Day 1\.mkv/)).toHaveFocus();
-      expect(scrolled.mock.contexts.at(-1)).toBe(box(/^Day 1\.mkv/).closest('label'));
+      expect(scrolled.mock.contexts.at(-1)).toBe(box(/^Day 1\.mkv/).closest('[data-line]'));
       expect(scrolled).toHaveBeenLastCalledWith({ block: 'nearest' });
       await userEvent.keyboard('{ArrowDown}{ArrowDown}');
       expect(box(/^notes\.nfo/)).toHaveFocus();

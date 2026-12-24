@@ -1,5 +1,6 @@
 import { Dialog, Tooltip } from '@viraui/react';
 import type { ReactNode } from 'react';
+import { Tips } from '@/components/tips.tsx';
 
 // What ViraUI's windows and tooltips ask for, once, around the page.
 export function ViraProviders({ children }: { readonly children: ReactNode }) {
@@ -12,6 +13,7 @@ export function ViraProviders({ children }: { readonly children: ReactNode }) {
       <Dialog.Indent style={{ position: 'relative', willChange: 'auto' }}>
         <Tooltip.Provider>{children}</Tooltip.Provider>
       </Dialog.Indent>
+      <Tips />
     </Dialog.Provider>
   );
 }

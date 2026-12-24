@@ -403,7 +403,7 @@ function IntegrationRow({
             destructive
             onConfirm={disconnect}
           >
-            <Unplug size={16} aria-hidden="true" />
+            <Unplug aria-hidden="true" />
           </ConfirmButton>
         ) : (
           mode === 'idle' && (
@@ -455,7 +455,7 @@ function IntegrationRow({
               destructive
               onConfirm={disconnect}
             >
-              <Unplug size={16} aria-hidden="true" />
+              <Unplug aria-hidden="true" />
             </ConfirmButton>
           )}
         </div>

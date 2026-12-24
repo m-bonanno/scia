@@ -91,9 +91,11 @@ describe('SelectionBar', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Retry 1 of 5' }));
     const none = screen.getByRole('button', { name: 'Select none' });
     // Its keys are said where a person looks for what a button does (#536).
-    expect(none).toHaveAttribute('title', 'Select none (Esc)');
+    expect(none).toHaveAttribute('data-tip', 'Select none (Esc)');
+    expect(none).toHaveAttribute('aria-keyshortcuts', 'Escape');
     const remove = screen.getByRole('button', { name: 'Remove' });
-    expect(remove).toHaveAttribute('title', 'Remove (Delete)');
+    expect(remove).toHaveAttribute('data-tip', 'Remove (Delete)');
+    expect(remove).toHaveAttribute('aria-keyshortcuts', 'Delete');
     await userEvent.click(none);
 
     expect(on.onStart).toHaveBeenCalledExactlyOnceWith(['r']);
@@ -111,7 +113,7 @@ describe('SelectionBar', () => {
 
     await userEvent.click(remove);
     expect(remove).toHaveAccessibleName('Delete 3 unfinished');
-    expect(remove).toHaveClass('bg-destructive');
+    expect(remove).toHaveClass('destructive-fill');
     expect(on.onRemove).not.toHaveBeenCalled();
     await userEvent.click(remove);
 
@@ -138,8 +140,8 @@ describe('SelectionBar', () => {
     await userEvent.click(remove);
 
     expect(remove).toHaveAccessibleName('Remove 5');
-    expect(remove).toHaveClass('bg-tonal');
-    expect(remove).not.toHaveClass('bg-destructive');
+    expect(remove).toHaveAttribute('data-variant', 'secondary');
+    expect(remove).not.toHaveClass('destructive-fill');
   });
 
   it('takes a held Enter on an action as one press', async () => {
@@ -235,7 +237,7 @@ describe('SelectionBar', () => {
     await userEvent.click(trash);
     expect(trash).toHaveAccessibleName('Move 1 to trash');
     // Its unfinished downloads stay: nothing is thrown away.
-    expect(trash).not.toHaveClass('bg-destructive');
+    expect(trash).not.toHaveClass('destructive-fill');
     expect(on.onTrash).not.toHaveBeenCalled();
     await userEvent.click(trash);
 

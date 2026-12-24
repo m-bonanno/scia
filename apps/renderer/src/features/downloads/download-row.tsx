@@ -17,7 +17,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { type ReactNode, useCallback, useId, useLayoutEffect, useRef } from 'react';
+import { memo, type ReactNode, useCallback, useId, useLayoutEffect, useRef } from 'react';
 import { FOCUS_RING } from '@/components/button-styles.ts';
 import { ConfirmButton, type ConfirmButtonHandle } from '@/components/confirm-button.tsx';
 import { IconButton } from '@/components/icon-button.tsx';
@@ -94,7 +94,7 @@ export function MainAction({
         if (!press.sawTheOneBefore(event)) onPress();
       }}
     >
-      <action.Icon size={16} aria-hidden="true" />
+      <action.Icon aria-hidden="true" />
     </IconButton>
   );
 }
@@ -105,7 +105,21 @@ interface DownloadRowProps {
   readonly actions: RowActions;
 }
 
-export function DownloadRow({ place, download, actions }: DownloadRowProps): ReactNode {
+// The engine sends the whole list again four times a second, most of it as it was.
+function isSame(before: DownloadRowProps, after: DownloadRowProps): boolean {
+  return (
+    before.actions === after.actions &&
+    before.place.rowRef === after.place.rowRef &&
+    JSON.stringify([before.place, before.download]) ===
+      JSON.stringify([after.place, after.download])
+  );
+}
+
+export const DownloadRow = memo(function DownloadRow({
+  place,
+  download,
+  actions,
+}: DownloadRowProps) {
   const { id, status } = download;
   const Icon = KIND_ICON[download.kind];
   const completed = status === DownloadStatus.Completed;
@@ -225,7 +239,7 @@ export function DownloadRow({ place, download, actions }: DownloadRowProps): Rea
                   open(id);
                 }}
               >
-                <ExternalLink size={16} aria-hidden="true" />
+                <ExternalLink aria-hidden="true" />
               </ConfirmButton>
             )}
             {completed && reveal !== undefined && (
@@ -235,7 +249,7 @@ export function DownloadRow({ place, download, actions }: DownloadRowProps): Rea
                   reveal(id);
                 }}
               >
-                <FolderOpen size={16} aria-hidden="true" />
+                <FolderOpen aria-hidden="true" />
               </IconButton>
             )}
             {completed && trash !== undefined && (
@@ -246,7 +260,7 @@ export function DownloadRow({ place, download, actions }: DownloadRowProps): Rea
                   trash(id);
                 }}
               >
-                <Trash2 size={16} aria-hidden="true" />
+                <Trash2 aria-hidden="true" />
               </ConfirmButton>
             )}
             <ConfirmButton
@@ -257,7 +271,7 @@ export function DownloadRow({ place, download, actions }: DownloadRowProps): Rea
                 actions.remove(id);
               }}
             >
-              <X size={16} aria-hidden="true" />
+              <X aria-hidden="true" />
             </ConfirmButton>
           </div>
         </div>
@@ -269,4 +283,4 @@ export function DownloadRow({ place, download, actions }: DownloadRowProps): Rea
       </div>
     </div>
   );
-}
+}, isSame);

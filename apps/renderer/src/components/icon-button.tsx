@@ -1,40 +1,31 @@
-import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react';
-import { cn } from '@/lib/cn.ts';
-import { ICON_BUTTON, ICON_BUTTON_ON_TONAL } from './button-styles.ts';
+import { IconButton as ViraIconButton, type IconButtonProps as ViraProps } from '@viraui/react';
+import type { ReactNode } from 'react';
 import { useGridTabIndex } from './in-grid.ts';
 
-interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+interface IconButtonProps extends Omit<
+  ViraProps,
+  'aria-label' | 'aria-labelledby' | 'children' | 'icon'
+> {
   // What the button does, for whoever cannot see its icon and as its tooltip.
   readonly label: string;
-  // It sits on a `tonal` ground, not on the background or a surface.
-  readonly onTonal?: boolean;
   // The keys that do the same, said in the tooltip: "Ctrl+F".
   readonly shortcut?: string;
   readonly children: ReactNode;
-  readonly ref?: Ref<HTMLButtonElement>;
 }
 
-export function IconButton({
-  label,
-  onTonal = false,
-  shortcut,
-  children,
-  className,
-  ref,
-  ...rest
-}: IconButtonProps): ReactNode {
+export function IconButton({ label, shortcut, children, ...rest }: IconButtonProps): ReactNode {
   const gridTabIndex = useGridTabIndex();
   return (
-    <button
-      ref={ref}
-      type="button"
+    <ViraIconButton
+      size="s"
+      variant="flat"
+      icon={children}
       aria-label={label}
-      title={shortcut === undefined ? label : `${label} (${shortcut})`}
-      className={cn(onTonal ? ICON_BUTTON_ON_TONAL : ICON_BUTTON, className)}
+      // The tooltip is not read aloud: these are, in the attribute's own names of the keys.
+      aria-keyshortcuts={shortcut?.replace('Ctrl', 'Control')}
+      data-tip={shortcut === undefined ? label : `${label} (${shortcut})`}
       {...rest}
       tabIndex={rest.tabIndex ?? gridTabIndex}
-    >
-      {children}
-    </button>
+    />
   );
 }

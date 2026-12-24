@@ -58,7 +58,10 @@ export function Select({
       </select>
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-muted-foreground"
+        className={cn(
+          'pointer-events-none absolute top-1/2 right-2 -translate-y-1/2',
+          icon === undefined && 'text-muted-foreground',
+        )}
       >
         {icon ?? <ChevronDown size={16} />}
       </span>

@@ -113,6 +113,8 @@ A Windows actually set to light — the page following it, the window painted li
 
 Corallo, the default theme since #550, with letters and corners of its own. **Written, covered by specs, and worn by the built app on Windows in CI's E2E suite**, whose captures were read one by one, dark and light: the list, the filters, the search, the selection, Settings, a service's rows, the account's magnets at 640 px. The other nine were compared with the page before it, 117 states by pixels in headless Chrome, and none changed. A profile that names Black Tie keeps it: held by the engine's integration spec. Not seen: a person's eye on it in the app; the window's own buttons in its colours; the extension's pages and badge in a browser that runs them (its pages were drawn from their files); Linux.
 
+ViraUI's buttons, check boxes and tooltip (#554): **written, covered by specs, and used by the built app on Windows in CI's E2E suite**, whose captures were read one by one, dark and light. The tooltip was seen in headless Chrome alone, on the page served by the real engine: under the pointer, at the keyboard's focus, over Settings and its notices, at a row that leaves; no capture shows it. Forced colours were emulated there too. Not seen: a screen reader on any of them; high contrast on a real Windows; a person's hand; Linux's packages.
+
 ### The icon of the app
 
 Icon and identity of the app, starting from the mark Scia has. **The mark itself is approved as it is**: it is not redrawn. In the page it is drawn in the theme's accent — `#e3e3e3` or `#202020` in Black Tie, the default theme then (#52).

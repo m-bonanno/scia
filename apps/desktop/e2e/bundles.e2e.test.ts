@@ -103,24 +103,33 @@ describe('the real app, with a link that opens into several files (#181)', () =>
     await files.waitFor();
 
     await files.getByRole('checkbox', { name: 'All files' }).focus();
-    for (let step = 0; step < 20; step += 1) await page.keyboard.press('ArrowDown');
+    for (let step = 0; step < 19; step += 1) await page.keyboard.press('ArrowDown');
+    // The next box flush with the list's edge: whole, so that the focus alone scrolls nothing, and
+    // the outline it is about to wear cut.
+    await files.getByRole('checkbox', { name: /Episode 20\.mkv/ }).evaluate((box) => {
+      const list = box.closest('[data-line]')?.parentElement;
+      if (list === null || list === undefined) throw new Error('The box is in no list');
+      const edge = list.getBoundingClientRect().top + list.clientHeight;
+      list.scrollTop += box.getBoundingClientRect().bottom - edge;
+    });
+    await page.keyboard.press('ArrowDown');
 
     const focused = await page.evaluate(
       () =>
-        document.activeElement?.closest('label')?.textContent ?? document.activeElement?.tagName,
+        document.activeElement?.closest('[data-line]')?.textContent ??
+        document.activeElement?.tagName,
     );
     expect(
       await files
         .getByRole('checkbox', { name: /Episode 20\.mkv/ })
-        .evaluate((input) => input === document.activeElement),
+        .evaluate((box) => box === document.activeElement),
       `The focus is on ${String(focused)}`,
     ).toBe(true);
-    // The box drawn beside the focused control, with the 4 px its outline reaches beyond it (2 px
-    // wide, 2 px away), against what the list shows of itself.
+    // The focused box, with the 4 px its outline reaches beyond it (2 px wide, 2 px away), against
+    // what the list shows of itself.
     const seen = await page.evaluate(() => {
-      const input = document.activeElement;
-      const box = input?.nextElementSibling?.getBoundingClientRect();
-      const list = input?.closest('label')?.parentElement;
+      const box = document.activeElement?.getBoundingClientRect();
+      const list = document.activeElement?.closest('[data-line]')?.parentElement;
       const shown = list?.getBoundingClientRect();
       if (box === undefined || list === null || list === undefined || shown === undefined) {
         return null;
