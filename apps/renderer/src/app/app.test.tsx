@@ -4076,15 +4076,19 @@ describe('a search and a kind over the list (#489)', () => {
       fireEvent.scroll(area());
     };
 
-    it('shows a kind from its first row, and every kind again where the list was left', async () => {
+    it('shows a kind and a filter from their first row, and every row again where they were left', async () => {
       render(<App />);
       scrolledTo(500);
 
       await userEvent.selectOptions(kindMenu(), 'Video');
-      expect(area().scrollTop).toBe(0);
+      expect(area().scrollTop, 'A kind').toBe(0);
       await userEvent.selectOptions(kindMenu(), 'All kinds');
+      expect(area().scrollTop, 'Every kind').toBe(500);
 
-      expect(area().scrollTop).toBe(500);
+      await userEvent.click(tab(/^Completed/));
+      expect(area().scrollTop, 'A filter').toBe(0);
+      await userEvent.click(tab(/^All/));
+      expect(area().scrollTop, 'Every row').toBe(500);
     });
 
     it('shows the new row, the first, once an add empties the search', async () => {
