@@ -1,6 +1,12 @@
 import { type ReactNode, type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { cn } from '@/lib/cn.ts';
-import { DESTRUCTIVE_TEXT_BUTTON, FOCUS_RING, ICON_BUTTON, TEXT_BUTTON } from './button-styles.ts';
+import {
+  ACTION_BESIDE_FILTERS,
+  DESTRUCTIVE_TEXT_BUTTON,
+  FOCUS_RING,
+  ICON_BUTTON,
+  TEXT_BUTTON,
+} from './button-styles.ts';
 import { useGridTabIndex } from './in-grid.ts';
 import { useOnePress } from './one-press.ts';
 
@@ -33,7 +39,11 @@ type ConfirmButtonProps = Shared &
         readonly shape?: 'icon';
         readonly label: string;
       }
-    | { readonly shape: 'word' }
+    | {
+        readonly shape: 'word';
+        // Before either word, so that the box stays as wide; with it, no ground until it asks.
+        readonly icon?: ReactNode;
+      }
   );
 
 // A button for what must not happen by a slip. The first press turns it, in place, into the
@@ -50,6 +60,7 @@ type ConfirmButtonProps = Shared &
 export function ConfirmButton(props: ConfirmButtonProps): ReactNode {
   const { confirmLabel, onConfirm, children, ref } = props;
   const label = props.shape === 'word' ? undefined : props.label;
+  const icon = props.shape === 'word' ? props.icon : undefined;
   const destructive = props.destructive === true;
   const [armed, setArmed] = useState(false);
   // Nothing left to ask — the download finished under an armed "Delete": the question goes.
@@ -94,7 +105,9 @@ export function ConfirmButton(props: ConfirmButtonProps): ReactNode {
         label === undefined
           ? asking && destructive
             ? DESTRUCTIVE_TEXT_BUTTON
-            : TEXT_BUTTON
+            : icon === undefined || asking
+              ? cn(TEXT_BUTTON, 'gap-1.5')
+              : ACTION_BESIDE_FILTERS
           : asking
             ? cn(
                 'h-8 shrink-0 rounded-lg px-2.5 text-sm font-semibold tabular-nums',
@@ -120,11 +133,18 @@ export function ConfirmButton(props: ConfirmButtonProps): ReactNode {
         setArmed(false);
       }}
     >
+      {icon}
       {label === undefined ? (
         // Both words in one cell, the one not said hidden: the box is the wider of the two from
         // the start, and the question takes no room the word did not have. Its figures are of one
         // width, so that a count that changes does not move the box.
-        <span className="grid justify-items-center tabular-nums">
+        <span
+          className={cn(
+            'grid tabular-nums',
+            // Beside an icon both begin where it ends, or the shorter one would stand away from it.
+            icon === undefined ? 'justify-items-center' : 'justify-items-start',
+          )}
+        >
           <span
             aria-hidden={asking || undefined}
             className={cn('col-start-1 row-start-1', asking && 'invisible')}

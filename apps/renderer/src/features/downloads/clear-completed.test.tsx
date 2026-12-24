@@ -1,8 +1,25 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { ClearCompleted } from './clear-completed.tsx';
 
 describe('ClearCompleted (#215)', () => {
+  it('has an icon and no ground, as no filter beside it, and takes the ground while it asks (#531)', async () => {
+    render(<ClearCompleted count={2} onClear={vi.fn()} onLeaveFocused={vi.fn()} />);
+    const button = screen.getByRole('button', { name: 'Clear completed' });
+    const icon = button.querySelector('svg');
+
+    expect(icon).toHaveAttribute('aria-hidden', 'true');
+    expect(button).not.toHaveClass('bg-tonal');
+
+    await userEvent.click(button);
+
+    expect(button).toHaveAccessibleName('Clear 2 completed');
+    expect(button).toHaveClass('bg-tonal');
+    // The same one, so that the box is as wide as it was.
+    expect(button.querySelector('svg')).toBe(icon);
+  });
+
   it('moves no focus when it is drawn again with another way to hand it on', () => {
     const first = vi.fn();
     const second = vi.fn();

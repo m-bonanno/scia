@@ -166,7 +166,13 @@ describe('the real app downloads', () => {
           probe.remove();
           return width;
         };
-        const around = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+        // Its icon stands before either word.
+        const icon = button.querySelector('svg')?.getBoundingClientRect().width ?? 0;
+        const around =
+          parseFloat(style.paddingLeft) +
+          parseFloat(style.paddingRight) +
+          icon +
+          parseFloat(style.columnGap);
         const before =
           filters.getBoundingClientRect().width + parseFloat(getComputedStyle(row).columnGap);
         return {
