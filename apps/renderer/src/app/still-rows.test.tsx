@@ -48,6 +48,20 @@ const line = () => screen.getByTestId('line');
 const scroller = () => screen.getByTestId('scroller');
 const rows = () => screen.getByTestId('rows');
 
+// The line's height as the page lays it out, whatever the observer was told.
+function drawn(height: number): void {
+  line().getBoundingClientRect = () => new DOMRect(0, 0, 0, height);
+}
+
+function endsAt(top: number): void {
+  Object.defineProperty(scroller(), 'scrollHeight', { configurable: true, value: top });
+}
+
+function scrolledTo(top: number): void {
+  scroller().scrollTop = top;
+  scroller().dispatchEvent(new Event('scroll'));
+}
+
 describe('useStillRows', () => {
   beforeEach(() => {
     vi.stubGlobal('ResizeObserver', Watching);
@@ -71,8 +85,7 @@ describe('useStillRows', () => {
 
     resized(72);
     expect(scroller().scrollTop).toBe(40);
-    expect(rows().style.minHeight).toBe('100%');
-    expect(rows().style.marginBottom).toBe('40px');
+    expect(rows().style.minHeight).toBe('calc(100% + 40px)');
 
     rerender(<Page selecting={false} />);
     resized(32);
@@ -83,6 +96,7 @@ describe('useStillRows', () => {
   it('keeps a scroll made as the line changes, such as a row brought into sight by its focus', () => {
     const { rerender } = render(<Page selecting={false} />);
     resized(32);
+    endsAt(2000);
     scroller().scrollTop = 500;
     rerender(<Page selecting />);
 
@@ -109,6 +123,36 @@ describe('useStillRows', () => {
     expect(rows().style.overflowAnchor).toBe('');
   });
 
+  it('gives the rows back to the browser once the person scrolls away from the top', () => {
+    const { rerender } = render(<Page selecting={false} />);
+    resized(32);
+    rerender(<Page selecting />);
+    resized(72);
+
+    scrolledTo(200);
+
+    expect(rows().style.overflowAnchor).toBe('');
+  });
+
+  it('counts from where the end of the list was before the browser cut its scroll short', () => {
+    const { rerender } = render(<Page selecting={false} />);
+    drawn(32);
+    resized(32);
+    rerender(<Page selecting />);
+    drawn(72);
+    resized(72);
+    scrolledTo(540);
+
+    // The area grows by 40 as the line gives them back: the list ends 40 px sooner, and the
+    // browser has moved the scroll there, and said so, before the observer is told.
+    drawn(32);
+    endsAt(500);
+    scrolledTo(500);
+    resized(32);
+
+    expect(scroller().scrollTop).toBe(500);
+  });
+
   it('holds the rows as the search opens in the line', () => {
     render(<Page selecting={false} />);
     resized(32);
@@ -128,7 +172,7 @@ describe('useStillRows', () => {
     rerender(<Page selecting={false} narrowing="a" />);
 
     expect(scroller().scrollTop).toBe(0);
-    expect(rows().style.marginBottom).toBe('');
+    expect(rows().style.minHeight).toBe('');
   });
 
   it('covers no row when the line grows at rest', () => {

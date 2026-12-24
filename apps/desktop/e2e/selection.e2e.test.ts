@@ -477,11 +477,13 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
       await arrived(page, 'running.bin');
       await windowOf(scia, width, height);
       // From the end of the list, where the browser cuts the scroll short as the area grows.
-      await page.getByRole('treegrid', { name: 'Downloads' }).evaluate((grid) => {
-        const area = grid.closest('.overflow-y-auto');
-        if (area === null) throw new Error('The list scrolls in no area.');
-        area.scrollTop = area.scrollHeight;
-      });
+      const toTheEnd = () =>
+        page.getByRole('treegrid', { name: 'Downloads' }).evaluate((grid) => {
+          const area = grid.closest('.overflow-y-auto');
+          if (area === null) throw new Error('The list scrolls in no area.');
+          area.scrollTop = area.scrollHeight;
+        });
+      await toTheEnd();
       // Read once a frame is drawn: the list scrolls by what the line takes just before it is.
       const drawn = () =>
         page.evaluate(
@@ -511,6 +513,8 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
       await barOf(page).getByText('4 selected', { exact: true }).waitFor();
       expect(await barHeight(), 'The bar takes a second line').toBeGreaterThan(oneLine);
       expect(await topOf(), 'Every row selected').toBe(atRest);
+      await toTheEnd();
+      expect(await topOf(), 'Every row selected, from the end of the list').toBe(atRest);
 
       await barOf(page).getByRole('button', { name: 'Select none', exact: true }).click();
       await filtersOf(page).waitFor();
