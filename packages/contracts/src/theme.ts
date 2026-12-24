@@ -1,7 +1,8 @@
-// The themes a person chooses from, in the order they are offered. Each is one of the "Minimal"
-// palettes of color-hex.com (5244 and the eight it lists beside it), worn in a light and a dark
-// variant: which of the two is the system's choice, not the person's.
+// The themes a person chooses from, in the order they are offered: the owner's own, then the
+// "Minimal" palettes of color-hex.com (5244 and the eight it lists beside it). Each is worn in a
+// light and a dark variant: which of the two is the system's choice, not the person's.
 export const Theme = {
+  Corallo: 'corallo',
   BlackTie: 'black-tie',
   Brick: 'brick',
   RoadTrip: 'road-trip',
@@ -15,7 +16,7 @@ export const Theme = {
 export type Theme = (typeof Theme)[keyof typeof Theme];
 
 export const THEMES: readonly Theme[] = Object.values(Theme);
-export const DEFAULT_THEME: Theme = Theme.BlackTie;
+export const DEFAULT_THEME: Theme = Theme.Corallo;
 
 export const ColourScheme = { Light: 'light', Dark: 'dark' } as const;
 export type ColourScheme = (typeof ColourScheme)[keyof typeof ColourScheme];
@@ -32,6 +33,10 @@ export interface WindowColours {
 export const WINDOW_COLOURS: Readonly<
   Record<Theme, Readonly<Record<ColourScheme, WindowColours>>>
 > = {
+  corallo: {
+    dark: { background: '#070707', foreground: '#fff9f5', inactiveForeground: '#9c9c9c' },
+    light: { background: '#f3f3f3', foreground: '#473729', inactiveForeground: '#5c5c5c' },
+  },
   'black-tie': {
     dark: { background: '#111111', foreground: '#e3e3e3', inactiveForeground: '#9e9e9e' },
     light: { background: '#e3e3e3', foreground: '#111111', inactiveForeground: '#424242' },

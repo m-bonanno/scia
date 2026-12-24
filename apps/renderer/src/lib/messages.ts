@@ -431,8 +431,8 @@ export function updateWhileDownloading(version: string): string {
   return `${unbroken(version)} installs when you quit Scia. Pause your downloads to restart now.`;
 }
 
-// A version never wraps at its hyphen: Geist's own hyphen, then a word joiner, which forbids the
-// break after it (Geist draws no U+2011; the product designer, #455).
+// A version never wraps at its hyphen: the font's own hyphen, then a word joiner, which forbids the
+// break after it (neither Oxanium nor Geist draws U+2011; the product designer, #455).
 const WORD_JOINER = '\u2060';
 function unbroken(version: string): string {
   return version.replaceAll('-', `-${WORD_JOINER}`);

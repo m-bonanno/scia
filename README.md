@@ -50,7 +50,7 @@
 
 - 🖥️ **The system tray**: close the window, and the downloads go on. Where the desktop draws no tray, as GNOME as installed, closing the window quits Scia, and the downloads go on at its next start.
 - 🔔 **Notifications** when a download completes or fails while you are in another window.
-- 🎨 **Nine colour themes**, each light and dark, following the system.
+- 🎨 **Ten colour themes**, each light and dark, following the system.
 - 🛡️ **Downloads marked as from the network**, and a second press to run a program (Windows).
 - 🔄 **Updates itself** from this repository's releases, without stopping a download.
 
@@ -101,4 +101,4 @@ The help Scia needs most takes no code: try a beta and say what you saw, report 
 
 ## Licence
 
-[MIT](LICENSE). The installer also carries yt-dlp's own build, unchanged, under its licence: [`apps/desktop/third-party/yt-dlp`](apps/desktop/third-party/yt-dlp/README.txt); the engine bundles mux.js, under the Apache License 2.0: [`apps/desktop/third-party/mux.js`](apps/desktop/third-party/mux.js/README.txt); and the interface is built with [ViraUI](https://viraui.dev), which is proprietary and free to use, not MIT: [`apps/desktop/third-party/viraui`](apps/desktop/third-party/viraui/README.txt).
+[MIT](LICENSE). The installer also carries yt-dlp's own build, unchanged, under its licence: [`apps/desktop/third-party/yt-dlp`](apps/desktop/third-party/yt-dlp/README.txt); the engine bundles mux.js, under the Apache License 2.0: [`apps/desktop/third-party/mux.js`](apps/desktop/third-party/mux.js/README.txt); and the interface is built with [ViraUI](https://viraui.dev), which is proprietary and free to use, not MIT: [`apps/desktop/third-party/viraui`](apps/desktop/third-party/viraui/README.txt). Its letters, [Geist](apps/desktop/third-party/geist/README.txt) and [Oxanium](apps/desktop/third-party/oxanium/README.txt), are under the SIL Open Font License 1.1.

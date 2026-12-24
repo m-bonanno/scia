@@ -323,6 +323,6 @@ The roadmap gave these without a date; the issue holds it.
   - ViraUI's theme underneath: "Vira (Recommended)". The charts package from the start, though no screen draws one: "Sì".
   - Tailwind: "Via del tutto alla fine (Recommended)" — its reset now, the rest once nothing is made by hand.
   - the rule that nothing is made by hand, in `CLAUDE.md`: "Sì (Recommended)".
-  - the default theme: Corallo, the owner's own ("lo standard, l'unico custom che ho fatto"), a tenth theme with its own letters and corners; asked with its pictures, "Sì, così". Who already uses Scia keeps the theme they have.
+  - the default theme: Corallo, the owner's own ("lo standard, l'unico custom che ho fatto"), a tenth theme with its own letters and corners; asked with its pictures, "Sì, così". Who already uses Scia keeps the theme they have. It changes the decision of #52, nine themes with Black Tie the default; the nine stay as they are, letters included, and so does the app's icon (#550).
   - Settings' two numbers, whether they can be typed: "Sì, si scrive".
   - the page's scroll bars (#154), the bar of a download of unknown size and the full text of a name cut short, which #548 had left to Scia as things ViraUI had nothing for, though it has `ScrollArea`, `LinearProgress` and `Tooltip`; asked whether they stay Scia's: "Passa a ViraUI". Each is converted in its step of #548.

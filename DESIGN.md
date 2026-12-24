@@ -2,33 +2,37 @@
 name: Scia
 description: A download manager with one window, one field and one list.
 colors:
-  background: '#111111'
-  surface: '#202020'
-  surface-hover: '#282828'
-  tonal: '#333333'
-  foreground: '#e3e3e3'
-  muted-foreground: '#9e9e9e'
-  accent: '#e3e3e3'
-  paused: '#808080'
+  background: '#070707'
+  surface: '#161616'
+  surface-hover: '#1f1f1f'
+  tonal: '#2a2a2a'
+  foreground: '#fff9f5'
+  muted-foreground: '#9c9c9c'
+  accent: '#ff7f50'
+  paused: '#767676'
   accent-foreground: '#111111'
-  destructive: '#ff8585'
-  destructive-foreground: '#2b0707'
-  border: '#424242'
-  ring: '#e3e3e3'
+  primary: '#ff7f50'
+  primary-foreground: '#111111'
+  destructive: '#ff7a9c'
+  destructive-foreground: '#2b0712'
+  border: '#3d3d3d'
+  ring: '#ff7f50'
   overlay: 'rgb(0 0 0 / 60%)'
-  background-light: '#e3e3e3'
-  surface-light: '#f3f3f3'
-  surface-hover-light: '#ebebeb'
-  tonal-light: '#d3d3d3'
-  foreground-light: '#111111'
-  muted-foreground-light: '#424242'
-  accent-light: '#202020'
-  paused-light: '#424242'
-  accent-foreground-light: '#e3e3e3'
-  destructive-light: '#b42828'
+  background-light: '#f3f3f3'
+  surface-light: '#fbfbfb'
+  surface-hover-light: '#efefef'
+  tonal-light: '#e0e0e0'
+  foreground-light: '#473729'
+  muted-foreground-light: '#5c5c5c'
+  accent-light: '#c94a14'
+  paused-light: '#585858'
+  accent-foreground-light: '#ffffff'
+  primary-light: '#ff7f50'
+  primary-foreground-light: '#111111'
+  destructive-light: '#a3123f'
   destructive-foreground-light: '#ffffff'
-  border-light: '#bdbdbd'
-  ring-light: '#202020'
+  border-light: '#c4c4c4'
+  ring-light: '#c94a14'
   overlay-light: 'rgb(17 17 17 / 40%)'
 typography:
   code:
@@ -37,28 +41,28 @@ typography:
     fontWeight: 500
     letterSpacing: '0.1em'
   title:
-    fontFamily: 'Geist Variable, ui-sans-serif, system-ui, sans-serif'
+    fontFamily: 'Oxanium Variable, Geist Variable, system-ui, sans-serif'
     fontSize: '1rem'
     fontWeight: 600
   row-name:
-    fontFamily: 'Geist Variable, ui-sans-serif, system-ui, sans-serif'
+    fontFamily: 'Oxanium Variable, Geist Variable, system-ui, sans-serif'
     fontSize: '0.9375rem'
     fontWeight: 500
     lineHeight: 1.375
   body:
-    fontFamily: 'Geist Variable, ui-sans-serif, system-ui, sans-serif'
+    fontFamily: 'Oxanium Variable, Geist Variable, system-ui, sans-serif'
     fontSize: '0.875rem'
     fontWeight: 400
   label:
-    fontFamily: 'Geist Variable, ui-sans-serif, system-ui, sans-serif'
+    fontFamily: 'Oxanium Variable, Geist Variable, system-ui, sans-serif'
     fontSize: '0.875rem'
     fontWeight: 500
   label-strong:
-    fontFamily: 'Geist Variable, ui-sans-serif, system-ui, sans-serif'
+    fontFamily: 'Oxanium Variable, Geist Variable, system-ui, sans-serif'
     fontSize: '0.875rem'
     fontWeight: 600
   small:
-    fontFamily: 'Geist Variable, ui-sans-serif, system-ui, sans-serif'
+    fontFamily: 'Oxanium Variable, Geist Variable, system-ui, sans-serif'
     fontSize: '0.75rem'
     fontWeight: 400
 rounded:
@@ -70,8 +74,8 @@ rounded:
   full: '9999px'
 components:
   button-primary:
-    backgroundColor: '{colors.accent}'
-    textColor: '{colors.accent-foreground}'
+    backgroundColor: '{colors.primary}'
+    textColor: '{colors.primary-foreground}'
     typography: '{typography.label-strong}'
     rounded: '{rounded.lg}'
     height: '32px'
@@ -129,7 +133,7 @@ components:
 
 # Design System: Scia
 
-A record of the interface as it is, for the design skill Impeccable. The rules are in [`apps/renderer/CLAUDE.md`](apps/renderer/CLAUDE.md), which wins over this file, and the colours in [`apps/renderer/src/themes.css`](apps/renderer/src/themes.css). The colours above are the default theme's, Black Tie: the dark variant, then the light one under names ending in `-light`. A spec (`apps/desktop/src/theme-colours.test.ts`) holds them to the stylesheet.
+A record of the interface as it is, for the design skill Impeccable. The rules are in [`apps/renderer/CLAUDE.md`](apps/renderer/CLAUDE.md), which wins over this file, and the colours in [`apps/renderer/src/themes.css`](apps/renderer/src/themes.css). The colours above are the default theme's, Corallo: the dark variant, then the light one under names ending in `-light`. A spec (`apps/desktop/src/theme-colours.test.ts`) holds them to the stylesheet.
 
 ## Overview
 
@@ -145,11 +149,12 @@ One screen, one field, one list. The window is often small and in a corner, so a
 
 ## Colors
 
-The default theme is monochrome, by the owner's decision: the red of a failure is its only colour. There are nine themes, each a whole set of the same fourteen tokens in a dark and a light variant. The person chooses the theme and the system the variant. Where each colour comes from, and its contrast: [`docs/design/themes.md`](docs/design/themes.md).
+The default theme is Corallo, the owner's own: coral on near-black, or on light grey. There are ten themes, each a whole set of the same sixteen tokens in a dark and a light variant. The person chooses the theme and the system the variant. Where each colour comes from, and its contrast: [`docs/design/themes.md`](docs/design/themes.md).
 
 ### Primary
 
-- **Accent** (`accent`, text on it `accent-foreground`): progress, the primary action, a ticked box, selected text.
+- **Accent** (`accent`, text on it `accent-foreground`): progress, a ticked box, selected text.
+- **Primary** (`primary`, text on it `primary-foreground`): the ground of the primary action. It is the accent in every theme but light Corallo, whose coral is seen as a button and not as a bar.
 
 ### Neutral
 
@@ -171,7 +176,7 @@ The default theme is monochrome, by the owner's decision: the red of a failure i
 
 ## Typography
 
-**Font:** Geist Variable, shipped with the app, over the system's sans. The system's monospace is used once.
+**Font:** Oxanium Variable in Corallo, Geist Variable in the other themes and for the alphabets Oxanium lacks, both shipped with the app, over the system's sans. The system's monospace is used once.
 
 ### Hierarchy
 
@@ -203,7 +208,7 @@ The bigger the thing, the rounder: 4px for a check box, 6px for the update's but
 
 ### Buttons
 
-- **Primary**: the accent. The field's "Download" is its larger form, 36px tall with 12px corners.
+- **Primary**: `primary`. The field's "Download" is its larger form, 36px tall with 12px corners.
 - **Text**: `tonal`, the next tone under the pointer (`border`).
 - **Quiet**: a text button without its ground, for the way back.
 - **Icon**: 32px, no ground until the pointer is on it, always with a label.

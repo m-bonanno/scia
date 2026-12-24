@@ -3,11 +3,16 @@
    serves and lib/theme.ts changes), the default one when none is named, and the variant the
    system asks for. No `dark:` variant anywhere: a colour that changes is a token.
 
-   Each theme is one of the "Minimal" palettes of color-hex.com. A palette is five colours and a
-   theme is fourteen tokens in two variants: where the palette has a colour that fits and keeps
-   WCAG 2.2 AA it is used as it is, and the rest are tones of the palette's own hues. No palette
-   has the red of a failure; Brick and Wood Floor, whose accent is itself a red or an orange,
-   move it toward crimson so that the two stay apart. docs/design/themes.md says which is which.
+   Corallo, the default, is the owner's own. Each of the others is one of the "Minimal" palettes of
+   color-hex.com. A palette is five colours and a theme is sixteen tokens in two variants: where
+   the palette has a colour that fits and keeps WCAG 2.2 AA it is used as it is, and the rest are
+   tones of the palette's own hues. No palette has the red of a failure; Corallo, Brick and Wood
+   Floor, whose accent is itself a red or an orange, move it toward crimson so that the two stay
+   apart. docs/design/themes.md says which is which.
+
+   The ground of the page's main button is its own token (--primary): Corallo's coral is seen as
+   a button in light, with dark words on it, but not as a bar on its track. Elsewhere it is the
+   accent.
 
    A paused bar (--paused) is the secondary text's hue, darker than the accent and 3:1 on its
    track — but in Black Tie light, Earth dark and Wood Floor dark, where it stays the secondary
@@ -18,6 +23,25 @@
    with before the page loads (apps/desktop/src/theme-colours.test.ts). */
 :root {
   color-scheme: dark;
+  --background: #070707;
+  --surface: #161616;
+  --surface-hover: #1f1f1f;
+  --tonal: #2a2a2a;
+  --foreground: #fff9f5;
+  --muted-foreground: #9c9c9c;
+  --accent: #ff7f50;
+  --paused: #767676;
+  --accent-foreground: #111111;
+  --primary: #ff7f50;
+  --primary-foreground: #111111;
+  --destructive: #ff7a9c;
+  --destructive-foreground: #2b0712;
+  --border: #3d3d3d;
+  --ring: #ff7f50;
+  --overlay: rgb(0 0 0 / 60%);
+}
+
+:root[data-theme='black-tie'] {
   --background: #111111;
   --surface: #202020;
   --surface-hover: #282828;
@@ -27,6 +51,8 @@
   --accent: #e3e3e3;
   --paused: #808080;
   --accent-foreground: #111111;
+  --primary: #e3e3e3;
+  --primary-foreground: #111111;
   --destructive: #ff8585;
   --destructive-foreground: #2b0707;
   --border: #424242;
@@ -44,6 +70,8 @@
   --accent: #f16842;
   --paused: #827562;
   --accent-foreground: #190804;
+  --primary: #f16842;
+  --primary-foreground: #190804;
   --destructive: #ff7a9c;
   --destructive-foreground: #2b0712;
   --border: #51352d;
@@ -61,6 +89,8 @@
   --accent: #d2b746;
   --paused: #979797;
   --accent-foreground: #2f2f2f;
+  --primary: #d2b746;
+  --primary-foreground: #2f2f2f;
   --destructive: #ff9494;
   --destructive-foreground: #2b0707;
   --border: #565656;
@@ -78,6 +108,8 @@
   --accent: #828345;
   --paused: #aca48e;
   --accent-foreground: #120e05;
+  --primary: #828345;
+  --primary-foreground: #120e05;
   --destructive: #ff8585;
   --destructive-foreground: #2b0707;
   --border: #463f30;
@@ -95,6 +127,8 @@
   --accent: #ceb035;
   --paused: #a48e81;
   --accent-foreground: #3e1000;
+  --primary: #ceb035;
+  --primary-foreground: #3e1000;
   --destructive: #ff9d94;
   --destructive-foreground: #2b0707;
   --border: #7d4d30;
@@ -112,6 +146,8 @@
   --accent: #71a8ea;
   --paused: #7b7b7b;
   --accent-foreground: #08101a;
+  --primary: #71a8ea;
+  --primary-foreground: #08101a;
   --destructive: #ff8585;
   --destructive-foreground: #2b0707;
   --border: #35414f;
@@ -129,6 +165,8 @@
   --accent: #c9731e;
   --paused: #b9a392;
   --accent-foreground: #180904;
+  --primary: #c9731e;
+  --primary-foreground: #180904;
   --destructive: #ff7a9c;
   --destructive-foreground: #2b0712;
   --border: #4f362b;
@@ -146,6 +184,8 @@
   --accent: #7997d6;
   --paused: #727f8b;
   --accent-foreground: #011021;
+  --primary: #7997d6;
+  --primary-foreground: #011021;
   --destructive: #ff8585;
   --destructive-foreground: #2b0707;
   --border: #003d6b;
@@ -163,6 +203,8 @@
   --accent: #b39aed;
   --paused: #868196;
   --accent-foreground: #000000;
+  --primary: #b39aed;
+  --primary-foreground: #000000;
   --destructive: #f78483;
   --destructive-foreground: #000000;
   --border: #4d3b72;
@@ -173,6 +215,25 @@
 @media (prefers-color-scheme: light) {
   :root {
     color-scheme: light;
+    --background: #f3f3f3;
+    --surface: #fbfbfb;
+    --surface-hover: #efefef;
+    --tonal: #e0e0e0;
+    --foreground: #473729;
+    --muted-foreground: #5c5c5c;
+    --accent: #c94a14;
+    --paused: #585858;
+    --accent-foreground: #ffffff;
+    --primary: #ff7f50;
+    --primary-foreground: #111111;
+    --destructive: #a3123f;
+    --destructive-foreground: #ffffff;
+    --border: #c4c4c4;
+    --ring: #c94a14;
+    --overlay: rgb(17 17 17 / 40%);
+  }
+
+  :root[data-theme='black-tie'] {
     --background: #e3e3e3;
     --surface: #f3f3f3;
     --surface-hover: #ebebeb;
@@ -182,6 +243,8 @@
     --accent: #202020;
     --paused: #424242;
     --accent-foreground: #e3e3e3;
+    --primary: #202020;
+    --primary-foreground: #e3e3e3;
     --destructive: #b42828;
     --destructive-foreground: #ffffff;
     --border: #bdbdbd;
@@ -199,6 +262,8 @@
     --accent: #bf390b;
     --paused: #5a3b32;
     --accent-foreground: #ffffff;
+    --primary: #bf390b;
+    --primary-foreground: #ffffff;
     --destructive: #a3123f;
     --destructive-foreground: #ffffff;
     --border: #b4a389;
@@ -216,6 +281,8 @@
     --accent: #756207;
     --paused: #3d3d3d;
     --accent-foreground: #ffffff;
+    --primary: #756207;
+    --primary-foreground: #ffffff;
     --destructive: #c62f2f;
     --destructive-foreground: #ffffff;
     --border: #cfcfcf;
@@ -233,6 +300,8 @@
     --accent: #2b5a23;
     --paused: #33270b;
     --accent-foreground: #ffffff;
+    --primary: #2b5a23;
+    --primary-foreground: #ffffff;
     --destructive: #c62f2f;
     --destructive-foreground: #ffffff;
     --border: #cccdb4;
@@ -250,6 +319,8 @@
     --accent: #766206;
     --paused: #5e3317;
     --accent-foreground: #ffffff;
+    --primary: #766206;
+    --primary-foreground: #ffffff;
     --destructive: #c62f2f;
     --destructive-foreground: #ffffff;
     --border: #d4cba7;
@@ -267,6 +338,8 @@
     --accent: #265285;
     --paused: #2a2a2a;
     --accent-foreground: #ffffff;
+    --primary: #265285;
+    --primary-foreground: #ffffff;
     --destructive: #c62f2f;
     --destructive-foreground: #ffffff;
     --border: #c7c7c7;
@@ -284,6 +357,8 @@
     --accent: #a54b00;
     --paused: #523a30;
     --accent-foreground: #ffffff;
+    --primary: #a54b00;
+    --primary-foreground: #ffffff;
     --destructive: #a3123f;
     --destructive-foreground: #ffffff;
     --border: #ddc6b4;
@@ -301,6 +376,8 @@
     --accent: #5b73b4;
     --paused: #3a5066;
     --accent-foreground: #ffffff;
+    --primary: #5b73b4;
+    --primary-foreground: #ffffff;
     --destructive: #c62f2f;
     --destructive-foreground: #ffffff;
     --border: #aacdee;
@@ -318,6 +395,8 @@
     --accent: #4d3b72;
     --paused: #1a1a22;
     --accent-foreground: #ffffff;
+    --primary: #4d3b72;
+    --primary-foreground: #ffffff;
     --destructive: #ad2d37;
     --destructive-foreground: #ffffff;
     --border: #ccc7db;

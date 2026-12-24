@@ -85,7 +85,7 @@ export function AddBar({ onAdd, inputRef, takesMagnets }: AddBarProps): ReactNod
         <button
           type="submit"
           disabled={nothing || busy}
-          className="h-9 shrink-0 rounded-xl bg-accent px-4 text-sm font-semibold text-accent-foreground transition-opacity focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-40"
+          className="h-9 shrink-0 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground transition-opacity focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-40"
         >
           {buttonLabel(pasted)}
         </button>

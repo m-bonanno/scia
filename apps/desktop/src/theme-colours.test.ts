@@ -81,6 +81,9 @@ const PAIRS: readonly (readonly [string, string, number])[] = [
   ['destructive', 'surface', TEXT],
   ['destructive', 'surface-hover', TEXT],
   ['accent-foreground', 'accent', TEXT],
+  // The words of the page's main button (PRIMARY_BUTTON), which say what it is: its ground is held
+  // to nothing.
+  ['primary-foreground', 'primary', TEXT],
   ['destructive-foreground', 'destructive', TEXT],
   ['accent', 'background', NOT_TEXT],
   ['accent', 'surface', NOT_TEXT],
@@ -256,20 +259,28 @@ describe('the colours the themes give ViraUI', () => {
     expect(foreign).toEqual([]);
   });
 
-  // Both sheets set the same names on `:root`: the later one wins, and a name ViraUI no longer has
-  // would be set for nothing.
-  it('reach ViraUI: names of its theme, loaded after it', () => {
-    const main = join(RENDERER, 'main.tsx');
-    const theirs = readFileSync(createRequire(main).resolve('@viraui/foundation/vira.css'), 'utf8');
-    const loaded = [...readFileSync(main, 'utf8').matchAll(/^import '(.+\.css)';$/gm)].map(
-      ([, name]) => name,
-    );
+  // Each sheet sets the same names as ViraUI's on `:root`: the later one wins, and a name ViraUI no
+  // longer has would be set for nothing.
+  it.each(['vira-theme.css', 'vira-corallo.css'])(
+    'reach ViraUI: %s sets names of its theme, and is loaded after it',
+    (own) => {
+      const main = join(RENDERER, 'main.tsx');
+      const theirs = readFileSync(
+        createRequire(main).resolve('@viraui/foundation/vira.css'),
+        'utf8',
+      );
+      const loaded = [...readFileSync(main, 'utf8').matchAll(/^import '(.+\.css)';$/gm)].map(
+        ([, name]) => name,
+      );
+      const names = [...sheet(own).matchAll(/^\s*--([\w-]+):/gm)].map(([, name = '']) => name);
 
-    expect([...given.keys()].filter((name) => !theirs.includes(`--${name}:`))).toEqual([]);
-    expect(loaded.indexOf('./vira-theme.css')).toBeGreaterThan(
-      loaded.indexOf('@viraui/foundation/vira.css'),
-    );
-  });
+      expect(names).not.toEqual([]);
+      expect(names.filter((name) => !theirs.includes(`--${name}:`))).toEqual([]);
+      expect(loaded.indexOf(`./${own}`)).toBeGreaterThan(
+        loaded.indexOf('@viraui/foundation/vira.css'),
+      );
+    },
+  );
 
   it.each([
     ['text', 'global-foreground', TEXT],
@@ -355,6 +366,18 @@ describe('the extension’s pages', () => {
       expect(tokensOf(DEFAULT_THEME, scheme)).toMatchObject(own);
     },
   );
+
+  // One colour for both variants, white on it: the light accent, the darker of the two.
+  it('have a badge in the light accent of the default theme', () => {
+    const background = readFileSync(
+      join(import.meta.dirname, '..', '..', 'extension', 'src', 'background.ts'),
+      'utf8',
+    );
+
+    expect(/BADGE_COLOUR = '(#[0-9a-f]{6})'/.exec(background)?.[1]).toBe(
+      tokensOf(DEFAULT_THEME, ColourScheme.Light).accent,
+    );
+  });
 });
 
 // The window's own buttons, focused and not, are an icon on the title bar's ground (#155).

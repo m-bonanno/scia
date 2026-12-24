@@ -32,7 +32,7 @@ const NETSCAPE = Buffer.concat([
   Buffer.from([0x03, 0x01]),
 ]);
 const MOST_PLAYS = 0xffff + 1;
-const MOST_COLOURS = 256;
+export const MOST_COLOURS = 256;
 // A frame's time is hundredths of a second, in 16 bits.
 const MS_IN_A_DELAY = 10;
 const LONGEST_DELAY = 0xffff;
@@ -45,7 +45,7 @@ const HAS_COLOUR_TABLE = 0x80;
 const CODES = 4096;
 const MOST_IN_A_BLOCK = 255;
 
-const colourAt = (rgba: Uint8Array, pixel: number) =>
+export const colourAt = (rgba: Uint8Array, pixel: number) =>
   ((rgba[pixel * 4] ?? 0) << 16) | ((rgba[pixel * 4 + 1] ?? 0) << 8) | (rgba[pixel * 4 + 2] ?? 0);
 
 // A GIF that plays the frames in turn as many times as asked, then shows its last. Each frame writes
