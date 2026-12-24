@@ -1041,6 +1041,9 @@ describe('App', () => {
     // An icon and no ground: beside the filters, it does not look like the one in use (#531).
     expect(startAll.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
     expect(startAll).not.toHaveClass('bg-tonal');
+    // In a narrow window the icon alone, with its name (#534).
+    expect(startAll).toHaveAttribute('title', 'Start all');
+    expect(within(startAll).getByText('Start all')).toHaveClass('max-md:sr-only');
     await userEvent.click(startAll);
 
     expect(startReady).toHaveBeenCalledOnce();

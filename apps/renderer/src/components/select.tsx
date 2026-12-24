@@ -15,6 +15,8 @@ interface SelectProps extends Omit<
   readonly value: string;
   readonly options: readonly SelectOption[];
   readonly onChange: (value: string) => void;
+  // Drawn alone, in the place of the value and its chevron: the caller says in `title` what it is.
+  readonly icon?: ReactNode;
   readonly ref?: Ref<HTMLSelectElement>;
 }
 
@@ -24,6 +26,7 @@ export function Select({
   value,
   options,
   onChange,
+  icon,
   className,
   ref,
   ...rest
@@ -39,7 +42,9 @@ export function Select({
           onChange(event.target.value);
         }}
         className={cn(
-          'h-8 cursor-pointer appearance-none rounded-lg pr-8 pl-3 text-sm font-medium tabular-nums',
+          'h-8 cursor-pointer appearance-none rounded-lg text-sm font-medium tabular-nums',
+          // No room for the text: hidden by its colour, it would be hidden in the open menu too.
+          icon === undefined ? 'pr-8 pl-3' : 'w-8 px-4',
           FOCUS_RING,
           className,
         )}
@@ -51,11 +56,12 @@ export function Select({
           </option>
         ))}
       </select>
-      <ChevronDown
-        size={16}
+      <span
         aria-hidden="true"
         className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-muted-foreground"
-      />
+      >
+        {icon ?? <ChevronDown size={16} />}
+      </span>
     </div>
   );
 }
