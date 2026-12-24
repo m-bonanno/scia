@@ -346,6 +346,39 @@ describe('DownloadRow', () => {
     expect(screen.getByText(/MB\/s/)).toHaveClass('truncate');
   });
 
+  it('says the whole of a line that can be cut in its tooltip', () => {
+    render(
+      <DownloadRow place={PLACE} download={aDownload({ via: 'alldebrid' })} actions={actions()} />,
+    );
+    const line = screen.getByText(/MB\/s/);
+
+    expect(line).toHaveClass('truncate');
+    expect(line).toHaveAttribute('title', line.textContent);
+  });
+
+  it('wraps the line of a paused download that will restart from the beginning, and no other paused one', () => {
+    const paused = { status: DownloadStatus.Paused, downloadedBytes: 420_000_000 };
+    const { rerender } = render(
+      <DownloadRow
+        place={PLACE}
+        download={aDownload({ ...paused, resumable: false })}
+        actions={actions()}
+      />,
+    );
+    const warning = screen.getByText(/will restart from the beginning/);
+    expect(warning).not.toHaveClass('truncate');
+    expect(warning).not.toHaveAttribute('title');
+
+    rerender(
+      <DownloadRow
+        place={PLACE}
+        download={aDownload({ ...paused, resumable: true })}
+        actions={actions()}
+      />,
+    );
+    expect(screen.getByText(/^Paused/)).toHaveClass('truncate');
+  });
+
   it('asks once more before throwing away unfinished bytes', async () => {
     const row = actions();
     render(<DownloadRow place={PLACE} download={aDownload()} actions={row} />);
