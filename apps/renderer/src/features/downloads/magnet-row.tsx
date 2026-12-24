@@ -5,8 +5,10 @@ import { type ReactNode, useId, useRef } from 'react';
 import { FOCUS_RING } from '@/components/button-styles.ts';
 import { IconButton } from '@/components/icon-button.tsx';
 import { useOnePress } from '@/components/one-press.ts';
+import { UnmeasuredBar } from '@/components/unmeasured-bar.tsx';
 import { cn } from '@/lib/cn.ts';
 import { SERVICE_NAME } from '@/lib/messages.ts';
+import { useArrival } from './arrival.ts';
 import { magnetLine } from './magnet-line.ts';
 import { cardGround, type RowPlace, rowAttributes } from './row-place.ts';
 import { RowTile } from './row-tile.tsx';
@@ -29,6 +31,7 @@ const SERVICE = SERVICE_NAME.alldebrid;
 // list and they are there instead.
 export function MagnetRow({ place, magnet, actions }: MagnetRowProps): ReactNode {
   const { id } = magnet;
+  const arrival = useArrival();
   const nameId = useId();
   const lineId = useId();
   const failed = magnet.status === MagnetStatus.Failed;
@@ -42,7 +45,8 @@ export function MagnetRow({ place, magnet, actions }: MagnetRowProps): ReactNode
     <div
       {...rowAttributes(place, `${nameId} ${lineId}`)}
       className={cn(
-        'animate-row-in rounded-xl px-4 py-3 transition-colors',
+        arrival,
+        'rounded-xl px-4 py-3 transition-colors',
         cardGround(place.selected === 'all'),
         FOCUS_RING,
       )}
@@ -113,7 +117,7 @@ export function MagnetRow({ place, magnet, actions }: MagnetRowProps): ReactNode
                   style={{ width: `${String((magnet.downloadedBytes / total) * 100)}%` }}
                 />
               ) : (
-                <div className="h-full w-1/4 animate-indeterminate rounded-full bg-accent" />
+                <UnmeasuredBar fill="bg-accent" />
               )}
             </div>
           </div>

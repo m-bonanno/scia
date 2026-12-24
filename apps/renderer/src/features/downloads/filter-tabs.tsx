@@ -29,7 +29,7 @@ export function FilterTabs({ filter, counts, onChange, ref }: FilterTabsProps): 
     [],
   );
   return (
-    <div className="flex items-center gap-1" role="group" aria-label="Filter downloads">
+    <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Filter downloads">
       {Object.values(Filter).map((option) => (
         <button
           key={option}

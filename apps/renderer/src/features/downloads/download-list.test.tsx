@@ -79,6 +79,29 @@ function listOf(
 
 const doNothing = (): void => undefined;
 
+describe("a row's arrival (#537)", () => {
+  const one = aDownload({ id: 'a1', fileName: 'one.zip' });
+  const two = aDownload({ id: 'a2', fileName: 'two.zip' });
+  const three = aDownload({ id: 'a3', fileName: 'three.zip' });
+  const arriving = () =>
+    [...document.querySelectorAll<HTMLElement>('.animate-row-in')].map((row) => row.dataset.row);
+
+  it('is played by a row new to the list, not by one another filter, search or kind shows again', () => {
+    const { rerender } = render(listOf([one], []));
+    expect(arriving()).toEqual(['download:a1']);
+
+    rerender(listOf([two], [], { filter: Filter.Completed }));
+    expect(arriving()).toEqual([]);
+    rerender(listOf([two, three], [], { filter: Filter.Completed }));
+    expect(arriving()).toEqual(['download:a3']);
+
+    rerender(listOf([one], [], { narrowed: { text: 'one', kind: null, otherTab: null } }));
+    expect(arriving()).toEqual([]);
+    rerender(listOf([two], [], { narrowed: { text: '', kind: FileKind.Archive, otherTab: null } }));
+    expect(arriving()).toEqual([]);
+  });
+});
+
 describe('the empty list under a search or a kind (#489)', () => {
   it('quotes the search, says what is searched, and offers "Clear search"', async () => {
     const onClearSearch = vi.fn();

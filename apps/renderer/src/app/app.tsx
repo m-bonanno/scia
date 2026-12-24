@@ -709,7 +709,9 @@ export function App(): ReactNode {
         }
       />
       <div className="relative flex min-h-0 flex-1">
-        <main className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {/* With the page enlarged the list keeps a row's height, and what is above it scrolls away
+            (#537): at the smallest window no other size reaches it. */}
+        <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
           {/* Inside Settings while it is open: a modal dialog leaves the rest of the page out of
               reach of a screen reader, this region with it (#336). */}
           {settingsOpen && settingsLayer !== null
@@ -817,7 +819,7 @@ export function App(): ReactNode {
           </div>
           <div
             ref={scroller}
-            className="room-under-notices min-h-0 flex-1 overflow-y-auto"
+            className="list-room room-under-notices min-h-24 flex-1 overflow-y-auto"
             // A press on the empty area around the list selects none; one on its scroll bar, which
             // lies outside the area's client width, scrolls only. The list says itself what a
             // press inside it does.
@@ -825,11 +827,12 @@ export function App(): ReactNode {
               if (event.button !== 0 || !(event.target instanceof Element)) return;
               if (event.target.closest('[role="treegrid"]') !== null) return;
               const area = event.currentTarget;
-              if (event.clientX - area.getBoundingClientRect().left >= area.clientWidth) return;
+              const fromLeft = event.clientX - area.getBoundingClientRect().left;
+              if (fromLeft >= area.clientLeft + area.clientWidth) return;
               selection.none();
             }}
           >
-            <div ref={listRoom} className="mx-auto w-full max-w-3xl px-6 pt-1 pb-8">
+            <div ref={listRoom} className="list-rows mx-auto w-full pt-1 pb-8">
               {live.connection !== Connection.Connecting && (
                 <DownloadList
                   entries={visible}

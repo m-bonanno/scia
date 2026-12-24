@@ -2590,12 +2590,14 @@ describe('App', () => {
       const area = screen.getByRole('treegrid').closest('.room-under-notices');
       if (!(area instanceof HTMLElement)) throw new Error('no area the list scrolls in');
       Object.defineProperty(area, 'clientWidth', { configurable: true, value: 600 });
+      // The room kept at its left for a bar like the one at its right (#537).
+      Object.defineProperty(area, 'clientLeft', { configurable: true, value: 8 });
       press(rowOf('download:p1'));
 
-      press(area, { clientX: 604 });
+      press(area, { clientX: 609 });
       press(area, { clientX: 300, button: 2, buttons: 2 });
       expect(selectedRows()).toEqual(['download:p1']);
-      press(area, { clientX: 300 });
+      press(area, { clientX: 604 });
       expect(selectedRows()).toEqual([]);
     });
 
