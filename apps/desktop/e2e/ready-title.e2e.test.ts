@@ -122,6 +122,12 @@ describe('the ready row of a video’s page, in the real app (#285)', () => {
           if (count.firstChild !== null) count.firstChild.nodeValue = '888';
         }
         const row = filters?.parentElement;
+        // The question gives its button its width before it is asked.
+        for (const words of row?.querySelectorAll('button span') ?? []) {
+          if (words.childElementCount === 0 && words.textContent === 'Clear 1 completed') {
+            words.textContent = 'Clear 888 completed';
+          }
+        }
         return { height: row?.getBoundingClientRect().height, text: filters?.textContent };
       });
       expect(line, String(width)).toEqual({ height: 32, text: 'All888In progress888Completed888' });
