@@ -7,9 +7,11 @@ import { CheckBox } from '@/components/check-box.tsx';
 import { IconButton } from '@/components/icon-button.tsx';
 import { useGridTabIndex } from '@/components/in-grid.ts';
 import { useOnePress } from '@/components/one-press.ts';
+import { UnmeasuredBar } from '@/components/unmeasured-bar.tsx';
 import { cn } from '@/lib/cn.ts';
 import { formatBytes } from '@/lib/format.ts';
 import { SERVICE_NAME } from '@/lib/messages.ts';
+import { useArrival } from './arrival.ts';
 import { bundleLine } from './bundle-line.ts';
 import { countOf } from './selection-status.ts';
 import { cardGround, type RowPlace, rowAttributes } from './row-place.ts';
@@ -36,6 +38,7 @@ const SERVICE = SERVICE_NAME.alldebrid;
 // they are there instead.
 export function BundleRow({ place, bundle, actions }: BundleRowProps): ReactNode {
   const { id } = bundle;
+  const arrival = useArrival(place);
   const nameId = useId();
   const lineId = useId();
   const failed = bundle.status === BundleStatus.Failed;
@@ -47,7 +50,8 @@ export function BundleRow({ place, bundle, actions }: BundleRowProps): ReactNode
     <div
       {...rowAttributes(place, `${nameId} ${lineId}`)}
       className={cn(
-        'animate-row-in rounded-xl px-4 py-3 transition-colors',
+        arrival,
+        'rounded-xl px-4 py-3 transition-colors',
         cardGround(place.selected === 'all'),
         FOCUS_RING,
       )}
@@ -109,7 +113,7 @@ export function BundleRow({ place, bundle, actions }: BundleRowProps): ReactNode
               aria-valuemin={0}
               aria-valuemax={100}
             >
-              <div className="h-full w-1/4 animate-indeterminate rounded-full bg-accent" />
+              <UnmeasuredBar fill="bg-accent" />
             </div>
           </div>
         )}

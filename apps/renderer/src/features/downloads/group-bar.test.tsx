@@ -118,7 +118,11 @@ describe('GroupBar', () => {
       />,
     );
 
-    expect(container.querySelector('.animate-indeterminate')).not.toBeNull();
+    // Standing still under reduced motion, a quarter would read as 25 % done (#537).
+    expect(container.querySelector('.animate-indeterminate')).toHaveClass(
+      'motion-reduce:w-full',
+      'motion-reduce:animate-none',
+    );
     expect(screen.getByRole('progressbar', { name: 'Progress' })).not.toHaveAttribute(
       'aria-valuenow',
     );

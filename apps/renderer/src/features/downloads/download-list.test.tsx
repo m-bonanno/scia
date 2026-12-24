@@ -79,6 +79,39 @@ function listOf(
 
 const doNothing = (): void => undefined;
 
+describe("a row's arrival (#537)", () => {
+  const one = aDownload({ id: 'a1', fileName: 'one.zip' });
+  const two = aDownload({ id: 'a2', fileName: 'two.zip' });
+  const three = aDownload({ id: 'a3', fileName: 'three.zip' });
+  const arriving = () =>
+    [...document.querySelectorAll<HTMLElement>('.animate-row-in')].map((row) => row.dataset.row);
+
+  it('is played by a row new to the list, not by one another filter, search or kind shows again', () => {
+    const { rerender } = render(listOf([one], []));
+    expect(arriving()).toEqual(['download:a1']);
+
+    rerender(listOf([two], [], { filter: Filter.Completed }));
+    // First drawn here: it was in no list before.
+    expect(arriving()).toEqual(['download:a2']);
+    rerender(listOf([two, three], [], { filter: Filter.Completed }));
+    expect(arriving()).toEqual(['download:a2', 'download:a3']);
+
+    rerender(listOf([one], [], { narrowed: { text: 'one', kind: null, otherTab: null } }));
+    expect(arriving()).toEqual([]);
+    rerender(listOf([two], [], { narrowed: { text: '', kind: FileKind.Archive, otherTab: null } }));
+    expect(arriving()).toEqual([]);
+  });
+
+  it('is played by a link pasted under a filter or a search, drawn as both are cleared', () => {
+    const { rerender } = render(
+      listOf([one], [], { narrowed: { text: 'one', kind: null, otherTab: null } }),
+    );
+    rerender(listOf([], [], { filter: Filter.Completed }));
+    rerender(listOf([one, two], []));
+    expect(arriving()).toEqual(['download:a2']);
+  });
+});
+
 describe('the empty list under a search or a kind (#489)', () => {
   it('quotes the search, says what is searched, and offers "Clear search"', async () => {
     const onClearSearch = vi.fn();

@@ -8,6 +8,7 @@ import { IconButton } from '@/components/icon-button.tsx';
 import { useOnePress } from '@/components/one-press.ts';
 import { cn } from '@/lib/cn.ts';
 import { formatCount, SEPARATOR } from '@/lib/format.ts';
+import { useArrival } from './arrival.ts';
 import { DownloadRow, type Main, MainAction, type RowActions } from './download-row.tsx';
 import { GroupBar } from './group-bar.tsx';
 import { groupLine, type LinePart, partText } from './group-line.ts';
@@ -72,6 +73,7 @@ export function GroupRow({
   rowActions,
 }: GroupRowProps): ReactNode {
   const filesId = useId();
+  const arrival = useArrival(place);
   const nameId = useId();
   const lineId = useId();
   const disclosure = useRef<HTMLButtonElement>(null);
@@ -118,7 +120,8 @@ export function GroupRow({
     // The card holds the group's row and, beside it, its files' rows: a row holds no row.
     <div
       className={cn(
-        'animate-row-in rounded-xl px-4 py-3 transition-colors',
+        arrival,
+        'rounded-xl px-4 py-3 transition-colors',
         cardGround(place.selected === 'all'),
       )}
       onDoubleClick={(event) => {

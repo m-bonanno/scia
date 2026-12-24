@@ -187,7 +187,7 @@ The default theme is monochrome, by the owner's decision: the red of a failure i
 ## Layout
 
 - The window opens at 1040 by 720 and is never smaller than 640 by 420. There are no breakpoints: a line of controls wraps.
-- One column, at most 768px wide and centred, with 24px at its sides. The field and the filters stay; the list scrolls under them.
+- One column, at most 768px wide and centred, with 24px at its sides. The field and the filters stay; the list scrolls under them, the scroll bar's 8px kept on both its sides so that the rows stay as wide as the field. The list keeps 96px clear of the notices: with the page enlarged, or three notices in the smallest window, the field and the filters scroll away.
 - The account's panel stands beside the list, which narrows.
 - Spacing is Tailwind's 4px scale: 8px between cards, 12px between a tile, its text and the bar, 16px between the field and the filters.
 
@@ -216,7 +216,7 @@ The bigger the thing, the rounder: 4px for a check box, 6px for the update's but
 
 ### Filters
 
-Three text buttons with their counts, the one in use on `tonal`. While rows are selected the selection's bar takes their place. Beside them "Start all" and "Clear completed", when there is what they act on, have an icon and no ground, and are their icons alone where the column is narrower than its full width. At the end of the line, whatever is selected, stand a menu of kinds, an icon at rest and its word on `tonal` once a kind is chosen, and the search: an icon that opens into a field 32px tall with 8px corners, on `background`, with the focus outline.
+Three text buttons with their counts, the one in use on `tonal`. While rows are selected the selection's bar takes their place. Beside them "Start all" and "Clear completed", when there is what they act on, have an icon and no ground, and are their icons alone where the column is narrower than its full width. At the end of the line, whatever is selected, stand a menu of kinds, an icon at rest and its word on `tonal` once a kind is chosen, and the search: an icon that opens into a field 32px tall with 8px corners, on `background`, with the focus outline. In a column under 320px, the smallest window with the account's panel open, the filters have 8px at their sides instead of 12px, and wrap when their counts still do not fit.
 
 ### A row
 
@@ -232,7 +232,7 @@ At the bottom of the window, at most 448px wide, with a `destructive` icon and a
 
 ### Motion
 
-A row arrives in 180ms (ease-out, 4px up), a stretch grows in 300ms (linear), and colours change under the pointer. `prefers-reduced-motion` turns all of it off.
+A row arrives in 180ms (ease-out, 4px up), a stretch grows in 300ms (linear), and colours change under the pointer. `prefers-reduced-motion` turns all of it off: a bar without a measure, which moves otherwise, is a dashed line then.
 
 ## Do's and Don'ts
 
