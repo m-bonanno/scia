@@ -34,7 +34,11 @@ const QUIET_BUTTON_SHAPE = cn(
 // The way back from what a text button beside it would do: the same size, without its fill.
 export const QUIET_BUTTON = cn(QUIET_BUTTON_SHAPE, 'hover:bg-tonal');
 
-// The same on a `tonal` ground (the question of an update): under the pointer, the next tone.
+// An action beside the filters: its icon, which no filter has, and no ground, which is the filter
+// in use's (#531).
+export const ACTION_BESIDE_FILTERS = cn(QUIET_BUTTON, 'gap-1.5');
+
+// The quiet one on a `tonal` ground (the question of an update): under the pointer, the next tone.
 export const QUIET_BUTTON_ON_TONAL = cn(QUIET_BUTTON_SHAPE, 'hover:bg-border');
 
 // The one action a question leads to, in the accent, as the field's "Download".

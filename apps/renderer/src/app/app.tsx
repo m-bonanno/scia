@@ -12,7 +12,8 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { TEXT_BUTTON } from '@/components/button-styles.ts';
+import { Play } from 'lucide-react';
+import { ACTION_BESIDE_FILTERS } from '@/components/button-styles.ts';
 import { AccountMagnets } from '@/features/account/account-magnets.tsx';
 import { type Added, AddBar } from '@/features/downloads/add-bar.tsx';
 import { type Pasted, pastedIn } from '@/features/downloads/pasted.ts';
@@ -784,11 +785,12 @@ export function App(): ReactNode {
                   {hasReady && (
                     <button
                       type="button"
-                      className={TEXT_BUTTON}
+                      className={ACTION_BESIDE_FILTERS}
                       onClick={() => {
                         api.startReady().catch(report);
                       }}
                     >
+                      <Play size={16} aria-hidden="true" />
                       Start all
                     </button>
                   )}
