@@ -440,6 +440,7 @@ describe('GroupRow (#214)', () => {
 
     await userEvent.click(trash);
     expect(trash).toHaveAccessibleName('Move 2 to trash and delete 1 unfinished');
+    expect(trash).toHaveClass('bg-destructive');
     expect(actions.trash).not.toHaveBeenCalled();
     await userEvent.click(trash);
 
@@ -455,6 +456,16 @@ describe('GroupRow (#214)', () => {
     await userEvent.click(trash);
 
     expect(trash).toHaveAccessibleName('Move 1 to trash and delete 1 unfinished');
+  });
+
+  it('asks for the trash of a group whose files are all finished without the destructive colour', async () => {
+    render(drawn({ files: [completed(), completed()], actions: groupActions() }));
+    const trash = screen.getByRole('button', { name: 'Move to trash' });
+
+    await userEvent.click(trash);
+
+    expect(trash).toHaveAccessibleName('Move 2 to trash');
+    expect(trash).not.toHaveClass('bg-destructive');
   });
 
   it('offers no trash while no file of the group is finished', () => {

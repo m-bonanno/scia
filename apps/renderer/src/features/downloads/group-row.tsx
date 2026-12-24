@@ -243,6 +243,7 @@ export function GroupRow({
                       ? `Move ${formatCount(finished.length)} to trash and delete ${formatCount(unfinished)} unfinished`
                       : `Move ${formatCount(finished.length)} to trash`
                   }
+                  destructive={unfinished > 0}
                   onConfirm={() => {
                     trash(files.map((file) => file.id));
                   }}
