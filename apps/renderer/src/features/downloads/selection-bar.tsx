@@ -83,8 +83,7 @@ export function SelectionBar({
   onCopied,
   ref,
 }: SelectionBarProps): ReactNode {
-  const { total, start, startNow, pause, resume, retry, remove, unfinished, trash, trashing } =
-    actions;
+  const { total, start, startNow, pause, resume, retry, remove, unfinished, trash } = actions;
   const toolbar = useRef<HTMLDivElement>(null);
   const removeButton = useRef<ConfirmButtonHandle>(null);
   useImperativeHandle(
@@ -160,7 +159,7 @@ export function SelectionBar({
             shape="word"
             confirmLabel={`Move ${formatCount(trash.length)} to trash`}
             onConfirm={() => {
-              onTrash(trashing);
+              onTrash(trash);
             }}
           >
             {actionLabel('Move to trash', trash.length, total)}

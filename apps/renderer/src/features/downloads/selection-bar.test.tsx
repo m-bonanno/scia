@@ -18,7 +18,6 @@ const mixed: BarActions = {
   remove: { downloads: ['r', 'a', 'b', 'c'], magnets: ['m'], bundles: [] },
   unfinished: 3,
   trash: ['r'],
-  trashing: ['r'],
 };
 
 function handlers() {
@@ -223,27 +222,19 @@ describe('SelectionBar', () => {
     });
   });
 
-  it('asks before it moves the finished files to the trash, and sends them at the second press', async () => {
+  it('asks before it moves the finished files to the trash, and sends them alone at the second press', async () => {
     const on = handlers();
     render(<SelectionBar actions={mixed} {...on} />);
     const trash = screen.getByRole('button', { name: 'Move to trash 1 of 5' });
 
     await userEvent.click(trash);
     expect(trash).toHaveAccessibleName('Move 1 to trash');
+    // Its unfinished downloads stay: nothing is thrown away.
+    expect(trash).not.toHaveClass('bg-destructive');
     expect(on.onTrash).not.toHaveBeenCalled();
     await userEvent.click(trash);
 
     expect(on.onTrash).toHaveBeenCalledExactlyOnceWith(['r']);
-  });
-
-  it('sends every selected download to the trash, the unfinished ones with the finished', async () => {
-    const on = handlers();
-    render(<SelectionBar actions={{ ...mixed, trashing: ['r', 'q'] }} {...on} />);
-
-    await userEvent.click(screen.getByRole('button', { name: 'Move to trash 1 of 5' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Move 1 to trash' }));
-
-    expect(on.onTrash).toHaveBeenCalledExactlyOnceWith(['r', 'q']);
   });
 
   it('draws no trash while no selected download is finished', () => {
