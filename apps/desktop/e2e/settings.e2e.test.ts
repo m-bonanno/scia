@@ -28,7 +28,10 @@ describe('the real app, with what Settings says', () => {
     const scia = await run.launch(profile);
     const { page } = scia;
     await page.getByRole('button', { name: 'Settings' }).click();
-    await page.getByRole('combobox', { name: 'Speed limit' }).selectOption(String(256 * KIB));
+    const limit = page.getByRole('combobox', { name: 'Speed limit' });
+    await limit.selectOption(String(256 * KIB));
+    // What the engine kept: the menu shows the limit once its answer is drawn.
+    await until(async () => (await limit.inputValue()) === String(256 * KIB));
     await page.getByRole('button', { name: 'Close' }).click();
 
     await paste(page, host.url);
