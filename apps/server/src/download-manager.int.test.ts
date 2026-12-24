@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { getEventListeners } from 'node:events';
 import {
   closeSync,
@@ -15,9 +15,10 @@ import {
   open as openFile,
   readdir,
   readFile,
+  rm,
   writeFile,
 } from 'node:fs/promises';
-import { join, sep } from 'node:path';
+import { join, parse, sep } from 'node:path';
 import { IntegrationId } from '@scia/contracts';
 import { DownloadFailure, DownloadStatus } from '@scia/core';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -431,6 +432,34 @@ describe('DownloadManager', () => {
     expect(Buffer.compare(await readFile(inDownloads('first.bin')), body)).toBe(0);
     expect(Buffer.compare(await readFile(join(elsewhere, 'second.bin')), body)).toBe(0);
   });
+
+  // A real root: one made with `subst` does not refuse to be made again, as a drive's does (#522).
+  // The account that runs it has to be able to write there, as a CI runner's does.
+  it.runIf(process.platform === 'win32')(
+    'takes the root of a drive, and a download lands in it',
+    async () => {
+      const root = parse(folder.path).root;
+      const fileName = `scia-test-${randomUUID()}.bin`;
+      onTestFinished(() => rm(join(root, fileName), { force: true }));
+      const { url } = await host({ fileName });
+      const downloads = await open();
+
+      expect((await downloads.setDownloadDirectory(root)).downloadDirectory).toBe(root);
+      const [added] = downloads.add({ urls: [url] });
+      await until(
+        () =>
+          statusOf(downloads, added!.id) === DownloadStatus.Completed ||
+          statusOf(downloads, added!.id) === DownloadStatus.Failed,
+      );
+
+      expect(downloads.find(added!.id)).toMatchObject({
+        status: DownloadStatus.Completed,
+        directory: root,
+        fileName,
+      });
+      expect(Buffer.compare(await readFile(join(root, fileName)), body)).toBe(0);
+    },
+  );
 
   it('keeps the chosen folder when the engine stops and starts again', async () => {
     const elsewhere = join(folder.path, 'elsewhere');
