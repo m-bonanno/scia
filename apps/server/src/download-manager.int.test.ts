@@ -969,7 +969,7 @@ describe('DownloadManager', () => {
       connectionsPerDownload: 4,
       downloadDirectory: join(folder.path, 'downloads'),
       speedLimitBytesPerSecond: null,
-      theme: 'black-tie',
+      theme: 'corallo',
       betaUpdates: false,
       watchClipboard: false,
     });
@@ -997,6 +997,14 @@ describe('DownloadManager', () => {
     expect(existsSync(`${statePath}.unreadable`)).toBe(false);
   });
 
+  it('keeps Black Tie for a state that names it, now that it is not the default', async () => {
+    const first = await open();
+    first.updateSettings({ theme: 'black-tie' });
+    await first.close();
+
+    expect((await open()).settings().theme).toBe('black-tie');
+  });
+
   it('loads a state that names a theme of another time with the default one, and keeps its downloads', async () => {
     const { url } = await host();
     const first = await open();
@@ -1014,7 +1022,7 @@ describe('DownloadManager', () => {
 
     const again = await open();
 
-    expect(again.settings().theme).toBe('black-tie');
+    expect(again.settings().theme).toBe('corallo');
     expect(statusOf(again, added!.id)).toBe(DownloadStatus.Completed);
     expect(existsSync(`${statePath}.unreadable`)).toBe(false);
   });

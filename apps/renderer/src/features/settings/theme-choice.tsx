@@ -2,8 +2,9 @@ import { type Theme, THEMES } from '@scia/contracts/theme';
 import type { ReactNode } from 'react';
 import { SettingSelect } from './setting-select.tsx';
 
-// The names the palettes have where they come from.
+// The names the themes have where they come from.
 const THEME_NAMES: Readonly<Record<Theme, string>> = {
+  corallo: 'Corallo',
   'black-tie': 'Black Tie',
   brick: 'Brick',
   'road-trip': 'Road Trip',

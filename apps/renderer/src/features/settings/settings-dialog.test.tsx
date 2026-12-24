@@ -563,7 +563,7 @@ describe('SettingsDialog', () => {
     expect(screen.queryByRole('button', { name: 'Change…' })).not.toBeInTheDocument();
   });
 
-  it('offers the nine themes by name, the default one first, and keeps the one chosen', async () => {
+  it('offers the ten themes by name, the default one first, and keeps the one chosen', async () => {
     const update = vi.spyOn(api, 'updateSettings').mockResolvedValue({ ...settings, theme: 'ice' });
     const onSettings = vi.fn();
     render(<Dialog open onClose={ignore} onError={ignore} onSettings={onSettings} tell={ignore} />);
@@ -574,6 +574,7 @@ describe('SettingsDialog', () => {
         .getAllByRole('option')
         .map((option) => option.textContent),
     ).toEqual([
+      'Corallo',
       'Black Tie',
       'Brick',
       'Road Trip',

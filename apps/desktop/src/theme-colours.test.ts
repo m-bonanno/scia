@@ -81,6 +81,9 @@ const PAIRS: readonly (readonly [string, string, number])[] = [
   ['destructive', 'surface', TEXT],
   ['destructive', 'surface-hover', TEXT],
   ['accent-foreground', 'accent', TEXT],
+  // The words of the page's main button (PRIMARY_BUTTON), which say what it is: its ground is held
+  // to nothing.
+  ['primary-foreground', 'primary', TEXT],
   ['destructive-foreground', 'destructive', TEXT],
   ['accent', 'background', NOT_TEXT],
   ['accent', 'surface', NOT_TEXT],
