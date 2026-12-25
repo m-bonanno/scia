@@ -3,6 +3,7 @@ import { DownloadStatus, FileKind } from '@scia/core';
 import { act, createEvent, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type ComponentProps, type ReactNode, useState } from 'react';
+import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DownloadList } from './download-list.tsx';
 import type { RowActions } from './download-row.tsx';
@@ -205,6 +206,18 @@ const selectedRows = () =>
   );
 
 describe('DownloadList', () => {
+  it('draws the first rows of a long list as the page opens, and the rest right after (#560)', () => {
+    const list = listOf(
+      Array.from({ length: 60 }, (_, n) => finished(`file-${String(n)}`)),
+      [],
+      { filter: Filter.All },
+    );
+
+    expect(renderToString(list).match(/data-row="/g)).toHaveLength(40);
+    render(list);
+    expect(screen.getAllByRole('row')).toHaveLength(60);
+  });
+
   it('takes one finished row at each quick press on the same spot, as the rows slide under it', () => {
     const remove = vi.fn();
     const actions: RowActions = { ...rowActions(), remove };
@@ -1229,6 +1242,20 @@ describe('DownloadList', () => {
     });
     afterEach(() => {
       Reflect.deleteProperty(document, 'elementFromPoint');
+    });
+
+    it('selects nothing at a press on a scroll bar inside a row (#560)', () => {
+      render(<Selecting downloads={plainRows} />);
+      // ViraUI draws no bar in jsdom, where nothing overflows.
+      const area = document.createElement('div');
+      area.innerHTML = '<div data-orientation="vertical"><div></div></div>';
+      area.dataset.scrollbar = '';
+      rowOf('download:p1').append(area);
+
+      press(area.firstElementChild!.firstElementChild!);
+      pointerOver('download:p3');
+      fireEvent.pointerMove(rowOf('download:p3'), { buttons: 1 });
+      expect(selectedRows()).toEqual([]);
     });
 
     it('selects the row pressed alone', () => {

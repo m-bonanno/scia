@@ -186,7 +186,7 @@ The default theme is Corallo, the owner's own: coral on near-black, or on light 
 ## Layout
 
 - The window opens at 1040 by 720 and is never smaller than 640 by 420. There are no breakpoints: a line of controls wraps.
-- One column, at most 768px wide and centred, with 24px at its sides. The field and the filters stay; the list scrolls under them, the scroll bar in the margin beside it, so that the rows stay as wide as the field. The list keeps 96px clear of the notices: with the page enlarged, or three notices in the smallest window, the field and the filters scroll away.
+- One column, at most 768px wide and centred, with 24px at its sides. The field and the filters stay; the list scrolls under them, the scroll bar in the margin beside it, so that the rows stay as wide as the field. A press on a scroll bar's track goes to that point, as ViraUI's does. The list keeps 96px clear of the notices: with the page enlarged, or three notices in the smallest window, the field and the filters scroll away.
 - The account's panel stands beside the list, which narrows.
 - Spacing is ViraUI's scale, 2, 4, 8, 16 and 24px: 8px between cards, and between a tile, its text and the bar; 16px inside a card, and between the field and the filters.
 

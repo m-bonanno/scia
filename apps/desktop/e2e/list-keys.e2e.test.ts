@@ -4,6 +4,7 @@ import type { Page } from 'playwright-core';
 import { describe, expect, it } from 'vitest';
 import { ALBUM, FILES, slowAlbum } from './album.ts';
 import { allCompleted, drawnCompleted, paste, type Run, until, useRun } from './scia.ts';
+import { viewportOf } from './under-notices.ts';
 
 const MIB = 1024 * 1024;
 // Past the field, the add bar's button, the filters and "Clear completed": far more than the page
@@ -123,6 +124,16 @@ describe('the real app, its list of downloads walked with the keyboard (#442)', 
       `One Tab past the row reached in ${String(tabs)} Tabs, the focus is on ${JSON.stringify(after)}`,
     ).toBe(false);
     expect(outline).toEqual({ scrollTop: 0, inside: true });
+  });
+
+  it('says every row to a screen reader, those far out of sight too (#560)', async () => {
+    const page = await twelveCompleted(run);
+    await viewportOf(page, 640, 320);
+
+    const protocol = await page.context().newCDPSession(page);
+    const { nodes } = await protocol.send('Accessibility.getFullAXTree');
+    const named = nodes.filter(({ role, name }) => role?.value === 'row' && Boolean(name?.value));
+    expect(named).toHaveLength(12);
   });
 
   it("walks the rows with ↓ and a row's controls with →, and hands the focus to the row in its place when the row leaves under it", async () => {

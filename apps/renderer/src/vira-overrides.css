@@ -20,6 +20,11 @@
     --vui-button-background: var(--primary);
     --vui-button-color: var(--primary-foreground);
   }
+  /* ViraUI asks for a layer for each of its buttons, and Chromium goes through them all at every
+     step of a scroll: 2000 in a list of 500 downloads (#560). */
+  [role='treegrid'] button {
+    will-change: auto;
+  }
   /* A question that lies over what is beside it: ViraUI's ground lets it through. */
   .solid-fill {
     --vui-button-background: var(--tonal);

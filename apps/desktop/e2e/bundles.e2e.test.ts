@@ -145,5 +145,19 @@ describe('the real app, with a link that opens into several files (#181)', () =>
       };
     });
     expect(seen).toEqual({ scrolled: true, inside: true });
+
+    // The files' own scroll bar, dragged up past their box: it scrolls, and selects no row (#560).
+    const thumb = await files
+      .locator('[data-scrollbar] > [data-orientation="vertical"] > *')
+      .boundingBox();
+    if (thumb === null) throw new Error('The files have no scroll bar');
+    await page.mouse.move(thumb.x + thumb.width / 2, thumb.y + thumb.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(thumb.x + thumb.width / 2, 1, { steps: 8 });
+    await page.mouse.up();
+    await until(() =>
+      files.locator('[data-scrollbar]').evaluate((area) => area.firstElementChild?.scrollTop === 0),
+    );
+    expect(await page.locator('[aria-selected="true"]').count()).toBe(0);
   });
 });

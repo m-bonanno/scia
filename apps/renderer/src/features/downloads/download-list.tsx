@@ -7,6 +7,7 @@ import {
   type ReactNode,
   type RefObject,
   useCallback,
+  useDeferredValue,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -121,6 +122,10 @@ const NOTHING: ReadonlySet<string> = new Set();
 
 const WALKS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End']);
 
+// As the page opens it draws these at once, more than a window shows, and the rest right after: 500
+// rows take ViraUI half a second (#560).
+const FIRST_DRAWN = 40;
+
 export function DownloadList({
   entries,
   magnets,
@@ -158,11 +163,12 @@ export function DownloadList({
   const showing = `${filter} ${narrowed.kind ?? ''} ${narrowed.text}`;
   const [seen, setSeen] = useState(() => {
     const keys = new Set(rowsByKey.keys());
-    return { showing, known: keys, arrived: keys };
+    return { showing, known: keys, arrived: new Set([...keys].slice(0, FIRST_DRAWN)) };
   });
   const arriving = drawn.filter((row) => !seen.known.has(row.key)).map((row) => row.key);
   if (arriving.length > 0 || showing !== seen.showing)
     setSeen({ showing, known: new Set([...seen.known, ...arriving]), arrived: new Set(arriving) });
+  const opened = useDeferredValue(true, false);
   const grid = useRef<HTMLElement>(null);
   // The row the focus was in as it left, read before it is taken out of the page.
   const leaving = useRef<string | null>(null);
@@ -208,7 +214,7 @@ export function DownloadList({
         <Surface color={1} radius="m" hPadding="m" vPadding="m">
           <Logo size={26} />
         </Surface>
-        <Stack hAlign="center" rowGap="m" fullWidth>
+        <Stack hAlign="center" rowGap="s" fullWidth>
           <Text weight={500} align="center" maxWidth="100%">
             {title}
           </Text>
@@ -322,8 +328,9 @@ export function DownloadList({
       selection.none();
       return;
     }
-    // A press of a control is the control's alone.
-    if (event.target.closest('button, label') !== null) return;
+    // A press of a control is the control's alone, and of a scroll bar inside a row the bar's.
+    if (event.target.closest('button, label, [data-scrollbar] > [data-orientation]') !== null)
+      return;
     const key = event.target.closest<HTMLElement>(ROW)?.dataset.row;
     if (key === undefined) return;
     if (event.target.closest('[data-tile]') !== null) {
@@ -413,7 +420,7 @@ export function DownloadList({
             actions={magnetActions}
           />
         ))}
-        {entries.map((entry, index) =>
+        {(opened ? entries : entries.slice(0, FIRST_DRAWN)).map((entry, index) =>
           entry.kind === 'download' ? (
             <DownloadRow
               key={entry.download.id}
