@@ -1,9 +1,16 @@
 import type { Bundle, Download, Group, Magnet } from '@scia/contracts';
 import { DownloadStatus, FileKind } from '@scia/core';
-import { act, createEvent, fireEvent, render, screen, within } from '@testing-library/react';
+import {
+  act,
+  createEvent,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type ComponentProps, type ReactNode, useState } from 'react';
-import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DownloadList } from './download-list.tsx';
 import type { RowActions } from './download-row.tsx';
@@ -206,16 +213,21 @@ const selectedRows = () =>
   );
 
 describe('DownloadList', () => {
-  it('draws the first rows of a long list as the page opens, and the rest right after (#560)', () => {
-    const list = listOf(
-      Array.from({ length: 60 }, (_, n) => finished(`file-${String(n)}`)),
-      [],
-      { filter: Filter.All },
-    );
+  it('draws the first rows of a long list as the page opens, and the rest right after (#560)', async () => {
+    const list = () =>
+      listOf(
+        Array.from({ length: 60 }, (_, n) => finished(`file-${String(n)}`)),
+        [],
+        { filter: Filter.All },
+      );
 
-    expect(renderToString(list).match(/data-row="/g)).toHaveLength(40);
-    render(list);
-    expect(screen.getAllByRole('row')).toHaveLength(60);
+    const { container, rerender } = render(list());
+    rerender(list());
+    expect(screen.getAllByRole('row')).toHaveLength(40);
+    await waitFor(() => {
+      expect(screen.getAllByRole('row')).toHaveLength(60);
+    });
+    expect(container.querySelectorAll('.animate-row-in')).toHaveLength(40);
   });
 
   it('takes one finished row at each quick press on the same spot, as the rows slide under it', () => {

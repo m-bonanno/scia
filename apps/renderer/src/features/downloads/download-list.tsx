@@ -7,7 +7,6 @@ import {
   type ReactNode,
   type RefObject,
   useCallback,
-  useDeferredValue,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -168,7 +167,20 @@ export function DownloadList({
   const arriving = drawn.filter((row) => !seen.known.has(row.key)).map((row) => row.key);
   if (arriving.length > 0 || showing !== seen.showing)
     setSeen({ showing, known: new Set([...seen.known, ...arriving]), arrived: new Set(arriving) });
-  const opened = useDeferredValue(true, false);
+  // Not a deferred value: each change of the list, four a second while anything downloads, would
+  // start its drawing over.
+  const [opened, setOpened] = useState(entries.length <= FIRST_DRAWN);
+  useEffect(() => {
+    if (opened) return undefined;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        setOpened(true);
+      });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }, [opened]);
   const grid = useRef<HTMLElement>(null);
   // The row the focus was in as it left, read before it is taken out of the page.
   const leaving = useRef<string | null>(null);
