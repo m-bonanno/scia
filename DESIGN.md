@@ -101,7 +101,7 @@ components:
   add-field:
     backgroundColor: '{colors.surface}'
     textColor: '{colors.foreground}'
-    rounded: '{rounded.2xl}'
+    rounded: '18px'
     height: '48px'
   row-card:
     backgroundColor: '{colors.surface}'
@@ -156,9 +156,9 @@ The default theme is Corallo, the owner's own: coral on near-black, or on light 
 
 - **Background** (`background`): the page.
 - **Surface** (`surface`; a card selected or under the pointer, `surface-hover`): a row's card, the add field, Settings and its menus.
-- **Tonal** (`tonal`): a bar's track, a row's tile, a text button, the filter in use, a notice.
+- **Tonal** (`tonal`): a bar's track, a row's tile, a text button still drawn by hand, a notice.
 - **Text** (`foreground`, `muted-foreground`): the name, and what is said of it.
-- **Border** (`border`): a field's boundary, and a text button under the pointer.
+- **Border** (`border`): a text button still drawn by hand, under the pointer. A field's boundary is ViraUI's `--global-contrast`.
 - **Ring** (`ring`): the focus outline.
 
 ### States
@@ -178,7 +178,7 @@ The default theme is Corallo, the owner's own: coral on near-black, or on light 
 - **Title** (500, 27px): the heading of Settings, ViraUI's own.
 - **Row name** (500, 15px, line height 1.375): the name of a download, and the text of the add field at weight 400, 14px.
 - **Body** (400, 14px): a row's line, hints, notices.
-- **Label** (500, 14px; 600 on the name of a setting, and on the primary actions still drawn by hand, until their steps of #548): buttons, filters, settings. A menu's value and a number are 14px, 400.
+- **Label** (500, 14px; 600 on the name of a setting, and on the primary actions still drawn by hand, until their steps of #548): buttons, filters, settings. A menu's value and a number are 14px, 400; the add field's "Download" is 16px, 500.
 - **Small** (400, 12px): the version, the lines of the account's panel.
 - **Code** (monospace, 600, 22px, tracking 0.1em): the code that connects a service.
 

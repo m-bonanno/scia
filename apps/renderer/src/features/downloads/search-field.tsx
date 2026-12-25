@@ -102,6 +102,12 @@ export function SearchField({ text, onText, flexible = false, ref }: SearchField
       onFocus={() => {
         setOpen(true);
       }}
+      // A press beside the text, on the field's own icon, stays in the field.
+      onMouseDown={(event) => {
+        if (event.target === input.current) return;
+        event.preventDefault();
+        input.current?.focus();
+      }}
     >
       <Textfield
         ref={input}

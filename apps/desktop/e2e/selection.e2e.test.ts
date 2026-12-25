@@ -472,10 +472,12 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
 
     const region = await statusOf(page).evaluate((element) => ({
       display: getComputedStyle(element).display,
+      width: element.clientWidth,
       text: element.textContent,
     }));
 
-    expect(region).toEqual({ display: 'block', text: '' });
+    // For the ear alone: one pixel wide.
+    expect(region).toEqual({ display: 'block', width: 1, text: '' });
   });
 
   it.each([
