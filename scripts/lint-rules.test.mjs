@@ -1,9 +1,8 @@
-import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { ESLint } from 'eslint';
 import tseslint from 'typescript-eslint';
 import { describe, expect, it } from 'vitest';
-import config, { NOT_YET_VIRA } from '../eslint.config.js';
+import config from '../eslint.config.js';
 
 // eslint.config.js as `npm run lint` reads it, with type-aware linting off: the examples are text
 // at paths no tsconfig holds, and the rules held here read no types. Imported here rather than
@@ -36,7 +35,7 @@ const E2E_HELPER = 'apps/desktop/e2e/example.ts';
 const SCRIPT = 'scripts/example.mjs';
 const SCRIPT_SPEC = 'scripts/example.test.mjs';
 
-// The page's code: a component, and a module such as components/button-styles.ts.
+// The page's code: a component, and a module such as features/downloads/bar-fill.ts.
 const PAGE = [COMPONENT, PAGE_MODULE];
 
 const RAW_COLOUR = expect.stringMatching(/^A raw colour/);
@@ -306,22 +305,10 @@ describe('a control made by hand in the renderer (CLAUDE.md, #548)', () => {
     expect(await flagsOf(RENDERER_SPEC, 'export const a = <button />;')).toEqual([]);
   });
 
-  it.each(Object.entries(NOT_YET_VIRA))(
-    'leaves %s alone while it still has its %i, no more and no fewer',
-    async (path, count) => {
-      const code = await readFile(new URL(`../${path}`, import.meta.url), 'utf8');
-
-      expect(await flagsOf(path, code)).toEqual([]);
-      expect(await flagsOf(COMPONENT, code)).toEqual(Array(count).fill(BY_HAND));
-    },
-  );
-
-  it('keeps the other rules of the page, in a file named and in any other', async () => {
+  it('keeps the other rules of the page', async () => {
     const both = "export const a = <i title={(1).toFixed(1)} style={{ color: '#fff' }} />;";
 
-    for (const path of [COMPONENT, Object.keys(NOT_YET_VIRA)[0]]) {
-      expect(await flagsOf(path, both)).toEqual(expect.arrayContaining([RAW_COLOUR, TO_FIXED]));
-    }
+    expect(await flagsOf(COMPONENT, both)).toEqual(expect.arrayContaining([RAW_COLOUR, TO_FIXED]));
   });
 });
 

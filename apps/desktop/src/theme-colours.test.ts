@@ -73,8 +73,6 @@ const PAIRS: readonly (readonly [string, string, number])[] = [
   ['foreground', 'surface', TEXT],
   ['foreground', 'surface-hover', TEXT],
   ['foreground', 'tonal', TEXT],
-  // A text button under the pointer (TEXT_BUTTON in apps/renderer/src/components/button-styles.ts).
-  ['foreground', 'border', TEXT],
   ['muted-foreground', 'background', TEXT],
   // Also a field's placeholder, which alone draws the key's field on the dialog at rest (#66).
   ['muted-foreground', 'surface', TEXT],

@@ -23,12 +23,6 @@
   --color-ring: var(--ring);
 }
 
-/* ViraUI gives these two names other values: the classes carry Tailwind's numbers, not the names. */
-@theme inline {
-  --radius-xl: 0.75rem;
-  --radius-2xl: 1rem;
-}
-
 @theme {
   --animate-row-in: row-in 180ms ease-out;
 
@@ -75,17 +69,13 @@
    which scrolls every focus `nearest`, for one the page moves (WCAG 2.2, 2.4.11). The page says
    how tall they are (`--notices-height`, on the app's root); Settings says its own. */
 @utility room-under-notices {
-  /* Of a `ScrollRoom`, what scrolls is ViraUI's own box inside it. */
-  &:not([data-scrollbar]),
-  &[data-scrollbar] > :first-child {
+  /* What scrolls is ViraUI's own box inside a `ScrollRoom`. */
+  > :first-child {
     scroll-padding-bottom: var(--notices-height, 0px);
-  }
-  &:not([data-scrollbar]) {
-    padding-bottom: var(--notices-height, 0px);
   }
   /* What stands around a `ScrollRoom` is as tall as what it holds: its room is scrolled to, and
      taken back from its height, or a notice would move everything under the pointer (#244). */
-  &[data-scrollbar] > :first-child > * {
+  > :first-child > * {
     margin-bottom: calc(-1 * var(--notices-height, 0px));
     &::after {
       content: '';
@@ -161,6 +151,23 @@
   /* What ends a line of controls, whatever stands before it. */
   .at-end {
     margin-inline-start: auto;
+  }
+  /* At the bottom of the window, over what is there and out of the pointer's way beside its boxes. */
+  .notices {
+    position: fixed;
+    inset-inline: 0;
+    inset-block-end: 0;
+    z-index: 10;
+    pointer-events: none;
+  }
+  .notices > * {
+    pointer-events: auto;
+  }
+  /* A box is a ground, which the system drops: over the list its words would be read as one. */
+  @media (forced-colors: active) {
+    .notices > * {
+      outline: 1px solid;
+    }
   }
   /* The filters' line (#534, #545, #547). What does not fit folds inside the bar of the selection,
      and the search gives up some of its width, before the line itself folds. */
