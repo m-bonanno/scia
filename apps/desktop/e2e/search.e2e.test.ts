@@ -261,14 +261,24 @@ describe('the real app, a download found by a search and a kind (#489)', () => {
     await page.keyboard.press('Escape');
     await menu.waitFor({ state: 'detached' });
 
+    const placed = async () => {
+      const button = await kindMenuOf(page).boundingBox();
+      await kindMenuOf(page).click();
+      await menu.waitFor();
+      const height = await page.evaluate(() => document.documentElement.clientHeight);
+      const open = await menu.boundingBox();
+      if (button === null || open === null) throw new Error('Not drawn');
+      expect(open.y, 'Below the title bar').toBeGreaterThanOrEqual(48);
+      expect(open.y + open.height, 'Within the window').toBeLessThanOrEqual(height);
+      return open.y < button.y ? 'above' : 'below';
+    };
     await windowOf(scia, 640, 420);
-    await kindMenuOf(page).click();
-    await menu.waitFor();
-    const height = await page.evaluate(() => document.documentElement.clientHeight);
-    const open = await menu.boundingBox();
-    if (open === null) throw new Error('The menu is not drawn');
-    expect(open.y, 'Below the title bar').toBeGreaterThanOrEqual(48);
-    expect(open.y + open.height, 'Within the window').toBeLessThanOrEqual(height);
+    expect(await placed()).toBe('below');
+    await page.keyboard.press('Escape');
+    await menu.waitFor({ state: 'detached' });
+    // The page enlarged: it opens above its button, where the title bar is.
+    await viewportOf(page, 320, 300);
+    expect(await placed()).toBe('above');
     await page.getByRole('menuitemradio', { name: 'Other' }).click();
     await rowsShown(page, 0);
   }, 240_000);
