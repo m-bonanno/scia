@@ -54,7 +54,8 @@ async function windowIn(
   const buttons = await overlay();
   return (
     background?.toLowerCase() === colours.background &&
-    buttons?.color === colours.background &&
+    // The page itself is their ground: the theme's tone with no opacity.
+    buttons?.color === `${colours.background}00` &&
     [colours.foreground, colours.inactiveForeground].includes(buttons.symbolColor)
   );
 }
@@ -113,15 +114,15 @@ describe('the real app, in the colours of the system', () => {
       await systemAsks(app, scheme);
       await until(async () => (await pageWears(page)) === scheme);
       const primary = await tokenOf(page, '--primary');
-      const ground = () =>
-        page
-          .getByRole('button', { name: 'Download', exact: true })
-          .evaluate((button) => getComputedStyle(button).backgroundColor);
+      const download = page.getByRole('button', { name: 'Download', exact: true });
+      const ground = () => download.evaluate((button) => getComputedStyle(button).backgroundColor);
       expect(await ground()).not.toBe(primary);
 
       await page.getByRole('textbox', { name: 'Links to download' }).fill('https://example.com/a');
 
       await until(async () => (await ground()) === primary);
+      await download.hover();
+      await until(async () => (await ground()) !== primary);
     },
   );
 
@@ -135,6 +136,43 @@ describe('the real app, in the colours of the system', () => {
 
     await until(() => windowIn(scia.app, overlay, Theme.Ice, ColourScheme.Light));
     await until(async () => (await pageWears(scia.page)) === ColourScheme.Light);
+  });
+
+  // No capture of the page holds the window's own buttons, which the system lays over it.
+  const grounds = (app: ElectronApplication) =>
+    app.evaluate(async ({ BrowserWindow, desktopCapturer }) => {
+      const window = BrowserWindow.getAllWindows()[0];
+      if (window === undefined) throw new Error('No window to look at.');
+      const { width, height } = window.getBounds();
+      const sources = await desktopCapturer.getSources({
+        types: ['window'],
+        thumbnailSize: { width, height },
+      });
+      const image = sources.find(({ id }) => id === window.getMediaSourceId())?.thumbnail;
+      if (image === undefined) throw new Error('The system gave no picture of the window.');
+      const wide = image.getSize().width;
+      const pixels = image.toBitmap();
+      const at = (x: number, y: number) => {
+        const from = (y * wide + x) * 4;
+        return [...pixels.subarray(from, from + 3)];
+      };
+      // Above the symbol of the button that maximises, and the page under that button.
+      return { buttons: at(wide - 69, 8), page: at(wide - 69, 60) };
+    });
+
+  it("dims the ground of the window's own buttons with the page while Settings is open (#569)", async () => {
+    const { app, page } = await run.launch(await run.profile());
+    await systemAsks(app, ColourScheme.Light);
+    await until(async () => (await pageWears(page)) === ColourScheme.Light);
+    const { page: lit } = await grounds(app);
+
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await page.getByRole('dialog', { name: 'Settings' }).waitFor();
+    await atRest(page);
+
+    const { buttons, page: ground } = await grounds(app);
+    expect(near(ground, lit), `${String(ground)} was ${String(lit)}`).toBe(false);
+    expect(near(buttons, ground), `${String(buttons)} on ${String(ground)}`).toBe(true);
   });
 
   // 8 px and no arrow buttons (#154), also where ViraUI leaves the scroll bar to the system, as in a

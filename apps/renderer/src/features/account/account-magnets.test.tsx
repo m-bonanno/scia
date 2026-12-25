@@ -104,7 +104,7 @@ describe('AccountMagnets', () => {
 
     expect(
       await within(region()).findByText(
-        'No magnets on the AllDebrid account. A magnet pasted above is added to it.',
+        'No magnets on the AllDebrid account. A magnet pasted in Scia is added to it.',
       ),
     ).toBeVisible();
   });
@@ -238,7 +238,7 @@ describe('AccountMagnets', () => {
     await act(() => vi.advanceTimersByTimeAsync(ACCOUNT_POLL_MS));
 
     await within(region()).findByText(
-      'No magnets on the AllDebrid account. A magnet pasted above is added to it.',
+      'No magnets on the AllDebrid account. A magnet pasted in Scia is added to it.',
     );
     expect(within(region()).getByRole('heading', { name: 'AllDebrid magnets' })).toHaveFocus();
   });

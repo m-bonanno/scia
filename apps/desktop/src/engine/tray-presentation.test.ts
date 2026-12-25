@@ -11,6 +11,9 @@ describe('trayTooltip', () => {
     expect(trayTooltip({ downloading: 2, queued: 1 })).toBe('Scia · 2 downloading · 1 queued');
     expect(trayTooltip({ downloading: 1, queued: 0 })).toBe('Scia · 1 downloading');
     expect(trayTooltip({ downloading: 0, queued: 3 })).toBe('Scia · 3 queued');
+    expect(trayTooltip({ downloading: 3, queued: 1200 })).toBe(
+      'Scia · 3 downloading · 1,200 queued',
+    );
   });
 });
 

@@ -1,3 +1,4 @@
+import { LOCALE } from '@scia/contracts/locale';
 import type { DownloadActivity } from './download-activity.ts';
 
 export const TrayCommand = { Open: 'open', Quit: 'quit' } as const;
@@ -27,7 +28,9 @@ export function trayTooltip(activity: DownloadActivity | undefined): string {
     ...(activity !== undefined && activity.downloading > 0
       ? [`${String(activity.downloading)} downloading`]
       : []),
-    ...(activity !== undefined && activity.queued > 0 ? [`${String(activity.queued)} queued`] : []),
+    ...(activity !== undefined && activity.queued > 0
+      ? [`${activity.queued.toLocaleString(LOCALE)} queued`]
+      : []),
   ].join(SEPARATOR);
 }
 

@@ -233,7 +233,7 @@ function stateOf({ magnets, trouble }: Read): string {
     return trouble.heals ? `${trouble.text} Scia asks again soon.` : trouble.text;
   }
   if (magnets?.length === 0) {
-    return `No magnets on the ${SERVICE} account. A magnet pasted above is added to it.`;
+    return `No magnets on the ${SERVICE} account. A magnet pasted in Scia is added to it.`;
   }
   return '';
 }

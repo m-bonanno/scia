@@ -30,4 +30,16 @@ describe('the app’s identity', () => {
     expect(productName).toBe('Scia');
     expect(packageName).toBe(productName?.toLowerCase());
   });
+
+  // electron-builder writes the package's description as the comment of the desktop's and the Start
+  // menu's shortcuts, which Windows shows as their tooltip.
+  it('says what Scia is, on Windows’ shortcuts, in the words of the vision (#569)', () => {
+    const root = join(import.meta.dirname, '..', '..', '..', '..');
+    const vision = readFileSync(join(root, 'docs', 'product', 'vision.md'), 'utf8');
+    const { description } = JSON.parse(
+      readFileSync(join(root, 'apps', 'desktop', 'package.json'), 'utf8'),
+    ) as { readonly description: string };
+
+    expect(vision).toContain(`Scia is ${description.replace(/^A/, 'a')}`);
+  });
 });

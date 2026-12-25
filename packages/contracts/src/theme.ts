@@ -27,7 +27,7 @@ export interface WindowColours {
   readonly inactiveForeground: string;
 }
 
-// What main paints before the page does, and the colours of the window's own buttons. They mirror
+// What main paints before the page does, and the symbols of the window's own buttons. They mirror
 // --background, --foreground and --muted-foreground of apps/renderer/src/themes.css: a spec
 // fails when the two drift (apps/desktop/src/theme-colours.test.ts).
 export const WINDOW_COLOURS: Readonly<

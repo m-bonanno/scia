@@ -1,6 +1,6 @@
 # ADR 0016 — The magnets of the account are read while their panel is open
 
-- **Status**: accepted; point 6 amended below, "Amendment — learned also when the engine's events say the services changed" (#146)
+- **Status**: accepted; point 6 amended below, "Amendment — learned also when the engine's events say the services changed" (#146); the panel's place in a narrow page amended below, "Amendment — the panel alone where there is no room for both" (#569)
 - **Date**: 2026-11-21
 
 ## Context
@@ -58,3 +58,9 @@ The issue asked that ADR 0014 gain these reads. An ADR is never rewritten, and t
 The team's, within the owner's decision on #146 (a code confirmed after Settings closed connects AllDebrid; [ADR 0013](./0013-a-key-that-arrives-by-a-code.md), amendment). Point 6's moments were the team's how, and so is this one.
 
 Point 6 is amended: the page also learns whether AllDebrid is connected **when the engine's events say the connected services changed** (`connectedServices`), beside when the engine is reached and whenever Settings closes. A code confirmed once Settings closed connects AllDebrid with nobody in Settings, and the panel's button appears then.
+
+## Amendment — the panel alone where there is no room for both (#569)
+
+The owner, 25 December 2026. The panel was beside the list at every width. With the page enlarged that left the list 100 px in a page 420 px wide, and nothing at 320.
+
+In a page narrower than 40rem — the panel's 20rem, and the 20rem the smallest window leaves the list — the panel takes the whole width. The reason it was refused over the list does not hold there: it covers all of it, so no row runs into it, and the ways to close it, its Close, Escape and its button, are there already. The list stays laid out under it, hidden and still heard, so that it comes back as it was. Ctrl+F and an add that lands close the panel there: both are about the list.

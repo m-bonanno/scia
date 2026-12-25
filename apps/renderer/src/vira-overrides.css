@@ -19,6 +19,13 @@
   .primary-fill:not(:disabled, [aria-disabled='true']) {
     --vui-button-background: var(--primary);
     --vui-button-color: var(--primary-foreground);
+    /* ViraUI's own step, lighter; darker in light, where most of its words are white. */
+    &:hover {
+      --vui-button-background: light-dark(
+        oklab(from var(--primary) calc(l - 0.05) a b),
+        oklab(from var(--primary) calc(l + 0.05) a b)
+      );
+    }
   }
   /* ViraUI asks for a layer for each of its buttons, and Chromium goes through them all at every
      step of a scroll: 2000 in a list of 500 downloads (#560). */

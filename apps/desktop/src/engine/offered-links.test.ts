@@ -123,6 +123,7 @@ describe('sentNotice', () => {
   it('counts the magnets added, on their way to the service, as their rows say', () => {
     expect(sentNotice(1)).toEqual({ title: 'Added 1 magnet, sending to AllDebrid', body: '' });
     expect(sentNotice(3)).toEqual({ title: 'Added 3 magnets, sending to AllDebrid', body: '' });
+    expect(sentNotice(1200).title).toBe('Added 1,200 magnets, sending to AllDebrid');
   });
 });
 
@@ -130,5 +131,6 @@ describe('offeredNotice', () => {
   it('counts what was added and says it waits for a Start', () => {
     expect(offeredNotice(12)).toEqual({ title: 'Added 12 links, ready to start', body: '' });
     expect(offeredNotice(1)).toEqual({ title: 'Added 1 link, ready to start', body: '' });
+    expect(offeredNotice(1200).title).toBe('Added 1,200 links, ready to start');
   });
 });

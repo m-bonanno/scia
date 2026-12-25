@@ -49,17 +49,56 @@ function tokensOf(theme: string, scheme: ColourScheme): Tokens {
   return page[scheme].get(theme) ?? {};
 }
 
-// WCAG 2.2: the relative luminance of an sRGB colour, and the contrast of two.
-function luminance(hex: string): number {
-  const [red = 0, green = 0, blue = 0] = [1, 3, 5]
+function linear(hex: string): number[] {
+  return [1, 3, 5]
     .map((start) => parseInt(hex.slice(start, start + 2), 16) / 255)
     .map((channel) => (channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4));
+}
+
+// WCAG 2.2: the relative luminance of an sRGB colour, and the contrast of two.
+function luminance(hex: string): number {
+  const [red = 0, green = 0, blue = 0] = linear(hex);
   return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
 }
 
 function contrast(one: string, other: string): number {
   const [lighter = 0, darker = 0] = [luminance(one), luminance(other)].sort((a, b) => b - a);
   return (lighter + 0.05) / (darker + 0.05);
+}
+
+// `ink` laid over `ground`, `share` of it.
+function over(ground: string, ink: string, share: number): string {
+  const channel = (hex: string, start: number) => parseInt(hex.slice(start, start + 2), 16);
+  return `#${[1, 3, 5]
+    .map((start) => channel(ground, start) * (1 - share) + channel(ink, start) * share)
+    .map((mixed) => Math.round(mixed).toString(16).padStart(2, '0'))
+    .join('')}`;
+}
+
+// `oklab(from hex calc(l + step) a b)`: in OKLab a step of lightness is the same step of the cube
+// root of what each of the eye's three cones takes in.
+function stepped(hex: string, step: number): string {
+  const [red = 0, green = 0, blue = 0] = linear(hex);
+  const [long = 0, medium = 0, short = 0] = [
+    0.4122214708 * red + 0.5363325363 * green + 0.0514459929 * blue,
+    0.2119034982 * red + 0.6806995451 * green + 0.1073969566 * blue,
+    0.0883024619 * red + 0.2817188376 * green + 0.6299787005 * blue,
+  ].map((cone) => (Math.cbrt(cone) + step) ** 3);
+  return `#${[
+    4.0767416621 * long - 3.3077115913 * medium + 0.2309699292 * short,
+    -1.2684380046 * long + 2.6097574011 * medium - 0.3413193965 * short,
+    -0.0041960863 * long - 0.7034186147 * medium + 1.707614701 * short,
+  ]
+    .map((channel) => Math.min(1, Math.max(0, channel)))
+    .map((channel) =>
+      channel <= 0.0031308 ? 12.92 * channel : 1.055 * channel ** (1 / 2.4) - 0.055,
+    )
+    .map((channel) =>
+      Math.round(channel * 255)
+        .toString(16)
+        .padStart(2, '0'),
+    )
+    .join('')}`;
 }
 
 // 1.4.3: text against what it is written on.
@@ -162,6 +201,19 @@ describe('a paused bar', () => {
   );
 });
 
+// A folder's bar draws a failed file beside a completed one, and not everybody tells them apart by hue:
+// in the theme the page wears by default their lightness differs too.
+describe('a failed bar', () => {
+  it.each(Object.values(ColourScheme))(
+    'is told from a completed one by its lightness in the default theme, %s',
+    (scheme) => {
+      const { destructive = '', accent = '' } = tokensOf(DEFAULT_THEME, scheme);
+
+      expect(contrast(destructive, accent)).toBeGreaterThanOrEqual(1.4);
+    },
+  );
+});
+
 // A state of the page is a pair too: selected text is written on the selection's own ground,
 // whatever was under it.
 describe('selected text', () => {
@@ -177,6 +229,13 @@ describe('selected text', () => {
 
 // Rows selected (#411) are pairs too, in every state they are drawn in.
 describe('the rows selected', () => {
+  // Two levels, the page and what stands on it: a card selected, or under the pointer, is no hole.
+  it.each(variants)('stand above the page in $theme, $scheme', ({ theme, scheme }) => {
+    const { background = '', 'surface-hover': chosen = '' } = tokensOf(theme, scheme);
+
+    expect(luminance(chosen)).toBeGreaterThan(luminance(background));
+  });
+
   it('hold every pairing the selection draws', () => {
     for (const pair of [
       // The tile, the row's check box: the accent on the selected row's ground, and on a group's
@@ -257,13 +316,6 @@ describe('the colours the themes give ViraUI', () => {
     ),
   );
   const tokenOf = (name: string) => /^var\(--([\w-]+)\)$/.exec(given.get(name) ?? '')?.[1];
-
-  const channel = (hex: string, start: number) => parseInt(hex.slice(start, start + 2), 16);
-  const over = (ground: string, ink: string, share: number) =>
-    `#${[1, 3, 5]
-      .map((start) => channel(ground, start) * (1 - share) + channel(ink, start) * share)
-      .map((mixed) => Math.round(mixed).toString(16).padStart(2, '0'))
-      .join('')}`;
 
   // A button's ground is that ink over whatever is under the button, 3 % more of it under the
   // pointer.
@@ -399,6 +451,24 @@ describe('the one action a question leads to', () => {
       TEXT,
     ]);
   });
+
+  // ViraUI's step of lightness under the pointer, the way that keeps its words readable in every
+  // theme.
+  it.each(variants)(
+    'changes under the pointer and stays readable in $theme, $scheme',
+    ({ theme, scheme }) => {
+      const steps = [
+        ...sheet('vira-overrides.css').matchAll(
+          /oklab\(from var\(--primary\) calc\(l ([+-]) ([\d.]+)\) a b\)/g,
+        ),
+      ].map(([, sign = '', size = '']) => Number(sign + size));
+      const step = steps[scheme === ColourScheme.Light ? 0 : 1] ?? 0;
+      const { primary = '', 'primary-foreground': label = '' } = tokensOf(theme, scheme);
+
+      expect(stepped(primary, step)).not.toBe(primary);
+      expect(contrast(label, stepped(primary, step))).toBeGreaterThanOrEqual(TEXT);
+    },
+  );
 });
 
 describe('a field whose text was refused', () => {
@@ -487,15 +557,25 @@ describe('the extension’s pages', () => {
   });
 });
 
-// The window's own buttons, focused and not, are an icon on the title bar's ground (#155).
+// The window's own buttons, focused and not, are an icon on the page itself (#155), which ViraUI dims
+// while Settings is open (#569).
 describe('the window’s own buttons', () => {
-  it.each(variants)('are seen on their ground in $theme, $scheme', ({ theme, scheme }) => {
-    for (const focused of [true, false]) {
-      const { color, symbolColor } = titleBarOverlay(theme, scheme, focused);
+  const dialog = readFileSync(createRequire(MAIN).resolve('@viraui/react/dialog.css'), 'utf8');
+  const left = Number(/backdrop-filter:\s*brightness\((\d+)%\)/.exec(dialog)?.[1]) / 100;
 
-      expect(contrast(symbolColor, color)).toBeGreaterThanOrEqual(NOT_TEXT);
-    }
-  });
+  it.each(variants)(
+    'are seen on the page, dimmed or not, in $theme, $scheme',
+    ({ theme, scheme }) => {
+      const { background = '' } = tokensOf(theme, scheme);
+      const dimmed = over(background, '#000000', 1 - left);
+      for (const focused of [true, false]) {
+        const { symbolColor } = titleBarOverlay(theme, scheme, focused);
+
+        expect(contrast(symbolColor, background)).toBeGreaterThanOrEqual(NOT_TEXT);
+        expect(contrast(symbolColor, dimmed)).toBeGreaterThanOrEqual(NOT_TEXT);
+      }
+    },
+  );
 });
 
 // Main paints the window before the page loads, so the two must agree on the colours.

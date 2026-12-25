@@ -1,4 +1,5 @@
 import { API_PREFIX, downloadSchema, magnetSchema } from '@scia/contracts';
+import { LOCALE } from '@scia/contracts/locale';
 import { z } from 'zod';
 import type { EngineAccess } from './engine-access.ts';
 
@@ -46,7 +47,7 @@ export interface OfferedNotice {
 // owner, #128). The fact first; the rows are in the list, each with its Start.
 export function offeredNotice(added: number): OfferedNotice {
   const links = added === 1 ? 'link' : 'links';
-  return { title: `Added ${String(added)} ${links}, ready to start`, body: '' };
+  return { title: `Added ${added.toLocaleString(LOCALE)} ${links}, ready to start`, body: '' };
 }
 
 // What the system shows when copied magnets were added while the person is not looking at the list
@@ -54,5 +55,8 @@ export function offeredNotice(added: number): OfferedNotice {
 // still be refused, so the notice says they are on their way, not that they arrived.
 export function sentNotice(sent: number): OfferedNotice {
   const magnets = sent === 1 ? 'magnet' : 'magnets';
-  return { title: `Added ${String(sent)} ${magnets}, sending to AllDebrid`, body: '' };
+  return {
+    title: `Added ${sent.toLocaleString(LOCALE)} ${magnets}, sending to AllDebrid`,
+    body: '',
+  };
 }

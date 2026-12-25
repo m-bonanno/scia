@@ -343,5 +343,10 @@ describe('statusLine', () => {
     expect(
       statusLine(aDownload({ status: DownloadStatus.Failed, failure: ServiceFailure.Unavailable })),
     ).toBe('The connected service could not be asked about this link. Try again in a moment.');
+    expect(
+      statusLine(aDownload({ status: DownloadStatus.Failed, failure: ServiceFailure.KeyBlocked })),
+    ).toBe(
+      'The connected service is blocking the key from here. If the connected service emailed you about a new sign-in, confirm it; otherwise check your network, then try again.',
+    );
   });
 });

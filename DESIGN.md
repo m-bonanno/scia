@@ -13,13 +13,13 @@ colors:
   accent-foreground: '#111111'
   primary: '#ff7f50'
   primary-foreground: '#111111'
-  destructive: '#ff7a9c'
+  destructive: '#ffb0c0'
   destructive-foreground: '#2b0712'
   border: '#3d3d3d'
   ring: '#ff7f50'
   background-light: '#f3f3f3'
   surface-light: '#fbfbfb'
-  surface-hover-light: '#efefef'
+  surface-hover-light: '#f6f6f6'
   tonal-light: '#e0e0e0'
   foreground-light: '#473729'
   muted-foreground-light: '#5c5c5c'
@@ -185,14 +185,14 @@ The default theme is Corallo, the owner's own: coral on near-black, or on light 
 
 ## Layout
 
-- The window opens at 1040 by 720 and is never smaller than 640 by 420. There is no breakpoint of the window: each part answers to its own width. A line of controls wraps or keeps its icons alone, a folder's row, and one whose sentence wraps, puts its actions under its words, and the title bar puts the limit under the speed, then cuts the version, then gives up the limit and at last the version, or beside an update the speed.
+- The window opens at 1040 by 720 and is never smaller than 640 by 420. There is one breakpoint of the window, the account's panel's, below: every other part answers to its own width. A line of controls wraps or keeps its icons alone, a folder's row, and one whose sentence wraps, puts its actions under its words, and the title bar puts the limit under the speed, then cuts the version, then gives up the limit and at last the version, or beside an update the speed.
 - One column, at most 768px wide and centred, with 24px at its sides. The field and the filters stay; the list scrolls under them, the scroll bar in the margin beside it, so that the rows stay as wide as the field. A press on a scroll bar's track goes to that point, as ViraUI's does. The list keeps 96px clear of the notices: with the page enlarged, or three notices in the smallest window, the field and the filters scroll away.
-- The account's panel stands beside the list, which narrows.
+- The account's panel stands beside the list, which narrows; in a page narrower than 40rem it takes the whole width, and closing it gives the list back.
 - Spacing is ViraUI's scale, 2, 4, 8, 16, 24 and 32px: 8px between cards, and between a tile, its text and the bar; 16px inside a card, between the field and the filters, and between the rows of Settings; 32px between its sections.
 
 ## Elevation & Depth
 
-No shadows, but for ViraUI's own under what opens above the page. Depth is tone: `background`, `surface` on it, `tonal` on both. Settings opens over the page, which ViraUI scales down a little, dims and blurs; a notice is `tonal`, and a menu and the update's question are `surface` with an edge. What opens above the page is opaque.
+No shadows, but for ViraUI's own under what opens above the page. Depth is tone: `background`, `surface` on it, `tonal` on both. Settings opens over the page, which ViraUI scales down a little, dims and blurs, the ground of the window's own buttons with it; a notice is `tonal`, and a menu and the update's question are `surface` with an edge. What opens above the page is opaque.
 
 ## Shapes
 
@@ -202,7 +202,7 @@ The bigger the thing, the rounder: what is drawn takes the theme's own corners. 
 
 ### Buttons
 
-- **Primary**: `primary`, the one action a question leads to: ViraUI's `primary`, which would be filled with the accent, given this ground. The field's "Download" is its larger form, 40px tall. So is a folder's filled, 32px tall.
+- **Primary**: `primary`, the one action a question leads to: ViraUI's `primary`, which would be filled with the accent, given this ground, a step lighter under the pointer in dark and a step darker in light. The field's "Download" is its larger form, 40px tall. So is a folder's filled, 32px tall.
 - **Text**: ViraUI's `secondary`, `foreground` thinned over what is under it, a little more of it under the pointer.
 - **Quiet**: a text button without its ground, for the way back and beside the filters: ViraUI's `flat`.
 - **Icon**: 32px with a 14px icon, no ground until the pointer is on it, always with a label and a tooltip.

@@ -65,6 +65,22 @@ describe('endedNotice', () => {
     });
   });
 
+  it('groups the digits of a count past a thousand, as the page does (#569)', () => {
+    const many = [
+      ...Array.from({ length: 1100 }, (_, n) => completed(`${String(n)}.mp4`)),
+      ...Array.from({ length: 1200 }, (_, n) => failed(`${String(n)}.zip`)),
+    ];
+
+    expect(endedNotice(many, going).title).toBe('1,100 downloads completed, 1,200 failed');
+    expect(endedNotice(many, going).body).toMatch(/\nand 2,297 more$/);
+    expect(endedNotice([group('Python course', 1200, 1100)], going).body).toBe(
+      'Python course · 1,100 of 1,200 failed',
+    );
+    expect(endedNotice([group('Python course', 1200)], going).body).toBe(
+      'Python course · 1,200 files',
+    );
+  });
+
   it('puts first, and marks, what failed among downloads that completed', () => {
     expect(endedNotice([completed('a.mkv'), failed('b.mkv'), completed('c.mkv')], going)).toEqual({
       title: '2 downloads completed, 1 failed',

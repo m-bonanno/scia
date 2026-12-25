@@ -3,6 +3,7 @@ import { Link } from 'lucide-react';
 import { type ReactNode, type Ref, type SubmitEvent, useRef, useState } from 'react';
 import { fieldAfterAdd } from './field-after-add.ts';
 import { type Pasted, pastedIn } from './pasted.ts';
+import { countOf } from './selection-status.ts';
 
 // What became of the links sent from the field. A refusal of the text itself is the field's to
 // say; any other failure the page says elsewhere. When only part of it was taken, `left` is the
@@ -22,7 +23,7 @@ interface AddBarProps {
 function buttonLabel({ links, magnets }: Pasted): string {
   const count = links.length + magnets.length;
   if (count <= 1) return 'Download';
-  return `Download ${String(count)} ${magnets.length === 0 ? 'files' : 'links'}`;
+  return `Download ${countOf(count, magnets.length === 0 ? 'file' : 'link')}`;
 }
 
 export function AddBar({ onAdd, inputRef, takesMagnets }: AddBarProps): ReactNode {
