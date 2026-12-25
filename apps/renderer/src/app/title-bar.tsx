@@ -55,6 +55,7 @@ export function TitleBar({
             size="s"
             tone="muted"
             whiteSpace="nowrap"
+            className="total-speed"
             render={
               <Stack inline direction="row" wrap vAlign="center" columnGap="xs" render={<span />} />
             }

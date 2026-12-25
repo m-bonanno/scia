@@ -44,7 +44,7 @@ export function RowBody({
     tone: failed ? 'danger' : 'muted',
   } as const;
   return (
-    <Stack role="gridcell" rowGap="s">
+    <Stack role="gridcell" className={wraps ? 'row-breaks' : undefined} rowGap="s">
       <Stack direction="row" wrap={wraps} vAlign="center" columnGap="s" rowGap="xs">
         {lead}
         <RowTile icon={icon} state={place.selected} anySelected={place.anySelected} />

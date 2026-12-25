@@ -60,6 +60,14 @@
     height: 2.5rem;
     -webkit-app-region: drag;
     user-select: none;
+    container-type: inline-size;
+  }
+  /* The smallest window at 200 %, less the system's buttons: Settings stays in reach, and the rows
+     say their speeds (#564). */
+  @container (width < 17.5rem) {
+    .title-bar .total-speed {
+      display: none;
+    }
   }
   .no-drag {
     -webkit-app-region: no-drag;
@@ -111,10 +119,28 @@
       }
     }
   }
-  /* A sentence that wraps is never squeezed to a letter a line: with less room than this beside the
-     row's actions, they go under it (#564). */
+  /* A sentence that wraps is never squeezed to a letter a line: where the row has no room for it
+     beside its actions and the widest of their questions, they go under it (#564). The row's width
+     says so, never what the actions hold, and the line that asks stays the first: a question would
+     leave the pointer that asked it (#32). */
+  .row-breaks {
+    container-type: inline-size;
+  }
   .row-words {
-    flex: 1 1 5rem;
+    flex: 1 1 0;
+  }
+  @container (width < 20rem) {
+    .row-words {
+      flex-basis: calc(100% - 6rem);
+    }
+  }
+  @container (width < 32rem) {
+    [aria-expanded] ~ .row-words {
+      flex-basis: calc(100% - 6rem);
+    }
+    .row-words ~ .at-end {
+      flex-wrap: wrap-reverse;
+    }
   }
   /* What ends a line of controls, whatever stands before it. */
   .at-end {

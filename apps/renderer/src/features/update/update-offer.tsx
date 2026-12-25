@@ -209,7 +209,7 @@ export function UpdateOffer({
   return (
     <Stack
       inline
-      minWidth="0"
+      minWidth="var(--space-xl)"
       className="no-drag"
       onFocus={() => {
         holdsFocus.current = true;

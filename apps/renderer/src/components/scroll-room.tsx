@@ -42,8 +42,9 @@ export function ScrollRoom({ areaRef, children, ...props }: ScrollRoomProps): Re
       overscrollBehavior="auto"
       {...props}
     >
-      {/* ViraUI's own would grow as wide as a name that is cut short. */}
-      <div style={{ contain: 'inline-size' }}>{children}</div>
+      {/* ViraUI's own would grow as wide as a name that is cut short, and leave behind the words for a
+          screen reader alone: reading them moved the whole area out of its place (#564). */}
+      <div style={{ contain: 'inline-size', position: 'relative' }}>{children}</div>
     </ScrollArea>
   );
 }

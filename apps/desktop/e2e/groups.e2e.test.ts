@@ -64,22 +64,39 @@ async function oneAtATime(page: Page): Promise<void> {
 describe('the real app, with a link that opens into several files (#214)', () => {
   const run = useRun();
 
-  it('says in words what failed where there is little room, its actions under them (#564)', async () => {
+  it('says in words what failed where there is little room, and asks under the pointer (#564)', async () => {
     const { site, link } = await slowAlbum(run, MIB, 0, { '/f/day-3': 404 });
     const { page } = await run.launch(await run.profile(), { args: [`--bunkr=${site.url}`] });
     await paste(page, link);
     const group = groupOf(page);
-    const retry = group.getByRole('button', { name: 'Retry', exact: true });
+    const retry = group.getByRole('button', { name: 'Retry 1 failed', exact: true });
     await retry.waitFor();
-    await group.getByRole('button', { name: 'Move to trash', exact: true }).waitFor();
+    const trash = group.getByRole('button', { name: 'Move to trash', exact: true });
+    const question = group.getByRole('button', { name: 'Trash 2, delete 1 unfinished' });
+    await trash.waitFor();
 
-    // The smallest window at 200 %: beside four actions the words had 14 px, a letter a line.
-    await viewportOf(page, 320, 420);
-    const words = await group.locator('.row-words').boundingBox();
-    const action = await retry.boundingBox();
-    if (words === null || action === null) throw new Error('Not drawn');
-    expect(words.width).toBeGreaterThanOrEqual(80);
-    expect(action.y).toBeGreaterThanOrEqual(words.y + words.height);
+    // The smallest window at 200 %: beside four actions the words had 14 px, a letter a line. At
+    // 560 px there is room for the actions beside the words, and none for the question.
+    for (const width of [320, 560]) {
+      await viewportOf(page, width, 420);
+      const words = await group.locator('.row-words').boundingBox();
+      const action = await retry.boundingBox();
+      const pressed = await trash.boundingBox();
+      if (words === null || action === null || pressed === null) throw new Error('Not drawn');
+      expect(words.width).toBeGreaterThanOrEqual(80);
+      expect(action.y).toBeGreaterThanOrEqual(words.y + words.height);
+      const x = pressed.x + pressed.width / 2;
+      const y = pressed.y + pressed.height / 2;
+      await page.mouse.click(x, y);
+      const asked = await question.boundingBox();
+      if (asked === null) throw new Error('Not asked');
+      expect(asked.x).toBeLessThan(x);
+      expect(asked.x + asked.width).toBeGreaterThan(x);
+      expect(asked.y).toBeLessThan(y);
+      expect(asked.y + asked.height).toBeGreaterThan(y);
+      await question.blur();
+      await trash.waitFor();
+    }
   }, 120_000);
 
   it('draws them as one row that opens into theirs, acts on them all at once, and opens their folder', async () => {

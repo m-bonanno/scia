@@ -234,17 +234,17 @@ describe('the classes of the page', () => {
     [...rules.matchAll(/(?<!\w)\.([a-z][\w-]*)/g)].map(([, name = '']) => name),
   );
 
-  it('are each defined by a sheet', () => {
-    const worn = [...code.matchAll(/className=(?:"[^"]*"|\{[^}]*\})/g)]
-      .flatMap(([given]) => [...given.matchAll(/["']([^"']*)["']/g)])
-      .flatMap(([, names = '']) => names.split(' '));
+  const worn = [...code.matchAll(/className=(?:"[^"]*"|\{[^}]*\})/g)]
+    .flatMap(([given]) => [...given.matchAll(/["']([^"']*)["']/g)])
+    .flatMap(([, names = '']) => names.split(' '));
 
+  it('are each defined by a sheet', () => {
     expect(worn.length).toBeGreaterThan(20);
     expect(worn.filter((name) => !defined.has(name))).toEqual([]);
   });
 
   it('are each worn by the page', () => {
-    expect([...defined].filter((name) => !new RegExp(`['" ]${name}['" ]`).test(code))).toEqual([]);
+    expect([...defined].filter((name) => !worn.includes(name))).toEqual([]);
   });
 });
 
