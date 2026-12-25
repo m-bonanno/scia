@@ -242,6 +242,17 @@ export function App(): ReactNode {
     if (document.activeElement === document.body) panelToggle.current?.focus();
   }, []);
 
+  // The page enlarged with the panel open: before the list it now covers lets go of the focus.
+  useEffect(() => {
+    const onResize = () => {
+      if (isCovered(document.activeElement)) panelToggle.current?.focus();
+    };
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+    };
+  }, []);
+
   // The limit the title bar names and the theme the page wears are the engine's: read when the
   // engine is reached, and again whenever it comes back, in one series with Settings' reads and
   // changes. A read that fails is not reported here: the limit still holds, and Settings, which

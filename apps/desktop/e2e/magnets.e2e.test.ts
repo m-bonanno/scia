@@ -196,9 +196,13 @@ describe('the real app, with a magnet', () => {
     await toggle.press('Enter');
     await panel.waitFor();
     expect(await boxOf(main)).toMatchObject({ left: 0, width: 320 });
-    await page.keyboard.press('Escape');
 
+    // Enlarged, it covers the row that has the focus, and its button takes it.
+    await rowOf(page, 'file-4.zip').focus();
     await enlarged(scia, 1.25);
+    await until(() => toggle.evaluate((button) => button === document.activeElement));
+    await toggle.press('Enter');
+    await main.waitFor();
     await rowOf(page, 'file-4.zip').focus();
     await page.keyboard.press('Space');
     const before = await boxOf(rowOf(page, 'file-4.zip'));
