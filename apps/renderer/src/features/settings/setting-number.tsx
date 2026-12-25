@@ -35,6 +35,9 @@ export function SettingNumber({
     <SettingRow label={<label htmlFor={id}>{label}</label>} hint={hint}>
       <NumberField
         id={id}
+        // Its two buttons are "Decrement" and "Increment": the group says of what.
+        role="group"
+        aria-label={label}
         fitContent
         locale={LOCALE}
         format={WHOLE}

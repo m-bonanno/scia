@@ -42,6 +42,7 @@ export function CheckBox({
           checked={checked}
           indeterminate={mixed}
           readOnly={held}
+          aria-disabled={held ? true : undefined}
           onCheckedChange={onChange}
         />
       </Field.Root>

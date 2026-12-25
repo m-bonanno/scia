@@ -114,6 +114,16 @@ describe('SettingsDialog', () => {
     expect(onSettings).toHaveBeenCalledExactlyOnceWith(settings);
   });
 
+  it('says which number each pair of buttons changes (#564)', async () => {
+    render(<Dialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />);
+
+    for (const name of ['Simultaneous downloads', 'Connections per download']) {
+      const number = within(await screen.findByRole('group', { name }));
+      expect(number.getByRole('button', { name: 'Decrement' })).toBeInTheDocument();
+      expect(number.getByRole('button', { name: 'Increment' })).toBeInTheDocument();
+    }
+  });
+
   it('offers a way to support Scia, beside its version (#271)', async () => {
     aShell(async () => 'kept');
     const openSupportPage = vi.fn(async () => undefined);
