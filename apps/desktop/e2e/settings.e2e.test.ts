@@ -67,6 +67,22 @@ describe('the real app, with what Settings says', () => {
     expect(Buffer.compare(written, body)).toBe(0);
   });
 
+  // The path is beside the button that it describes: over the path, the tooltip lay on the button.
+  it('says the whole of the folder to the keyboard on "Change…", clear of it (#568)', async () => {
+    const { page } = await run.launch(await run.profile());
+    await page.getByRole('button', { name: 'Settings' }).press('Enter');
+    const change = page.getByRole('button', { name: 'Change…' });
+    await change.focus();
+    await page.keyboard.press('Shift');
+    const tip = page.getByRole('tooltip');
+    await tip.waitFor();
+
+    expect(await tip.textContent()).toMatch(/downloads$/);
+    const edgeOf = (part: Locator, edge: 'top' | 'bottom') =>
+      part.evaluate((each, side) => each.getBoundingClientRect()[side], edge);
+    expect(await edgeOf(tip, 'bottom')).toBeLessThanOrEqual(await edgeOf(change, 'top'));
+  });
+
   // #40: a long path was cut at its end, which hid the name just chosen; and "Change…" is in words,
   // in the middle of the label and the path beside it.
   it("cuts a long folder's path at its start, so that the name just chosen shows beside Change…", async () => {

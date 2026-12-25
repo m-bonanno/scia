@@ -2542,6 +2542,14 @@ describe('App', () => {
         expect(screen.getByRole('searchbox', { name: 'Search downloads' })).toHaveFocus();
       });
 
+      it('takes the focus of what it comes to cover as the page is enlarged', () => {
+        screen.getByLabelText('Links to download').focus();
+
+        fireEvent(window, new Event('resize'));
+
+        expect(toggle()).toHaveFocus();
+      });
+
       it('gives the list back at an add that lands, the focus on the button of the panel', async () => {
         vi.mocked(api.addDownloads).mockResolvedValue([]);
         await userEvent.paste('https://example.com/a.zip');

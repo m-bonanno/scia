@@ -21,7 +21,9 @@ interface Shared {
   readonly ref?: Ref<ConfirmButtonHandle>;
   // The second press throws something away: it asks in the colour of what cannot be undone.
   readonly destructive?: boolean;
-  // One of a toolbar's buttons: the toolbar's arrows reach it, and Tab stops once for them all.
+  // One of a toolbar's buttons: the toolbar's arrows reach it, and Tab stops once for them all. The
+  // toolbar turns away the repeats of Space, at each of which Base UI would press: held, it would
+  // ask and answer.
   readonly inToolbar?: boolean;
 }
 

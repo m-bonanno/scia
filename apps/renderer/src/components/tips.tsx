@@ -73,13 +73,15 @@ export function Tips(): ReactNode {
     };
     const say = (of: Element) => {
       const carriers = carriersOf(of);
-      const [by] = carriers;
+      const [text] = carriers;
       const says = carriers.map((each) => wordsOf(each)?.replace(/\s+/g, ' ')).join('\n');
-      if (by === undefined || says === '') {
+      if (text === undefined || says === '') {
         hide();
         erase();
         return;
       }
+      // Beside the control, over its text alone, it would lie on the control.
+      const by = of.contains(text) ? text : of;
       shown = of;
       standsBy = by;
       changes.observe(document, {

@@ -390,3 +390,13 @@ export async function windowOf(scia: Scia, width: number, height: number): Promi
     ] as const),
   );
 }
+
+// The page enlarged in its window, as Ctrl and + do.
+export async function enlarged(scia: Scia, factor: number): Promise<void> {
+  const { app, page } = scia;
+  const width = await page.evaluate(() => window.innerWidth);
+  await app.evaluate(({ BrowserWindow }, zoom) => {
+    BrowserWindow.getAllWindows()[0]?.webContents.setZoomFactor(zoom);
+  }, factor);
+  await until(() => page.evaluate((before) => window.innerWidth !== before, width));
+}

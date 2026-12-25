@@ -26,7 +26,7 @@ The owner's own, brought from another of their products (#550): coral, `#ff7f50`
 
 Coral is a light colour: on the light variant it is 1.89:1 on a bar's track and 2.41:1 on a card, too little for a bar or an icon. So there it is only the ground of the main button, with dark words on it (7.56:1), and the accent is a darker coral. That ground is a token of its own, `primary`, with its words, `primary-foreground`; in the other nine themes the two are the accent and its foreground. The count on the extension's icon, white on one colour for both variants, takes the darker coral too.
 
-The accent is never the colour of words: on the page in light it is 4.23:1. Because it is an orange, the failure colour is moved toward crimson, as in Brick. On dark the crimson is lighter than the coral by 1.45:1, 1.37:1 to a deuteranope and 1.64:1 to a protanope (#569): at the coral's own lightness a failed bar and a running one differed by hue alone, and a crimson darker than the coral is, to a protanope, the grey of a paused bar. The row says the failure in words.
+The accent is never the colour of words: on the page in light it is 4.23:1. Because it is an orange, the failure colour is moved toward crimson, as in Brick. On dark the crimson is lighter than the coral by 1.45:1, about 1.4:1 to a deuteranope and 1.6:1 to a protanope (#569): at the coral's own lightness a failed bar and a running one differed by hue alone, and a crimson darker than the coral is, to a protanope, the grey of a paused bar. The row says the failure in words.
 
 | Token                    | Dark      | Light     |
 | ------------------------ | --------- | --------- |
