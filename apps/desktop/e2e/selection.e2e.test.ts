@@ -16,6 +16,7 @@ import {
   rowOf,
   type Run,
   type Scia,
+  tokenOf,
   until,
   useRun,
   windowOf,
@@ -194,18 +195,6 @@ const centreOf = async (page: Page, index: number) => {
   // Past the tile, on the row's name: its body.
   return { x: box.x + 80, y: box.y + box.height / 2, top: box.y };
 };
-
-// A colour token as the page resolves it, read through an element that wears it: the built
-// stylesheet writes it in its shortest form.
-const tokenOf = (page: Page, token: string) =>
-  page.evaluate((name) => {
-    const probe = document.createElement('div');
-    probe.style.backgroundColor = `var(${name})`;
-    document.body.append(probe);
-    const colour = getComputedStyle(probe).backgroundColor;
-    probe.remove();
-    return colour;
-  }, token);
 
 const exists = (path: string) =>
   access(path).then(

@@ -118,7 +118,7 @@ describe('the ready row of a video’s page, in the real app (#285)', () => {
       page.evaluate(() => {
         const filters = document.querySelector('[role="group"][aria-label="Filter downloads"]');
         for (const count of filters?.querySelectorAll('button span') ?? []) {
-          if (count.firstChild !== null) count.firstChild.nodeValue = '888';
+          if (count.childElementCount === 0) count.textContent = '888';
         }
         const row = filters?.parentElement;
         // The question gives its button its width before it is asked.

@@ -1,5 +1,5 @@
+import { Stack, Text, ToggleTextButton } from '@viraui/react';
 import { type ReactNode, type Ref, useImperativeHandle, useRef } from 'react';
-import { cn } from '@/lib/cn.ts';
 import { formatCount } from '@/lib/format.ts';
 import { Filter, FILTER_LABELS } from './filters.ts';
 
@@ -29,28 +29,34 @@ export function FilterTabs({ filter, counts, onChange, ref }: FilterTabsProps): 
     [],
   );
   return (
-    <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Filter downloads">
+    <Stack
+      direction="row"
+      wrap
+      vAlign="center"
+      columnGap="xs"
+      rowGap="xs"
+      role="group"
+      aria-label="Filter downloads"
+    >
       {Object.values(Filter).map((option) => (
-        <button
+        <ToggleTextButton
           key={option}
           ref={option === filter ? selected : undefined}
-          type="button"
-          aria-pressed={option === filter}
-          onClick={() => {
+          size="s"
+          pressedVariant="secondary"
+          pressed={option === filter}
+          onPressedChange={() => {
             onChange(option);
           }}
-          className={cn(
-            'flex h-8 items-center gap-1.5 rounded-lg px-3 text-sm font-medium whitespace-nowrap transition-colors @max-[20rem]:px-2',
-            'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-            option === filter
-              ? 'bg-tonal text-foreground'
-              : 'text-muted-foreground hover:text-foreground',
-          )}
         >
-          {FILTER_LABELS[option]}
-          <span className="text-muted-foreground tabular-nums">{formatCount(counts[option])}</span>
-        </button>
+          <Stack direction="row" vAlign="baseline" columnGap="xs" render={<span />}>
+            {FILTER_LABELS[option]}
+            <Text size="s" trim={false} className="filter-count tabular-nums">
+              {formatCount(counts[option])}
+            </Text>
+          </Stack>
+        </ToggleTextButton>
       ))}
-    </div>
+    </Stack>
   );
 }

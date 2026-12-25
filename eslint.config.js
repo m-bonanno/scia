@@ -68,11 +68,8 @@ const MADE_BY_HAND = [
 // file alone, and scripts/lint-rules.test.mjs holds the number. A step that converts one lowers it.
 export const NOT_YET_VIRA = {
   'apps/renderer/src/features/account/account-magnets.tsx': 1,
-  'apps/renderer/src/features/downloads/add-bar.tsx': 2,
   'apps/renderer/src/features/downloads/bundle-row.tsx': 1,
   'apps/renderer/src/features/downloads/download-list.tsx': 1,
-  'apps/renderer/src/features/downloads/filter-tabs.tsx': 1,
-  'apps/renderer/src/features/downloads/search-field.tsx': 1,
 };
 
 const SEPARATOR =

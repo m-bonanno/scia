@@ -176,7 +176,7 @@ The default theme is Corallo, the owner's own: coral on near-black, or on light 
 ### Hierarchy
 
 - **Title** (500, 27px): the heading of Settings, ViraUI's own.
-- **Row name** (500, 15px, line height 1.375): the name of a download, and the text of the add field at weight 400.
+- **Row name** (500, 15px, line height 1.375): the name of a download, and the text of the add field at weight 400, 14px.
 - **Body** (400, 14px): a row's line, hints, notices.
 - **Label** (500, 14px; 600 on the name of a setting, and on the primary actions still drawn by hand, until their steps of #548): buttons, filters, settings. A menu's value and a number are 14px, 400.
 - **Small** (400, 12px): the version, the lines of the account's panel.
@@ -197,13 +197,13 @@ No shadows, but for ViraUI's own under what opens above the page. Depth is tone:
 
 ## Shapes
 
-The bigger the thing, the rounder: 4px for a check box, 8px for buttons and tiles, 12px for cards, notices and the field's own button, 16px for the field. What is ViraUI's takes the theme's own corners: in Corallo 6px for a check box and a switch, 12px for a button, 18px for a number, a menu and the key's field, 36px for Settings and the update's question. Bars are fully round. The icons are lucide's.
+The bigger the thing, the rounder: 4px for a check box, 8px for buttons and tiles, 12px for cards and notices. What is ViraUI's takes the theme's own corners: in Corallo 6px for a check box and a switch, 12px for a button and the search, 18px for a number, a menu, a field and its "Download", 36px for Settings and the update's question. Bars are fully round. The icons are lucide's.
 
 ## Components
 
 ### Buttons
 
-- **Primary**: `primary`, the one action a question leads to: ViraUI's `primary`, which would be filled with the accent, given this ground. A folder's "Download" and the field's, its larger form, 36px tall with 12px corners, are still drawn by hand, until their steps of #548.
+- **Primary**: `primary`, the one action a question leads to: ViraUI's `primary`, which would be filled with the accent, given this ground. The field's "Download" is its larger form, 40px tall. A folder's is still drawn by hand, until its step of #548.
 - **Text**: ViraUI's `secondary`, `foreground` thinned over what is under it, a little more of it under the pointer. Those of the account's panel and of an empty list are still `tonal`, then `border`, until their step of #548.
 - **Quiet**: a text button without its ground, for the way back and beside the filters: ViraUI's `flat`.
 - **Icon**: 32px with a 14px icon, no ground until the pointer is on it, always with a label and a tooltip.
@@ -212,11 +212,11 @@ The bigger the thing, the rounder: 4px for a check box, 8px for buttons and tile
 
 ### The add field
 
-48px tall, a link icon, the text, the primary action inside it. Its boundary turns to the accent while it is in use. A refusal is said under it in `destructive`.
+ViraUI's `Textfield`, 48px tall: a link icon, the text, the primary action inside it, 4px from its edge. The focus outline is around the whole of it. A refusal is said under it in `destructive`, which its boundary takes too.
 
 ### Filters
 
-Three text buttons with their counts, the one in use on `tonal`. While rows are selected the selection's bar takes their place. Beside them "Start all" and "Clear completed", when there is what they act on, have an icon and no ground, and are their icons alone where the column is narrower than its full width, and while the search is open or a kind is chosen. At the end of the line, whatever is selected, stand a menu of kinds, an icon at rest and a text button with its word once a kind is chosen, and the search: an icon that opens into a field 32px tall with 8px corners, on `background`, with the focus outline. In a column under 320px, the smallest window with the account's panel open, the filters have 8px at their sides instead of 12px, and wrap when their counts still do not fit.
+Three text buttons with their counts, 4px apart, the one in use on ViraUI's `secondary`. A count is in `muted-foreground` where its button has no ground, and in the text's colour on one. In forced colours the one in use takes the system's highlight. While rows are selected the selection's bar takes their place. Beside them "Start all" and "Clear completed", when there is what they act on, have an icon and no ground, and are their icons alone where the column is narrower than its full width, and while the search is open or a kind is chosen. At the end of the line, whatever is selected, stand a menu of kinds, an icon at rest and a text button with its word once a kind is chosen, and the search: an icon that opens into ViraUI's `Textfield`, as tall as the buttons beside it and with their corners. The filters wrap when their counts do not fit, as in the smallest window with the account's panel open.
 
 ### A row
 

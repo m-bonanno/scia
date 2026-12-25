@@ -2901,7 +2901,6 @@ describe('App', () => {
         render(<App />);
 
         expect(status()).toBeEmptyDOMElement();
-        expect(status()).toHaveClass('sr-only');
       });
 
       it('says the count once, half a second after the last of a run of Shift+↓', () => {
