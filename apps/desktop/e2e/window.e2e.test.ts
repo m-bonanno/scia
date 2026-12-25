@@ -1,7 +1,7 @@
 import { ColourScheme, DEFAULT_THEME, Theme, WINDOW_COLOURS } from '@scia/contracts/theme';
 import type { ElectronApplication, Locator, Page } from 'playwright-core';
 import { describe, expect, it } from 'vitest';
-import { atRest, choose, until, useRun, windowOf } from './scia.ts';
+import { atRest, choose, type Scia, until, useRun, windowOf } from './scia.ts';
 import { scrollToEnd } from './under-notices.ts';
 
 // The variant Electron would take from the system, set as the system would set it: the page's
@@ -140,7 +140,7 @@ describe('the real app, in the colours of the system', () => {
     // As tall as the title bar, where Windows draws the window's own buttons and a press moves the
     // window.
     const TITLE_BAR = 40;
-    async function smallSettings(): Promise<{ page: Page; sheet: Locator }> {
+    async function smallSettings(): Promise<Scia & { readonly sheet: Locator }> {
       const scia = await run.launch(await run.profile());
       const { page } = scia;
       await windowOf(scia, 640, 420);
@@ -150,7 +150,7 @@ describe('the real app, in the colours of the system', () => {
       await sheet.getByRole('region', { name: 'Integrations' }).getByText('AllDebrid').waitFor();
       await sheet.getByRole('switch', { name: 'Beta versions' }).waitFor();
       await atRest(page);
-      return { page, sheet };
+      return { ...scia, sheet };
     }
     const topOf = async (thing: Locator) => (await thing.boundingBox())?.y ?? -1;
 
@@ -260,9 +260,13 @@ describe('the real app, in the colours of the system', () => {
       expect(seen.filter((control) => control.startsWith('cut'))).toEqual([]);
     });
 
-    // The sheet's corner is round, and its thumb runs along the edge beside it.
+    // The sheet's corner is round, and its thumb runs along the edge beside it. In light: in dark
+    // the sheet and the dimmed page behind it are almost one colour.
     it('keeps its scroll thumb inside the corner at the end', async () => {
-      const { page, sheet } = await smallSettings();
+      const { app, page, sheet } = await smallSettings();
+      await systemAsks(app, ColourScheme.Light);
+      await until(async () => (await pageWears(page)) === ColourScheme.Light);
+      await atRest(page);
       await scrollToEnd(sheet.getByText(/^Scia \d/));
       const thumb = await sheet
         .locator('[data-scrollbar] > [data-orientation="vertical"] > *')
