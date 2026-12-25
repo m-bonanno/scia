@@ -25,6 +25,30 @@
     --vui-button-background: var(--tonal);
   }
 
+  /* A button cut at its end where the line has no room, as the title bar with the page enlarged:
+     ViraUI's keeps its whole width, and pushes what is after it out of the window. */
+  .gives-way {
+    flex-shrink: 1;
+    min-inline-size: 0;
+  }
+  .gives-way > :last-child {
+    display: block;
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* The system draws its own colours over ViraUI's, which are all that says a button does nothing. */
+  @media (forced-colors: active) {
+    [data-variant][aria-disabled='true'] {
+      color: GrayText;
+      border-color: GrayText;
+    }
+  }
+  /* A question with its own chrome casts its shadow outside the box ViraUI cuts it at. */
+  [role='dialog'] > [data-unstyled] {
+    overflow: visible;
+  }
+
   /* ViraUI halves the red of a refused field's outline, which is then under 3:1 in every theme. */
   :has(> input[data-invalid][data-dirty]) {
     outline-color: var(--destructive);

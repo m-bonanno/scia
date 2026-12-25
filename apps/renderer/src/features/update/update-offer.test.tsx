@@ -54,6 +54,7 @@ describe('UpdateOffer', () => {
     const button = screen.getByRole('button', { name: 'Update to 1.0.0-beta.18' });
     expect(button).toHaveAttribute('aria-expanded', 'false');
     expect(button).toHaveAttribute('data-tip', 'Scia 1.0.0-beta.17');
+    expect(button).toHaveAccessibleDescription('Scia 1.0.0-beta.17');
     expect(screen.queryByText('1.0.0-beta.17')).not.toBeInTheDocument();
   });
 
@@ -64,12 +65,13 @@ describe('UpdateOffer', () => {
     const question = screen.getByRole('dialog', {
       name: 'Restart now to install 1.0.0-\u2060beta.18?',
     });
-    expect(screen.getByRole('button', { name: 'Update to 1.0.0-beta.18' })).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    );
+    const opener = screen.getByRole('button', { name: 'Update to 1.0.0-beta.18' });
+    expect(opener).toHaveAttribute('aria-expanded', 'true');
+    // Its tooltip would cover the question.
+    expect(opener).not.toHaveAttribute('data-tip');
     await focusOn('Later');
     expect(props.onRestart).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Restart now' })).toHaveClass('primary-fill');
 
     await userEvent.click(screen.getByRole('button', { name: 'Restart now' }));
 
@@ -193,6 +195,10 @@ describe('UpdateOffer', () => {
 
     const later = screen.getByRole('button', { name: 'Later' });
     expect(later).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('button', { name: 'Restarting…' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
     await userEvent.click(later);
 
     expect(screen.getByRole('dialog')).toHaveTextContent('Restarting…');

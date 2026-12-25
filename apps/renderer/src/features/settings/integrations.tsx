@@ -374,7 +374,16 @@ function IntegrationRow({
     // Most presses here move the focus — to the code's buttons, to Cancel, back to the row:
     // Enter held on one would press the next (#136).
     <Stack ref={row} rowGap="m" expandChildren onKeyDown={swallowHeldEnter} render={<li />}>
-      <Stack direction="row" hAlign="space-between" vAlign="center" columnGap="m">
+      {/* With the page enlarged the ways to connect go under the name; "Disconnect" is an icon and
+          stays beside it. */}
+      <Stack
+        direction="row"
+        wrap={!integration.connected}
+        hAlign="space-between"
+        vAlign="center"
+        columnGap="m"
+        rowGap="s"
+      >
         <Stack rowGap="s" minWidth="0">
           <Text size="s" weight="semibold" render={<p />}>
             {name}
@@ -401,7 +410,7 @@ function IntegrationRow({
           </ConfirmButton>
         ) : (
           mode === 'idle' && (
-            <Stack direction="row" columnGap="s">
+            <Stack direction="row" wrap columnGap="s" rowGap="s">
               <Button
                 ref={takeFocus('connect-key')}
                 size="s"

@@ -71,7 +71,6 @@ export function UpdateOffer({
   // Main could not show the file: said in the popover until it closes.
   const [notShown, setNotShown] = useState(false);
   const [shownFor, setShownFor] = useState(offered);
-  const opener = useRef<HTMLButtonElement>(null);
   const first = useRef<HTMLButtonElement>(null);
   // The focus was on the button or in its question: when they leave, it goes home.
   const holdsFocus = useRef(false);
@@ -156,7 +155,6 @@ export function UpdateOffer({
         if (answer === UpdateRestart.Restarting) return;
         if (answer === UpdateRestart.Nothing) {
           setAsked(Asked.Closed);
-          opener.current?.focus();
           onGone();
           return;
         }
@@ -205,6 +203,7 @@ export function UpdateOffer({
   return (
     <Stack
       inline
+      minWidth="0"
       className="no-drag"
       onFocus={() => {
         holdsFocus.current = true;
@@ -224,10 +223,16 @@ export function UpdateOffer({
         }}
       >
         <Popover.Trigger
-          ref={opener}
-          data-tip={`Scia ${version}`}
+          // Not over its own question.
+          data-tip={open ? undefined : `Scia ${version}`}
+          aria-description={`Scia ${version}`}
           render={
-            <Button size="s" variant="secondary" addon={<CircleArrowUp aria-hidden="true" />} />
+            <Button
+              size="s"
+              variant="secondary"
+              className="gives-way"
+              addon={<CircleArrowUp aria-hidden="true" />}
+            />
           }
         >
           {`Update to ${offered}`}

@@ -35,8 +35,8 @@ colors:
 typography:
   code:
     fontFamily: 'ui-monospace, monospace'
-    fontSize: '1.5rem'
-    fontWeight: 500
+    fontSize: '1.375rem'
+    fontWeight: 600
     letterSpacing: '0.1em'
   title:
     fontFamily: 'Oxanium Variable, Geist Variable, system-ui, sans-serif'
@@ -178,9 +178,9 @@ The default theme is Corallo, the owner's own: coral on near-black, or on light 
 - **Title** (500, 27px): the heading of Settings, ViraUI's own.
 - **Row name** (500, 15px, line height 1.375): the name of a download, and the text of the add field at weight 400.
 - **Body** (400, 14px): a row's line, hints, notices.
-- **Label** (500, 14px; 600 on the primary action and on the name of a setting): buttons, filters, settings. A menu's value and a number are 14px, 400.
+- **Label** (500, 14px; 600 on the name of a setting, and on the primary actions still drawn by hand, until their steps of #548): buttons, filters, settings. A menu's value and a number are 14px, 400.
 - **Small** (400, 12px): the version, the lines of the account's panel.
-- **Code** (monospace, 500, 24px, tracking 0.1em): the code that connects a service.
+- **Code** (monospace, 600, 22px, tracking 0.1em): the code that connects a service.
 
 **The Tabular Rule.** Numbers are `tabular-nums` and go through `apps/renderer/src/lib/format.ts`.
 

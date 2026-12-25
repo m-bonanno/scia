@@ -101,7 +101,7 @@ From #545 "Start all" and "Clear completed" are their icons, at every width, whi
 
 From #133 the title bar names the version beside "Scia" (or offers an update there); the captures above taken before it show the title bar without it, and are retaken in #156.
 
-`update-while-downloading.png` and its light twin were retaken for #156 on 24 December 2026 from the installed `v1.0.0-beta.81`, which had downloaded the real `v1.0.0-beta.82`, in the trial Windows machine (#523): the E2E suite cannot offer an update. They are cut from the machine's screen, not read from the page, so the window's own buttons are in them, and the pointer in the dark one.
+`update-while-downloading.png` and its light twin were retaken for #156 on 24 December 2026 from the installed `v1.0.0-beta.81`, which had downloaded the real `v1.0.0-beta.82`, in the trial Windows machine (#523): the E2E suite cannot offer an update. They are cut from the machine's screen, not read from the page, so the window's own buttons are in them, and the pointer in the dark one. The question they show is the one before ViraUI's (#557): they are taken again in #156.
 
 A capture is retaken in the PR that changes what it shows (`apps/renderer/CLAUDE.md`, "Behaviour"; the product designer checks it).
 
