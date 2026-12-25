@@ -79,9 +79,8 @@ describe('the bar of a download of unknown size', () => {
         announcesLength: false,
       }),
     );
-    const { page } = await run.launch(await run.profile(), {
-      args: ['--force-prefers-reduced-motion'],
-    });
+    const { page } = await run.launch(await run.profile());
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await paste(page, endless.url);
     await until(async () =>
       (await downloadsOf(page)).some((download) => download.downloadedBytes > 0),

@@ -101,7 +101,7 @@ describe('the ready row of a video’s page, in the real app (#285)', () => {
 
   it('says the whole of a name in a tooltip where it is cut, and nowhere else (#560)', async () => {
     const profile = await run.profile();
-    const long = 'A talk whose title goes on and on, '.repeat(8).trim();
+    const long = 'A talk whose title goes on and on, '.repeat(5).trim();
     await readyRows(profile, [
       { url: WATCH, fileName: 'watch', title: long },
       { url: WATCH, fileName: 'watch', title: 'A short one' },

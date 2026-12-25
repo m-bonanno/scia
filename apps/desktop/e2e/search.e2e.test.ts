@@ -198,12 +198,8 @@ describe('the real app, a download found by a search and a kind (#489)', () => {
       await settled(scia, variant);
       await page.screenshot({ path: await captureTo(name) });
     }
-    await page
-      .getByRole('main')
-      .locator('div', { has: empty })
-      .last()
-      .getByRole('button', { name: 'Clear search' })
-      .click();
+    // The words: the search's own is an icon.
+    await page.getByRole('main').getByText('Clear search', { exact: true }).click();
     await rowsShown(page, NAMES.length);
     expect(await searchboxOf(page).evaluate((box) => box === document.activeElement)).toBe(true);
 

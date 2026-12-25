@@ -53,7 +53,7 @@ const labelsOf = (page: Page) =>
     .evaluateAll((buttons) => buttons.map((button) => (button as HTMLElement).innerText.trim()));
 
 // The region that says what is selected and what an action did, read by a screen reader only.
-const statusOf = (page: Page) => page.locator('main > p[role="status"]');
+const statusOf = (page: Page) => page.locator('main p[role="status"]');
 
 // The name each row shows, in the list's order: its name is the first element it is labelled by.
 const namesShown = (page: Page) =>

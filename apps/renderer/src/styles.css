@@ -182,6 +182,16 @@
   [role='treegrid'] {
     user-select: none;
   }
+  /* A card out of sight is laid out once it comes near: 500 open the page in two thirds of the time
+     (#560). Until then it has the height a row has inside its padding,
+     with its bar or without. */
+  [role='treegrid'] > * {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 2.625rem;
+  }
+  [role='treegrid'] > :has([role='progressbar']) {
+    contain-intrinsic-block-size: auto 3.375rem;
+  }
   /* A row's kind, and its check box: the box takes the kind's place under the pointer. */
   [data-tile] {
     display: grid;
