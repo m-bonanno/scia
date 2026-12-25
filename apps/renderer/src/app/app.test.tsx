@@ -1938,6 +1938,12 @@ describe('App', () => {
       expect(screen.getByRole('button', { name: 'Download 2 files' })).toBeInTheDocument();
       await userEvent.paste(` ${MAGNET}`);
       expect(screen.getByRole('button', { name: 'Download 3 links' })).toBeInTheDocument();
+
+      await userEvent.clear(field);
+      await userEvent.paste(
+        Array.from({ length: 1000 }, (_, n) => `https://example.com/${String(n)}.zip`).join(' '),
+      );
+      expect(screen.getByRole('button', { name: 'Download 1,000 files' })).toBeInTheDocument();
     });
 
     it('sends a magnet typed in the field, and asks the engine for no download', async () => {
@@ -2425,6 +2431,55 @@ describe('App', () => {
       button.focus();
       await userEvent.keyboard('{Enter>4/}');
       expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+    });
+
+    // What `styles.css` does in a page with no room for both, which the E2E suite measures.
+    describe('over the list, in a narrow page (#569)', () => {
+      beforeEach(async () => {
+        vi.spyOn(api, 'integrations').mockResolvedValue([alldebrid(true)]);
+        vi.spyOn(api, 'addDownloads').mockRejectedValue(new Error('no answer'));
+        render(
+          <>
+            <style>{'main:has(+ aside) { visibility: hidden; }'}</style>
+            <App />
+          </>,
+        );
+        await userEvent.click(await screen.findByRole('button', { name: 'AllDebrid magnets' }));
+        expect(screen.queryByRole('main')).not.toBeInTheDocument();
+      });
+
+      it('gives the list back at Ctrl+F, the search open and focused', async () => {
+        await userEvent.keyboard('{Control>}f{/Control}');
+
+        expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+        expect(screen.getByRole('searchbox', { name: 'Search downloads' })).toHaveFocus();
+      });
+
+      it('takes the focus of what it comes to cover as the page is enlarged', () => {
+        screen.getByLabelText('Links to download').focus();
+
+        fireEvent(window, new Event('resize'));
+
+        expect(toggle()).toHaveFocus();
+      });
+
+      it('gives the list back at an add that lands, the focus on the button of the panel', async () => {
+        vi.mocked(api.addDownloads).mockResolvedValue([]);
+        await userEvent.paste('https://example.com/a.zip');
+
+        await vi.waitFor(() => {
+          expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+        });
+        expect(toggle()).toHaveFocus();
+      });
+
+      it('hands the focus of the last notice dismissed to the button of the panel, not to the field', async () => {
+        await userEvent.paste('https://example.com/a.zip');
+        (await screen.findByRole('button', { name: 'Dismiss' })).focus();
+        await userEvent.keyboard('{Enter}');
+
+        expect(toggle()).toHaveFocus();
+      });
     });
 
     it('asks the account again when Settings closes, also after a refused key', async () => {

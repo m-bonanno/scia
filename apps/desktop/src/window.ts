@@ -138,7 +138,8 @@ export class MainWindow {
     if (!this.#window.isDestroyed()) this.#load();
   }
 
-  // The theme the person chose: the window's background and its own buttons are that theme's.
+  // The theme the person chose: the window's background and the symbols of its own
+  // buttons are that theme's.
   wear(theme: Theme): void {
     this.#theme = theme;
     this.#paint();

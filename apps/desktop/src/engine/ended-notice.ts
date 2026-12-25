@@ -35,15 +35,17 @@ const NOTHING_ELSE = 'Nothing else is downloading.';
 export const STILL_IN_TRAY = 'Scia is still in the system tray.';
 const IDLE_LINES = [NOTHING_ELSE, STILL_IN_TRAY];
 
+const grouped = (count: number) => count.toLocaleString(LOCALE);
+
 function counted(count: number, what: string): string {
-  return `${String(count)} ${count === 1 ? 'download' : 'downloads'} ${what}`;
+  return `${grouped(count)} ${count === 1 ? 'download' : 'downloads'} ${what}`;
 }
 
 function titleOf(completed: number, failed: number): string {
   if (completed + failed === 1) return completed === 1 ? 'Download completed' : 'Download failed';
   if (failed === 0) return counted(completed, 'completed');
   if (completed === 0) return counted(failed, 'failed');
-  return `${counted(completed, 'completed')}, ${String(failed)} failed`;
+  return `${counted(completed, 'completed')}, ${grouped(failed)} failed`;
 }
 
 const SEPARATOR = ' · ';
@@ -51,8 +53,8 @@ const SEPARATOR = ' · ';
 // A group's count is whole on its line: its name is cut to leave room for it (#214).
 function countOf(files: NonNullable<Ended['files']>): string {
   if (files.failed > 0)
-    return `${SEPARATOR}${String(files.failed)} of ${String(files.count)} failed`;
-  return `${SEPARATOR}${String(files.count)} ${files.count === 1 ? 'file' : 'files'}`;
+    return `${SEPARATOR}${grouped(files.failed)} of ${grouped(files.count)} failed`;
+  return `${SEPARATOR}${grouped(files.count)} ${files.count === 1 ? 'file' : 'files'}`;
 }
 
 function lineOf(ended: Ended, room: number): string {
@@ -89,7 +91,7 @@ export function endedNotice(ended: readonly Ended[], context: EndedNoticeContext
   const named =
     names.length <= room
       ? names
-      : [...names.slice(0, room - 1), `and ${String(names.length - (room - 1))} more`];
+      : [...names.slice(0, room - 1), `and ${grouped(names.length - (room - 1))} more`];
   return {
     title: titleOf(completed.length, failed.length),
     body: [...named, ...idle].join('\n'),

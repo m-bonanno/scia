@@ -407,7 +407,10 @@ export function linkNotUnlockedMessage(
   failure: ServiceFailure | UnlockFailure,
   via: IntegrationId | null,
 ): string {
-  return LINK_NOT_UNLOCKED[failure](via === null ? 'The connected service' : SERVICE_NAME[via]);
+  if (via !== null) return LINK_NOT_UNLOCKED[failure](SERVICE_NAME[via]);
+  // Written as it stands inside a sentence: the capital is the sentence's, not the name's.
+  const sentence = LINK_NOT_UNLOCKED[failure]('the connected service');
+  return `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}`;
 }
 
 export function errorMessage(error: unknown): string {

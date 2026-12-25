@@ -12,6 +12,7 @@ import {
   chooseKind,
   downloadsOf,
   drawnCompleted,
+  enlarged,
   paste,
   rowOf,
   type Run,
@@ -143,17 +144,6 @@ async function completedRows(run: Run, count: number): Promise<{ scia: Scia; nam
   await until(() => allCompleted(scia.page));
   await until(async () => (await drawnCompleted(scia.page)) === count);
   return { scia, names };
-}
-
-// The page enlarged in the smallest window, where a kind chosen leaves the open search no room on
-// the filters' line.
-async function enlarged(scia: Scia, factor: number): Promise<void> {
-  const { app, page } = scia;
-  const width = await page.evaluate(() => window.innerWidth);
-  await app.evaluate(({ BrowserWindow }, zoom) => {
-    BrowserWindow.getAllWindows()[0]?.webContents.setZoomFactor(zoom);
-  }, factor);
-  await until(() => page.evaluate((before) => window.innerWidth !== before, width));
 }
 
 // How far the open search starts under the filters' end: below zero on their own line.

@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Scia desktop shell — Electron main/preload supervising the local download engine",
+  "description": "A download manager for people who want to paste a link and forget about it.",
   "author": "Matteo Bonanno",
   "license": "MIT",
   "homepage": "https://github.com/m-bonanno/scia",

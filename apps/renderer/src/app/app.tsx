@@ -11,7 +11,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { Button, SROnly, Stack } from '@viraui/react';
 import { Play } from 'lucide-react';
 import { ScrollRoom } from '@/components/scroll-room.tsx';
@@ -99,6 +99,12 @@ function askByKind(
 
 function isTextField(target: EventTarget | null): boolean {
   return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
+}
+
+// Laid out under the account's panel, where the page has no room for both (`styles.css`): it takes
+// no focus.
+function isCovered(element: Element | null): boolean {
+  return element !== null && getComputedStyle(element).visibility === 'hidden';
 }
 
 function inBatches(items: readonly string[]): string[][] {
@@ -226,6 +232,27 @@ export function App(): ReactNode {
     panelToggle.current?.focus();
   }, []);
 
+  // The list is wanted where the panel lies over it: drawn at once, or it could not take a focus. A
+  // focus the panel held goes to its button.
+  const uncover = useCallback(() => {
+    if (!isCovered(field.current)) return;
+    flushSync(() => {
+      setPanelOpen(false);
+    });
+    if (document.activeElement === document.body) panelToggle.current?.focus();
+  }, []);
+
+  // The page enlarged with the panel open: before the list it now covers lets go of the focus.
+  useEffect(() => {
+    const onResize = () => {
+      if (isCovered(document.activeElement)) panelToggle.current?.focus();
+    };
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+    };
+  }, []);
+
   // The limit the title bar names and the theme the page wears are the engine's: read when the
   // engine is reached, and again whenever it comes back, in one series with Settings' reads and
   // changes. A read that fails is not reported here: the limit still holds, and Settings, which
@@ -284,6 +311,7 @@ export function App(): ReactNode {
       const all = links.length + magnets.length;
       // What was added is seen: a search or a kind could hide it, and its name is not known yet.
       if (refused.length < all) {
+        uncover();
         setFilter((current) => (current === Filter.Completed ? Filter.All : current));
         setSearchText('');
         setKind(null);
@@ -293,7 +321,7 @@ export function App(): ReactNode {
       if (refused.length === 0) return { taken: true };
       return { taken: false, refusal, left: refused.length < all ? refused.join(' ') : null };
     },
-    [report, tell],
+    [report, tell, uncover],
   );
 
   // A link on the clipboard is a download one keystroke away: Ctrl+V anywhere but in a field.
@@ -317,13 +345,15 @@ export function App(): ReactNode {
       event.preventDefault();
       // An open menu has the keys, as Settings has.
       const inMenu = event.target instanceof Element && event.target.closest('[role="menu"]');
-      if (!settingsOpen && !inMenu) searchField.current?.open();
+      if (settingsOpen || inMenu) return;
+      uncover();
+      searchField.current?.open();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [settingsOpen]);
+  }, [settingsOpen, uncover]);
 
   // Main moves the finished files of the ids to the system's trash, and says what it refused: the
   // rows it refused stay (#491). Undefined in a browser tab.
@@ -576,6 +606,8 @@ export function App(): ReactNode {
     }),
     [actions, report, say],
   );
+  // What takes a focus left on nothing.
+  const home = () => (isCovered(field.current) ? panelToggle.current : field.current);
   const shell = bridge();
   const bytesPerSecond = live.downloads.reduce((sum, download) => sum + download.bytesPerSecond, 0);
   const hasReady = live.downloads.some((download) => download.status === DownloadStatus.Ready);
@@ -722,7 +754,7 @@ export function App(): ReactNode {
               onRestart={() => shell.restartToUpdate()}
               onShowFile={() => shell.showUpdateFile()}
               onGone={askOffer}
-              home={() => field.current}
+              home={home}
             />
           )
         }
@@ -946,7 +978,7 @@ export function App(): ReactNode {
         lasting={live.connection === Connection.Offline ? ENGINE_UNREACHABLE : null}
         onDismiss={dismiss}
         onHeight={setNoticesHeight}
-        home={() => (settingsOpen ? (settingsLayer?.top() ?? null) : field.current)}
+        home={() => (settingsOpen ? (settingsLayer?.top() ?? null) : home())}
         layer={settingsOpen ? (settingsLayer?.element ?? null) : null}
       />
     </Stack>

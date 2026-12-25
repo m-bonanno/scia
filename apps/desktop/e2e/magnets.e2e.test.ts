@@ -4,11 +4,13 @@ import { join } from 'node:path';
 import { startAllDebridServer } from '@scia/server/testing/alldebrid-server.ts';
 import { startRangeServer } from '@scia/server/testing/range-server.ts';
 import { API_PREFIX, ApiErrorCode } from '@scia/contracts';
-import type { Page } from 'playwright-core';
+import type { Locator, Page } from 'playwright-core';
 import { describe, expect, it } from 'vitest';
 import {
   allCompleted,
   downloadsOf,
+  drawnCompleted,
+  enlarged,
   paste,
   rowOf,
   type Scia,
@@ -158,6 +160,68 @@ describe('the real app, with a magnet', () => {
     // every five seconds.
     const asked = statusAsked();
     await expect(until(() => statusAsked() > asked, 7000)).rejects.toThrow();
+  });
+
+  // A page enlarged in the smallest window has no room for both (#569).
+  it('gives the panel the whole of a narrow page, and gives the list back as it was', async () => {
+    const profile = await run.profile();
+    const host = run.keep(await startRangeServer({ body: randomBytes(KIB) }));
+    const service = run.keep(
+      await startAllDebridServer({
+        accounts: { [KEY]: { username: 'ada', premiumUntil: PREMIUM_UNTIL } },
+      }),
+    );
+    const scia = await run.launch(profile, { args: [`--alldebrid-api=${service.api}`] });
+    const { page } = scia;
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await page.getByRole('button', { name: 'Use an API key' }).click();
+    await page.getByLabel('AllDebrid API key').fill(KEY);
+    await page.getByRole('button', { name: 'Connect', exact: true }).click();
+    await page.getByRole('button', { name: 'Disconnect' }).waitFor();
+    await page.getByRole('button', { name: 'Close' }).click();
+    const files = Array.from({ length: 12 }, (_, n) => `file-${String(n)}.zip`);
+    await paste(page, ...files.map((name) => host.url.replace(/sample\.bin$/, name)));
+    await until(async () => (await drawnCompleted(page)) === files.length, 60_000);
+    const toggle = page.getByRole('button', { name: 'AllDebrid magnets' });
+    const panel = page.getByRole('complementary', { name: 'AllDebrid magnets' });
+    const main = page.getByRole('main');
+    const boxOf = (part: Locator) =>
+      part.evaluate((each) => {
+        const { left, top, width } = each.getBoundingClientRect();
+        return { left, top, width };
+      });
+
+    // The smallest window at 100 %: the two side by side.
+    await windowOf(scia, 640, 420);
+    await toggle.press('Enter');
+    await panel.waitFor();
+    expect(await boxOf(main)).toMatchObject({ left: 0, width: 320 });
+
+    // Enlarged, it covers the row that has the focus, and its button takes it.
+    await rowOf(page, 'file-4.zip').focus();
+    await enlarged(scia, 1.25);
+    await until(() => toggle.evaluate((button) => button === document.activeElement));
+    await toggle.press('Enter');
+    await main.waitFor();
+    await rowOf(page, 'file-4.zip').focus();
+    await page.keyboard.press('Space');
+    const before = await boxOf(rowOf(page, 'file-4.zip'));
+    await toggle.press('Enter');
+    await panel.waitFor();
+    expect(await boxOf(panel)).toMatchObject({ left: 0, width: 512 });
+    expect(await main.count(), 'Out of a screen reader’s reach').toBe(0);
+    await page.locator('main').getByRole('status').getByText('1 selected').waitFor();
+    for (let press = 0; press < 6; press += 1) {
+      await page.keyboard.press('Tab');
+      expect(await page.evaluate(() => document.activeElement?.closest('main') === null)).toBe(
+        true,
+      );
+    }
+
+    await panel.getByRole('button', { name: 'Close' }).press('Enter');
+    await main.waitFor();
+    expect(await boxOf(rowOf(page, 'file-4.zip'))).toEqual(before);
+    expect(await rowOf(page, 'file-4.zip').getAttribute('aria-selected')).toBe('true');
   });
 
   // WCAG 2.2, 2.4.11 (#143): the panel scrolls beneath the notices as the list does.

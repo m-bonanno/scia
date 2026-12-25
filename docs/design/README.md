@@ -99,6 +99,8 @@ From #537 the rows stay as wide as the field with a scroll bar beside them, and 
 
 From #545 "Start all" and "Clear completed" are their icons, at every width, while the search is open or a kind is chosen, and the search no longer takes a second line. The captures CI's E2E suite takes that show it, `find-a-download.png`, `find-a-download-none.png` and their light twins, were retaken with it from its run on #547's head `d316a7b` (run 51623705844), and read before they were committed.
 
+From #569 a failure is paler in dark Corallo and a selected row lighter in light Corallo. The eleven captures CI's E2E suite takes that show either were retaken with it, from its runs on the branch's head `dfca48d` (runs 51847534910, 51847538169 and 51847541424), and read before they were committed: `a-failure-in-full.png`, `a-notice-over-settings.png`, `a-notice-over-settings-720.png`, `connect-a-service.png`, `downloads-paused.png`, `selected-rows-light.png`, `selected-rows-remove.png` and its light twin, `the-account-magnets.png`, `the-account-magnets-narrow.png` and `via-a-service.png`.
+
 From #133 the title bar names the version beside "Scia" (or offers an update there); the captures above taken before it show the title bar without it, and are retaken in #156.
 
 `update-while-downloading.png` and its light twin were retaken for #156 on 24 December 2026 from the installed `v1.0.0-beta.81`, which had downloaded the real `v1.0.0-beta.82`, in the trial Windows machine (#523): the E2E suite cannot offer an update. They are cut from the machine's screen, not read from the page, so the window's own buttons are in them, and the pointer in the dark one. The question they show is the one before ViraUI's (#557): they are taken again in #156.

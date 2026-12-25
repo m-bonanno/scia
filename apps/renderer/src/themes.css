@@ -34,7 +34,7 @@
   --accent-foreground: #111111;
   --primary: #ff7f50;
   --primary-foreground: #111111;
-  --destructive: #ff7a9c;
+  --destructive: #ffb0c0;
   --destructive-foreground: #2b0712;
   --border: #3d3d3d;
   --ring: #ff7f50;
@@ -207,7 +207,7 @@
     color-scheme: light;
     --background: #f3f3f3;
     --surface: #fbfbfb;
-    --surface-hover: #efefef;
+    --surface-hover: #f6f6f6;
     --tonal: #e0e0e0;
     --foreground: #473729;
     --muted-foreground: #5c5c5c;

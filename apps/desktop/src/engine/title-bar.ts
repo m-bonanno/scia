@@ -22,7 +22,10 @@ export function titleBarOverlay(
 ): TitleBarOverlay {
   const colours = WINDOW_COLOURS[theme][scheme];
   return {
-    color: colours.background,
+    // No ground of its own: the page drawn under the buttons is theirs, dimmed with it while Settings
+    // is open. The theme's tone stays under the zero: on Linux Electron takes the colours of a button
+    // under the pointer from it.
+    color: `${colours.background}00`,
     // The buttons dim with the window, as the system's own do.
     symbolColor: focused ? colours.foreground : colours.inactiveForeground,
     height: TITLE_BAR_HEIGHT,
