@@ -152,19 +152,17 @@ describe('the real app, with a link that opens into several files (#214)', () =>
     });
     await group.getByText('Paused', { exact: true }).waitFor();
 
-    // In the smallest window at 200 % its question is wider than its card, and is read to its end:
-    // the list scrolls to it (#560).
+    // In the smallest window at 200 % its actions are under its name, which is read, and their
+    // question is whole in the window (#564).
     await viewportOf(page, 320, 420);
     await group.getByRole('button', { name: 'Remove', exact: true }).press('Enter');
     const question = group.getByRole('button', { name: 'Delete 3 unfinished', exact: true });
     await question.waitFor();
-    const endIsSeen = await question.evaluate((button) => {
-      button.scrollIntoView({ block: 'nearest', inline: 'end', behavior: 'instant' });
-      const { right, top, height } = button.getBoundingClientRect();
-      // Clear of the list's scroll bar.
-      return button.contains(document.elementFromPoint(right - 16, top + height / 2));
-    });
-    expect(endIsSeen).toBe(true);
+    const asked = await question.boundingBox();
+    const name = await group.getByText(ALBUM, { exact: true }).boundingBox();
+    if (asked === null || name === null) throw new Error('Not drawn');
+    expect(asked.x + asked.width).toBeLessThanOrEqual(320);
+    expect(name.width).toBeGreaterThanOrEqual(80);
     // Left unanswered.
     await page.getByRole('textbox', { name: 'Links to download' }).focus();
     await question.waitFor({ state: 'hidden' });

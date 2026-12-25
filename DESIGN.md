@@ -185,7 +185,7 @@ The default theme is Corallo, the owner's own: coral on near-black, or on light 
 
 ## Layout
 
-- The window opens at 1040 by 720 and is never smaller than 640 by 420. There is no breakpoint of the window: each part answers to its own width. A line of controls wraps or keeps its icons alone, a row whose sentence wraps puts its actions under it, and the title bar gives up the limit's place, then the end of the version, then the speed.
+- The window opens at 1040 by 720 and is never smaller than 640 by 420. There is no breakpoint of the window: each part answers to its own width. A line of controls wraps or keeps its icons alone, a folder's row, and one whose sentence wraps, puts its actions under its words, and the title bar puts the limit under the speed, then cuts the version, then gives up the limit, and the speed too beside an update.
 - One column, at most 768px wide and centred, with 24px at its sides. The field and the filters stay; the list scrolls under them, the scroll bar in the margin beside it, so that the rows stay as wide as the field. A press on a scroll bar's track goes to that point, as ViraUI's does. The list keeps 96px clear of the notices: with the page enlarged, or three notices in the smallest window, the field and the filters scroll away.
 - The account's panel stands beside the list, which narrows.
 - Spacing is ViraUI's scale, 2, 4, 8, 16, 24 and 32px: 8px between cards, and between a tile, its text and the bar; 16px inside a card, between the field and the filters, and between the rows of Settings; 32px between its sections.

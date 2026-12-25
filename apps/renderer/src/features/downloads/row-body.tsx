@@ -17,7 +17,7 @@ interface RowBodyProps {
   readonly failed?: boolean;
   // A line that must not lose its end wraps instead of being cut.
   readonly wraps: boolean;
-  // What stands before the tile.
+  // What stands before the tile: a folder's arrow.
   readonly lead?: ReactNode;
   readonly actions: ReactNode;
   // Under it all: a bar, a choice.
@@ -43,9 +43,11 @@ export function RowBody({
     id: lineId,
     tone: failed ? 'danger' : 'muted',
   } as const;
+  // A folder has up to five actions: they go under its name whatever its line says.
+  const breaks = wraps || lead !== undefined;
   return (
-    <Stack role="gridcell" enableContainer={wraps} rowGap="s">
-      <Stack direction="row" wrap={wraps} vAlign="center" columnGap="s" rowGap="xs">
+    <Stack role="gridcell" enableContainer={breaks} rowGap="s">
+      <Stack direction="row" wrap={breaks} vAlign="center" columnGap="s" rowGap="xs">
         {lead}
         <RowTile icon={icon} state={place.selected} anySelected={place.anySelected} />
         <Stack className="row-words" minWidth="0">
@@ -66,7 +68,7 @@ export function RowBody({
         <Stack
           className="at-end"
           direction="row"
-          wrap={wraps}
+          wrap={breaks}
           hAlign="end"
           vAlign="center"
           columnGap="2xs"

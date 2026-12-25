@@ -62,9 +62,19 @@
     -webkit-app-region: drag;
     user-select: none;
   }
-  /* The smallest window at 200 %, less the system's buttons: Settings stays in reach, and the rows
-     say their speeds (#564). */
+  /* The speed's side gives up its room before the version does: the limit goes under the speed. */
+  .title-bar > .at-end {
+    flex-shrink: 9999;
+  }
+  /* The smallest window at 200 %, less the system's buttons: Settings stays in reach (#564). The
+     limit leaves, and the speed too beside an update, or with the page larger still. */
   @container (width < 17.5rem) {
+    .total-speed > :nth-child(2),
+    .title-bar:has(.gives-way) .total-speed {
+      display: none;
+    }
+  }
+  @container (width < 13.75rem) {
     .title-bar .total-speed {
       display: none;
     }
@@ -119,10 +129,10 @@
       }
     }
   }
-  /* A sentence that wraps is never squeezed to a letter a line: where the row has no room for it
-     beside its actions and the widest of their questions, they go under it (#564). The row's width
-     says so, never what the actions hold, and the line that asks stays the first: a question would
-     leave the pointer that asked it (#32). */
+  /* A sentence that wraps, or a folder's name, is never squeezed to a letter: where the row has no
+     room for it beside its actions and the widest of their questions, they go under it (#564). The
+     row's width says so, never what the actions hold, and the line that asks stays the first: a
+     question would leave the pointer that asked it (#32). */
   .row-words {
     flex: 1 1 0;
   }
