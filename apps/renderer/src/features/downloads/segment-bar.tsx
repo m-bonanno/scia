@@ -2,7 +2,6 @@ import type { Download } from '@scia/contracts';
 import { DownloadStatus } from '@scia/core';
 import type { ReactNode } from 'react';
 import { UnmeasuredBar } from '@/components/unmeasured-bar.tsx';
-import { cn } from '@/lib/cn.ts';
 import { FILL } from './bar-fill.ts';
 
 // The file as a line, each connection filling its own stretch of it where that stretch is: the
@@ -18,24 +17,17 @@ export function SegmentBar({ download }: { readonly download: Download }): React
           done: download.timeline.segments.reduce((sum, piece) => sum + piece.downloaded, 0),
         };
   const { total } = measure;
-  const fill = FILL[download.status];
 
   if (total === null || total === 0) {
     // A size nobody announced: movement without a measure.
     return (
-      <div
-        className="h-1 overflow-hidden rounded-full bg-tonal"
-        role="progressbar"
-        aria-label="Progress"
-      >
-        {download.status === DownloadStatus.Downloading && <UnmeasuredBar fill={fill} />}
-      </div>
+      <UnmeasuredBar label="Progress" moves={download.status === DownloadStatus.Downloading} />
     );
   }
 
   return (
     <div
-      className="relative h-1 overflow-hidden rounded-full bg-tonal"
+      className="stretches"
       role="progressbar"
       aria-label="Progress"
       aria-valuemin={0}
@@ -52,8 +44,8 @@ export function SegmentBar({ download }: { readonly download: Download }): React
             // engine joins a finished range to the next and splits one in two, and a stretch that
             // moved from its old width there would draw less of the file before it drew more (#316).
             key={`${String(segment.start)}-${String(segment.end)}`}
-            className={cn('absolute inset-y-0 transition-[width] duration-300 ease-linear', fill)}
             style={{
+              backgroundColor: FILL[download.status],
               left: `${String((segment.start / total) * 100)}%`,
               width: `${String((segment.downloaded / total) * 100)}%`,
             }}

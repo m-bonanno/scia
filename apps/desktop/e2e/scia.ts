@@ -352,7 +352,7 @@ export function rowOf(page: Page, fileName: string) {
   return page
     .getByRole('treegrid', { name: 'Downloads' })
     .getByRole('row')
-    .filter({ has: page.getByTitle(fileName, { exact: true }) });
+    .filter({ has: page.getByText(fileName, { exact: true }) });
 }
 
 // Every download of the list has completed — and there is one: an empty list is not a finished one.

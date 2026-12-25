@@ -1,5 +1,5 @@
 @layer viraui.overrides {
-  /* The page draws its own scroll bars (#154): Chromium lets these two win over its
+  /* A menu's scroll bar is the page's own (#154): Chromium lets these two win over its
      pseudo-elements, and ViraUI sets them on everything. */
   *,
   ::before,
@@ -19,6 +19,11 @@
   .primary-fill:not(:disabled, [aria-disabled='true']) {
     --vui-button-background: var(--primary);
     --vui-button-color: var(--primary-foreground);
+  }
+  /* ViraUI asks for a layer for each of its buttons, and Chromium goes through them all at every
+     step of a scroll: 2000 in a list of 500 downloads (#560). */
+  [role='treegrid'] button {
+    will-change: auto;
   }
   /* A question that lies over what is beside it: ViraUI's ground lets it through. */
   .solid-fill {
@@ -143,13 +148,41 @@
     transition: none;
   }
 
-  /* A long name without a space is cut at its end, not where its last word would begin. */
-  .cut-text {
-    word-break: break-all;
+  /* Every bar is drawn on the segment bar's own track. */
+  [role='progressbar'] {
+    --vui-linear-progress-track-background: var(--tonal);
+  }
+  /* It fills as the segment bar does. */
+  [role='progressbar'] > * > [data-progressing] {
+    transition: width 300ms linear;
+  }
+  /* Nothing runs, and how much is there nobody knows: an empty track. */
+  .bar-at-rest [data-indeterminate]::before {
+    content: none;
+  }
+  /* Standing still, the part that moves would read as a share done: the whole line, dashed (#537). */
+  @media (prefers-reduced-motion: reduce) {
+    [role='progressbar'] [data-indeterminate]::before {
+      inline-size: 100%;
+      mask-image: repeating-linear-gradient(90deg, black 0 0.375rem, transparent 0 0.75rem);
+    }
+  }
+  /* A bar is grounds alone, which the system drops. */
+  @media (forced-colors: active) {
+    [role='progressbar'] {
+      border-radius: var(--radius-full);
+      outline: 1px solid;
+    }
+    .stretches > *,
+    [role='progressbar'] > * > :is([data-progressing], [data-complete]),
+    [role='progressbar'] [data-indeterminate]::before {
+      background: CanvasText !important;
+    }
   }
 
-  /* A path is cut at its start, where its box begins right to left (#40). */
-  .cut-path {
+  /* Beside its icon whichever way it is written: a name comes in any script, and a path is written
+     right to left to be cut at its start (#40). */
+  .cut-text {
     overflow: hidden;
     text-align: left;
     text-overflow: ellipsis;

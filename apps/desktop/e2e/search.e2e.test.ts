@@ -46,7 +46,7 @@ const titlesOf = (page: Page) =>
   rowsOf(page).evaluateAll((rows) =>
     rows.map((row) => {
       const id = row.getAttribute('aria-labelledby')?.split(' ')[0] ?? '';
-      return document.getElementById(id)?.title ?? '';
+      return document.getElementById(id)?.textContent ?? '';
     }),
   );
 
@@ -198,12 +198,8 @@ describe('the real app, a download found by a search and a kind (#489)', () => {
       await settled(scia, variant);
       await page.screenshot({ path: await captureTo(name) });
     }
-    await page
-      .getByRole('main')
-      .locator('div', { has: empty })
-      .last()
-      .getByRole('button', { name: 'Clear search' })
-      .click();
+    // The words: the search's own is an icon.
+    await page.getByRole('main').getByText('Clear search', { exact: true }).click();
     await rowsShown(page, NAMES.length);
     expect(await searchboxOf(page).evaluate((box) => box === document.activeElement)).toBe(true);
 
@@ -293,7 +289,8 @@ describe('the real app, its list shown from its first row (#544)', () => {
       ...numbered('holiday', 1, 15, 'mp4'),
     ]);
     const list = page.getByRole('treegrid', { name: 'Downloads' });
-    const scrollTop = () => list.evaluate((grid) => grid.closest('.list-room')?.scrollTop);
+    const scrollTop = () =>
+      list.evaluate((grid) => grid.closest('.list-room')?.firstElementChild?.scrollTop);
     const isAt = (top: number, when: string) =>
       until(async () => (await scrollTop()) === top).catch(async () => {
         throw new Error(`${when}: scrolled by ${String(await scrollTop())}, not ${String(top)}`);
@@ -302,8 +299,8 @@ describe('the real app, its list shown from its first row (#544)', () => {
     await list.evaluate(
       (grid) =>
         new Promise<void>((resolve) => {
-          const area = grid.closest('.list-room');
-          if (area === null) throw new Error('The list scrolls in no area.');
+          const area = grid.closest('.list-room')?.firstElementChild;
+          if (!area) throw new Error('The list scrolls in no area.');
           area.addEventListener(
             'scroll',
             () => {
@@ -354,21 +351,24 @@ describe('the real app, its list under the field above (#537)', () => {
       page.evaluate(() => {
         const row = document.querySelector('[role="treegrid"] [role="row"]');
         const field = document.querySelector('main form');
-        const room = document.querySelector('[role="treegrid"]')?.closest('.list-room');
-        if (!row || !field || !room) throw new Error('Not drawn');
+        const list = document.querySelector('[role="treegrid"]')?.closest('.list-room');
+        const room = list?.firstElementChild;
+        if (!row || !field || !list || !room) throw new Error('Not drawn');
         const [r, f] = [row.getBoundingClientRect(), field.getBoundingClientRect()];
         return {
           left: r.left - f.left,
           right: r.right - f.right,
           scrolls: room.scrollHeight > room.clientHeight,
           room: room.clientHeight,
+          // 8 px (#154), and ViraUI draws no arrows.
+          thumb: list.querySelector(':scope > [data-orientation="vertical"] > *')?.clientWidth,
         };
       });
     await viewportOf(page, 1040, 720);
     await add(numbered('one', 1, 1, 'zip'), 1);
     expect(await measured()).toMatchObject({ left: 0, right: 0, scrolls: false });
     await add(numbered('more', 1, 19, 'zip'), 20);
-    expect(await measured()).toMatchObject({ left: 0, right: 0, scrolls: true });
+    expect(await measured()).toMatchObject({ left: 0, right: 0, scrolls: true, thumb: 8 });
 
     // The smallest window at a zoom of 200 %.
     await viewportOf(page, 320, 210);
@@ -376,7 +376,10 @@ describe('the real app, its list under the field above (#537)', () => {
     expect([left, right]).toEqual([0, 0]);
     expect(room).toBeGreaterThanOrEqual(90);
     const over = () =>
-      page.getByRole('main').evaluate((area) => area.scrollWidth - area.clientWidth);
+      page.evaluate(() => {
+        const area = document.querySelector('.page-room')?.firstElementChild;
+        return area ? area.scrollWidth - area.clientWidth : null;
+      });
     expect(await over(), 'Nothing wider than the window').toBe(0);
     await rowsOf(page).first().focus();
     await page.keyboard.press('Control+a');

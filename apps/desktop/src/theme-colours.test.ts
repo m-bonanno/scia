@@ -84,8 +84,7 @@ const PAIRS: readonly (readonly [string, string, number])[] = [
   ['destructive', 'surface', TEXT],
   ['destructive', 'surface-hover', TEXT],
   ['accent-foreground', 'accent', TEXT],
-  // The words of the page's main button (PRIMARY_BUTTON), which say what it is: its ground is held
-  // to nothing.
+  // The words of the page's main button, which say what it is: its ground is held to nothing.
   ['primary-foreground', 'primary', TEXT],
   ['destructive-foreground', 'destructive', TEXT],
   ['accent', 'background', NOT_TEXT],
@@ -394,7 +393,8 @@ describe('a field whose text was refused', () => {
   });
 });
 
-// The scrollbar is the page's own, in its tokens: the system's has arrow buttons and no theme.
+// The scrollbar is in the page's tokens, ViraUI's and the page's own where ViraUI draws none: the
+// system's has arrow buttons and no theme.
 describe('the scrollbar', () => {
   const groundOf = (selector: string) => {
     const at = pageRules.indexOf(`${selector} {`);
@@ -415,11 +415,15 @@ describe('the scrollbar', () => {
   it.each([
     ['at rest', '[data-scrollbar] {'],
     ['under the pointer', '[data-scrollbar] > [data-orientation] > :hover {'],
-  ])('gives ViraUI’s thumb %s a tone that every theme holds to 3:1 on the sheet', (_, rule) => {
-    const thumb = givenIn(rule, 'vui-scroll-area-thumb-background');
+  ])(
+    'gives ViraUI’s thumb %s a tone that every theme holds to 3:1 on every ground that scrolls',
+    (_, rule) => {
+      const thumb = givenIn(rule, 'vui-scroll-area-thumb-background');
 
-    expect(PAIRS).toContainEqual([thumb, 'surface', NOT_TEXT]);
-  });
+      expect(PAIRS).toContainEqual([thumb, 'background', NOT_TEXT]);
+      expect(PAIRS).toContainEqual([thumb, 'surface', NOT_TEXT]);
+    },
+  );
 
   // Chromium lets the standard properties win over its own pseudo-elements, and with them it
   // draws its arrow buttons again.

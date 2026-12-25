@@ -48,6 +48,53 @@ async function pause(page: Page, fileName: string): Promise<void> {
   );
 }
 
+// What moves along a bar without a measure, as the app draws it; null for an empty track.
+const movingPart = (page: Page, fileName: string) =>
+  rowOf(page, fileName)
+    .getByRole('progressbar')
+    .evaluate((bar) => {
+      for (const part of bar.querySelectorAll('*')) {
+        const drawn = getComputedStyle(part, '::before');
+        if (drawn.content === 'none') continue;
+        return {
+          share: parseFloat(drawn.width) / bar.getBoundingClientRect().width,
+          dashed: drawn.maskImage.startsWith('repeating-linear-gradient('),
+        };
+      }
+      return null;
+    });
+
+describe('the bar of a download of unknown size', () => {
+  const run = useRun();
+
+  // Standing still, a part of the line would read as that share done (#537).
+  it('is the whole line, dashed, with less motion asked, and an empty track once paused', async () => {
+    const endless = run.keep(
+      await startRangeServer({
+        body: randomBytes(32 * MIB),
+        fileName: 'endless.bin',
+        chunkBytes: 16 * 1024,
+        chunkDelayMs: 200,
+        ranges: false,
+        announcesLength: false,
+      }),
+    );
+    const { page } = await run.launch(await run.profile());
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await paste(page, endless.url);
+    await until(async () =>
+      (await downloadsOf(page)).some((download) => download.downloadedBytes > 0),
+    );
+
+    const drawn = await movingPart(page, 'endless.bin');
+    expect(drawn?.dashed).toBe(true);
+    expect(drawn?.share).toBeCloseTo(1, 2);
+
+    await pause(page, 'endless.bin');
+    expect(await movingPart(page, 'endless.bin')).toBeNull();
+  });
+});
+
 describe('a paused bar', () => {
   const run = useRun();
 

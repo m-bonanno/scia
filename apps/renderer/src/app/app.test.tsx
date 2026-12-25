@@ -674,7 +674,7 @@ describe('App', () => {
 
   it('puts the page out of reach of the keys while Settings is open (#556)', async () => {
     render(<App />);
-    const page = screen.getByRole('main').closest('.h-screen');
+    const page = screen.getByRole('main').closest('.page');
     expect(page).not.toHaveAttribute('inert');
 
     await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
@@ -1338,7 +1338,7 @@ describe('App', () => {
     const file = (id: string, status: DownloadStatus) =>
       aDownload({ id, fileName: `${id}.mp4`, group: 'g1', status });
     const groupRow = () =>
-      screen.getByTitle('Python course').closest<HTMLElement>('[role="row"]') ?? document.body;
+      screen.getByText('Python course').closest<HTMLElement>('[role="row"]') ?? document.body;
 
     function shellWith(
       openGroupFolder: (id: string) => Promise<unknown>,
@@ -1395,7 +1395,7 @@ describe('App', () => {
 
       const titles = screen
         .getAllByRole('row')
-        .map((row) => row.querySelector('p[title]')?.getAttribute('title'));
+        .map((row) => row.querySelector('[data-tip=""]')?.textContent);
       expect(titles).toEqual(['report.pdf', 'Python course', 'f1.mp4', 'f2.mp4']);
     });
 
@@ -1413,7 +1413,7 @@ describe('App', () => {
         'aria-expanded',
         'true',
       );
-      expect(screen.getByTitle('f2.mp4')).toBeInTheDocument();
+      expect(screen.getByText('f2.mp4')).toBeInTheDocument();
     });
 
     // What is open is kept only for the groups on the list: one that left is forgotten, and comes
@@ -1449,8 +1449,8 @@ describe('App', () => {
 
       await userEvent.click(screen.getByRole('button', { name: 'Files' }));
 
-      expect(screen.getByTitle('f1.mp4')).toBeInTheDocument();
-      expect(screen.getByTitle('f2.mp4')).toBeInTheDocument();
+      expect(screen.getByText('f1.mp4')).toBeInTheDocument();
+      expect(screen.getByText('f2.mp4')).toBeInTheDocument();
     });
 
     it("pauses every queued and running file of the group in one request at the group's Pause", async () => {
@@ -2589,17 +2589,17 @@ describe('App', () => {
     it('selects none at a press on the area the list scrolls in, but not on its scroll bar', () => {
       live.downloads = [aDownload({ id: 'p1', fileName: 'report.pdf' })];
       render(<App />);
-      const area = screen.getByRole('treegrid').closest('.room-under-notices');
-      if (!(area instanceof HTMLElement)) throw new Error('no area the list scrolls in');
-      Object.defineProperty(area, 'clientWidth', { configurable: true, value: 600 });
-      // The room kept at its left for a bar like the one at its right (#537).
-      Object.defineProperty(area, 'clientLeft', { configurable: true, value: 8 });
+      const room = screen.getByRole('treegrid').closest('.list-room');
+      const area = room?.firstElementChild;
+      if (!(room instanceof HTMLElement && area instanceof HTMLElement))
+        throw new Error('no area the list scrolls in');
       press(rowOf('download:p1'));
 
-      press(area, { clientX: 609 });
-      press(area, { clientX: 300, button: 2, buttons: 2 });
+      // Its scroll bar lies beside what scrolls, in the same room.
+      press(room);
+      press(area, { button: 2, buttons: 2 });
       expect(selectedRows()).toEqual(['download:p1']);
-      press(area, { clientX: 604 });
+      press(area);
       expect(selectedRows()).toEqual([]);
     });
 
@@ -4122,8 +4122,10 @@ describe('a search and a kind over the list (#489)', () => {
 
   describe('in a list scrolled down (#544)', () => {
     const area = () => {
-      const found = screen.getByRole('treegrid', { name: 'Downloads' }).closest('.list-room');
-      if (found === null) throw new Error('The list scrolls in no area.');
+      const found = screen
+        .getByRole('treegrid', { name: 'Downloads' })
+        .closest('.list-room')?.firstElementChild;
+      if (!(found instanceof HTMLElement)) throw new Error('The list scrolls in no area.');
       return found;
     };
     const scrolledTo = (top: number) => {
@@ -4208,9 +4210,9 @@ describe('a search and a kind over the list (#489)', () => {
   it('empties the search at the empty list’s "Clear search", the focus in the field', async () => {
     render(<App />);
     await search('zzz');
-    const empty = screen.getByText('No downloads match “zzz”').parentElement;
-    if (empty === null) throw new Error('no empty state');
-    await userEvent.click(within(empty).getByRole('button', { name: 'Clear search' }));
+    expect(screen.getByText('No downloads match “zzz”')).toBeVisible();
+    // The field's own is an icon.
+    await userEvent.click(screen.getByText('Clear search'));
     expect(searchbox()).toHaveValue('');
     expect(searchbox()).toHaveFocus();
     expect(keysOf()).toHaveLength(3);

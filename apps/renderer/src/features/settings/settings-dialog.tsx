@@ -226,7 +226,7 @@ function SettingsContent({
                   <Text
                     render={<output id={folderPathId} />}
                     dir="rtl"
-                    className="cut-path"
+                    className="cut-text"
                     data-tip=""
                     size="s"
                     tone="muted"

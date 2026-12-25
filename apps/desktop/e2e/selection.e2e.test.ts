@@ -21,7 +21,7 @@ import {
   useRun,
   windowOf,
 } from './scia.ts';
-import { captureTo, viewportOf } from './under-notices.ts';
+import { captureTo, scrollToEnd, viewportOf } from './under-notices.ts';
 
 const KIB = 1024;
 const MIB = 1024 * KIB;
@@ -53,20 +53,20 @@ const labelsOf = (page: Page) =>
     .evaluateAll((buttons) => buttons.map((button) => (button as HTMLElement).innerText.trim()));
 
 // The region that says what is selected and what an action did, read by a screen reader only.
-const statusOf = (page: Page) => page.locator('main > p[role="status"]');
+const statusOf = (page: Page) => page.locator('main p[role="status"]');
 
 // The name each row shows, in the list's order: its name is the first element it is labelled by.
 const namesShown = (page: Page) =>
   rowsOf(page).evaluateAll((rows) =>
     rows.map((row) => {
       const id = row.getAttribute('aria-labelledby')?.split(' ')[0] ?? '';
-      return document.getElementById(id)?.title ?? '';
+      return document.getElementById(id)?.textContent ?? '';
     }),
   );
 
 // A press on the row's name: the row's body, not one of its controls.
 const pressName = (page: Page, fileName: string, modifiers: ('Control' | 'Shift')[] = []) =>
-  rowOf(page, fileName).getByTitle(fileName, { exact: true }).click({ modifiers });
+  rowOf(page, fileName).getByText(fileName, { exact: true }).click({ modifiers });
 
 // A host slow enough for its downloads to be running all through a spec.
 async function slowHost(run: Run, fileName: string) {
@@ -171,7 +171,9 @@ const searchUnderFilters = (page: Page) =>
 const scrollerOf = (page: Page) =>
   page.getByRole('treegrid', { name: 'Downloads' }).evaluate((grid) => {
     let area = grid.parentElement;
-    while (area !== null && getComputedStyle(area).overflowY !== 'auto') area = area.parentElement;
+    while (area !== null && !['auto', 'scroll'].includes(getComputedStyle(area).overflowY)) {
+      area = area.parentElement;
+    }
     const box = area?.getBoundingClientRect();
     return { scrollTop: area?.scrollTop ?? 0, bottom: box?.bottom ?? 0 };
   });
@@ -188,6 +190,17 @@ const drawn = (page: Page) =>
         });
       }),
   );
+
+// What the first row's tile shows of its two: its kind's icon, its box.
+const tileShows = (page: Page) =>
+  rowsOf(page)
+    .first()
+    .locator('[data-tile] > *')
+    .evaluateAll((parts) =>
+      parts
+        .filter((part) => getComputedStyle(part).display !== 'none')
+        .map((part) => (part.hasAttribute('data-box') ? 'box' : 'kind')),
+    );
 
 const centreOf = async (page: Page, index: number) => {
   const box = await rowsOf(page).nth(index).boundingBox();
@@ -211,6 +224,11 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
     expect(await filtersOf(page).count()).toBe(1);
     expect(await page.getByRole('button', { name: 'Clear completed' }).count()).toBe(1);
     const topBefore = (await centreOf(page, 0)).top;
+
+    await page.mouse.move(1, 1);
+    expect(await tileShows(page)).toEqual(['kind']);
+    await rowsOf(page).first().locator('[data-tile]').hover();
+    expect(await tileShows(page)).toEqual(['box']);
 
     await pressName(page, 'second.bin');
     await barOf(page).waitFor();
@@ -504,12 +522,7 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
       await arrived(page, 'running.bin');
       await windowOf(scia, width, height);
       // From the end of the list, where the browser cuts the scroll short as the area grows.
-      const toTheEnd = () =>
-        page.getByRole('treegrid', { name: 'Downloads' }).evaluate((grid) => {
-          const area = grid.closest('.overflow-y-auto');
-          if (area === null) throw new Error('The list scrolls in no area.');
-          area.scrollTop = area.scrollHeight;
-        });
+      const toTheEnd = () => scrollToEnd(page.getByRole('treegrid', { name: 'Downloads' }));
       await toTheEnd();
       const topOf = async () => {
         await drawn(page);
@@ -773,7 +786,7 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
       await paste(page, link);
       const group = rowsOf(page)
         .filter({ has: page.getByRole('button', { name: 'Files', exact: true }) })
-        .filter({ has: page.getByTitle(ALBUM, { exact: true }) });
+        .filter({ has: page.getByText(ALBUM, { exact: true }) });
       await group.getByRole('button', { name: 'Files', exact: true }).click();
       const files = page.getByRole('rowgroup', { name: `Files of ${ALBUM}` }).getByRole('row');
       await until(async () => (await files.count()) === FILES.length);

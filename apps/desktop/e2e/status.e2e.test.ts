@@ -24,7 +24,7 @@ describe('what the status region says of the list', () => {
     const profile = await run.profile();
     const { page } = await run.launch(profile);
     // Each sentence is a node of its own, and the next takes its place: every one is collected.
-    await page.locator('main > p[role="status"]').evaluate((region) => {
+    await page.locator('main p[role="status"]').evaluate((region) => {
       const said: string[] = [];
       (window as unknown as { said: string[] }).said = said;
       new MutationObserver((records) => {

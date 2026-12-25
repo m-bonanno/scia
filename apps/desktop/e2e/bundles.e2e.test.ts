@@ -107,8 +107,8 @@ describe('the real app, with a link that opens into several files (#181)', () =>
     // The next box flush with the list's edge: whole, so that the focus alone scrolls nothing, and
     // the outline it is about to wear cut.
     await files.getByRole('checkbox', { name: /Episode 20\.mkv/ }).evaluate((box) => {
-      const list = box.closest('[data-line]')?.parentElement;
-      if (list === null || list === undefined) throw new Error('The box is in no list');
+      const list = box.closest('[data-scrollbar]')?.firstElementChild;
+      if (!list) throw new Error('The box is in no list');
       const edge = list.getBoundingClientRect().top + list.clientHeight;
       list.scrollTop += box.getBoundingClientRect().bottom - edge;
     });
@@ -129,7 +129,7 @@ describe('the real app, with a link that opens into several files (#181)', () =>
     // what the list shows of itself.
     const seen = await page.evaluate(() => {
       const box = document.activeElement?.getBoundingClientRect();
-      const list = document.activeElement?.closest('[data-line]')?.parentElement;
+      const list = document.activeElement?.closest('[data-scrollbar]')?.firstElementChild;
       const shown = list?.getBoundingClientRect();
       if (box === undefined || list === null || list === undefined || shown === undefined) {
         return null;
@@ -145,5 +145,19 @@ describe('the real app, with a link that opens into several files (#181)', () =>
       };
     });
     expect(seen).toEqual({ scrolled: true, inside: true });
+
+    // The files' own scroll bar, dragged up past their box: it scrolls, and selects no row (#560).
+    const thumb = await files
+      .locator('[data-scrollbar] > [data-orientation="vertical"] > *')
+      .boundingBox();
+    if (thumb === null) throw new Error('The files have no scroll bar');
+    await page.mouse.move(thumb.x + thumb.width / 2, thumb.y + thumb.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(thumb.x + thumb.width / 2, 1, { steps: 8 });
+    await page.mouse.up();
+    await until(() =>
+      files.locator('[data-scrollbar]').evaluate((area) => area.firstElementChild?.scrollTop === 0),
+    );
+    expect(await page.locator('[aria-selected="true"]').count()).toBe(0);
   });
 });

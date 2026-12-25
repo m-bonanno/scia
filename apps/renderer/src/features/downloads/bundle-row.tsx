@@ -1,23 +1,22 @@
 import type { Bundle } from '@scia/contracts';
 import { BundleStatus } from '@scia/core';
-import { Text } from '@viraui/react';
+import { Bleed, Button, Fieldset, Stack, Surface, Text } from '@viraui/react';
 import { FolderOpen, RotateCw, X } from 'lucide-react';
 import { type ReactNode, useId, useRef, useState } from 'react';
-import { FOCUS_RING, PRIMARY_BUTTON } from '@/components/button-styles.ts';
 import { CheckBox } from '@/components/check-box.tsx';
 import { CutText } from '@/components/cut-text.tsx';
 import { IconButton } from '@/components/icon-button.tsx';
+import { ScrollRoom } from '@/components/scroll-room.tsx';
 import { useGridTabIndex } from '@/components/in-grid.ts';
 import { useOnePress } from '@/components/one-press.ts';
 import { UnmeasuredBar } from '@/components/unmeasured-bar.tsx';
-import { cn } from '@/lib/cn.ts';
 import { formatBytes } from '@/lib/format.ts';
 import { SERVICE_NAME } from '@/lib/messages.ts';
 import { useArrival } from './arrival.ts';
 import { bundleLine } from './bundle-line.ts';
 import { countOf } from './selection-status.ts';
-import { cardGround, type RowPlace, rowAttributes } from './row-place.ts';
-import { RowTile } from './row-tile.tsx';
+import { RowBody } from './row-body.tsx';
+import { cardLook, type RowPlace, rowAttributes } from './row-place.ts';
 
 const BOX = '[role="checkbox"]';
 
@@ -51,38 +50,23 @@ export function BundleRow({ place, bundle, actions }: BundleRowProps): ReactNode
   // Retry leaves the row under its own press: the focus goes to Remove, which stays.
   const remove = useRef<HTMLButtonElement>(null);
   return (
-    <div
+    <Surface
       {...rowAttributes(place, `${nameId} ${lineId}`)}
-      className={cn(
-        arrival,
-        'rounded-xl px-4 py-3 transition-colors',
-        cardGround(place.selected === 'all'),
-        FOCUS_RING,
-      )}
+      {...cardLook(place.selected === 'all')}
+      className={arrival}
     >
-      <div role="gridcell">
-        <div className="flex items-center gap-3">
-          <RowTile icon={FolderOpen} state={place.selected} anySelected={place.anySelected} />
-          <div className="min-w-0 flex-1">
-            <p
-              id={nameId}
-              className="truncate text-[0.9375rem] leading-snug font-medium"
-              title={bundle.name}
-            >
-              {bundle.name}
-            </p>
-            {/* It wraps: what the list leaves out, it alone says (the designer, #263). */}
-            <p
-              id={lineId}
-              className={cn(
-                'text-sm tabular-nums',
-                failed ? 'text-destructive' : 'text-muted-foreground',
-              )}
-            >
-              {bundleLine(bundle)}
-            </p>
-          </div>
-          <div className="flex shrink-0 items-center gap-0.5">
+      <RowBody
+        place={place}
+        icon={FolderOpen}
+        nameId={nameId}
+        name={bundle.name}
+        lineId={lineId}
+        line={bundleLine(bundle)}
+        failed={failed}
+        // What the list leaves out, it alone says (the designer, #263).
+        wraps
+        actions={
+          <>
             {failed && (
               <IconButton
                 label="Retry"
@@ -106,26 +90,15 @@ export function BundleRow({ place, bundle, actions }: BundleRowProps): ReactNode
             >
               <X aria-hidden="true" />
             </IconButton>
-          </div>
-        </div>
-        {bundle.status === BundleStatus.Opening && (
-          <div className="mt-3">
-            <div
-              className="relative h-1 overflow-hidden rounded-full bg-tonal"
-              role="progressbar"
-              aria-label={`Opened by ${SERVICE}`}
-              aria-valuemin={0}
-              aria-valuemax={100}
-            >
-              <UnmeasuredBar fill="bg-accent" />
-            </div>
-          </div>
-        )}
+          </>
+        }
+      >
+        {bundle.status === BundleStatus.Opening && <UnmeasuredBar label={`Opened by ${SERVICE}`} />}
         {bundle.status === BundleStatus.Choosing && (
           <FileChoice bundle={bundle} start={actions.start} />
         )}
-      </div>
-    </div>
+      </RowBody>
+    </Surface>
   );
 }
 
@@ -147,8 +120,8 @@ function FileChoice({
   const all = ticked.size === bundle.files.length;
   const none = ticked.size === 0;
   return (
-    <fieldset
-      className="mt-3 min-w-0"
+    <Fieldset
+      aria-label={`Files of ${bundle.name}`}
       onKeyDown={(event) => {
         const { target, currentTarget } = event;
         if (!(target instanceof HTMLElement) || !target.matches(BOX)) return;
@@ -163,7 +136,6 @@ function FileChoice({
         to.closest('[data-line]')?.scrollIntoView({ block: 'nearest' });
       }}
     >
-      <legend className="sr-only">{`Files of ${bundle.name}`}</legend>
       <CheckBox
         checked={all}
         mixed={!all && !none}
@@ -177,34 +149,48 @@ function FileChoice({
         </Text>
       </CheckBox>
       {/* Room on every side for the boxes' focus outline, which the scroller would cut. */}
-      <div className="-mx-1 max-h-60 overflow-y-auto px-1 py-0.5">
-        {bundle.files.map((file, index) => (
-          <CheckBox
-            // The service's order is the files' identity: two may share a name.
-            key={index}
-            checked={ticked.has(index)}
-            held={sent}
-            onChange={(on) => {
-              setTicked((before) => {
-                const next = new Set(before);
-                if (on) next.add(index);
-                else next.delete(index);
-                return next;
-              });
-            }}
-          >
-            <CutText>{file.name}</CutText>
-            <Text size="s" trim={false} tone="muted" whiteSpace="nowrap" className="tabular-nums">
-              {formatBytes(file.size)}
-            </Text>
-          </CheckBox>
-        ))}
-      </div>
-      <div className="mt-2 flex justify-end">
-        <button
-          type="button"
+      <Bleed amount="xs">
+        <ScrollRoom
+          scrollbarOverlay={false}
+          style={{ display: 'flex', flexDirection: 'column', maxBlockSize: '15rem' }}
+        >
+          <Stack hPadding="xs" vPadding="2xs">
+            {bundle.files.map((file, index) => (
+              <CheckBox
+                // The service's order is the files' identity: two may share a name.
+                key={index}
+                checked={ticked.has(index)}
+                held={sent}
+                onChange={(on) => {
+                  setTicked((before) => {
+                    const next = new Set(before);
+                    if (on) next.add(index);
+                    else next.delete(index);
+                    return next;
+                  });
+                }}
+              >
+                <CutText>{file.name}</CutText>
+                <Text
+                  size="s"
+                  trim={false}
+                  tone="muted"
+                  whiteSpace="nowrap"
+                  className="tabular-nums"
+                >
+                  {formatBytes(file.size)}
+                </Text>
+              </CheckBox>
+            ))}
+          </Stack>
+        </ScrollRoom>
+      </Bleed>
+      <Stack direction="row" hAlign="end" vPadding={['s', 0]}>
+        <Button
+          size="s"
+          variant="primary"
+          className="primary-fill"
           tabIndex={tabIndex}
-          className={PRIMARY_BUTTON}
           aria-disabled={none || sent ? true : undefined}
           onKeyDown={downloadPress.onKeyDown}
           onClick={(event) => {
@@ -219,8 +205,8 @@ function FileChoice({
           }}
         >
           {none ? 'Download' : `Download ${countOf(ticked.size, 'file')}`}
-        </button>
-      </div>
-    </fieldset>
+        </Button>
+      </Stack>
+    </Fieldset>
   );
 }

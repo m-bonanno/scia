@@ -55,7 +55,6 @@ describe('DownloadRow', () => {
     expect(row).toHaveAttribute('aria-posinset', '2');
     expect(row).toHaveAttribute('aria-setsize', '5');
     expect(row).toHaveAttribute('tabindex', '-1');
-    expect(row).toHaveClass('focus-visible:outline-2');
     // Its buttons are its cell's, not its name.
     expect(row).not.toHaveAccessibleName(/Pause/);
     expect(within(row).getByRole('gridcell')).toContainElement(
@@ -101,8 +100,8 @@ describe('DownloadRow', () => {
     const item = screen.getByRole('row');
 
     expect(item).toHaveAttribute('aria-level', '2');
-    expect(item.className).not.toMatch(/bg-surface|rounded-xl|animate-row-in/);
-    expect(item).toHaveClass('py-2');
+    expect(item).toHaveAttribute('data-surface-has-color', 'false');
+    expect(item).not.toHaveClass('animate-row-in');
     expect(screen.getByRole('progressbar')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Pause' }));
     expect(row.pause).toHaveBeenCalledWith('d1');
@@ -136,12 +135,12 @@ describe('DownloadRow', () => {
     const ready = aDownload({ status: DownloadStatus.Ready, totalBytes: null, downloadedBytes: 0 });
     render(<DownloadRow place={PLACE} download={ready} actions={row} />);
 
-    expect(screen.getByText('Ready')).toHaveClass('text-muted-foreground');
+    expect(screen.getByText('Ready')).toHaveAttribute('data-text-tone', 'muted');
     expect(
       screen.getAllByRole('button').map((button) => button.getAttribute('aria-label')),
     ).toEqual(['Start', 'Remove']);
     // Its bar is empty and still: nothing has started.
-    expect(screen.getByRole('progressbar')).toBeEmptyDOMElement();
+    expect(screen.getByRole('progressbar')).toHaveClass('bar-at-rest');
 
     await userEvent.click(screen.getByRole('button', { name: 'Start' }));
     expect(row.start).toHaveBeenCalledExactlyOnceWith('d1');
@@ -343,8 +342,9 @@ describe('DownloadRow', () => {
         actions={actions()}
       />,
     );
-    const name = screen.getByTitle(title);
-    expect(name).toHaveTextContent(title);
+    const name = screen.getByText(title);
+    // Its tooltip says the whole of it where it is cut.
+    expect(name).toHaveAttribute('data-tip', '');
     // A title comes in any script: its own direction decides where it begins and where it is cut.
     expect(name).toHaveAttribute('dir', 'auto');
     // Markup a site writes is text: no element of its own.
@@ -364,22 +364,13 @@ describe('DownloadRow', () => {
       <DownloadRow place={PLACE} download={failed} actions={actions()} />,
     );
 
-    expect(screen.getByText(/^The link AllDebrid gave no longer works/)).not.toHaveClass(
-      'truncate',
-    );
+    const failure = screen.getByText(/^The link AllDebrid gave no longer works/);
+    expect(failure).not.toHaveAttribute('data-tip');
+    expect(failure).toHaveAttribute('data-text-tone', 'danger');
 
     rerender(<DownloadRow place={PLACE} download={aDownload()} actions={actions()} />);
-    expect(screen.getByText(/MB\/s/)).toHaveClass('truncate');
-  });
-
-  it('says the whole of a line that can be cut in its tooltip', () => {
-    render(
-      <DownloadRow place={PLACE} download={aDownload({ via: 'alldebrid' })} actions={actions()} />,
-    );
-    const line = screen.getByText(/MB\/s/);
-
-    expect(line).toHaveClass('truncate');
-    expect(line).toHaveAttribute('title', line.textContent);
+    // Cut where it ends, its tooltip saying the whole of it.
+    expect(screen.getByText(/MB\/s/)).toHaveAttribute('data-tip', '');
   });
 
   it('wraps the line of a paused download that will restart from the beginning, and no other paused one', () => {
@@ -392,8 +383,7 @@ describe('DownloadRow', () => {
       />,
     );
     const warning = screen.getByText(/will restart from the beginning/);
-    expect(warning).not.toHaveClass('truncate');
-    expect(warning).not.toHaveAttribute('title');
+    expect(warning).not.toHaveAttribute('data-tip');
 
     rerender(
       <DownloadRow
@@ -402,7 +392,7 @@ describe('DownloadRow', () => {
         actions={actions()}
       />,
     );
-    expect(screen.getByText(/^Paused/)).toHaveClass('truncate');
+    expect(screen.getByText(/^Paused/)).toHaveAttribute('data-tip', '');
   });
 
   it.each([DownloadStatus.Queued, DownloadStatus.Paused, DownloadStatus.Failed])(

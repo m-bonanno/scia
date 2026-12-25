@@ -11,10 +11,3 @@ export const TEXT_BUTTON = cn(
   'hover:bg-border disabled:opacity-40 disabled:hover:bg-tonal',
   'aria-disabled:opacity-40 aria-disabled:hover:bg-tonal',
 );
-
-// The one action a question leads to, on the ground of the field's "Download".
-export const PRIMARY_BUTTON = cn(
-  'inline-flex h-8 shrink-0 items-center rounded-lg bg-primary px-3 text-sm font-semibold text-primary-foreground transition-opacity',
-  'aria-disabled:opacity-40',
-  FOCUS_RING,
-);

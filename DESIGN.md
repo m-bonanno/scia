@@ -44,9 +44,8 @@ typography:
     fontWeight: 500
   row-name:
     fontFamily: 'Oxanium Variable, Geist Variable, system-ui, sans-serif'
-    fontSize: '0.9375rem'
+    fontSize: '0.875rem'
     fontWeight: 500
-    lineHeight: 1.375
   body:
     fontFamily: 'Oxanium Variable, Geist Variable, system-ui, sans-serif'
     fontSize: '0.875rem'
@@ -74,17 +73,17 @@ components:
   button-primary:
     backgroundColor: '{colors.primary}'
     textColor: '{colors.primary-foreground}'
-    typography: '{typography.label-strong}'
-    rounded: '{rounded.lg}'
+    typography: '{typography.label}'
+    rounded: '{rounded.xl}'
     height: '32px'
-    padding: '0 12px'
+    padding: '0 8px'
   button-text:
     backgroundColor: '{colors.tonal}'
     textColor: '{colors.foreground}'
     typography: '{typography.label}'
-    rounded: '{rounded.lg}'
+    rounded: '{rounded.xl}'
     height: '32px'
-    padding: '0 12px'
+    padding: '0 8px'
   button-text-hover:
     backgroundColor: '{colors.border}'
   button-destructive:
@@ -106,8 +105,8 @@ components:
   row-card:
     backgroundColor: '{colors.surface}'
     textColor: '{colors.foreground}'
-    rounded: '{rounded.xl}'
-    padding: '12px 16px'
+    rounded: '18px'
+    padding: '16px'
   row-card-hover:
     backgroundColor: '{colors.surface-hover}'
   row-card-selected:
@@ -115,7 +114,7 @@ components:
   row-tile:
     backgroundColor: '{colors.tonal}'
     textColor: '{colors.muted-foreground}'
-    rounded: '{rounded.lg}'
+    rounded: '{rounded.xl}'
     size: '36px'
   segment-bar:
     backgroundColor: '{colors.tonal}'
@@ -176,9 +175,9 @@ The default theme is Corallo, the owner's own: coral on near-black, or on light 
 ### Hierarchy
 
 - **Title** (500, 27px): the heading of Settings, ViraUI's own.
-- **Row name** (500, 15px, line height 1.375): the name of a download, and the text of the add field at weight 400, 14px.
-- **Body** (400, 14px): a row's line, hints, notices.
-- **Label** (500, 14px; 600 on the name of a setting, and on the primary actions still drawn by hand, until their steps of #548): buttons, filters, settings. A menu's value and a number are 14px, 400; the add field's "Download" is 16px, 500.
+- **Row name** (500, 14px): the name of a download.
+- **Body** (400, 14px): a row's line, the text of the add field, hints, notices.
+- **Label** (500, 14px; 600 on the name of a setting): buttons, filters, settings. A menu's value and a number are 14px, 400; the add field's "Download" is 16px, 500.
 - **Small** (400, 12px): the version, the lines of the account's panel.
 - **Code** (monospace, 600, 22px, tracking 0.1em): the code that connects a service.
 
@@ -187,9 +186,9 @@ The default theme is Corallo, the owner's own: coral on near-black, or on light 
 ## Layout
 
 - The window opens at 1040 by 720 and is never smaller than 640 by 420. There are no breakpoints: a line of controls wraps.
-- One column, at most 768px wide and centred, with 24px at its sides. The field and the filters stay; the list scrolls under them, the scroll bar's 8px kept on both its sides so that the rows stay as wide as the field. The list keeps 96px clear of the notices: with the page enlarged, or three notices in the smallest window, the field and the filters scroll away.
+- One column, at most 768px wide and centred, with 24px at its sides. The field and the filters stay; the list scrolls under them, the scroll bar in the margin beside it, so that the rows stay as wide as the field. A press on a scroll bar's track goes to that point, as ViraUI's does. The list keeps 96px clear of the notices: with the page enlarged, or three notices in the smallest window, the field and the filters scroll away.
 - The account's panel stands beside the list, which narrows.
-- Spacing is Tailwind's 4px scale: 8px between cards, 12px between a tile, its text and the bar, 16px between the field and the filters.
+- Spacing is ViraUI's scale, 2, 4, 8, 16 and 24px: 8px between cards, and between a tile, its text and the bar; 16px inside a card, and between the field and the filters.
 
 ## Elevation & Depth
 
@@ -197,14 +196,14 @@ No shadows, but for ViraUI's own under what opens above the page. Depth is tone:
 
 ## Shapes
 
-The bigger the thing, the rounder: 4px for a check box, 8px for buttons and tiles, 12px for cards and notices. What is ViraUI's takes the theme's own corners: in Corallo 6px for a check box and a switch, 12px for a button and the search, 18px for a number, a menu, a field and its "Download", 36px for Settings and the update's question. Bars are fully round. The icons are lucide's.
+The bigger the thing, the rounder: 4px for a check box, 12px for a notice. What is ViraUI's, and a row's tile, takes the theme's own corners: in Corallo 6px for a check box and a switch, 12px for a button, a tile and the search, 18px for a card, a number, a menu, a field and its "Download", 36px for Settings and the update's question. In the other themes ViraUI's: 4, 8, 12 and 24px. Bars are fully round. The icons are lucide's.
 
 ## Components
 
 ### Buttons
 
-- **Primary**: `primary`, the one action a question leads to: ViraUI's `primary`, which would be filled with the accent, given this ground. The field's "Download" is its larger form, 40px tall. A folder's is still drawn by hand, until its step of #548.
-- **Text**: ViraUI's `secondary`, `foreground` thinned over what is under it, a little more of it under the pointer. Those of the account's panel and of an empty list are still `tonal`, then `border`, until their step of #548.
+- **Primary**: `primary`, the one action a question leads to: ViraUI's `primary`, which would be filled with the accent, given this ground. The field's "Download" is its larger form, 40px tall. So is a folder's filled, 32px tall.
+- **Text**: ViraUI's `secondary`, `foreground` thinned over what is under it, a little more of it under the pointer. Those of the account's panel are still `tonal`, then `border`, until their step of #548.
 - **Quiet**: a text button without its ground, for the way back and beside the filters: ViraUI's `flat`.
 - **Icon**: 32px with a 14px icon, no ground until the pointer is on it, always with a label and a tooltip.
 - **Asking**: an icon or a text button that turns, in place, into the word of what it is about to do. It is `destructive` when bytes would be lost.
@@ -224,7 +223,7 @@ A card with a 36px tile of the file's kind, the name, one line of state, its act
 
 ### The segment bar (signature)
 
-4px tall on a `tonal` track. Each connection fills its own stretch, in the colour of the download's state. When the size is unknown, one stretch moves along the track.
+4px tall on a `tonal` track. Each connection fills its own stretch, in the colour of the download's state. When the size is unknown it is ViraUI's `LinearProgress`: one stretch moves along the track, and a paused one is an empty track. In forced colours a bar has an edge.
 
 ### Settings
 
@@ -236,7 +235,7 @@ At the bottom of the window, at most 448px wide, with a `destructive` icon and a
 
 ### Motion
 
-A row arrives in 180ms (ease-out, 4px up), a stretch grows in 300ms (linear), and colours change under the pointer. `prefers-reduced-motion` turns all of it off: a bar without a measure, which moves otherwise, is a dashed line then.
+A row arrives in 180ms (ease-out, 4px up), and a stretch grows in 300ms (linear). `prefers-reduced-motion` turns all of it off: a bar without a measure, which moves otherwise, is a dashed line then.
 
 ## Do's and Don'ts
 

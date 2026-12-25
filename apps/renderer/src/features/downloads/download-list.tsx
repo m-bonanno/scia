@@ -1,4 +1,5 @@
 import type { Bundle, Magnet } from '@scia/contracts';
+import { Button, Stack, Surface, Text } from '@viraui/react';
 import {
   type FocusEvent,
   type KeyboardEvent,
@@ -13,9 +14,7 @@ import {
 } from 'react';
 import { swallowHeldEnter } from '@/components/held-enter.ts';
 import { Logo } from '@/app/logo.tsx';
-import { TEXT_BUTTON } from '@/components/button-styles.ts';
 import { InGrid } from '@/components/in-grid.ts';
-import { cn } from '@/lib/cn.ts';
 import { type BundleActions, BundleRow } from './bundle-row.tsx';
 import { copyNames, namesByRow, namesOf } from './copied-names.ts';
 import { DownloadRow, type RowActions } from './download-row.tsx';
@@ -122,6 +121,10 @@ const NOTHING: ReadonlySet<string> = new Set();
 
 const WALKS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End']);
 
+// As the page opens it draws these at once, more than a window shows, and the rest right after: 500
+// rows take ViraUI half a second (#560).
+const FIRST_DRAWN = 40;
+
 export function DownloadList({
   entries,
   magnets,
@@ -159,12 +162,26 @@ export function DownloadList({
   const showing = `${filter} ${narrowed.kind ?? ''} ${narrowed.text}`;
   const [seen, setSeen] = useState(() => {
     const keys = new Set(rowsByKey.keys());
-    return { showing, known: keys, arrived: keys };
+    return { showing, known: keys, arrived: new Set([...keys].slice(0, FIRST_DRAWN)) };
   });
   const arriving = drawn.filter((row) => !seen.known.has(row.key)).map((row) => row.key);
   if (arriving.length > 0 || showing !== seen.showing)
     setSeen({ showing, known: new Set([...seen.known, ...arriving]), arrived: new Set(arriving) });
-  const grid = useRef<HTMLDivElement>(null);
+  // Not a deferred value: each change of the list, four a second while anything downloads, would
+  // start its drawing over.
+  const [opened, setOpened] = useState(entries.length <= FIRST_DRAWN);
+  useEffect(() => {
+    if (opened) return undefined;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        setOpened(true);
+      });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }, [opened]);
+  const grid = useRef<HTMLElement>(null);
   // The row the focus was in as it left, read before it is taken out of the page.
   const leaving = useRef<string | null>(null);
   const rowRef = useCallback((node: HTMLElement | null) => {
@@ -205,22 +222,30 @@ export function DownloadList({
   if (entries.length === 0 && shownMagnets.length === 0 && shownBundles.length === 0) {
     const { title, hint, action } = emptyState({ filter, ...narrowed });
     return (
-      <div className="flex flex-col items-center gap-2 px-6 pt-20 text-center">
-        <div className="mb-2 flex size-14 items-center justify-center rounded-2xl bg-surface">
+      <Stack hAlign="center" rowGap="m" hPadding="l" vPadding={['4xl', 0]}>
+        <Surface color={1} radius="m" hPadding="m" vPadding="m">
           <Logo size={26} />
-        </div>
-        <p className="max-w-full font-medium break-words">{title}</p>
-        {hint !== null && <p className="max-w-xs text-sm text-muted-foreground">{hint}</p>}
+        </Surface>
+        <Stack hAlign="center" rowGap="s" fullWidth>
+          <Text weight={500} align="center" maxWidth="100%">
+            {title}
+          </Text>
+          {hint !== null && (
+            <Text size="s" tone="muted" align="center" maxWidth="20rem">
+              {hint}
+            </Text>
+          )}
+        </Stack>
         {action !== null && (
-          <button
-            type="button"
-            className={cn(TEXT_BUTTON, 'mt-2')}
+          <Button
+            size="s"
+            variant="secondary"
             onClick={action === 'clear-search' ? onClearSearch : onShowAllKinds}
           >
             {action === 'clear-search' ? 'Clear search' : 'Show all kinds'}
-          </button>
+          </Button>
         )}
-      </div>
+      </Stack>
     );
   }
   // Bundles, magnets and entries are counted together, in the order drawn.
@@ -315,8 +340,9 @@ export function DownloadList({
       selection.none();
       return;
     }
-    // A press of a control is the control's alone.
-    if (event.target.closest('button, label') !== null) return;
+    // A press of a control is the control's alone, and of a scroll bar inside a row the bar's.
+    if (event.target.closest('button, label, [data-scrollbar] > [data-orientation]') !== null)
+      return;
     const key = event.target.closest<HTMLElement>(ROW)?.dataset.row;
     if (key === undefined) return;
     if (event.target.closest('[data-tile]') !== null) {
@@ -372,12 +398,12 @@ export function DownloadList({
   };
   return (
     <InGrid value={true}>
-      <div
+      <Stack
         ref={grid}
         role="treegrid"
         aria-label="Downloads"
         aria-multiselectable="true"
-        className="flex flex-col gap-2 select-none"
+        rowGap="s"
         onPointerDown={onPointerDown}
         onFocus={onFocus}
         onBlur={onBlur}
@@ -406,7 +432,7 @@ export function DownloadList({
             actions={magnetActions}
           />
         ))}
-        {entries.map((entry, index) =>
+        {(opened ? entries : entries.slice(0, FIRST_DRAWN)).map((entry, index) =>
           entry.kind === 'download' ? (
             <DownloadRow
               key={entry.download.id}
@@ -438,7 +464,7 @@ export function DownloadList({
             />
           ),
         )}
-      </div>
+      </Stack>
     </InGrid>
   );
 }

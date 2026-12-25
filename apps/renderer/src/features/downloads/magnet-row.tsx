@@ -1,17 +1,16 @@
 import type { Magnet as MagnetEntry } from '@scia/contracts';
 import { MagnetStatus } from '@scia/core';
+import { LinearProgress, Surface } from '@viraui/react';
 import { Magnet, RotateCw, X } from 'lucide-react';
 import { type ReactNode, useId, useRef } from 'react';
-import { FOCUS_RING } from '@/components/button-styles.ts';
 import { IconButton } from '@/components/icon-button.tsx';
 import { useOnePress } from '@/components/one-press.ts';
 import { UnmeasuredBar } from '@/components/unmeasured-bar.tsx';
-import { cn } from '@/lib/cn.ts';
 import { SERVICE_NAME } from '@/lib/messages.ts';
 import { useArrival } from './arrival.ts';
 import { magnetLine } from './magnet-line.ts';
-import { cardGround, type RowPlace, rowAttributes } from './row-place.ts';
-import { RowTile } from './row-tile.tsx';
+import { RowBody } from './row-body.tsx';
+import { cardLook, type RowPlace, rowAttributes } from './row-place.ts';
 
 export interface MagnetActions {
   readonly retry: (id: string) => void;
@@ -40,40 +39,23 @@ export function MagnetRow({ place, magnet, actions }: MagnetRowProps): ReactNode
   // Retry leaves the row under its own press: the focus goes to Remove, which stays.
   const remove = useRef<HTMLButtonElement>(null);
   const total = magnet.totalBytes ?? 0;
-  const line = magnetLine(magnet);
   return (
-    <div
+    <Surface
       {...rowAttributes(place, `${nameId} ${lineId}`)}
-      className={cn(
-        arrival,
-        'rounded-xl px-4 py-3 transition-colors',
-        cardGround(place.selected === 'all'),
-        FOCUS_RING,
-      )}
+      {...cardLook(place.selected === 'all')}
+      className={arrival}
     >
-      <div role="gridcell">
-        <div className="flex items-center gap-3">
-          <RowTile icon={Magnet} state={place.selected} anySelected={place.anySelected} />
-          <div className="min-w-0 flex-1">
-            <p
-              id={nameId}
-              className="truncate text-[0.9375rem] leading-snug font-medium"
-              title={magnet.name}
-            >
-              {magnet.name}
-            </p>
-            <p
-              id={lineId}
-              className={cn(
-                'text-sm tabular-nums',
-                failed ? 'text-destructive' : 'truncate text-muted-foreground',
-              )}
-              title={failed ? undefined : line}
-            >
-              {line}
-            </p>
-          </div>
-          <div className="flex shrink-0 items-center gap-0.5">
+      <RowBody
+        place={place}
+        icon={Magnet}
+        nameId={nameId}
+        name={magnet.name}
+        lineId={lineId}
+        line={magnetLine(magnet)}
+        failed={failed}
+        wraps={failed}
+        actions={
+          <>
             {failed && (
               <IconButton
                 label="Retry"
@@ -97,32 +79,20 @@ export function MagnetRow({ place, magnet, actions }: MagnetRowProps): ReactNode
             >
               <X aria-hidden="true" />
             </IconButton>
-          </div>
-        </div>
-        {!failed && (
-          <div className="mt-3">
-            <div
-              className="relative h-1 overflow-hidden rounded-full bg-tonal"
-              role="progressbar"
+          </>
+        }
+      >
+        {!failed &&
+          (total > 0 ? (
+            <LinearProgress
+              value={Math.floor((magnet.downloadedBytes / total) * 100)}
               aria-label={`Fetched by ${SERVICE}`}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              {...(total > 0
-                ? { 'aria-valuenow': Math.floor((magnet.downloadedBytes / total) * 100) }
-                : {})}
-            >
-              {total > 0 ? (
-                <div
-                  className="absolute inset-y-0 left-0 bg-accent transition-[width] duration-300 ease-linear"
-                  style={{ width: `${String((magnet.downloadedBytes / total) * 100)}%` }}
-                />
-              ) : (
-                <UnmeasuredBar fill="bg-accent" />
-              )}
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
+              aria-valuetext={undefined}
+            />
+          ) : (
+            <UnmeasuredBar label={`Fetched by ${SERVICE}`} />
+          ))}
+      </RowBody>
+    </Surface>
   );
 }

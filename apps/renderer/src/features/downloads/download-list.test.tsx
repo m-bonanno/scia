@@ -1,6 +1,14 @@
 import type { Bundle, Download, Group, Magnet } from '@scia/contracts';
 import { DownloadStatus, FileKind } from '@scia/core';
-import { act, createEvent, fireEvent, render, screen, within } from '@testing-library/react';
+import {
+  act,
+  createEvent,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type ComponentProps, type ReactNode, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -205,6 +213,23 @@ const selectedRows = () =>
   );
 
 describe('DownloadList', () => {
+  it('draws the first rows of a long list as the page opens, and the rest right after (#560)', async () => {
+    const list = () =>
+      listOf(
+        Array.from({ length: 60 }, (_, n) => finished(`file-${String(n)}`)),
+        [],
+        { filter: Filter.All },
+      );
+
+    const { container, rerender } = render(list());
+    rerender(list());
+    expect(screen.getAllByRole('row')).toHaveLength(40);
+    await waitFor(() => {
+      expect(screen.getAllByRole('row')).toHaveLength(60);
+    });
+    expect(container.querySelectorAll('.animate-row-in')).toHaveLength(40);
+  });
+
   it('takes one finished row at each quick press on the same spot, as the rows slide under it', () => {
     const remove = vi.fn();
     const actions: RowActions = { ...rowActions(), remove };
@@ -837,21 +862,21 @@ describe('DownloadList', () => {
 
       const rows = screen.getAllByRole('row');
       expect(rows).toHaveLength(2);
-      expect(within(rows[0]!).getByTitle('Python course')).toBeInTheDocument();
+      expect(within(rows[0]!).getByText('Python course')).toBeInTheDocument();
       expect(within(rows[0]!).getByRole('button', { name: 'Files' })).toHaveAttribute(
         'aria-expanded',
         'false',
       );
-      expect(screen.queryByTitle('one.mp4')).not.toBeInTheDocument();
-      expect(within(rows[1]!).getByTitle('report.pdf')).toBeInTheDocument();
+      expect(screen.queryByText('one.mp4')).not.toBeInTheDocument();
+      expect(within(rows[1]!).getByText('report.pdf')).toBeInTheDocument();
     });
 
     it('draws the files of a group it is told is open, and asks to toggle it by its id', async () => {
       const onToggle = vi.fn();
       render(listOf(files, [course], { expanded: new Set(['g1']), onToggle }));
 
-      expect(screen.getByTitle('one.mp4')).toBeInTheDocument();
-      expect(screen.getByTitle('two.mp4')).toBeInTheDocument();
+      expect(screen.getByText('one.mp4')).toBeInTheDocument();
+      expect(screen.getByText('two.mp4')).toBeInTheDocument();
       await userEvent.click(screen.getByRole('button', { name: 'Files' }));
 
       expect(onToggle).toHaveBeenCalledExactlyOnceWith('g1');
@@ -920,6 +945,11 @@ describe('DownloadList', () => {
   });
 
   describe('drawing what is selected (#411)', () => {
+    // ViraUI's levels of a card: the theme's `surface` and `surface-hover`.
+    const AT_REST = 'var(--base-1)';
+    const LIGHTER = 'var(--base-2)';
+    const groundOf = (card: HTMLElement | null) =>
+      card?.style.getPropertyValue('--vui-surface-background');
     const course: Group = { id: 'g1', name: 'Python course' };
     const files = [
       aDownload({ id: 'f1', fileName: 'one.mp4', group: 'g1' }),
@@ -948,9 +978,8 @@ describe('DownloadList', () => {
     it('draws a selected row on the lighter ground alone, and one at rest on the surface', () => {
       render(listOf(plainRows, [], { selection: still(new Set(['download:p2'])) }));
 
-      expect(rowOf('download:p2')).toHaveClass('bg-surface-hover');
-      expect(rowOf('download:p2')).not.toHaveClass('bg-surface');
-      expect(rowOf('download:p1')).toHaveClass('bg-surface', 'hover:bg-surface-hover');
+      expect(groundOf(rowOf('download:p2'))).toBe(LIGHTER);
+      expect(groundOf(rowOf('download:p1'))).toBe(AT_REST);
     });
 
     it('shows the empty box on every tile at rest while anything is selected', () => {
@@ -973,9 +1002,7 @@ describe('DownloadList', () => {
       );
 
       expect(rowOf('group:g1')).toHaveAttribute('aria-selected', 'true');
-      const card = rowOf('group:g1').parentElement;
-      expect(card).toHaveClass('bg-surface-hover');
-      expect(card).not.toHaveClass('bg-surface');
+      expect(groundOf(rowOf('group:g1').parentElement)).toBe(LIGHTER);
     });
 
     it('draws a selected file of an open group on a ground of its own, and one at rest on none', () => {
@@ -987,10 +1014,9 @@ describe('DownloadList', () => {
       );
 
       expect(rowOf('download:f1')).toHaveAttribute('aria-selected', 'true');
-      expect(rowOf('download:f1')).toHaveClass('bg-surface-hover', '-mx-2', 'px-2');
+      expect(groundOf(rowOf('download:f1'))).toBe(LIGHTER);
       expect(rowOf('download:f2')).toHaveAttribute('aria-selected', 'false');
-      expect(rowOf('download:f2')).not.toHaveClass('bg-surface-hover');
-      expect(rowOf('download:f2')).not.toHaveClass('bg-surface');
+      expect(rowOf('download:f2')).toHaveAttribute('data-surface-has-color', 'false');
     });
 
     it('draws a magnet and a link waiting for a choice selected as any row', () => {
@@ -1024,8 +1050,7 @@ describe('DownloadList', () => {
 
       for (const key of ['magnet:m1', 'bundle:b1']) {
         expect(rowOf(key)).toHaveAttribute('aria-selected', 'true');
-        expect(rowOf(key)).toHaveClass('bg-surface-hover');
-        expect(rowOf(key)).not.toHaveClass('bg-surface');
+        expect(groundOf(rowOf(key))).toBe(LIGHTER);
         expect(tileOf(key)?.querySelector('.lucide-check')).not.toBeNull();
       }
     });
@@ -1231,10 +1256,18 @@ describe('DownloadList', () => {
       Reflect.deleteProperty(document, 'elementFromPoint');
     });
 
-    it('selects no text by a drag across the list', () => {
+    it('selects nothing at a press on a scroll bar inside a row (#560)', () => {
       render(<Selecting downloads={plainRows} />);
+      // ViraUI draws no bar in jsdom, where nothing overflows.
+      const area = document.createElement('div');
+      area.innerHTML = '<div data-orientation="vertical"><div></div></div>';
+      area.dataset.scrollbar = '';
+      rowOf('download:p1').append(area);
 
-      expect(screen.getByRole('treegrid', { name: 'Downloads' })).toHaveClass('select-none');
+      press(area.firstElementChild!.firstElementChild!);
+      pointerOver('download:p3');
+      fireEvent.pointerMove(rowOf('download:p3'), { buttons: 1 });
+      expect(selectedRows()).toEqual([]);
     });
 
     it('selects the row pressed alone', () => {
