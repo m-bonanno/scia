@@ -9,7 +9,13 @@ export const FILES = ['Day 1.mp4', 'Day 2.mp4', 'Day 3.mp4'] as const;
 
 // An album of three files on Bunkr's stand-in (`--bunkr=`, docs/adr/0024), each served slowly by a
 // file server that refuses a link not signed (#398): never Bunkr itself.
-export async function slowAlbum(run: Run, bytes: number, chunkDelayMs: number) {
+export async function slowAlbum(
+  run: Run,
+  bytes: number,
+  chunkDelayMs: number,
+  // Paths of the site answered with this status alone: a file it no longer has.
+  status: Record<string, number> = {},
+) {
   const hosts = await Promise.all(
     FILES.map(async () =>
       run.keep(
@@ -24,6 +30,7 @@ export async function slowAlbum(run: Run, bytes: number, chunkDelayMs: number) {
   );
   const site = run.keep(
     await startBunkrServer({
+      status,
       albums: {
         AbCd12: {
           title: ALBUM,

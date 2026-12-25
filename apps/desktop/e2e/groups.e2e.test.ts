@@ -64,6 +64,24 @@ async function oneAtATime(page: Page): Promise<void> {
 describe('the real app, with a link that opens into several files (#214)', () => {
   const run = useRun();
 
+  it('says in words what failed where there is little room, its actions under them (#564)', async () => {
+    const { site, link } = await slowAlbum(run, MIB, 0, { '/f/day-3': 404 });
+    const { page } = await run.launch(await run.profile(), { args: [`--bunkr=${site.url}`] });
+    await paste(page, link);
+    const group = groupOf(page);
+    const retry = group.getByRole('button', { name: 'Retry', exact: true });
+    await retry.waitFor();
+    await group.getByRole('button', { name: 'Move to trash', exact: true }).waitFor();
+
+    // The smallest window at 200 %: beside four actions the words had 14 px, a letter a line.
+    await viewportOf(page, 320, 420);
+    const words = await group.locator('.row-words').boundingBox();
+    const action = await retry.boundingBox();
+    if (words === null || action === null) throw new Error('Not drawn');
+    expect(words.width).toBeGreaterThanOrEqual(80);
+    expect(action.y).toBeGreaterThanOrEqual(words.y + words.height);
+  }, 120_000);
+
   it('draws them as one row that opens into theirs, acts on them all at once, and opens their folder', async () => {
     const profile = await run.profile();
     const { site, link } = await slowAlbum(run, 12 * MIB, 300);
@@ -117,25 +135,19 @@ describe('the real app, with a link that opens into several files (#214)', () =>
     });
     await group.getByText('Paused', { exact: true }).waitFor();
 
-    // In the smallest window at 200 % its words keep their room, its actions stand under them, and
-    // its question is read whole with nothing scrolled sideways (#564).
+    // In the smallest window at 200 % its question is wider than its card, and is read to its end:
+    // the list scrolls to it (#560).
     await viewportOf(page, 320, 420);
     await group.getByRole('button', { name: 'Remove', exact: true }).press('Enter');
     const question = group.getByRole('button', { name: 'Delete 3 unfinished', exact: true });
     await question.waitFor();
-    const drawn = await question.evaluate((button) => {
-      button.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    const endIsSeen = await question.evaluate((button) => {
+      button.scrollIntoView({ block: 'nearest', inline: 'end', behavior: 'instant' });
       const { right, top, height } = button.getBoundingClientRect();
-      const words = button.closest('[role="row"]')?.querySelector('.row-words');
-      return {
-        // Clear of the list's scroll bar.
-        endIsSeen: button.contains(document.elementFromPoint(right - 16, top + height / 2)),
-        wordsWide: words?.getBoundingClientRect().width ?? 0,
-        wordsAbove: (words?.getBoundingClientRect().bottom ?? Infinity) <= top,
-      };
+      // Clear of the list's scroll bar.
+      return button.contains(document.elementFromPoint(right - 16, top + height / 2));
     });
-    expect(drawn).toMatchObject({ endIsSeen: true, wordsAbove: true });
-    expect(drawn.wordsWide).toBeGreaterThanOrEqual(128);
+    expect(endIsSeen).toBe(true);
     // Left unanswered.
     await page.getByRole('textbox', { name: 'Links to download' }).focus();
     await question.waitFor({ state: 'hidden' });

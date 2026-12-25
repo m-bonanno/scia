@@ -45,7 +45,7 @@ export function RowBody({
   } as const;
   return (
     <Stack role="gridcell" rowGap="s">
-      <Stack direction="row" wrap vAlign="center" columnGap="s" rowGap="s">
+      <Stack direction="row" wrap={wraps} vAlign="center" columnGap="s" rowGap="xs">
         {lead}
         <RowTile icon={icon} state={place.selected} anySelected={place.anySelected} />
         <Stack className="row-words" minWidth="0">
@@ -66,7 +66,7 @@ export function RowBody({
         <Stack
           className="at-end"
           direction="row"
-          wrap
+          wrap={wraps}
           hAlign="end"
           vAlign="center"
           columnGap="2xs"

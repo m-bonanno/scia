@@ -374,8 +374,7 @@ describe('the real app, its list under the field above (#537)', () => {
     await viewportOf(page, 320, 210);
     const { left, right, room } = await measured();
     expect([left, right]).toEqual([0, 0]);
-    // A row and its actions, which stand under its words here (#564).
-    expect(room).toBeGreaterThanOrEqual(120);
+    expect(room).toBeGreaterThanOrEqual(90);
     const over = () =>
       page.evaluate(() => {
         const area = document.querySelector('.page-room')?.firstElementChild;

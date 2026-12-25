@@ -50,25 +50,23 @@ export function TitleBar({
       {beside}
       <Stack className="at-end" direction="row" vAlign="center" columnGap="s">
         {bytesPerSecond > 0 && (
+          // Under the speed, where the bar has no room for the limit beside it.
           <Text
             size="s"
             tone="muted"
             whiteSpace="nowrap"
             render={
-              <Stack inline direction="row" vAlign="center" columnGap="xs" render={<span />} />
+              <Stack inline direction="row" wrap vAlign="center" columnGap="xs" render={<span />} />
             }
           >
-            <ArrowDown size={14} color="var(--accent)" aria-hidden="true" />
-            <SROnly>Total speed: </SROnly>
-            {/* One run of text: what is read aloud or copied has the spaces that are seen. */}
-            <span>
-              {formatSpeed(bytesPerSecond)}
-              {speedLimitBytesPerSecond !== null && (
-                <span className="limit">
-                  {`${SEPARATOR}limit ${formatSpeed(speedLimitBytesPerSecond)}`}
-                </span>
-              )}
-            </span>
+            <Stack inline direction="row" vAlign="center" columnGap="xs" render={<span />}>
+              <ArrowDown size={14} color="var(--accent)" aria-hidden="true" />
+              <SROnly>Total speed: </SROnly>
+              <span>{formatSpeed(bytesPerSecond)}</span>
+            </Stack>
+            {speedLimitBytesPerSecond !== null && (
+              <span>{`${SEPARATOR}limit ${formatSpeed(speedLimitBytesPerSecond)}`}</span>
+            )}
           </Text>
         )}
         {magnets !== undefined && (

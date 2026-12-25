@@ -60,13 +60,6 @@
     height: 2.5rem;
     -webkit-app-region: drag;
     user-select: none;
-    container-type: inline-size;
-  }
-  /* With the page enlarged, the limit is the first to leave: Settings says it too (#564). */
-  @container (width < 27rem) {
-    .title-bar .limit {
-      display: none;
-    }
   }
   .no-drag {
     -webkit-app-region: no-drag;
@@ -91,9 +84,8 @@
   }
   .list-room {
     flex: 1 1 0;
-    /* A row's height clear of the notices, its actions under its words, whatever the window: the
-       page scrolls for the rest. */
-    min-height: calc(8rem + var(--notices-height, 0px));
+    /* A row's height clear of the notices, whatever the window: the page scrolls for the rest. */
+    min-height: calc(6rem + var(--notices-height, 0px));
     /* The rows stay as wide as the field above them (#537): the bar lies in their margin. ViraUI
        reads the page's own `scrollbarOverlay` for what scrolls inside it too. */
     > :first-child {
@@ -119,10 +111,10 @@
       }
     }
   }
-  /* A row's words are never squeezed to a letter a line: with less room than this beside them, its
-     actions stand under them (#564). */
+  /* A sentence that wraps is never squeezed to a letter a line: with less room than this beside the
+     row's actions, they go under it (#564). */
   .row-words {
-    flex: 1 1 8rem;
+    flex: 1 1 5rem;
   }
   /* What ends a line of controls, whatever stands before it. */
   .at-end {
