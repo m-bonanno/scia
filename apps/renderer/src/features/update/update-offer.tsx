@@ -136,7 +136,13 @@ export function UpdateOffer({
 
   if (offered === null) {
     return (
-      <Text size="xs" tone="muted" className="no-drag" data-tip={`Scia ${version}`}>
+      <Text
+        size="xs"
+        tone="muted"
+        whiteSpace="nowrap"
+        className="no-drag cut-text"
+        data-tip={`Scia ${version}`}
+      >
         {version}
       </Text>
     );

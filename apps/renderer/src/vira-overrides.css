@@ -34,7 +34,7 @@
      ViraUI's keeps its whole width, and pushes what is after it out of the window. */
   .gives-way {
     flex-shrink: 1;
-    min-inline-size: 0;
+    min-inline-size: var(--space-xl);
   }
   .gives-way > :last-child {
     display: block;
@@ -76,6 +76,10 @@
   [aria-pressed='false']:not(:hover) .filter-count {
     color: var(--muted-foreground);
   }
+  /* Half the ground of the filter in use, or the one under the pointer would look chosen too. */
+  [aria-pressed='false']:hover {
+    --vui-button-background: oklab(from var(--global-contrast) l a b / calc(alpha / 2));
+  }
   /* The filter in use is told by its ground, which the system drops. */
   @media (forced-colors: active) {
     [aria-pressed='true'] {
@@ -96,9 +100,12 @@
     }
   }
 
-  /* ViraUI draws the track of a switch that is off with its ink alone, under 3:1 in every theme. */
+  /* ViraUI draws the track of a switch that is off with its ink alone, under 3:1 in every theme: an
+     edge and the thumb are what is seen of it, and a full track is a switch that is on (#564). */
   .switch:not([data-checked]) {
-    --vui-switch-track-background: var(--muted-foreground);
+    --vui-switch-track-background: transparent;
+    --vui-switch-thumb-background: var(--muted-foreground);
+    box-shadow: inset 0 0 0 1px var(--muted-foreground);
   }
   /* A track, its thumb and a scroll bar's thumb are grounds, which the system drops. */
   @media (forced-colors: active) {
@@ -183,7 +190,9 @@
   /* Beside its icon whichever way it is written: a name comes in any script, and a path is written
      right to left to be cut at its start (#40). */
   .cut-text {
-    overflow: hidden;
+    /* In its width alone: a mark over a tall letter stands above the line (#564). */
+    overflow-x: clip;
+    min-inline-size: 0;
     text-align: left;
     text-overflow: ellipsis;
   }

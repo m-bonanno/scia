@@ -117,19 +117,25 @@ describe('the real app, with a link that opens into several files (#214)', () =>
     });
     await group.getByText('Paused', { exact: true }).waitFor();
 
-    // In the smallest window at 200 % its question is wider than its card, and is read to its end:
-    // the list scrolls to it (#560).
+    // In the smallest window at 200 % its words keep their room, its actions stand under them, and
+    // its question is read whole with nothing scrolled sideways (#564).
     await viewportOf(page, 320, 420);
     await group.getByRole('button', { name: 'Remove', exact: true }).press('Enter');
     const question = group.getByRole('button', { name: 'Delete 3 unfinished', exact: true });
     await question.waitFor();
-    const endIsSeen = await question.evaluate((button) => {
-      button.scrollIntoView({ block: 'nearest', inline: 'end', behavior: 'instant' });
+    const drawn = await question.evaluate((button) => {
+      button.scrollIntoView({ block: 'nearest', behavior: 'instant' });
       const { right, top, height } = button.getBoundingClientRect();
-      // Clear of the list's scroll bar.
-      return button.contains(document.elementFromPoint(right - 16, top + height / 2));
+      const words = button.closest('[role="row"]')?.querySelector('.row-words');
+      return {
+        // Clear of the list's scroll bar.
+        endIsSeen: button.contains(document.elementFromPoint(right - 16, top + height / 2)),
+        wordsWide: words?.getBoundingClientRect().width ?? 0,
+        wordsAbove: (words?.getBoundingClientRect().bottom ?? Infinity) <= top,
+      };
     });
-    expect(endIsSeen).toBe(true);
+    expect(drawn).toMatchObject({ endIsSeen: true, wordsAbove: true });
+    expect(drawn.wordsWide).toBeGreaterThanOrEqual(128);
     // Left unanswered.
     await page.getByRole('textbox', { name: 'Links to download' }).focus();
     await question.waitFor({ state: 'hidden' });

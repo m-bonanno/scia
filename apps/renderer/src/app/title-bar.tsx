@@ -63,8 +63,11 @@ export function TitleBar({
             {/* One run of text: what is read aloud or copied has the spaces that are seen. */}
             <span>
               {formatSpeed(bytesPerSecond)}
-              {speedLimitBytesPerSecond !== null &&
-                `${SEPARATOR}limit ${formatSpeed(speedLimitBytesPerSecond)}`}
+              {speedLimitBytesPerSecond !== null && (
+                <span className="limit">
+                  {`${SEPARATOR}limit ${formatSpeed(speedLimitBytesPerSecond)}`}
+                </span>
+              )}
             </span>
           </Text>
         )}

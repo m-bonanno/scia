@@ -165,7 +165,9 @@ export function Tips(): ReactNode {
         container={tip.of.closest<HTMLElement>('[role="dialog"]') ?? undefined}
         positionMethod="fixed"
       >
-        <Text size="s">{tip.says}</Text>
+        <Text size="s" dir="auto">
+          {tip.says}
+        </Text>
       </Tooltip.Content>
     </Tooltip>
   );

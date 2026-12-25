@@ -227,7 +227,7 @@ describe('DownloadList', () => {
     await waitFor(() => {
       expect(screen.getAllByRole('row')).toHaveLength(60);
     });
-    expect(container.querySelectorAll('.animate-row-in')).toHaveLength(40);
+    expect(container.querySelectorAll('.arrives')).toHaveLength(40);
   });
 
   it('takes one finished row at each quick press on the same spot, as the rows slide under it', () => {

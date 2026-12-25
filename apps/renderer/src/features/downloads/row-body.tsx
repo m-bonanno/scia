@@ -45,10 +45,10 @@ export function RowBody({
   } as const;
   return (
     <Stack role="gridcell" rowGap="s">
-      <Stack direction="row" vAlign="center" columnGap="s">
+      <Stack direction="row" wrap vAlign="center" columnGap="s" rowGap="s">
         {lead}
         <RowTile icon={icon} state={place.selected} anySelected={place.anySelected} />
-        <Stack data-grow="true" minWidth="0">
+        <Stack className="row-words" minWidth="0">
           {/* A name comes in any script: its own direction says where it begins and is cut. */}
           <CutText id={nameId} weight={500} dir="auto">
             {name}
@@ -63,7 +63,15 @@ export function RowBody({
             </CutText>
           )}
         </Stack>
-        <Stack direction="row" vAlign="center" columnGap="2xs" data-shrink="false">
+        <Stack
+          className="at-end"
+          direction="row"
+          wrap
+          hAlign="end"
+          vAlign="center"
+          columnGap="2xs"
+          rowGap="2xs"
+        >
           {actions}
         </Stack>
       </Stack>

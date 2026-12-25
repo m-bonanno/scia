@@ -19,6 +19,7 @@ export function Logo({ size = 18 }: { readonly size?: number }): ReactNode {
       strokeLinecap={MARK.lineCap}
       strokeLinejoin={MARK.lineJoin}
       aria-hidden="true"
+      data-shrink="false"
     >
       {MARK.strokes.map(({ d, opacity }) => (
         <path key={d} d={d} opacity={opacity} />

@@ -171,6 +171,11 @@ function IntegrationRow({
     };
   }, []);
   const entering = mode === 'key';
+  const keyForm = useRef<HTMLFormElement>(null);
+  // Its buttons too, and what was refused: the focus brings the field alone into sight (#564).
+  useEffect(() => {
+    if (entering) keyForm.current?.scrollIntoView({ block: 'nearest' });
+  }, [entering, refusal]);
   // Set when what the focus is on is about to leave the page: the control named here takes the
   // focus as it arrives.
   const handFocusOn = useRef<FocusTarget | null>(null);
@@ -463,7 +468,7 @@ function IntegrationRow({
         </Stack>
       )}
       {entering && !integration.connected && (
-        <Stack rowGap="m" expandChildren render={<form onSubmit={connect} />}>
+        <Stack rowGap="m" expandChildren render={<form ref={keyForm} onSubmit={connect} />}>
           <Textfield
             label={`${name} API key`}
             description={`Create one in your ${name} account, under API keys. Scia keeps it where this computer protects it.`}

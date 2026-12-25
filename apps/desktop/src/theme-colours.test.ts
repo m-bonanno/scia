@@ -364,19 +364,25 @@ describe('the page’s style sheets', () => {
 
 // The token one of Scia's rules over ViraUI gives to a variable of a component.
 function givenIn(rule: string, variable: string): string | undefined {
+  return new RegExp(`--${variable}:\\s*var\\(--([\\w-]+)\\)`).exec(bodyOf(rule))?.[1];
+}
+
+function bodyOf(rule: string): string {
   const rules = sheet('vira-overrides.css');
   const at = rules.indexOf(rule);
-  const body = at < 0 ? '' : rules.slice(at, rules.indexOf('}', at));
-  return new RegExp(`--${variable}:\\s*var\\(--([\\w-]+)\\)`).exec(body)?.[1];
+  return at < 0 ? '' : rules.slice(at, rules.indexOf('}', at));
 }
 
 describe('a switch', () => {
-  // Off, its thumb wears the sheet's ground, so one pairing holds both edges; on, ViraUI draws it
-  // black or white, whichever is seen on the track.
-  it('has a track that every theme holds to 3:1 on the sheet, off and on', () => {
-    const off = givenIn('.switch:not([data-checked]) {', 'vui-switch-track-background');
+  // On, ViraUI draws its thumb black or white, whichever is seen on the track.
+  it('has an edge and a thumb off, and a track on, that every theme holds to 3:1 on the sheet', () => {
+    const rule = '.switch:not([data-checked]) {';
+    const edge = /box-shadow: inset 0 0 0 1px var\(--([\w-]+)\)/.exec(bodyOf(rule))?.[1];
 
-    expect(PAIRS).toContainEqual([off, 'surface', NOT_TEXT]);
+    expect(PAIRS).toContainEqual([edge, 'surface', NOT_TEXT]);
+    expect(givenIn(rule, 'vui-switch-thumb-background')).toBe(edge);
+    // A full track is a switch that is on.
+    expect(bodyOf(rule)).toContain('--vui-switch-track-background: transparent;');
     const on = /--global-primary:\s*var\(--([\w-]+)\)/.exec(sheet('vira-theme.css'))?.[1];
     expect(PAIRS).toContainEqual([on, 'surface', NOT_TEXT]);
   });

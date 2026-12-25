@@ -179,6 +179,8 @@ function SettingsContent({
       style={
         {
           minInlineSize: `min(${WIDTH}, 100vw - 2rem)`,
+          // What scrolls goes on to the sheet's edge, over ViraUI's own room below it.
+          marginBlockEnd: 'calc(-1 * var(--space-m))',
           '--notices-height': `${String(noticesHeight)}px`,
         } as CSSProperties
       }
@@ -186,9 +188,10 @@ function SettingsContent({
       <Stack
         ref={body}
         tabIndex={-1}
-        rowGap="l"
+        // More between its sections than between the rows of one.
+        rowGap="xl"
         hPadding="m"
-        vPadding="s"
+        vPadding={['s', 'm']}
         style={{ outline: 'none' }}
       >
         {settings !== null && (
@@ -231,7 +234,6 @@ function SettingsContent({
                     size="s"
                     tone="muted"
                     whiteSpace="nowrap"
-                    trim={false}
                   >
                     <bdi dir="ltr">{settings.downloadDirectory}</bdi>
                   </Text>
