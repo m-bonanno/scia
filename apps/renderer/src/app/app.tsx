@@ -755,6 +755,7 @@ export function App(): ReactNode {
         <main className="takes-room">
           <ScrollRoom className="page-room" scrollbarOverlay={false}>
             <Stack fullHeight hAlign="center">
+              <SROnly render={<h1 />}>Downloads</SROnly>
               {/* Inside Settings while it is open: a modal dialog leaves the rest of the page out of
               reach of a screen reader, this region with it (#336). */}
               {settingsOpen && settingsLayer !== null

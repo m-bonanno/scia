@@ -187,29 +187,32 @@ function List({
     };
   }, [list, onHeight]);
   return (
-    <Stack
-      ref={list}
-      className="notices"
-      hAlign="center"
-      rowGap="s"
-      hPadding="m"
-      vPadding="m"
-      render={<ul aria-label="Notices" />}
-      onPointerEnter={() => {
-        setPointed(true);
-      }}
-      onPointerLeave={() => {
-        setPointed(false);
-      }}
-      onFocus={(event) => {
-        onFocus(event.target);
-      }}
-      onBlur={onBlur}
-    >
-      {/* Held while the pointer is on the stack or the focus is in it: a slow reader keeps it
+    // A place a screen reader goes to, that takes no room of its own.
+    <section aria-label="Notices" className="contents">
+      <Stack
+        ref={list}
+        className="notices"
+        hAlign="center"
+        rowGap="s"
+        hPadding="m"
+        vPadding="m"
+        render={<ul aria-label="Notices" />}
+        onPointerEnter={() => {
+          setPointed(true);
+        }}
+        onPointerLeave={() => {
+          setPointed(false);
+        }}
+        onFocus={(event) => {
+          onFocus(event.target);
+        }}
+        onBlur={onBlur}
+      >
+        {/* Held while the pointer is on the stack or the focus is in it: a slow reader keeps it
           all, and nothing slides from under the pointer. */}
-      {children(pointed || focusHeld)}
-    </Stack>
+        {children(pointed || focusHeld)}
+      </Stack>
+    </section>
   );
 }
 

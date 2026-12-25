@@ -84,8 +84,12 @@ describe('AccountMagnets', () => {
     vi.spyOn(api, 'accountMagnets').mockResolvedValue([holiday]);
     const { region } = panel();
 
-    expect(await within(region()).findByText('Holiday films')).toHaveAttribute('data-tip', '');
+    const name = await within(region()).findByText('Holiday films');
+    expect(name).toHaveAttribute('data-tip', '');
     expect(within(region()).getByText(/^Ready · /)).toHaveAttribute('data-tip', '');
+    // The name's opens for its button too: a tip is found by what names the control.
+    const download = within(region()).getByRole('button', { name: 'Download Holiday films' });
+    expect(download.getAttribute('aria-labelledby')?.split(' ')).toContain(name.id);
   });
 
   it('takes the focus to its heading when it opens, and closes at Escape', async () => {

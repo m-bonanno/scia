@@ -1,3 +1,4 @@
+import { Toolbar } from '@base-ui/react/toolbar';
 import { Button } from '@viraui/react';
 import { type ReactNode, type Ref, useImperativeHandle, useRef, useState } from 'react';
 import { useGridTabIndex } from './in-grid.ts';
@@ -20,6 +21,8 @@ interface Shared {
   readonly ref?: Ref<ConfirmButtonHandle>;
   // The second press throws something away: it asks in the colour of what cannot be undone.
   readonly destructive?: boolean;
+  // One of a toolbar's buttons: the toolbar's arrows reach it, and Tab stops once for them all.
+  readonly inToolbar?: boolean;
 }
 
 // An icon, named by its label; or a word beside other text buttons, named by that word, its
@@ -85,7 +88,7 @@ export function ConfirmButton(props: ConfirmButtonProps): ReactNode {
     [asking],
   );
 
-  return (
+  const button = (
     <Button
       ref={element}
       size="s"
@@ -97,7 +100,8 @@ export function ConfirmButton(props: ConfirmButtonProps): ReactNode {
             : icon && 'solid-fill'
           : icon && 'folds'
       }
-      tabIndex={tabIndex}
+      // A toolbar gives its buttons their own, which this would undo.
+      {...(props.inToolbar !== true && { tabIndex })}
       addon={word ? icon?.drawn : asking ? undefined : children}
       aria-label={asking ? undefined : label}
       aria-keyshortcuts={asking ? undefined : shortcut}
@@ -135,4 +139,5 @@ export function ConfirmButton(props: ConfirmButtonProps): ReactNode {
           : undefined}
     </Button>
   );
+  return props.inToolbar === true ? <Toolbar.Button render={button} /> : button;
 }

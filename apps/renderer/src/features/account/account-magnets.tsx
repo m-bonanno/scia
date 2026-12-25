@@ -247,11 +247,15 @@ function Row({ magnet, onTake }: RowProps): ReactNode {
   const ready = magnet.stage === MagnetStage.Ready;
   const failed = magnet.stage === MagnetStage.Failed;
   const line = accountMagnetLine(magnet);
+  const nameId = useId();
+  const downloadId = useId();
   return (
     <Stack direction="row" vAlign="center" columnGap="s" render={<li />}>
       <Magnet size={16} color="var(--muted-foreground)" aria-hidden="true" data-shrink="false" />
       <Stack data-grow="true" minWidth="0">
-        <CutText dir="auto">{magnet.name}</CutText>
+        <CutText id={nameId} dir="auto">
+          {magnet.name}
+        </CutText>
         <CutText size="xs" tone={failed ? 'danger' : 'muted'}>
           {line}
         </CutText>
@@ -261,7 +265,9 @@ function Row({ magnet, onTake }: RowProps): ReactNode {
         <Button
           size="s"
           variant="secondary"
-          aria-label={`Download ${magnet.name}`}
+          id={downloadId}
+          // By the name drawn beside it, whose tooltip then opens for the button too.
+          aria-labelledby={`${downloadId} ${nameId}`}
           aria-disabled={magnet.inScia ? true : undefined}
           onClick={() => {
             if (!magnet.inScia) onTake(magnet);

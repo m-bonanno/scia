@@ -331,4 +331,96 @@ describe('Tips', () => {
     await heard();
     expect(tip()).toHaveTextContent('2/14 · Downloading');
   });
+
+  // As the list's rows, a link's boxes and "Change…" are named and described.
+  describe('of a control named or described by a text cut short', () => {
+    const controls = (
+      <>
+        {['one', 'two'].map((row) => (
+          <div key={row} role="row" tabIndex={0} aria-labelledby={`${row}-name ${row}-line`}>
+            <CutText id={`${row}-name`}>{row}.mp4</CutText>
+            <CutText id={`${row}-line`} whole={`${row} of 14 done`}>
+              {row}/14
+            </CutText>
+          </div>
+        ))}
+        <button type="button" aria-labelledby="words" aria-describedby="folder" />
+        <p id="words">
+          <CutText>file.srt</CutText> 1 MB
+        </p>
+        <output id="folder" data-tip="">
+          /home/me/Downloads
+        </output>
+        <Tips />
+      </>
+    );
+    const cut = (...texts: string[]) => {
+      for (const text of texts)
+        vi.spyOn(screen.getByText(text), 'scrollWidth', 'get').mockReturnValue(40);
+    };
+    const lines = () => [...tip()!.querySelectorAll('p')].map((line) => line.textContent);
+
+    it('says all that is cut, a line for each, once the focus has rested on it', async () => {
+      render(controls);
+      cut('one.mp4', 'one/14', 'two/14', 'file.srt', '/home/me/Downloads');
+      const user = aPerson();
+
+      await user.tab();
+      wait(500);
+      expect(tip()).toBeNull();
+      wait(100);
+      expect(lines()).toEqual(['one.mp4', 'one of 14 done']);
+
+      await user.tab();
+      wait(600);
+      expect(lines()).toEqual(['two of 14 done']);
+
+      await user.tab();
+      wait(600);
+      expect(lines()).toEqual(['file.srt', '/home/me/Downloads']);
+    });
+
+    it('opens nothing on what the focus goes past, nor where nothing is cut', async () => {
+      render(controls);
+      cut('one.mp4');
+      const user = aPerson();
+
+      await user.tab();
+      wait(500);
+      await user.tab();
+      wait(5000);
+
+      expect(tip()).toBeNull();
+    });
+
+    it('opens nothing while a key is held, and its own where it is let go', async () => {
+      render(controls);
+      cut('one.mp4', 'two/14');
+      const user = aPerson();
+
+      await user.keyboard('{Tab>}');
+      wait(5000);
+      expect(tip()).toBeNull();
+      // Its repeats go nowhere at the end of a list: the focus rests on what it reached.
+      await user.keyboard('{Shift>}{/Shift}{/Tab}');
+      wait(600);
+      expect(lines()).toEqual(['one.mp4']);
+
+      await user.keyboard('{Escape}');
+      wait(5000);
+      expect(tip()).toBeNull();
+    });
+
+    it('opens nothing on what a press gives the focus to', async () => {
+      render(controls);
+      cut('one.mp4');
+      const row = screen.getAllByRole('row')[0]!;
+
+      await aPerson().click(row);
+      wait(5000);
+
+      expect(row).toHaveFocus();
+      expect(tip()).toBeNull();
+    });
+  });
 });

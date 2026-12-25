@@ -19,6 +19,18 @@ function wordsOf(element: Element): string | null {
   return element.getAttribute('data-whole') ?? element.textContent;
 }
 
+// What says the tip of an element: itself, or, of a control the keyboard focused that carries none,
+// the texts that name or describe it — a row's name and line, a box's file, the download folder.
+function carriersOf(element: Element): Element[] {
+  if (element.matches(CARRIES)) return [element];
+  return ['aria-labelledby', 'aria-describedby']
+    .flatMap((by) => element.getAttribute(by)?.split(' ') ?? [])
+    .flatMap((id) => [
+      ...document.querySelectorAll(`[id="${id}"][data-tip=""], [id="${id}"] [data-tip=""]`),
+    ])
+    .filter((text) => wordsOf(text) !== null);
+}
+
 function isOnTip({ clientX, clientY }: PointerEvent): boolean {
   const box = document.querySelector('[role="tooltip"]')?.getBoundingClientRect();
   if (box === undefined) return false;
@@ -26,7 +38,8 @@ function isOnTip({ clientX, clientY }: PointerEvent): boolean {
 }
 
 interface Tip {
-  readonly of: Element;
+  readonly by: Element;
+  // One text a line.
   readonly says: string;
 }
 
@@ -44,6 +57,8 @@ export function Tips(): ReactNode {
     // What it stands by, also while it fades.
     let standsBy: Element | null = null;
     let under: Element | 'tip' | null = null;
+    // What the keyboard gave the focus to last.
+    let reached: Element | null = null;
     let windowLeft = false;
     let timer: number | undefined;
     const hide = () => {
@@ -57,21 +72,23 @@ export function Tips(): ReactNode {
       setTip(null);
     };
     const say = (of: Element) => {
-      const says = wordsOf(of);
-      if (says === null) {
+      const carriers = carriersOf(of);
+      const [by] = carriers;
+      const says = carriers.map((each) => wordsOf(each)?.replace(/\s+/g, ' ')).join('\n');
+      if (by === undefined || says === '') {
         hide();
         erase();
         return;
       }
       shown = of;
-      standsBy = of;
+      standsBy = by;
       changes.observe(document, {
         attributeFilter: ['data-tip'],
         characterData: true,
         childList: true,
         subtree: true,
       });
-      setTip((before) => (before?.of === of && before.says === says ? before : { of, says }));
+      setTip((before) => (before?.by === by && before.says === says ? before : { by, says }));
       setOpen(true);
     };
     const show = (of: Element) => {
@@ -128,8 +145,22 @@ export function Tips(): ReactNode {
       'focusin',
       ({ target }) => {
         if (windowLeft || !(target instanceof Element)) return;
-        if (target.matches(CARRIES) && target.matches(':focus-visible')) show(target);
+        const byKey = target.matches(':focus-visible');
+        reached = byKey ? target : null;
+        if (byKey && target.matches(CARRIES)) show(target);
         else hide();
+      },
+      options,
+    );
+    // Once the key is let go: an arrow held down walks the rows, and each would open its own. Not
+    // after Escape, which sends a tip away.
+    window.addEventListener(
+      'keyup',
+      ({ key }) => {
+        if (windowLeft || key === 'Escape' || reached === null) return;
+        if (reached !== document.activeElement || reached.matches(CARRIES)) return;
+        window.clearTimeout(timer);
+        timer = window.setTimeout(show, OPENS_AFTER_MS, reached);
       },
       options,
     );
@@ -160,14 +191,18 @@ export function Tips(): ReactNode {
         // A new box for new words: ViraUI's keeps the size it had.
         key={tip.says}
         data-tip-box=""
-        anchor={tip.of}
+        anchor={tip.by}
         // Beside the sheet it would be drawn behind it.
-        container={tip.of.closest<HTMLElement>('[role="dialog"]') ?? undefined}
+        container={tip.by.closest<HTMLElement>('[role="dialog"]') ?? undefined}
         positionMethod="fixed"
       >
-        <Text size="s" dir="auto">
-          {tip.says}
-        </Text>
+        {tip.says.split('\n').map((words, index) => (
+          <p key={index}>
+            <Text size="s" dir="auto">
+              {words}
+            </Text>
+          </p>
+        ))}
       </Tooltip.Content>
     </Tooltip>
   );

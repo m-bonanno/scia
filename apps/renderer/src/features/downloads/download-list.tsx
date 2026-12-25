@@ -15,6 +15,7 @@ import {
 import { swallowHeldEnter } from '@/components/held-enter.ts';
 import { Logo } from '@/app/logo.tsx';
 import { InGrid } from '@/components/in-grid.ts';
+import { aPageFrom } from './a-page.ts';
 import { type BundleActions, BundleRow } from './bundle-row.tsx';
 import { copyNames, namesByRow, namesOf } from './copied-names.ts';
 import { DownloadRow, type RowActions } from './download-row.tsx';
@@ -74,6 +75,8 @@ function moveFrom(
   const at = rows.indexOf(row);
   if (key === 'ArrowUp') return rows[at - 1];
   if (key === 'ArrowDown') return rows[at + 1];
+  if (key === 'PageUp') return aPageFrom(row, rows.slice(0, at).reverse());
+  if (key === 'PageDown') return aPageFrom(row, rows.slice(at + 1));
   if (target === row) {
     if (key === 'Home') return rows[0];
     if (key === 'End') return rows.at(-1);
@@ -119,7 +122,8 @@ interface Drag {
 
 const NOTHING: ReadonlySet<string> = new Set();
 
-const WALKS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End']);
+const PAGES = new Set(['PageUp', 'PageDown']);
+const WALKS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', ...PAGES]);
 
 // As the page opens it draws these at once, more than a window shows, and the rest right after: 500
 // rows take ViraUI half a second (#560).
@@ -391,7 +395,10 @@ export function DownloadList({
     const to = moveFrom(event.target, event.key, rows);
     // Nothing scrolls by the key itself, at either end too.
     event.preventDefault();
-    to?.focus();
+    // The focus alone would centre a row out of sight, past rows that were never shown.
+    const paging = PAGES.has(event.key);
+    to?.focus({ preventScroll: paging });
+    if (paging) to?.scrollIntoView({ block: 'nearest' });
     const from = event.target.closest<HTMLElement>(ROW)?.dataset.row;
     const reached = to?.dataset.row;
     if (extending && from !== undefined && reached !== undefined) selection.extend(from, reached);

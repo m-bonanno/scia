@@ -154,6 +154,94 @@ describe('SelectionBar', () => {
     expect(on.onPause).toHaveBeenCalledOnce();
   });
 
+  // Base UI presses at Space's keydown in a toolbar, so at each repeat of it too.
+  it.each([
+    ['Enter', '{Enter>5/}'],
+    ['Space', '{ >5/}'],
+  ])('asks once at %s held on Remove, and never answers', async (_, held) => {
+    const on = handlers();
+    render(<SelectionBar actions={mixed} {...on} />);
+    screen.getByRole('button', { name: 'Remove' }).focus();
+
+    await userEvent.keyboard(held);
+
+    expect(screen.getByRole('button', { name: 'Delete 3 unfinished' })).toHaveFocus();
+    expect(on.onRemove).not.toHaveBeenCalled();
+  });
+
+  describe('as a toolbar, one Tab stop', () => {
+    const button = (name: string) => screen.getByRole('button', { name });
+    const between = (actions: BarActions) => (
+      <>
+        <button type="button">Before</button>
+        <SelectionBar actions={actions} {...handlers()} />
+        <button type="button">After</button>
+      </>
+    );
+
+    it('is entered at its first button, walked with the arrows, Home and End, and left by Tab', async () => {
+      render(between(mixed));
+      button('Before').focus();
+
+      await userEvent.tab();
+      expect(button('Start 1 of 5')).toHaveFocus();
+      await userEvent.keyboard('{ArrowRight}{ArrowRight}');
+      expect(button('Pause 3 of 5')).toHaveFocus();
+      await userEvent.keyboard('{ArrowLeft}');
+      expect(button('Start 1 of 5 now')).toHaveFocus();
+      await userEvent.keyboard('{End}');
+      expect(button('Select none')).toHaveFocus();
+      await userEvent.keyboard('{Home}');
+      expect(button('Start 1 of 5')).toHaveFocus();
+      await userEvent.tab();
+      expect(button('After')).toHaveFocus();
+    });
+
+    it('is entered again at the button last used, from either side', async () => {
+      render(between(mixed));
+      button('Remove').focus();
+
+      await userEvent.tab();
+      expect(button('After')).toHaveFocus();
+      await userEvent.tab({ shift: true });
+      expect(button('Remove')).toHaveFocus();
+      await userEvent.tab({ shift: true });
+      expect(button('Before')).toHaveFocus();
+      await userEvent.tab();
+      expect(button('Remove')).toHaveFocus();
+    });
+
+    it('keeps one Tab stop when the button that was it leaves, the focus in it or not', async () => {
+      const { rerender } = render(between(mixed));
+      const stops = () =>
+        within(bar())
+          .getAllByRole('button')
+          .filter((each) => each.tabIndex === 0);
+      button('Pause 3 of 5').focus();
+      rerender(between({ ...mixed, pause: [] }));
+      expect(button('Resume 1 of 5')).toHaveFocus();
+      expect(stops()).toEqual([button('Resume 1 of 5')]);
+
+      button('After').focus();
+      rerender(between({ ...mixed, pause: [], resume: [] }));
+      expect(stops()).toHaveLength(1);
+      await userEvent.tab({ shift: true });
+      expect(bar()).toContainElement(document.activeElement as HTMLElement);
+    });
+
+    it('takes its question back when an arrow leaves it', async () => {
+      render(between(mixed));
+      button('Remove').focus();
+
+      await userEvent.keyboard('{Enter}');
+      expect(button('Delete 3 unfinished')).toHaveFocus();
+      await userEvent.keyboard('{ArrowRight}');
+
+      expect(button('Select none')).toHaveFocus();
+      expect(button('Remove')).toBeInTheDocument();
+    });
+  });
+
   it('selects none at Escape', async () => {
     const on = handlers();
     render(<SelectionBar actions={mixed} {...on} />);

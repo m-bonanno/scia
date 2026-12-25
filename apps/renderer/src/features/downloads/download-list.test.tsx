@@ -385,6 +385,42 @@ describe('DownloadList', () => {
       ).toEqual([]);
     });
 
+    // Rows of 74 px, 8 px apart, in an area that shows 240: the third row fits with the first.
+    it('moves the focus a page of rows at Page Down and Page Up, from a control too, and brings the row into sight', () => {
+      const ids = ['one', 'two', 'three', 'four', 'five', 'six'];
+      const { container } = render(
+        <div style={{ overflowY: 'scroll' }}>{listOf(ids.map(finished), [])}</div>,
+      );
+      Object.defineProperty(container.firstElementChild, 'clientHeight', { value: 240 });
+      ids.forEach((id, at) => {
+        vi.spyOn(rowNamed(id), 'getBoundingClientRect').mockReturnValue(
+          new DOMRect(0, at * 82, 600, 74),
+        );
+      });
+      const shown = vi.spyOn(Element.prototype, 'scrollIntoView');
+      act(() => {
+        rowNamed('one').focus();
+      });
+
+      const press = (key: string) => fireEvent.keyDown(document.activeElement!, { key });
+      // The key itself scrolls nothing: the row reached does.
+      expect(press('PageDown')).toBe(false);
+      expect(rowNamed('three')).toHaveFocus();
+      expect(shown.mock.contexts).toEqual([rowNamed('three')]);
+      act(() => {
+        within(rowNamed('three')).getByRole('button', { name: 'Remove from list' }).focus();
+      });
+      press('PageDown');
+      expect(rowNamed('five')).toHaveFocus();
+      press('PageDown');
+      expect(rowNamed('six')).toHaveFocus();
+      expect(press('PageDown')).toBe(false);
+      expect(rowNamed('six')).toHaveFocus();
+      press('PageUp');
+      expect(rowNamed('four')).toHaveFocus();
+      shown.mockRestore();
+    });
+
     it('goes into a row at →, control to control, and back to the row at ←', async () => {
       render(
         listOf(['one', 'two'].map(finished), [], {
@@ -443,7 +479,7 @@ describe('DownloadList', () => {
     );
 
     // Shift goes with ↑ and ↓ alone.
-    it.each(['ArrowLeft', 'ArrowRight', 'Home', 'End'])(
+    it.each(['ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'])(
       'leaves the focus where it is at %s pressed with Shift',
       (key) => {
         render(listOf(['one', 'two', 'three'].map(finished), []));
@@ -600,6 +636,13 @@ describe('DownloadList', () => {
         expect(within(row).getByRole('checkbox', { name: 'All files' })).toHaveFocus();
         await userEvent.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}');
         const last = within(row).getByRole('checkbox', { name: /^Day 2\.mkv/ });
+        expect(last).toHaveFocus();
+        // Nothing is laid out here: every box fits in a page.
+        await userEvent.keyboard('{Shift>}{PageUp}{/Shift}');
+        expect(last).toHaveFocus();
+        await userEvent.keyboard('{PageUp}{PageUp}');
+        expect(within(row).getByRole('checkbox', { name: 'All files' })).toHaveFocus();
+        await userEvent.keyboard('{PageDown}{PageDown}');
         expect(last).toHaveFocus();
         await userEvent.keyboard(' ');
         expect(last).not.toBeChecked();

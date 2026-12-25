@@ -1,3 +1,4 @@
+import { Toolbar } from '@base-ui/react/toolbar';
 import { Button, Stack, Text } from '@viraui/react';
 import {
   type ReactNode,
@@ -54,16 +55,15 @@ function Word({
 }): ReactNode {
   const press = useOnePress();
   return (
-    <Button
-      size="s"
-      variant="secondary"
+    <Toolbar.Button
+      render={<Button size="s" variant="secondary" />}
       onKeyDown={press.onKeyDown}
       onClick={(event) => {
         if (!press.sawTheOneBefore(event)) onPress();
       }}
     >
       {label}
-    </Button>
+    </Toolbar.Button>
   );
 }
 
@@ -123,19 +123,32 @@ export function SelectionBar({
       </span>
     );
   return (
-    <Stack
+    <Toolbar.Root
       ref={toolbar}
-      role="toolbar"
+      render={
+        <Stack
+          direction="row"
+          wrap
+          vAlign="center"
+          columnGap="s"
+          rowGap="s"
+          minWidth="min(20rem, 100%)"
+        />
+      }
       aria-label="Selected downloads"
-      direction="row"
-      wrap
-      vAlign="center"
-      columnGap="s"
-      rowGap="s"
-      minWidth="min(20rem, 100%)"
+      // A button presses once, as Space is let go; in a toolbar Base UI presses at each keydown.
+      onKeyDownCapture={(event) => {
+        if (event.repeat && event.key === ' ') event.stopPropagation();
+      }}
       onKeyDown={(event) => {
         if (event.key === 'Escape') onSelectNone();
         else if (event.key === 'Delete' && !event.repeat) removeButton.current?.press();
+        // Base UI's toolbar walks with the arrows alone.
+        else if (event.key === 'Home' || event.key === 'End') {
+          event.preventDefault();
+          const buttons = [...event.currentTarget.querySelectorAll('button')];
+          buttons.at(event.key === 'Home' ? 0 : -1)?.focus();
+        }
       }}
       onCopy={(event) => {
         copyNames(event, names(), onCopied);
@@ -162,6 +175,7 @@ export function SelectionBar({
       {onTrash !== undefined && trash.length > 0 && (
         <span className="contents" data-holds="trash" ref={holder}>
           <ConfirmButton
+            inToolbar
             shape="word"
             confirmLabel={`Move ${formatCount(trash.length)} to trash`}
             onConfirm={() => {
@@ -176,6 +190,7 @@ export function SelectionBar({
         {/* Rows a press takes away together are not brought back: it always asks. */}
         <ConfirmButton
           ref={removeButton}
+          inToolbar
           shape="word"
           shortcut="Delete"
           confirmLabel={
@@ -191,16 +206,14 @@ export function SelectionBar({
           Remove
         </ConfirmButton>
       </span>
-      <Button
-        size="s"
-        variant="flat"
-        className="at-end"
+      <Toolbar.Button
+        render={<Button size="s" variant="flat" className="at-end" />}
         aria-keyshortcuts="Escape"
         data-tip="Select none (Esc)"
         onClick={onSelectNone}
       >
         Select none
-      </Button>
-    </Stack>
+      </Toolbar.Button>
+    </Toolbar.Root>
   );
 }
