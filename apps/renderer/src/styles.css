@@ -167,8 +167,10 @@
   .filters-line [role='group'] ~ .at-end {
     flex-grow: 1;
   }
+  /* A width and not a basis: the line folds by it, not by the field's own. */
   .search-room {
-    flex: 1 1 8rem;
+    flex-grow: 1;
+    width: 8rem;
   }
   /* A button that does nothing for now — disabled, or `aria-disabled` to keep the focus — does
      not offer itself to the pointer. */
