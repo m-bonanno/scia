@@ -6,7 +6,7 @@ import { startAllDebridServer } from '@scia/server/testing/alldebrid-server.ts';
 import { startRangeServer } from '@scia/server/testing/range-server.ts';
 import type { ElectronApplication, Locator } from 'playwright-core';
 import { describe, expect, it } from 'vitest';
-import { allCompleted, paste, rowOf, until, useRun } from './scia.ts';
+import { allCompleted, choose, paste, rowOf, until, useRun } from './scia.ts';
 import { captureTo, scrollToEnd, viewportOf } from './under-notices.ts';
 
 const KIB = 1024;
@@ -28,10 +28,9 @@ describe('the real app, with what Settings says', () => {
     const scia = await run.launch(profile);
     const { page } = scia;
     await page.getByRole('button', { name: 'Settings' }).click();
-    const limit = page.getByRole('combobox', { name: 'Speed limit' });
-    await limit.selectOption(String(256 * KIB));
+    await choose(page, 'Speed limit', '256 KB/s');
     // What the engine kept: the menu shows the limit once its answer is drawn.
-    await until(async () => (await limit.inputValue()) === String(256 * KIB));
+    await page.getByRole('combobox', { name: 'Speed limit' }).getByText('256 KB/s').waitFor();
     await page.getByRole('button', { name: 'Close' }).click();
 
     await paste(page, host.url);
@@ -126,7 +125,7 @@ describe('the real app, with what Settings says', () => {
   });
 
   // The common case: a path that fits is not cut, and starts under its label. Written right to
-  // left, its box would lay it against "Change…" but for `text-left` (round 1 of #278).
+  // left, its box would lay it against "Change…" but for its `text-align` (round 1 of #278).
   it("starts a folder's path that fits at the left edge of its label, uncut", async () => {
     const profile = await run.profile();
     // At the drive's root, where the path is short whatever the runner's profile is called.
@@ -291,7 +290,7 @@ describe('the real app, with what Settings says', () => {
       );
       const { placeholder, ground } = await field.evaluate((element) => ({
         placeholder: getComputedStyle(element, '::placeholder').color,
-        ground: getComputedStyle(element.closest('dialog') ?? element).backgroundColor,
+        ground: getComputedStyle(element.closest('[role="dialog"]') ?? element).backgroundColor,
       }));
       expect(contrast(placeholder, ground), variant).toBeGreaterThanOrEqual(4.5);
     }

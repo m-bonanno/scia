@@ -1,0 +1,49 @@
+import { ScrollArea } from '@viraui/react';
+import {
+  type ComponentProps,
+  type ReactNode,
+  type Ref,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+} from 'react';
+
+interface ScrollRoomProps extends ComponentProps<typeof ScrollArea> {
+  // What scrolls, which ViraUI keeps inside: its one child holds the children.
+  readonly areaRef?: Ref<HTMLElement | null>;
+}
+
+// ViraUI's scroll area as every area of Scia scrolls: nothing fades at its edges, and at its end
+// the wheel goes on to the area around it.
+export function ScrollRoom({ areaRef, children, ...props }: ScrollRoomProps): ReactNode {
+  const root = useRef<HTMLDivElement>(null);
+  const areaOf = () => root.current?.querySelector<HTMLElement>(':scope > :first-child') ?? null;
+  useImperativeHandle<HTMLElement | null, HTMLElement | null>(areaRef, areaOf, []);
+  // ViraUI makes it a Tab stop, and a press on it takes the focus. Without a `tabindex` Chromium
+  // makes it one only where nothing inside takes the focus.
+  useLayoutEffect(() => {
+    const area = areaOf();
+    if (area === null) return undefined;
+    const leave = () => {
+      if (area.hasAttribute('tabindex')) area.removeAttribute('tabindex');
+    };
+    leave();
+    const observer = new MutationObserver(leave);
+    observer.observe(area, { attributeFilter: ['tabindex'] });
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
+  return (
+    <ScrollArea
+      ref={root}
+      fadeContent={false}
+      scrollbarSize="l"
+      overscrollBehavior="auto"
+      {...props}
+    >
+      {/* ViraUI's own would grow as wide as a name that is cut short. */}
+      <div style={{ contain: 'inline-size' }}>{children}</div>
+    </ScrollArea>
+  );
+}

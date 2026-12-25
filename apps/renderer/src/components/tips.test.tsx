@@ -273,12 +273,12 @@ describe('Tips', () => {
     expect(tip()).toHaveTextContent('Remove (Delete)');
   });
 
-  it('is drawn inside the window that holds its control, or it would be behind it', async () => {
+  it('is drawn inside the sheet that holds its control, or it would be behind it', async () => {
     render(
       <>
-        <dialog open>
+        <div role="dialog">
           <button type="button" data-tip="Close" />
-        </dialog>
+        </div>
         <Tips />
       </>,
     );

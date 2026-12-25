@@ -11,13 +11,14 @@ import {
 import { DownloadFailure, DownloadStatus, FileKind } from '@scia/core';
 import { act, createEvent, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './app.tsx';
 import { api, ApiError } from '@/lib/api.ts';
 import type * as Live from '@/lib/live.ts';
 import { formatCount } from '@/lib/format.ts';
 import { ENGINE_UNREACHABLE, FOLDER_NOT_OPENED, trashRefusedMessage } from '@/lib/messages.ts';
 import { aDownload } from '@/test/a-download.ts';
+import { choose, chooseKind, kindMenu } from '@/test/choose.ts';
 
 const MIB = 1024 * 1024;
 const settings = {
@@ -59,16 +60,6 @@ vi.mock('@/lib/live.ts', async (original) => ({
     connectedServices: live.connectedServices,
   }),
 }));
-
-beforeAll(() => {
-  // jsdom does not open dialogs: enough of them for what is inside to be reachable.
-  HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
-    this.setAttribute('open', '');
-  };
-  HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
-    this.removeAttribute('open');
-  };
-});
 
 beforeEach(() => {
   live.connection = 'live';
@@ -669,6 +660,32 @@ describe('App', () => {
     expect(add).toHaveBeenCalledOnce();
   });
 
+  it('closes Settings at Enter held on its button, and does not open them again (#556)', async () => {
+    render(<App />);
+    await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Settings' });
+    within(dialog).getByRole('button', { name: 'Close dialog' }).focus();
+
+    await userEvent.setup({ delay: 50 }).keyboard('{Enter>8/}');
+
+    expect(screen.getByRole('button', { name: 'Settings' })).toHaveFocus();
+    expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull();
+  });
+
+  it('puts the page out of reach of the keys while Settings is open (#556)', async () => {
+    render(<App />);
+    const page = screen.getByRole('main').closest('.h-screen');
+    expect(page).not.toHaveAttribute('inert');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Settings' });
+    expect(page).toHaveAttribute('inert');
+    expect(page).not.toContainElement(dialog);
+
+    await userEvent.keyboard('{Escape}');
+    expect(page).not.toHaveAttribute('inert');
+  });
+
   it('keeps Settings open when Enter, held to dismiss the last notice over it, lands on Close', async () => {
     vi.spyOn(api, 'updateSettings').mockRejectedValue(
       new ApiError(500, ApiErrorCode.InternalError, 'it broke'),
@@ -676,10 +693,7 @@ describe('App', () => {
     render(<App />);
     await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
     const dialog = await screen.findByRole('dialog', { name: 'Settings' });
-    await userEvent.selectOptions(
-      await within(dialog).findByRole('combobox', { name: 'Theme' }),
-      'Space',
-    );
+    await choose(await within(dialog).findByRole('combobox', { name: 'Theme' }), 'Space');
     const notices = await within(dialog).findByRole('list', { name: 'Notices' });
     const dismisses = within(notices).getAllByRole('button', { name: 'Dismiss' });
     for (const dismiss of dismisses.slice(1).reverse()) await userEvent.click(dismiss);
@@ -687,8 +701,8 @@ describe('App', () => {
 
     await userEvent.keyboard('{Enter>4/}');
 
-    expect(within(dialog).getByRole('button', { name: 'Close' })).toHaveFocus();
-    expect(dialog).toHaveAttribute('open');
+    expect(within(dialog).getByRole('button', { name: 'Close dialog' })).toHaveFocus();
+    expect(dialog).toBeVisible();
   });
 
   it('leaves the focus on a notice when the ready rows and "Start all" leave', async () => {
@@ -720,10 +734,7 @@ describe('App', () => {
     render(<App />);
     await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
     const dialog = await screen.findByRole('dialog', { name: 'Settings' });
-    await userEvent.selectOptions(
-      await within(dialog).findByRole('combobox', { name: 'Theme' }),
-      'Space',
-    );
+    await choose(await within(dialog).findByRole('combobox', { name: 'Theme' }), 'Space');
     const notices = await within(dialog).findByRole('list', { name: 'Notices' });
 
     // With the keyboard: a press of the pointer hands the focus to nothing (the owner, #143).
@@ -734,7 +745,7 @@ describe('App', () => {
     for (const _ of dismisses) await userEvent.keyboard('{Enter}');
 
     expect(within(dialog).queryByRole('list', { name: 'Notices' })).not.toBeInTheDocument();
-    expect(within(dialog).getByRole('button', { name: 'Close' })).toHaveFocus();
+    expect(within(dialog).getByRole('button', { name: 'Close dialog' })).toHaveFocus();
   });
 
   it('says in a notice that an add failed for a reason that is not the text, keeping the text', async () => {
@@ -853,7 +864,7 @@ describe('App', () => {
     it('and still when the page moves it after a press of the pointer', async () => {
       render(<App />);
       await aNotice();
-      await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      await userEvent.click(screen.getByRole('button', { name: /^All/ }));
       scrolled.mockClear();
       const field = screen.getByRole('textbox', { name: 'Links to download' });
 
@@ -1014,15 +1025,12 @@ describe('App', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
     const dialog = await screen.findByRole('dialog', { name: 'Settings' });
-    await userEvent.selectOptions(
-      await within(dialog).findByRole('combobox', { name: 'Theme' }),
-      'Space',
-    );
+    await choose(await within(dialog).findByRole('combobox', { name: 'Theme' }), 'Space');
 
     const notices = await within(dialog).findByRole('list', { name: 'Notices' });
     expect(notices).toHaveTextContent('Scia could not change the theme. Try again.');
 
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Close dialog' }));
     expect(dialog).not.toContainElement(screen.getByRole('list', { name: 'Notices' }));
   });
 
@@ -1604,7 +1612,7 @@ describe('App', () => {
     });
 
     await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
-    await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Theme' }), 'Space');
+    await choose(await screen.findByRole('combobox', { name: 'Theme' }), 'Space');
 
     await vi.waitFor(() => {
       expect(document.documentElement.dataset.theme).toBe('space');
@@ -1681,10 +1689,10 @@ describe('App', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
     const limit = await screen.findByRole('combobox', { name: 'Speed limit' });
-    await userEvent.selectOptions(limit, String(5 * MIB));
+    await choose(limit, '5.0\u00a0MB/s');
     expect(await screen.findByText(/limit\s5\.0\sMB\/s/)).toBeInTheDocument();
 
-    await userEvent.selectOptions(limit, 'none');
+    await choose(limit, 'No limit');
     await vi.waitFor(() => {
       expect(screen.queryByText(/limit\s/)).not.toBeInTheDocument();
     });
@@ -1716,14 +1724,8 @@ describe('App', () => {
         .mockResolvedValueOnce({ ...settings, theme: 'space', speedLimitBytesPerSecond: 5 * MIB });
       render(<App />);
       await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
-      await userEvent.selectOptions(
-        await screen.findByRole('combobox', { name: 'Theme' }),
-        'Space',
-      );
-      await userEvent.selectOptions(
-        screen.getByRole('combobox', { name: 'Speed limit' }),
-        String(5 * MIB),
-      );
+      await choose(await screen.findByRole('combobox', { name: 'Theme' }), 'Space');
+      await choose(screen.getByRole('combobox', { name: 'Speed limit' }), '5.0\u00a0MB/s');
       expect(await screen.findByText(/limit\s5\.0\sMB\/s/)).toBeInTheDocument();
 
       await act(async () => {
@@ -1754,7 +1756,7 @@ describe('App', () => {
       });
 
       await vi.waitFor(() => {
-        expect(screen.getByRole('combobox', { name: 'Theme' })).toHaveValue('brick');
+        expect(screen.getByRole('combobox', { name: 'Theme' })).toHaveTextContent('Brick');
       });
     });
 
@@ -1767,7 +1769,7 @@ describe('App', () => {
       const { rerender } = render(<App />);
       await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
       const theme = await screen.findByRole('combobox', { name: 'Theme' });
-      await userEvent.selectOptions(theme, 'Space');
+      await choose(theme, 'Space');
       await vi.waitFor(() => {
         expect(document.documentElement.dataset.theme).toBe('space');
       });
@@ -1777,7 +1779,7 @@ describe('App', () => {
         expect(api.settings).toHaveBeenCalledTimes(3);
       });
 
-      expect(theme).toHaveValue('space');
+      expect(theme).toHaveTextContent('Space');
     });
 
     it('shows in Settings, while it is open, what the page read when the engine came back', async () => {
@@ -1795,7 +1797,7 @@ describe('App', () => {
       comeBack(rerender);
 
       await vi.waitFor(() => {
-        expect(theme).toHaveValue('brick');
+        expect(theme).toHaveTextContent('Brick');
       });
     });
 
@@ -1859,9 +1861,9 @@ describe('App', () => {
       });
 
       await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
-      const group = await screen.findByRole('group', { name: 'Simultaneous downloads' });
-      await userEvent.click(within(group).getByRole('button', { name: 'Increase' }));
-      expect(await within(group).findByText('4')).toBeInTheDocument();
+      const field = await screen.findByRole('textbox', { name: 'Simultaneous downloads' });
+      await userEvent.type(field, '{ArrowUp}');
+      expect(field).toHaveValue('4');
 
       expect(themeChanged).toHaveBeenCalledOnce();
     });
@@ -1907,7 +1909,7 @@ describe('App', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
       await userEvent.click(
         within(await screen.findByRole('dialog', { name: 'Settings' })).getByRole('button', {
-          name: 'Close',
+          name: 'Close dialog',
         }),
       );
       await vi.waitFor(() => {
@@ -2368,7 +2370,7 @@ describe('App', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
       await userEvent.click(
         within(await screen.findByRole('dialog', { name: 'Settings' })).getByRole('button', {
-          name: 'Close',
+          name: 'Close dialog',
         }),
       );
       const button = await vi.waitFor(() => toggle() ?? Promise.reject(new Error('no button')));
@@ -2379,7 +2381,7 @@ describe('App', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
       await userEvent.click(
         within(await screen.findByRole('dialog', { name: 'Settings' })).getByRole('button', {
-          name: 'Close',
+          name: 'Close dialog',
         }),
       );
       await vi.waitFor(() => {
@@ -2392,7 +2394,7 @@ describe('App', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
       await userEvent.click(
         within(await screen.findByRole('dialog', { name: 'Settings' })).getByRole('button', {
-          name: 'Close',
+          name: 'Close dialog',
         }),
       );
       await vi.waitFor(() => {
@@ -2439,7 +2441,7 @@ describe('App', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
       await userEvent.click(
         within(await screen.findByRole('dialog', { name: 'Settings' })).getByRole('button', {
-          name: 'Close',
+          name: 'Close dialog',
         }),
       );
 
@@ -2465,7 +2467,7 @@ describe('App', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
       await userEvent.click(
         within(await screen.findByRole('dialog', { name: 'Settings' })).getByRole('button', {
-          name: 'Close',
+          name: 'Close dialog',
         }),
       );
       // Asked by Settings as it opened, and by the page once it closed.
@@ -3897,7 +3899,6 @@ describe('a search and a kind over the list (#489)', () => {
       .map((row) => row.dataset.row)
       .filter((key) => key !== undefined);
   const searchbox = () => screen.getByRole('searchbox', { name: 'Search downloads' });
-  const kindMenu = () => screen.getByRole('combobox', { name: 'Kind' });
   const tab = (name: RegExp) => screen.getByRole('button', { name });
   async function search(text: string) {
     await userEvent.click(screen.getByRole('button', { name: 'Search downloads' }));
@@ -3934,14 +3935,14 @@ describe('a search and a kind over the list (#489)', () => {
     render(<App />);
     expect(tab(/^All/)).toHaveTextContent('All3');
 
-    await userEvent.selectOptions(kindMenu(), 'Audio');
-    expect(kindMenu()).toHaveValue('audio');
+    await chooseKind('Audio');
+    expect(kindMenu()).toHaveAccessibleName('Kind: Audio');
     expect(keysOf()).toEqual(['download:s1']);
     expect(tab(/^All/)).toHaveTextContent('All1');
     expect(tab(/^Completed/)).toHaveTextContent('Completed1');
     expect(tab(/^In progress/)).toHaveTextContent('In progress0');
 
-    await userEvent.selectOptions(kindMenu(), 'All kinds');
+    await chooseKind('All kinds');
     await search('re');
     expect(tab(/^All/)).toHaveTextContent('All1');
     expect(keysOf()).toEqual(['download:r1']);
@@ -4071,7 +4072,7 @@ describe('a search and a kind over the list (#489)', () => {
     const line = tab(/^All/).closest('.filters-line');
     expect(line).not.toHaveAttribute('data-kind');
 
-    await userEvent.selectOptions(kindMenu(), 'Audio');
+    await chooseKind('Audio');
     expect(line).toHaveAttribute('data-kind', 'audio');
     await search('song');
 
@@ -4087,6 +4088,24 @@ describe('a search and a kind over the list (#489)', () => {
     await userEvent.click(screen.getByRole('textbox', { name: 'Links to download' }));
 
     expect(screen.queryByRole('searchbox')).toBeNull();
+  });
+
+  it('keeps the empty search open while the menu of kinds beside it is open (#556)', async () => {
+    render(<App />);
+    await userEvent.click(screen.getByRole('button', { name: 'Search downloads' }));
+
+    await userEvent.click(kindMenu());
+    await userEvent.keyboard('{ArrowDown}');
+    expect(screen.getByRole('menuitemradio', { name: 'All kinds' })).toHaveFocus();
+    expect(screen.getByRole('searchbox', { hidden: true })).toBeInTheDocument();
+  });
+
+  it('leaves Ctrl+F alone while the menu of kinds is open (#556)', async () => {
+    render(<App />);
+    await userEvent.click(kindMenu());
+    await userEvent.keyboard('{ArrowDown}{Control>}f{/Control}');
+    expect(screen.getByRole('menu')).toBeVisible();
+    expect(screen.queryByRole('searchbox', { hidden: true })).toBeNull();
   });
 
   it('folds the empty search when a row pressed takes the filter in focus off the page (#545)', async () => {
@@ -4117,9 +4136,9 @@ describe('a search and a kind over the list (#489)', () => {
       render(<App />);
       scrolledTo(500);
 
-      await userEvent.selectOptions(kindMenu(), 'Video');
+      await chooseKind('Video');
       expect(area().scrollTop, 'A kind').toBe(0);
-      await userEvent.selectOptions(kindMenu(), 'All kinds');
+      await chooseKind('All kinds');
       expect(area().scrollTop, 'Every kind').toBe(500);
 
       await userEvent.click(tab(/^Completed/));
@@ -4168,7 +4187,7 @@ describe('a search and a kind over the list (#489)', () => {
       .mockRejectedValueOnce(new ApiError(400, ApiErrorCode.InvalidRequest, 'not links'))
       .mockResolvedValue([]);
     render(<App />);
-    await userEvent.selectOptions(kindMenu(), 'Audio');
+    await chooseKind('Audio');
     await search('song');
     const field = screen.getByRole('textbox', { name: 'Links to download' });
 
@@ -4178,13 +4197,13 @@ describe('a search and a kind over the list (#489)', () => {
       expect(add).toHaveBeenCalledOnce();
     });
     expect(searchbox()).toHaveValue('song');
-    expect(kindMenu()).toHaveValue('audio');
+    expect(kindMenu()).toHaveAccessibleName('Kind: Audio');
 
     await userEvent.click(screen.getByRole('button', { name: /^Download/ }));
     await vi.waitFor(() => {
       expect(screen.queryByRole('searchbox')).toBeNull();
     });
-    expect(kindMenu()).toHaveValue('all');
+    expect(kindMenu()).toHaveAccessibleName('Kind: All kinds');
   });
 
   it('empties the search at the empty list’s "Clear search", the focus in the field', async () => {

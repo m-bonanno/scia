@@ -1,38 +1,37 @@
 import { type Settings, SETTINGS_LIMITS, type SettingsPatch } from '@scia/contracts';
 import { FolderChange, isFolderChange, SELF_UPDATING_PLATFORMS } from '@scia/contracts/bridge';
-import { Minus, Plus, X } from 'lucide-react';
+import { Button, Dialog, Stack, Text } from '@viraui/react';
 import {
   type CSSProperties,
   type ReactNode,
   type Ref,
+  type RefObject,
   useEffect,
   useId,
   useImperativeHandle,
-  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
-import { TEXT_BUTTON } from '@/components/button-styles.ts';
-import { IconButton } from '@/components/icon-button.tsx';
+import { swallowHeldEnter } from '@/components/held-enter.ts';
+import { ScrollRoom } from '@/components/scroll-room.tsx';
 import { api } from '@/lib/api.ts';
 import { bridge } from '@/lib/bridge.ts';
-import { cn } from '@/lib/cn.ts';
 import { FOLDER_NOT_CHANGED, FOLDER_REFUSED, settingNotChangedMessage } from '@/lib/messages.ts';
-import { SettingSwitch } from './setting-switch.tsx';
 import { IntegrationsSection } from './integrations.tsx';
+import { SettingNumber } from './setting-number.tsx';
+import { SettingRow } from './setting-row.tsx';
+import { SettingSwitch } from './setting-switch.tsx';
 import { SpeedLimit } from './speed-limit.tsx';
 import { SupportScia } from './support-scia.tsx';
-import { roomOverDialog } from './room-over-dialog.ts';
 import { ThemeChoice } from './theme-choice.tsx';
+import { type KeptServices, useKeptServices } from './use-kept-services.ts';
 
-// What the window keeps above and below the dialog at its tallest — Chromium's own gap, 2em and
-// 6 px, made the page's: the room under the notices is measured from it, and a computed
-// `max-height` is no number (`calc(100% - 38px)`, read in Chromium in round 2 of #244).
-const DIALOG_GAP_PX = 38;
+// The title bar's 40 px stay the window's, whose own buttons are there on Windows: the sheet ends
+// 8 px above the window's bottom, and at its tallest 8 px below the bar.
+const TALLEST = 'calc(100dvh - 3.5rem)';
+const WIDTH = '30rem';
 
-interface SettingsDialogProps {
-  readonly open: boolean;
-  readonly onClose: () => void;
+interface SettingsContentProps {
   readonly onError: (error: unknown) => void;
   // Told a sentence the dialog wrote itself: a change the engine did not keep.
   readonly tell: (sentence: string) => void;
@@ -45,30 +44,78 @@ interface SettingsDialogProps {
   readonly ref?: Ref<SettingsLayer | null>;
 }
 
-// What the page draws over Settings while it is open — its notices — needs the dialog, and the
-// top of it for a focus left on nothing there.
+interface SettingsDialogProps extends SettingsContentProps {
+  readonly open: boolean;
+  readonly onClose: () => void;
+}
+
+// What the page draws over Settings while it is open — its notices — needs the sheet, and the top
+// of it for a focus left on nothing there.
 export interface SettingsLayer {
-  readonly element: HTMLDialogElement;
+  readonly element: HTMLElement;
   readonly top: () => HTMLElement | null;
 }
 
-export function SettingsDialog({
-  open,
-  onClose,
+export function SettingsDialog({ open, onClose, ...content }: SettingsDialogProps): ReactNode {
+  const services = useKeptServices();
+  const body = useRef<HTMLDivElement>(null);
+  return (
+    <Dialog
+      open={open}
+      // It closes by Escape or its button alone: a stray press would lose a key half typed. A drag
+      // is left alone in the whole page (index.html).
+      disablePointerDismissal
+      onOpenChange={(opens, details) => {
+        if (opens) return;
+        // Held on the sheet's own button, it would press the one that opened it, and open it again.
+        if (details.reason === 'close-press') swallowHeldEnter({ key: 'Enter' });
+        // A number still being typed is kept as its field is left, which Escape does not do.
+        body.current?.focus({ preventScroll: true });
+        onClose();
+      }}
+      // ViraUI leaves the focus on the sheet, outside what scrolls, where Page Down does nothing. Not
+      // before it is open: the way back to the button that opened it would be lost.
+      onOpenChangeComplete={(opened) => {
+        if (opened && document.activeElement === sheetOf(body.current)) body.current?.focus();
+      }}
+    >
+      <Dialog.Sheet
+        title="Settings"
+        showCloseButton
+        showHandle={false}
+        fitContent
+        maxContentWidth={WIDTH}
+        maxHeight={TALLEST}
+      >
+        <SettingsContent {...content} body={body} services={services} />
+      </Dialog.Sheet>
+    </Dialog>
+  );
+}
+
+function sheetOf(inside: HTMLElement | null): HTMLElement | null {
+  return inside?.closest<HTMLElement>('[role="dialog"]') ?? null;
+}
+
+// Mounted at each opening: what was said of a folder, or typed, belongs to the visit.
+function SettingsContent({
   onError,
   tell,
   settings,
   learn,
   noticesHeight = 0,
   ref,
-}: SettingsDialogProps): ReactNode {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const close = useRef<HTMLButtonElement>(null);
-  useImperativeHandle<SettingsLayer | null, SettingsLayer | null>(
-    ref,
-    () => (dialog.current === null ? null : { element: dialog.current, top: () => close.current }),
-    [],
-  );
+  body,
+  services,
+}: SettingsContentProps & {
+  readonly body: RefObject<HTMLDivElement | null>;
+  readonly services: KeptServices;
+}): ReactNode {
+  useImperativeHandle<SettingsLayer | null, SettingsLayer | null>(ref, () => {
+    const element = sheetOf(body.current);
+    // The first button of the sheet is the one that closes it.
+    return element === null ? null : { element, top: () => element.querySelector('button') };
+  }, [body]);
   const [folderRefused, setFolderRefused] = useState(false);
   const folderLabelId = useId();
   const folderPathId = useId();
@@ -79,17 +126,8 @@ export function SettingsDialog({
     shell !== undefined && (SELF_UPDATING_PLATFORMS as readonly string[]).includes(shell.platform);
 
   useEffect(() => {
-    const element = dialog.current;
-    if (element === null) return;
-    if (open && !element.open) element.showModal();
-    if (!open && element.open) element.close();
-    // What was said of a folder belongs to the visit in which it was chosen.
-    setFolderRefused(false);
-  }, [open]);
-
-  useEffect(() => {
-    if (open) learn(api.settings()).catch(onError);
-  }, [open, onError, learn]);
+    learn(api.settings()).catch(onError);
+  }, [onError, learn]);
 
   // The page names no folder: main shows the system's dialog and tells the engine, and the
   // page reads back what the engine kept.
@@ -121,229 +159,151 @@ export function SettingsDialog({
       .catch(onError);
   };
 
-  // The room it keeps under its end, only where the notices would lie over what it shows: a
-  // dialog they do not reach does not move. Read again as they, it or the window change size.
-  const shown = useRef<HTMLDivElement>(null);
-  const [room, setRoom] = useState(0);
-  useLayoutEffect(() => {
-    const element = dialog.current;
-    const content = shown.current;
-    if (!open || element === null || content === null) {
-      setRoom(0);
-      return undefined;
-    }
-    const measure = () => {
-      setRoom(
-        roomOverDialog({
-          stack: noticesHeight,
-          content: content.offsetHeight,
-          window: window.innerHeight,
-          tallest: window.innerHeight - DIALOG_GAP_PX,
-        }),
-      );
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(content);
-    window.addEventListener('resize', measure);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener('resize', measure);
-    };
-  }, [open, noticesHeight]);
-
   // One setting at a time, named by the key it changes, so that the name and the change cannot
   // part: a change the engine did not keep is told by that name (#142). A change whose answer was
   // lost may have landed all the same: the settings are read again, and the change is told lost
   // unless the value read is the one asked for (#59, #321).
-  const change = <K extends keyof SettingsPatch>(setting: K, value: SettingsPatch[K]) => {
+  const change = async <K extends keyof SettingsPatch>(setting: K, value: SettingsPatch[K]) => {
     const patch: SettingsPatch = { [setting]: value };
-    learn(api.updateSettings(patch)).catch((error: unknown) => {
-      const said = settingNotChangedMessage(setting, error);
-      learn(api.settings()).then(
-        (read) => {
-          if (read[setting] !== value) tell(said);
-        },
-        () => {
-          tell(said);
-        },
-      );
-    });
+    try {
+      await learn(api.updateSettings(patch));
+    } catch (error) {
+      const read = await learn(api.settings()).catch(() => null);
+      if (read?.[setting] !== value) tell(settingNotChangedMessage(setting, error));
+    }
   };
 
-  // No `p-0`: Tailwind writes it after `room-under-notices`, and it would take the room away.
   return (
-    <dialog
-      ref={dialog}
-      onClose={onClose}
-      aria-labelledby="settings-title"
+    <ScrollRoom
+      className="room-under-notices"
       style={
         {
-          '--notices-height': `${String(room)}px`,
-          maxHeight: `calc(100vh - ${String(DIALOG_GAP_PX)}px)`,
+          minInlineSize: `min(${WIDTH}, 100vw - 2rem)`,
+          '--notices-height': `${String(noticesHeight)}px`,
         } as CSSProperties
       }
-      className="room-under-notices m-auto w-[30rem] max-w-[calc(100vw-2rem)] rounded-2xl bg-surface px-0 pt-0 text-foreground backdrop:bg-overlay"
     >
-      <div ref={shown}>
-        <div className="flex items-center justify-between py-3 pr-3 pl-6">
-          <h2 id="settings-title" className="text-base font-semibold">
-            Settings
-          </h2>
-          <IconButton ref={close} label="Close" onClick={onClose}>
-            <X aria-hidden="true" />
-          </IconButton>
-        </div>
-        <div className="flex flex-col gap-6 px-6 pb-6">
-          {settings !== null && (
-            <section className="flex flex-col gap-4">
-              <Stepper
-                label="Simultaneous downloads"
-                hint="The others wait in the queue for their turn."
-                value={settings.maxConcurrentDownloads}
-                {...SETTINGS_LIMITS.maxConcurrentDownloads}
-                onChange={(maxConcurrentDownloads) => {
-                  change('maxConcurrentDownloads', maxConcurrentDownloads);
-                }}
-              />
-              <Stepper
-                label="Connections per download"
-                hint="More connections, more speed, as far as the server allows."
-                value={settings.connectionsPerDownload}
-                {...SETTINGS_LIMITS.connectionsPerDownload}
-                onChange={(connectionsPerDownload) => {
-                  change('connectionsPerDownload', connectionsPerDownload);
-                }}
-              />
-              <SpeedLimit
-                value={settings.speedLimitBytesPerSecond}
-                onChange={(speedLimitBytesPerSecond) => {
-                  change('speedLimitBytesPerSecond', speedLimitBytesPerSecond);
-                }}
-              />
-              <div className="flex items-start justify-between gap-4">
-                <div className="min-w-0">
-                  <p id={folderLabelId} className="text-sm font-medium">
-                    Download folder
-                  </p>
-                  {/* Written right to left, the box cuts a long path at its start, so that the
-                      name just chosen shows (#40); the path inside keeps its own order, and so
-                      does its tooltip, which takes the direction of what carries the title. */}
-                  <output
-                    id={folderPathId}
-                    dir="rtl"
-                    className="block truncate text-left text-sm text-muted-foreground"
-                  >
-                    <bdi dir="ltr" title={settings.downloadDirectory}>
-                      {settings.downloadDirectory}
-                    </bdi>
-                  </output>
-                  {folderRefused && (
-                    <p id={folderRefusalId} role="alert" className="text-sm text-destructive">
-                      {FOLDER_REFUSED}
-                    </p>
-                  )}
-                </div>
-                {/* Its one word is told what it changes by the setting beside it, and by the
-                    refusal while there is one. The margin sets it in the middle of the label and
-                    the path, where the refusal does not move it. */}
-                {shell !== undefined && (
-                  <button
-                    type="button"
-                    aria-describedby={
-                      folderRefused
-                        ? `${folderLabelId} ${folderPathId} ${folderRefusalId}`
-                        : `${folderLabelId} ${folderPathId}`
-                    }
-                    className={cn(TEXT_BUTTON, 'mt-1')}
-                    onClick={changeFolder}
-                  >
-                    Change…
-                  </button>
-                )}
-              </div>
-              <ThemeChoice
-                value={settings.theme}
-                onChange={(theme) => {
-                  change('theme', theme);
-                }}
-              />
-              {/* Main reads the clipboard: a browser tab has no main to do it. */}
-              {shell !== undefined && (
-                <SettingSwitch
-                  label="Take links from the clipboard"
-                  hint="Links to files and videos you copy appear in the list, ready to start."
-                  value={settings.watchClipboard}
-                  onChange={(watchClipboard) => {
-                    change('watchClipboard', watchClipboard);
-                  }}
-                />
-              )}
-            </section>
-          )}
-          <IntegrationsSection open={open} onError={onError} />
-          {settings !== null && updatesItself && (
-            <SettingSwitch
-              label="Beta versions"
-              hint="Also update to versions still being tried. Scia updates itself when you quit it."
-              value={settings.betaUpdates}
-              onChange={(betaUpdates) => {
-                change('betaUpdates', betaUpdates);
+      <Stack
+        ref={body}
+        tabIndex={-1}
+        rowGap="l"
+        hPadding="m"
+        vPadding="s"
+        style={{ outline: 'none' }}
+      >
+        {settings !== null && (
+          <Stack rowGap="l" render={<section />}>
+            <SettingNumber
+              label="Simultaneous downloads"
+              hint="The others wait in the queue for their turn."
+              value={settings.maxConcurrentDownloads}
+              {...SETTINGS_LIMITS.maxConcurrentDownloads}
+              onChange={(maxConcurrentDownloads) =>
+                change('maxConcurrentDownloads', maxConcurrentDownloads)
+              }
+            />
+            <SettingNumber
+              label="Connections per download"
+              hint="More connections, more speed, as far as the server allows."
+              value={settings.connectionsPerDownload}
+              {...SETTINGS_LIMITS.connectionsPerDownload}
+              onChange={(connectionsPerDownload) =>
+                change('connectionsPerDownload', connectionsPerDownload)
+              }
+            />
+            <SpeedLimit
+              value={settings.speedLimitBytesPerSecond}
+              onChange={(speedLimitBytesPerSecond) => {
+                void change('speedLimitBytesPerSecond', speedLimitBytesPerSecond);
               }}
             />
-          )}
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-            <p className="text-sm text-muted-foreground">Scia {shell?.version ?? 'development'}</p>
-            <SupportScia open={open} />
-          </div>
-        </div>
-      </div>
-    </dialog>
-  );
-}
-
-interface StepperProps {
-  readonly label: string;
-  readonly hint: string;
-  readonly value: number;
-  readonly min: number;
-  readonly max: number;
-  readonly onChange: (value: number) => void;
-}
-
-function Stepper({ label, hint, value, min, max, onChange }: StepperProps): ReactNode {
-  const labelId = useId();
-  return (
-    <div className="flex items-center justify-between gap-4">
-      <div className="min-w-0">
-        <p id={labelId} className="text-sm font-medium">
-          {label}
-        </p>
-        <p className="text-sm text-muted-foreground">{hint}</p>
-      </div>
-      <div className="flex shrink-0 items-center gap-1" role="group" aria-labelledby={labelId}>
-        <IconButton
-          label="Decrease"
-          disabled={value <= min}
-          onClick={() => {
-            onChange(value - 1);
-          }}
+            <SettingRow
+              label={<span id={folderLabelId}>Download folder</span>}
+              below={
+                <>
+                  {/* Written right to left, the box cuts a long path at its start, so that the
+                      name just chosen shows (#40); the path inside keeps its own order. */}
+                  <Text
+                    render={<output id={folderPathId} />}
+                    dir="rtl"
+                    className="cut-path"
+                    data-tip=""
+                    size="s"
+                    tone="muted"
+                    whiteSpace="nowrap"
+                    trim={false}
+                  >
+                    <bdi dir="ltr">{settings.downloadDirectory}</bdi>
+                  </Text>
+                  {folderRefused && (
+                    <Text render={<p id={folderRefusalId} role="alert" />} size="s" tone="danger">
+                      {FOLDER_REFUSED}
+                    </Text>
+                  )}
+                </>
+              }
+            >
+              {/* Its one word is told what it changes by the setting beside it, and by the refusal
+                  while there is one. */}
+              {shell !== undefined && (
+                <Button
+                  size="s"
+                  variant="secondary"
+                  aria-describedby={
+                    folderRefused
+                      ? `${folderLabelId} ${folderPathId} ${folderRefusalId}`
+                      : `${folderLabelId} ${folderPathId}`
+                  }
+                  onClick={changeFolder}
+                >
+                  Change…
+                </Button>
+              )}
+            </SettingRow>
+            <ThemeChoice
+              value={settings.theme}
+              onChange={(theme) => {
+                void change('theme', theme);
+              }}
+            />
+            {/* Main reads the clipboard: a browser tab has no main to do it. */}
+            {shell !== undefined && (
+              <SettingSwitch
+                label="Take links from the clipboard"
+                hint="Links to files and videos you copy appear in the list, ready to start."
+                value={settings.watchClipboard}
+                onChange={(watchClipboard) => {
+                  void change('watchClipboard', watchClipboard);
+                }}
+              />
+            )}
+          </Stack>
+        )}
+        <IntegrationsSection services={services} onError={onError} />
+        {settings !== null && updatesItself && (
+          <SettingSwitch
+            label="Beta versions"
+            hint="Also update to versions still being tried. Scia updates itself when you quit it."
+            value={settings.betaUpdates}
+            onChange={(betaUpdates) => {
+              void change('betaUpdates', betaUpdates);
+            }}
+          />
+        )}
+        <Stack
+          direction="row"
+          wrap
+          hAlign="space-between"
+          vAlign="center"
+          columnGap="m"
+          rowGap="xs"
         >
-          <Minus aria-hidden="true" />
-        </IconButton>
-        <output className="w-7 text-center text-[0.9375rem] font-medium tabular-nums">
-          {value}
-        </output>
-        <IconButton
-          label="Increase"
-          disabled={value >= max}
-          onClick={() => {
-            onChange(value + 1);
-          }}
-        >
-          <Plus aria-hidden="true" />
-        </IconButton>
-      </div>
-    </div>
+          <Text size="s" tone="muted">
+            Scia {shell?.version ?? 'development'}
+          </Text>
+          <SupportScia />
+        </Stack>
+      </Stack>
+    </ScrollRoom>
   );
 }

@@ -1,9 +1,10 @@
-import { type Settings, settingsPatchSchema } from '@scia/contracts';
+import { type Settings, SETTINGS_LIMITS, settingsPatchSchema } from '@scia/contracts';
 import type { ComponentProps } from 'react';
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '@/lib/api.ts';
+import { choose } from '@/test/choose.ts';
 import { SettingsDialog } from './settings-dialog.tsx';
 import { useLearnedSettings } from './use-learned-settings.ts';
 
@@ -32,16 +33,6 @@ function Dialog({
 }
 
 describe('SettingsDialog', () => {
-  beforeAll(() => {
-    // jsdom does not open dialogs: enough of them for what is inside to be reachable.
-    HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
-      this.setAttribute('open', '');
-    };
-    HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
-      this.removeAttribute('open');
-    };
-  });
-
   beforeEach(() => {
     vi.spyOn(api, 'settings').mockResolvedValue(settings);
     vi.spyOn(api, 'integrations').mockResolvedValue([
@@ -73,99 +64,42 @@ describe('SettingsDialog', () => {
     };
   }
 
-  // The room it keeps under its end, only where the notices would lie over it (#143). jsdom lays
-  // nothing out: what the dialog shows is as tall as the spec says, and so is the window.
-  describe('the room under the notices', () => {
-    let shown = 900;
-    let measureAgain: () => void = ignore;
-    class Watching implements ResizeObserver {
-      readonly #told: ResizeObserverCallback;
-      constructor(told: ResizeObserverCallback) {
-        this.#told = told;
-      }
-      observe() {
-        measureAgain = () => {
-          this.#told([], this);
-        };
-      }
-      unobserve() {
-        measureAgain = ignore;
-      }
-      disconnect() {
-        measureAgain = ignore;
-      }
-    }
-    beforeEach(() => {
-      shown = 900;
-      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(() => shown);
-      vi.stubGlobal('innerHeight', 720);
-      vi.stubGlobal('ResizeObserver', Watching);
+  // jsdom lays nothing out: that the last setting scrolls clear of the notices is read in the built
+  // app (`apps/desktop/e2e/notices.e2e.test.ts`).
+  it('keeps room under its end as tall as the notices, which lie over it', async () => {
+    render(<Dialog open onClose={ignore} onError={ignore} tell={ignore} noticesHeight={80} />);
+
+    const sheet = await screen.findByRole('dialog', { name: 'Settings' });
+
+    const scrolls = sheet.querySelector<HTMLElement>('.room-under-notices');
+    expect(scrolls?.style.getPropertyValue('--notices-height')).toBe('80px');
+  });
+
+  it('asks to be closed at Escape, and at its button', async () => {
+    const onClose = vi.fn();
+    render(<Dialog open onClose={onClose} onError={ignore} tell={ignore} />);
+    await screen.findByText('Simultaneous downloads');
+
+    await userEvent.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it('closes a menu alone at Escape, and stays open', async () => {
+    const onClose = vi.fn();
+    render(<Dialog open onClose={onClose} onError={ignore} tell={ignore} />);
+    const theme = await screen.findByRole('combobox', { name: 'Theme' });
+    await userEvent.click(theme);
+    await screen.findByRole('listbox');
+
+    await userEvent.keyboard('{Escape}');
+
+    await vi.waitFor(() => {
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
     });
-    afterEach(() => {
-      vi.unstubAllGlobals();
-    });
-    const room = () => screen.getByRole('dialog').style.getPropertyValue('--notices-height');
-
-    it('is what the notices cover of a dialog at its tallest, 38 px short of the window', () => {
-      render(
-        <Dialog
-          open
-          onClose={ignore}
-          onError={ignore}
-          onSettings={ignore}
-          tell={ignore}
-          noticesHeight={80}
-        />,
-      );
-
-      // It ends 19 px above the window's bottom, at 701; the notices begin at 640.
-      expect(room()).toBe('61px');
-    });
-
-    it('is measured again when what it shows grows', () => {
-      shown = 300;
-      render(
-        <Dialog
-          open
-          onClose={ignore}
-          onError={ignore}
-          onSettings={ignore}
-          tell={ignore}
-          noticesHeight={80}
-        />,
-      );
-      expect(room()).toBe('0px');
-
-      shown = 900;
-      act(() => {
-        measureAgain();
-      });
-
-      expect(room()).toBe('61px');
-    });
-
-    it('is measured again when the window changes size', () => {
-      vi.stubGlobal('innerHeight', 1000);
-      shown = 640;
-      render(
-        <Dialog
-          open
-          onClose={ignore}
-          onError={ignore}
-          onSettings={ignore}
-          tell={ignore}
-          noticesHeight={80}
-        />,
-      );
-      expect(room()).toBe('0px');
-
-      vi.stubGlobal('innerHeight', 720);
-      act(() => {
-        window.dispatchEvent(new Event('resize'));
-      });
-
-      expect(room()).toBe('61px');
-    });
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('shows the limits and the folder', async () => {
@@ -378,10 +312,8 @@ describe('SettingsDialog', () => {
 
     expect(path).toHaveAttribute('dir', 'ltr');
     expect(path.closest('output')).toHaveAttribute('dir', 'rtl');
-    // The tooltip takes the direction of what carries the title: the path's own, left to right,
-    // or its neutral ends — `D:\`, a leading `/` — would move to the other end (round 1 of #278).
-    expect(path).toHaveAttribute('title', '/home/me/Downloads');
-    expect(path.closest('output')).not.toHaveAttribute('title');
+    // Its tooltip says the whole of it.
+    expect(path.closest('output')).toHaveAttribute('data-tip', '');
   });
 
   // The folder read again is the one before, as after a failure of main: the refusal is the
@@ -569,11 +501,8 @@ describe('SettingsDialog', () => {
     render(<Dialog open onClose={ignore} onError={ignore} onSettings={onSettings} tell={ignore} />);
     const theme = await screen.findByRole('combobox', { name: 'Theme' });
 
-    expect(
-      within(theme)
-        .getAllByRole('option')
-        .map((option) => option.textContent),
-    ).toEqual([
+    await userEvent.click(theme);
+    expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual([
       'Corallo',
       'Black Tie',
       'Brick',
@@ -585,19 +514,19 @@ describe('SettingsDialog', () => {
       'Ice',
       'Space',
     ]);
-    expect(theme).toHaveValue('black-tie');
+    expect(theme).toHaveTextContent('Black Tie');
     // Who chooses the variant is said nowhere else: the menu carries it as its description.
     expect(theme).toHaveAccessibleDescription('Light or dark, as your system is.');
     expect(screen.getByRole('combobox', { name: 'Speed limit' })).toHaveAccessibleDescription(
       'For all downloads together.',
     );
 
-    await userEvent.selectOptions(theme, 'Ice');
+    await choose(theme, 'Ice');
 
     expect(update).toHaveBeenCalledExactlyOnceWith({ theme: 'ice' });
     expect(settingsPatchSchema.safeParse(update.mock.calls[0]![0]).success).toBe(true);
     await vi.waitFor(() => {
-      expect(theme).toHaveValue('ice');
+      expect(theme).toHaveTextContent('Ice');
     });
     expect(onSettings).toHaveBeenLastCalledWith({ ...settings, theme: 'ice' });
   });
@@ -616,8 +545,8 @@ describe('SettingsDialog', () => {
     const { rerender } = render(
       <Dialog open onClose={ignore} onError={ignore} onSettings={onSettings} tell={ignore} />,
     );
-    const theme = await screen.findByRole('combobox', { name: 'Theme' });
-    // Settings stays mounted: opened again, it shows what it knew while it reads anew.
+    await screen.findByRole('combobox', { name: 'Theme' });
+    // What the page knows stays: opened again, Settings shows it while it reads anew.
     rerender(
       <Dialog
         open={false}
@@ -631,15 +560,16 @@ describe('SettingsDialog', () => {
       <Dialog open onClose={ignore} onError={ignore} onSettings={onSettings} tell={ignore} />,
     );
 
-    await userEvent.selectOptions(theme, 'Ice');
+    const theme = screen.getByRole('combobox', { name: 'Theme' });
+    await choose(theme, 'Ice');
     await vi.waitFor(() => {
-      expect(theme).toHaveValue('ice');
+      expect(theme).toHaveTextContent('Ice');
     });
     answerLate(settings);
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(theme).toHaveValue('ice');
+    expect(theme).toHaveTextContent('Ice');
     expect(onSettings).toHaveBeenLastCalledWith({ ...settings, theme: 'ice' });
   });
 
@@ -663,15 +593,15 @@ describe('SettingsDialog', () => {
     await vi.waitFor(() => {
       expect(read).toHaveBeenCalledTimes(2);
     });
-    await userEvent.selectOptions(theme, 'Ice');
+    await choose(theme, 'Ice');
     await vi.waitFor(() => {
-      expect(theme).toHaveValue('ice');
+      expect(theme).toHaveTextContent('Ice');
     });
     answerLate(settings);
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(theme).toHaveValue('ice');
+    expect(theme).toHaveTextContent('Ice');
     expect(onSettings).toHaveBeenLastCalledWith({ ...settings, theme: 'ice' });
   });
 
@@ -683,11 +613,8 @@ describe('SettingsDialog', () => {
     render(<Dialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />);
     const limit = await screen.findByRole('combobox', { name: 'Speed limit' });
 
-    expect(
-      within(limit)
-        .getAllByRole('option')
-        .map((option) => option.textContent),
-    ).toEqual([
+    await userEvent.click(limit);
+    expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual([
       'No limit',
       '256\u00a0KB/s',
       '512\u00a0KB/s',
@@ -698,15 +625,15 @@ describe('SettingsDialog', () => {
       '25.0\u00a0MB/s',
       '50.0\u00a0MB/s',
     ]);
-    expect(limit).toHaveValue('none');
+    expect(limit).toHaveTextContent('No limit');
 
-    await userEvent.selectOptions(limit, String(5 * MIB));
+    await choose(limit, '5.0\u00a0MB/s');
     expect(update).toHaveBeenLastCalledWith({ speedLimitBytesPerSecond: 5 * MIB });
     await vi.waitFor(() => {
-      expect(limit).toHaveValue(String(5 * MIB));
+      expect(limit).toHaveTextContent(/^5\.0\sMB\/s$/);
     });
 
-    await userEvent.selectOptions(limit, 'none');
+    await choose(limit, 'No limit');
     expect(update).toHaveBeenLastCalledWith({ speedLimitBytesPerSecond: null });
   });
 
@@ -717,7 +644,7 @@ describe('SettingsDialog', () => {
     render(<Dialog open onClose={ignore} onError={onError} onSettings={ignore} tell={tell} />);
     const limit = await screen.findByRole('combobox', { name: 'Speed limit' });
 
-    await userEvent.selectOptions(limit, String(5 * MIB));
+    await choose(limit, '5.0\u00a0MB/s');
 
     await vi.waitFor(() => {
       expect(tell).toHaveBeenCalledExactlyOnceWith(
@@ -725,40 +652,40 @@ describe('SettingsDialog', () => {
       );
     });
     expect(onError).not.toHaveBeenCalled();
-    expect(limit).toHaveValue('none');
+    expect(limit).toHaveTextContent('No limit');
   });
 
-  // Each stepper changes its own setting, and a change lost is told by that setting's name (#142).
+  // Each number changes its own setting, and a change lost is told by that setting's name (#142).
   it.each([
     {
-      stepper: 'Simultaneous downloads',
+      number: 'Simultaneous downloads',
       patch: { maxConcurrentDownloads: 4 },
       kept: '3',
       told: 'Scia could not change the number of simultaneous downloads. Try again.',
     },
     {
-      stepper: 'Connections per download',
+      number: 'Connections per download',
       patch: { connectionsPerDownload: 9 },
       kept: '8',
       told: 'Scia could not change the number of connections per download. Try again.',
     },
   ])(
-    'keeps showing what the engine has when a change of $stepper fails, and names it',
-    async ({ stepper, patch, kept, told }) => {
+    'keeps showing what the engine has when a change of $number fails, and names it',
+    async ({ number, patch, kept, told }) => {
       const update = vi.spyOn(api, 'updateSettings').mockRejectedValue(new Error('refused'));
       const onError = vi.fn();
       const tell = vi.fn();
       render(<Dialog open onClose={ignore} onError={onError} onSettings={ignore} tell={tell} />);
-      const group = await screen.findByRole('group', { name: stepper });
+      const field = await screen.findByRole('textbox', { name: number });
 
-      await userEvent.click(within(group).getByRole('button', { name: 'Increase' }));
+      await userEvent.type(field, '{ArrowUp}');
 
       await vi.waitFor(() => {
         expect(tell).toHaveBeenCalledExactlyOnceWith(told);
       });
       expect(update).toHaveBeenCalledExactlyOnceWith(patch);
       expect(onError).not.toHaveBeenCalled();
-      expect(within(group).getByText(kept)).toBeInTheDocument();
+      expect(field).toHaveValue(kept);
     },
   );
 
@@ -778,7 +705,7 @@ describe('SettingsDialog', () => {
       render(<Dialog open onClose={ignore} onError={ignore} tell={tell} />);
       const limit = await screen.findByRole('combobox', { name: 'Speed limit' });
 
-      await userEvent.selectOptions(limit, String(5 * MIB));
+      await choose(limit, '5.0\u00a0MB/s');
 
       await vi.waitFor(() => {
         expect(tell).toHaveBeenCalledExactlyOnceWith(
@@ -786,7 +713,7 @@ describe('SettingsDialog', () => {
         );
       });
       expect(read).toHaveBeenCalledTimes(2);
-      expect(limit).toHaveValue(String(2 * MIB));
+      expect(limit).toHaveTextContent(/^2\.0\sMB\/s$/);
     });
 
     it('says nothing when the value read again is the one asked: the change landed', async () => {
@@ -799,10 +726,10 @@ describe('SettingsDialog', () => {
       render(<Dialog open onClose={ignore} onError={ignore} tell={tell} />);
       const theme = await screen.findByRole('combobox', { name: 'Theme' });
 
-      await userEvent.selectOptions(theme, 'Space');
+      await choose(theme, 'Space');
 
       await vi.waitFor(() => {
-        expect(theme).toHaveValue('space');
+        expect(theme).toHaveTextContent('Space');
       });
       expect(read).toHaveBeenCalledTimes(2);
       expect(tell).not.toHaveBeenCalled();
@@ -817,10 +744,7 @@ describe('SettingsDialog', () => {
       const onError = vi.fn();
       render(<Dialog open onClose={ignore} onError={onError} tell={tell} />);
 
-      await userEvent.selectOptions(
-        await screen.findByRole('combobox', { name: 'Theme' }),
-        'Space',
-      );
+      await choose(await screen.findByRole('combobox', { name: 'Theme' }), 'Space');
 
       await vi.waitFor(() => {
         expect(tell).toHaveBeenCalledExactlyOnceWith(THEME_LOST);
@@ -839,32 +763,31 @@ describe('SettingsDialog', () => {
         .mockImplementationOnce(failed);
       vi.spyOn(api, 'settings')
         .mockResolvedValueOnce(settings)
-        .mockResolvedValue({ ...settings, maxConcurrentDownloads: 4 });
+        .mockResolvedValue({ ...settings, theme: 'space' });
       const tell = vi.fn();
       render(<Dialog open onClose={ignore} onError={ignore} tell={tell} />);
-      const group = await screen.findByRole('group', { name: 'Simultaneous downloads' });
-      const increase = within(group).getByRole('button', { name: 'Increase' });
+      const theme = await screen.findByRole('combobox', { name: 'Theme' });
 
-      await userEvent.click(increase);
-      await userEvent.click(increase);
+      await choose(theme, 'Space');
+      await choose(theme, 'Space');
       await act(async () => {
-        answerFirst({ ...settings, maxConcurrentDownloads: 4 });
+        answerFirst({ ...settings, theme: 'space' });
         await Promise.resolve();
       });
 
-      expect(await within(group).findByText('4')).toBeInTheDocument();
+      expect(theme).toHaveTextContent('Space');
       await vi.waitFor(() => {
         expect(api.settings).toHaveBeenCalledTimes(2);
       });
       expect(tell).not.toHaveBeenCalled();
     });
 
-    it('keeps the engine’s value of a stepper whose change landed before a change of the theme failed', async () => {
-      let answerStepper: (kept: typeof settings | Record<string, unknown>) => void = ignore;
+    it('keeps the engine’s value of a number whose change landed before a change of the theme failed', async () => {
+      let answerNumber: (kept: typeof settings | Record<string, unknown>) => void = ignore;
       vi.spyOn(api, 'updateSettings')
         .mockReturnValueOnce(
           new Promise((resolve) => {
-            answerStepper = resolve as typeof answerStepper;
+            answerNumber = resolve as typeof answerNumber;
           }),
         )
         .mockImplementationOnce(failed);
@@ -873,16 +796,16 @@ describe('SettingsDialog', () => {
         .mockResolvedValue({ ...settings, maxConcurrentDownloads: 4 });
       const tell = vi.fn();
       render(<Dialog open onClose={ignore} onError={ignore} tell={tell} />);
-      const group = await screen.findByRole('group', { name: 'Simultaneous downloads' });
+      const field = await screen.findByRole('textbox', { name: 'Simultaneous downloads' });
 
-      await userEvent.click(within(group).getByRole('button', { name: 'Increase' }));
-      await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Theme' }), 'Space');
+      await userEvent.type(field, '{ArrowUp}');
+      await choose(screen.getByRole('combobox', { name: 'Theme' }), 'Space');
       await act(async () => {
-        answerStepper({ ...settings, maxConcurrentDownloads: 4 });
+        answerNumber({ ...settings, maxConcurrentDownloads: 4 });
         await Promise.resolve();
       });
 
-      expect(await within(group).findByText('4')).toBeInTheDocument();
+      expect(field).toHaveValue('4');
       await vi.waitFor(() => {
         expect(tell).toHaveBeenCalledExactlyOnceWith(THEME_LOST);
       });
@@ -890,19 +813,22 @@ describe('SettingsDialog', () => {
   });
 
   it('offers no limit the engine would refuse', async () => {
+    const kept = { ...settings, speedLimitBytesPerSecond: 3 * MIB };
+    vi.spyOn(api, 'settings').mockResolvedValue(kept);
+    const update = vi.spyOn(api, 'updateSettings').mockResolvedValue(kept);
     render(<Dialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />);
     const limit = await screen.findByRole('combobox', { name: 'Speed limit' });
+    await userEvent.click(limit);
+    const offered = (await screen.findAllByRole('option', { selected: false })).map(
+      (option) => option.textContent,
+    );
 
-    const offered = within(limit)
-      .getAllByRole<HTMLOptionElement>('option')
-      .map((option) => (option.value === 'none' ? null : Number(option.value)));
+    for (const label of offered) await choose(limit, label);
 
     expect(offered).toHaveLength(9);
-    for (const speedLimitBytesPerSecond of offered) {
-      expect(
-        settingsPatchSchema.safeParse({ speedLimitBytesPerSecond }).success,
-        String(speedLimitBytesPerSecond),
-      ).toBe(true);
+    expect(update).toHaveBeenCalledTimes(9);
+    for (const [patch] of update.mock.calls) {
+      expect(settingsPatchSchema.safeParse(patch).success, JSON.stringify(patch)).toBe(true);
     }
   });
 
@@ -911,38 +837,175 @@ describe('SettingsDialog', () => {
     render(<Dialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />);
     const limit = await screen.findByRole('combobox', { name: 'Speed limit' });
 
-    expect(limit).toHaveValue(String(3 * MIB));
-    expect(within(limit).getByRole('option', { selected: true })).toHaveTextContent(
+    expect(limit).toHaveTextContent(/^3\.0\sMB\/s$/);
+    await userEvent.click(limit);
+    expect(await screen.findByRole('option', { selected: true })).toHaveTextContent(
       /^3\.0\sMB\/s$/,
     );
   });
 
-  it('raises a limit one step at a time and shows what the engine kept', async () => {
-    const update = vi
-      .spyOn(api, 'updateSettings')
-      .mockResolvedValue({ ...settings, connectionsPerDownload: 9 });
-    render(<Dialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />);
-    const connections = await screen.findByRole('group', { name: 'Connections per download' });
+  describe('a number', () => {
+    const connections = () => screen.findByRole('textbox', { name: 'Connections per download' });
 
-    await userEvent.click(within(connections).getByRole('button', { name: 'Increase' }));
+    it('moves by one, and shows what the engine kept', async () => {
+      const update = vi
+        .spyOn(api, 'updateSettings')
+        .mockResolvedValue({ ...settings, connectionsPerDownload: 9 });
+      render(<Dialog open onClose={ignore} onError={ignore} tell={ignore} />);
+      const field = await connections();
+      expect(field).toHaveAccessibleDescription(
+        'More connections, more speed, as far as the server allows.',
+      );
 
-    expect(update).toHaveBeenCalledWith({ connectionsPerDownload: 9 });
-    expect(await within(connections).findByText('9')).toBeInTheDocument();
+      await userEvent.type(field, '{ArrowUp}');
+
+      expect(update).toHaveBeenCalledExactlyOnceWith({ connectionsPerDownload: 9 });
+      expect(field).toHaveValue('9');
+    });
+
+    it('is typed, and asked of the engine once the field is left', async () => {
+      const update = vi
+        .spyOn(api, 'updateSettings')
+        .mockResolvedValue({ ...settings, connectionsPerDownload: 12 });
+      render(<Dialog open onClose={ignore} onError={ignore} tell={ignore} />);
+      const field = await connections();
+
+      await userEvent.clear(field);
+      await userEvent.type(field, '12');
+      expect(update).not.toHaveBeenCalled();
+      await userEvent.tab();
+
+      expect(update).toHaveBeenCalledExactlyOnceWith({ connectionsPerDownload: 12 });
+      expect(field).toHaveValue('12');
+    });
+
+    // Escape leaves no field by itself: without it, what was typed last would be lost unsaid.
+    it('is kept also when Settings is closed by Escape from its field', async () => {
+      const update = vi
+        .spyOn(api, 'updateSettings')
+        .mockResolvedValue({ ...settings, connectionsPerDownload: 12 });
+      const onClose = vi.fn();
+      render(<Dialog open onClose={onClose} onError={ignore} tell={ignore} />);
+      const field = await connections();
+
+      await userEvent.clear(field);
+      await userEvent.type(field, '12{Escape}');
+
+      expect(update).toHaveBeenCalledExactlyOnceWith({ connectionsPerDownload: 12 });
+      expect(onClose).toHaveBeenCalledOnce();
+    });
+
+    it('takes back what the engine has when its field is left empty', async () => {
+      const update = vi.spyOn(api, 'updateSettings').mockResolvedValue(settings);
+      render(<Dialog open onClose={ignore} onError={ignore} tell={ignore} />);
+      const field = await connections();
+
+      await userEvent.clear(field);
+      await userEvent.tab();
+
+      expect(field).toHaveValue('8');
+      expect(update).not.toHaveBeenCalled();
+    });
+
+    it('takes back what the engine has when left with a text that is no number', async () => {
+      const update = vi.spyOn(api, 'updateSettings').mockResolvedValue(settings);
+      render(<Dialog open onClose={ignore} onError={ignore} tell={ignore} />);
+      const field = await connections();
+
+      await userEvent.clear(field);
+      await userEvent.type(field, '.');
+      await userEvent.tab();
+      expect(field).toHaveValue('8');
+
+      // Over the number, which was never taken away.
+      await userEvent.type(field, ',', { initialSelectionStart: 0, initialSelectionEnd: 1 });
+      expect(field).toHaveValue(',');
+      await userEvent.tab();
+      expect(field).toHaveValue('8');
+      expect(update).not.toHaveBeenCalled();
+    });
+
+    it('is whole, whatever is typed', async () => {
+      const update = vi
+        .spyOn(api, 'updateSettings')
+        .mockResolvedValue({ ...settings, connectionsPerDownload: 2 });
+      render(<Dialog open onClose={ignore} onError={ignore} tell={ignore} />);
+      const field = await connections();
+
+      await userEvent.clear(field);
+      await userEvent.type(field, '2.4');
+      await userEvent.tab();
+
+      expect(update).toHaveBeenCalledExactlyOnceWith({ connectionsPerDownload: 2 });
+      expect(field).toHaveValue('2');
+    });
+
+    it.each([
+      ['put back', '{ArrowUp}{ArrowDown}', [9, 8]],
+      ['moved there and back', '{ArrowUp}{ArrowDown}{ArrowUp}', [9, 8, 9]],
+    ])(
+      '%s while its changes are on their way, says the last one all along',
+      async (_, keys, asked) => {
+        const answers: (() => void)[] = [];
+        const update = vi.spyOn(api, 'updateSettings').mockImplementation(
+          (patch) =>
+            new Promise((resolve) => {
+              answers.push(() => {
+                resolve({ ...settings, ...patch } as Settings);
+              });
+            }),
+        );
+        render(<Dialog open onClose={ignore} onError={ignore} tell={ignore} />);
+        const field = await connections();
+
+        await userEvent.type(field, keys);
+        expect(update.mock.calls).toEqual(
+          asked.map((connectionsPerDownload) => [{ connectionsPerDownload }]),
+        );
+        for (const answer of answers) {
+          await act(async () => {
+            answer();
+          });
+          expect(field).toHaveValue(String(asked.at(-1)));
+        }
+      },
+    );
+
+    it('asks for nothing past the engine’s limits, typed or moved', async () => {
+      const { min, max } = SETTINGS_LIMITS.connectionsPerDownload;
+      const update = vi
+        .spyOn(api, 'updateSettings')
+        .mockImplementation(async (patch) => ({ ...settings, ...patch }) as Settings);
+      render(<Dialog open onClose={ignore} onError={ignore} tell={ignore} />);
+      const field = await connections();
+
+      await userEvent.clear(field);
+      await userEvent.type(field, '999');
+      await userEvent.tab();
+      expect(update).toHaveBeenLastCalledWith({ connectionsPerDownload: max });
+      await userEvent.type(field, '{ArrowUp}');
+      expect(field).toHaveValue(String(max));
+
+      await userEvent.clear(field);
+      await userEvent.type(field, '0');
+      await userEvent.tab();
+      expect(update).toHaveBeenLastCalledWith({ connectionsPerDownload: min });
+      expect(update).toHaveBeenCalledTimes(2);
+    });
   });
 
-  it('does not offer a step past a limit', async () => {
-    vi.spyOn(api, 'settings').mockResolvedValue({ ...settings, maxConcurrentDownloads: 1 });
-    render(<Dialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />);
-    const simultaneous = await screen.findByRole('group', { name: 'Simultaneous downloads' });
+  it('turns a switch once at a press of its words, and not at Enter', async () => {
+    aShell(async () => 'kept');
+    const update = vi.spyOn(api, 'updateSettings').mockResolvedValue(settings);
+    render(<Dialog open onClose={ignore} onError={ignore} tell={ignore} />);
+    const betas = await screen.findByRole('switch', { name: 'Beta versions' });
 
-    expect(within(simultaneous).getByRole('button', { name: 'Decrease' })).toHaveAttribute(
-      'aria-disabled',
-      'true',
-    );
-    expect(within(simultaneous).getByRole('button', { name: 'Increase' })).not.toHaveAttribute(
-      'aria-disabled',
-      'true',
-    );
+    await userEvent.click(screen.getByText('Beta versions'));
+    expect(update).toHaveBeenCalledExactlyOnceWith({ betaUpdates: true });
+
+    betas.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(update).toHaveBeenCalledOnce();
   });
 
   // The extension is not published: a code to paste into it asks for a step nobody can take (the

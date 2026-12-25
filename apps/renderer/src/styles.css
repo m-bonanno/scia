@@ -21,7 +21,6 @@
   --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
   --color-ring: var(--ring);
-  --color-overlay: var(--overlay);
 }
 
 /* ViraUI gives these two names other values: the classes carry Tailwind's numbers, not the names. */
@@ -96,8 +95,24 @@
 }
 
 @utility room-under-notices {
-  padding-bottom: var(--notices-height, 0px);
-  scroll-padding-bottom: var(--notices-height, 0px);
+  /* Of a `ScrollRoom`, what scrolls is ViraUI's own box inside it. */
+  &:not([data-scrollbar]),
+  &[data-scrollbar] > :first-child {
+    scroll-padding-bottom: var(--notices-height, 0px);
+  }
+  &:not([data-scrollbar]) {
+    padding-bottom: var(--notices-height, 0px);
+  }
+  /* What stands around a `ScrollRoom` is as tall as what it holds: its room is scrolled to, and
+     taken back from its height, or a notice would move everything under the pointer (#244). */
+  &[data-scrollbar] > :first-child > * {
+    margin-bottom: calc(-1 * var(--notices-height, 0px));
+    &::after {
+      content: '';
+      display: block;
+      height: var(--notices-height, 0px);
+    }
+  }
 }
 
 @layer base {
@@ -134,11 +149,6 @@
   }
   ::-webkit-scrollbar-thumb:hover {
     background: var(--foreground);
-  }
-  /* Chromium does not clip a scrollbar to its area's rounding: the track of Settings starts and
-     ends where its corners do (`rounded-2xl`), or the thumb is drawn on the veil beyond them. */
-  dialog::-webkit-scrollbar-track {
-    margin-block: 1rem;
   }
   /* A button that does nothing for now — disabled, or `aria-disabled` to keep the focus — does
      not offer itself to the pointer. */

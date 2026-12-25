@@ -67,8 +67,10 @@ export function SearchField({ text, onText, flexible = false, ref }: SearchField
         input.current.select();
       },
       lineBlurred: (event) => {
-        // The window losing the activation moves no focus, and folds nothing.
+        // The window losing the activation moves no focus, and folds nothing. Nor does the menu of
+        // kinds, opened from the line and drawn outside it: React says here how the focus leaves it.
         if (event.currentTarget.contains(event.relatedTarget) || isWindowBlur(event)) return;
+        if (event.relatedTarget?.closest('[role="menu"]')) return;
         setOpen(false);
       },
       fold: () => {

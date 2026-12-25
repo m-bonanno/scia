@@ -4,7 +4,9 @@ import type { Page } from 'playwright-core';
 import { describe, expect, it } from 'vitest';
 import {
   allCompleted,
+  chooseKind,
   drawnCompleted,
+  kindMenuOf,
   paste,
   type Run,
   type Scia,
@@ -34,7 +36,6 @@ const NAMES = [
 const rowsOf = (page: Page) => page.getByRole('treegrid', { name: 'Downloads' }).getByRole('row');
 const searchboxOf = (page: Page) => page.getByRole('searchbox', { name: 'Search downloads' });
 const foldedOf = (page: Page) => page.getByRole('button', { name: 'Search downloads' });
-const kindOf = (page: Page) => page.getByRole('combobox', { name: 'Kind' });
 // A tab, by its name and its count.
 const tabOf = (page: Page, name: string, count: number) =>
   page
@@ -135,15 +136,19 @@ describe('the real app, a download found by a search and a kind (#489)', () => {
     await rowsShown(page, 60);
 
     await searchboxOf(page).fill('');
-    await kindOf(page).selectOption({ label: 'Audio' });
+    await chooseKind(page, 'Audio');
     await rowsShown(page, 40);
     expect(await tabOf(page, 'All', 40).count()).toBe(1);
     await searchboxOf(page).fill('song-12');
     await rowsShown(page, 10);
-    await kindOf(page).selectOption({ label: 'Document' });
+    await chooseKind(page, 'Document');
     await searchboxOf(page).fill('');
     await rowsShown(page, 52);
-    await kindOf(page).selectOption({ label: 'All kinds' });
+    await chooseKind(page, 'All kinds');
+    expect(
+      await kindMenuOf(page).evaluate((button) => button === document.activeElement),
+      'The focus, back on the button that is an icon again',
+    ).toBe(true);
     await rowsShown(page, NAMES.length);
   }, 240_000);
 
@@ -206,13 +211,15 @@ describe('the real app, a download found by a search and a kind (#489)', () => {
     await searchboxOf(page).fill('holiday');
     await rowsShown(page, 60);
     const boxes = await Promise.all(
-      [kindOf(page), searchboxOf(page), page.getByRole('group', { name: 'Filter downloads' })].map(
-        async (thing) => {
-          const box = await thing.boundingBox();
-          if (box === null) throw new Error('Not drawn');
-          return box;
-        },
-      ),
+      [
+        kindMenuOf(page),
+        searchboxOf(page),
+        page.getByRole('group', { name: 'Filter downloads' }),
+      ].map(async (thing) => {
+        const box = await thing.boundingBox();
+        if (box === null) throw new Error('Not drawn');
+        return box;
+      }),
     );
     const width = await page.evaluate(() => document.documentElement.clientWidth);
     for (const box of boxes)
@@ -237,6 +244,43 @@ describe('the real app, a download found by a search and a kind (#489)', () => {
       await settled(scia, variant);
       await page.screenshot({ path: await captureTo(name) });
     }
+
+    await searchboxOf(page).fill('');
+    await rowsShown(page, NAMES.length);
+    await windowOf(scia, 1040, 720);
+    await kindMenuOf(page).click();
+    const menu = page.getByRole('menu');
+    for (const [variant, name] of [
+      ['dark', 'find-a-download-kinds.png'],
+      ['light', 'find-a-download-kinds-light.png'],
+    ] as const) {
+      await settled(scia, variant);
+      await page.screenshot({ path: await captureTo(name) });
+    }
+    expect(await searchboxOf(page).isVisible(), 'The open search stays beside it').toBe(true);
+    await page.keyboard.press('Escape');
+    await menu.waitFor({ state: 'detached' });
+
+    const placed = async () => {
+      const button = await kindMenuOf(page).boundingBox();
+      await kindMenuOf(page).click();
+      await menu.waitFor();
+      const height = await page.evaluate(() => document.documentElement.clientHeight);
+      const open = await menu.boundingBox();
+      if (button === null || open === null) throw new Error('Not drawn');
+      expect(open.y, 'Below the title bar').toBeGreaterThanOrEqual(48);
+      expect(open.y + open.height, 'Within the window').toBeLessThanOrEqual(height);
+      return open.y < button.y ? 'above' : 'below';
+    };
+    await windowOf(scia, 640, 420);
+    expect(await placed()).toBe('below');
+    await page.keyboard.press('Escape');
+    await menu.waitFor({ state: 'detached' });
+    // The page enlarged: it opens above its button, where the title bar is.
+    await viewportOf(page, 320, 300);
+    expect(await placed()).toBe('above');
+    await page.getByRole('menuitemradio', { name: 'Other' }).click();
+    await rowsShown(page, 0);
   }, 240_000);
 });
 
@@ -281,10 +325,10 @@ describe('the real app, its list shown from its first row (#544)', () => {
 
     await page.keyboard.press('Escape');
     await foldedOf(page).waitFor();
-    await kindOf(page).selectOption({ label: 'Document' });
+    await chooseKind(page, 'Document');
     await rowsShown(page, 15);
     await isAt(0, 'A kind');
-    await kindOf(page).selectOption({ label: 'All kinds' });
+    await chooseKind(page, 'All kinds');
     await rowsShown(page, 30);
     await isAt(1000, 'Every kind again');
 

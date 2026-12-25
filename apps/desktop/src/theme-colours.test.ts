@@ -268,7 +268,8 @@ describe('the colours the themes give ViraUI', () => {
   it('are tokens every theme defines', () => {
     const tokens = Object.keys(tokensOf(DEFAULT_THEME, ColourScheme.Dark));
     const foreign = [...given].filter(
-      ([, value]) => !tokens.includes(/var\(--([\w-]+)\)/.exec(value)?.[1] ?? ''),
+      ([name, value]) =>
+        !name.startsWith('effect-') && !tokens.includes(/var\(--([\w-]+)\)/.exec(value)?.[1] ?? ''),
     );
 
     expect(given.size).toBeGreaterThan(0);
@@ -334,6 +335,26 @@ describe('the page’s style sheets', () => {
   });
 });
 
+// The token one of Scia's rules over ViraUI gives to a variable of a component.
+function givenIn(rule: string, variable: string): string | undefined {
+  const rules = sheet('vira-overrides.css');
+  const at = rules.indexOf(rule);
+  const body = at < 0 ? '' : rules.slice(at, rules.indexOf('}', at));
+  return new RegExp(`--${variable}:\\s*var\\(--([\\w-]+)\\)`).exec(body)?.[1];
+}
+
+describe('a switch', () => {
+  // Off, its thumb wears the sheet's ground, so one pairing holds both edges; on, ViraUI draws it
+  // black or white, whichever is seen on the track.
+  it('has a track that every theme holds to 3:1 on the sheet, off and on', () => {
+    const off = givenIn('.switch:not([data-checked]) {', 'vui-switch-track-background');
+
+    expect(PAIRS).toContainEqual([off, 'surface', NOT_TEXT]);
+    const on = /--global-primary:\s*var\(--([\w-]+)\)/.exec(sheet('vira-theme.css'))?.[1];
+    expect(PAIRS).toContainEqual([on, 'surface', NOT_TEXT]);
+  });
+});
+
 // The scrollbar is the page's own, in its tokens: the system's has arrow buttons and no theme.
 describe('the scrollbar', () => {
   const groundOf = (selector: string) => {
@@ -349,6 +370,15 @@ describe('the scrollbar', () => {
     const thumb = groundOf(rule);
 
     expect(PAIRS).toContainEqual([thumb, 'background', NOT_TEXT]);
+    expect(PAIRS).toContainEqual([thumb, 'surface', NOT_TEXT]);
+  });
+
+  it.each([
+    ['at rest', '[data-scrollbar] {'],
+    ['under the pointer', '[data-scrollbar] > [data-orientation] > :hover {'],
+  ])('gives ViraUI’s thumb %s a tone that every theme holds to 3:1 on the sheet', (_, rule) => {
+    const thumb = givenIn(rule, 'vui-scroll-area-thumb-background');
+
     expect(PAIRS).toContainEqual([thumb, 'surface', NOT_TEXT]);
   });
 

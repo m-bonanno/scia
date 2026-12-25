@@ -1,7 +1,11 @@
-import { type ReactNode, useId } from 'react';
-import { Select, type SelectOption } from '@/components/select.tsx';
+import { Select } from '@viraui/react';
+import { type ReactNode, useCallback, useId, useRef } from 'react';
+import { SettingRow } from './setting-row.tsx';
 
-export type SettingOption = SelectOption;
+export interface SettingOption {
+  readonly value: string;
+  readonly label: string;
+}
 
 interface SettingSelectProps {
   readonly label: string;
@@ -19,26 +23,31 @@ export function SettingSelect({
   options,
   onChange,
 }: SettingSelectProps): ReactNode {
-  const id = useId();
-  const hintId = useId();
+  const labelId = useId();
+  // The list opens inside the sheet: beside it, it would be drawn behind.
+  const sheet = useRef<HTMLElement>(null);
+  const inSheet = useCallback((trigger: HTMLElement | null) => {
+    sheet.current = trigger?.closest<HTMLElement>('[role="dialog"]') ?? null;
+  }, []);
   return (
-    <div className="flex items-center justify-between gap-4">
-      <div className="min-w-0">
-        <label htmlFor={id} className="block text-sm font-medium">
-          {label}
-        </label>
-        <p id={hintId} className="text-sm text-muted-foreground">
-          {hint}
-        </p>
-      </div>
+    <SettingRow label={<span id={labelId}>{label}</span>} hint={hint}>
       <Select
-        id={id}
-        aria-describedby={hintId}
+        ref={inSheet}
+        aria-labelledby={labelId}
+        container={sheet}
+        alignListWithTrigger={false}
+        items={options}
         value={value}
-        options={options}
-        onChange={onChange}
-        className="bg-tonal text-foreground"
-      />
-    </div>
+        onValueChange={(chosen) => {
+          if (chosen !== null) onChange(chosen);
+        }}
+      >
+        {options.map((option) => (
+          <Select.Option key={option.value} value={option.value}>
+            {option.label}
+          </Select.Option>
+        ))}
+      </Select>
+    </SettingRow>
   );
 }

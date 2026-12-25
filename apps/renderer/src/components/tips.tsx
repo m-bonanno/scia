@@ -157,8 +157,8 @@ export function Tips(): ReactNode {
         key={tip.says}
         data-tip-box=""
         anchor={tip.of}
-        // A modal window is drawn over everything outside it.
-        container={tip.of.closest('dialog') ?? undefined}
+        // Beside the sheet it would be drawn behind it.
+        container={tip.of.closest<HTMLElement>('[role="dialog"]') ?? undefined}
         positionMethod="fixed"
       >
         <Text size="s">{tip.says}</Text>

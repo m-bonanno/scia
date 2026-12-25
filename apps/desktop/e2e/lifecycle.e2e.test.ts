@@ -9,7 +9,7 @@ import type { ElectronApplication } from 'playwright-core';
 import { describe, expect, it } from 'vitest';
 import { STARTING_LINE } from '../src/engine/starting-page.ts';
 import { HIDDEN_TO_TRAY_NOTICE } from '../src/engine/tray-presentation.ts';
-import { allCompleted, downloadsOf, paste, until, useRun } from './scia.ts';
+import { allCompleted, choose, downloadsOf, paste, until, useRun } from './scia.ts';
 import { EndSession, endSessionOf, sessionMayEnd } from './session-end.ts';
 
 const STARTING_PAGE = 'data:text/html;charset=utf-8,';
@@ -159,7 +159,7 @@ describe('the real app, from start to quit', () => {
     const profile = await run.profile();
     const first = await run.launch(profile);
     await first.page.getByRole('button', { name: 'Settings' }).click();
-    await first.page.getByRole('combobox', { name: 'Theme' }).selectOption(Theme.Ice);
+    await choose(first.page, 'Theme', 'Ice');
     // Main says when the write landed. Never by reading theme.json meanwhile: on Windows a file
     // another process has open cannot be renamed onto, and a spec that read it every 10 ms made
     // main's write fail (#280; .claude/gotchas.md, #137).
@@ -187,7 +187,7 @@ describe('the real app, from start to quit', () => {
 
     await heldWhileWritten(profile.path, 'theme.json', async () => {
       await scia.page.getByRole('button', { name: 'Settings' }).click();
-      await scia.page.getByRole('combobox', { name: 'Theme' }).selectOption(Theme.Ice);
+      await choose(scia.page, 'Theme', 'Ice');
     });
     // Either line ends the wait: a write given up says so at once, and the spec fails on it.
     await until(async () => {

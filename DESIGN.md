@@ -17,7 +17,6 @@ colors:
   destructive-foreground: '#2b0712'
   border: '#3d3d3d'
   ring: '#ff7f50'
-  overlay: 'rgb(0 0 0 / 60%)'
   background-light: '#f3f3f3'
   surface-light: '#fbfbfb'
   surface-hover-light: '#efefef'
@@ -33,7 +32,6 @@ colors:
   destructive-foreground-light: '#ffffff'
   border-light: '#c4c4c4'
   ring-light: '#c94a14'
-  overlay-light: 'rgb(17 17 17 / 40%)'
 typography:
   code:
     fontFamily: 'ui-monospace, monospace'
@@ -42,8 +40,8 @@ typography:
     letterSpacing: '0.1em'
   title:
     fontFamily: 'Oxanium Variable, Geist Variable, system-ui, sans-serif'
-    fontSize: '1rem'
-    fontWeight: 600
+    fontSize: '1.6875rem'
+    fontWeight: 500
   row-name:
     fontFamily: 'Oxanium Variable, Geist Variable, system-ui, sans-serif'
     fontSize: '0.9375rem'
@@ -147,7 +145,7 @@ One screen, one field, one list. The window is often small and in a corner, so a
 
 ## Colors
 
-The default theme is Corallo, the owner's own: coral on near-black, or on light grey. There are ten themes, each a whole set of the same sixteen tokens in a dark and a light variant. The person chooses the theme and the system the variant. Where each colour comes from, and its contrast: [`docs/design/themes.md`](docs/design/themes.md).
+The default theme is Corallo, the owner's own: coral on near-black, or on light grey. There are ten themes, each a whole set of the same fifteen tokens in a dark and a light variant. The person chooses the theme and the system the variant. Where each colour comes from, and its contrast: [`docs/design/themes.md`](docs/design/themes.md).
 
 ### Primary
 
@@ -157,12 +155,11 @@ The default theme is Corallo, the owner's own: coral on near-black, or on light 
 ### Neutral
 
 - **Background** (`background`): the page.
-- **Surface** (`surface`; a card selected or under the pointer, `surface-hover`): a row's card, the add field, the Settings dialog.
+- **Surface** (`surface`; a card selected or under the pointer, `surface-hover`): a row's card, the add field, Settings and its menus.
 - **Tonal** (`tonal`): a bar's track, a row's tile, a text button, the filter in use, a notice.
 - **Text** (`foreground`, `muted-foreground`): the name, and what is said of it.
 - **Border** (`border`): a field's boundary, and a text button under the pointer.
 - **Ring** (`ring`): the focus outline.
-- **Overlay** (`overlay`): the veil behind a dialog.
 
 ### States
 
@@ -178,10 +175,10 @@ The default theme is Corallo, the owner's own: coral on near-black, or on light 
 
 ### Hierarchy
 
-- **Title** (600, 16px): the heading of Settings.
+- **Title** (500, 27px): the heading of Settings, ViraUI's own.
 - **Row name** (500, 15px, line height 1.375): the name of a download, and the text of the add field at weight 400.
 - **Body** (400, 14px): a row's line, hints, notices.
-- **Label** (500, 14px; 600 on the primary action): buttons, filters, the names of settings.
+- **Label** (500, 14px; 600 on the primary action and on the name of a setting): buttons, filters, settings. A menu's value and a number are 14px, 400.
 - **Small** (400, 12px): the version, the lines of the account's panel.
 - **Code** (monospace, 500, 24px, tracking 0.1em): the code that connects a service.
 
@@ -196,19 +193,19 @@ The default theme is Corallo, the owner's own: coral on near-black, or on light 
 
 ## Elevation & Depth
 
-No shadows. Depth is tone: `background`, `surface` on it, `tonal` on both. Settings lies over an `overlay` veil; a notice and the update's question are `tonal`.
+No shadows, but for ViraUI's own under what opens above the page. Depth is tone: `background`, `surface` on it, `tonal` on both. Settings opens over the page, which ViraUI scales down a little, dims and blurs; a notice and the update's question are `tonal`. What opens above the page is opaque.
 
 ## Shapes
 
-The bigger the thing, the rounder: 4px for a check box, 6px for the update's button, 8px for buttons and tiles, 12px for cards, notices and the field's own button, 16px for the field and Settings. The controls that are ViraUI's take the theme's own corners: in Corallo 6px for a check box and 12px for a button. Bars and switches are fully round. The icons are lucide's.
+The bigger the thing, the rounder: 4px for a check box, 6px for the update's button, 8px for buttons and tiles, 12px for cards, notices and the field's own button, 16px for the field. What is ViraUI's takes the theme's own corners: in Corallo 6px for a check box and a switch, 12px for a button, 18px for a number and a menu, 36px for Settings. Bars are fully round. The icons are lucide's.
 
 ## Components
 
 ### Buttons
 
 - **Primary**: `primary`. The field's "Download" is its larger form, 36px tall with 12px corners.
-- **Text**: ViraUI's `secondary`, `foreground` thinned over what is under it, a little more of it under the pointer. Those of Settings, of the title bar, of the account's panel and of an empty list are still `tonal`, then `border`, until their step of #548.
-- **Quiet**: a text button without its ground, for the way back and beside the filters: ViraUI's `flat`. Those of Settings and of the update's question are still drawn by hand, in `muted-foreground`, until their step of #548.
+- **Text**: ViraUI's `secondary`, `foreground` thinned over what is under it, a little more of it under the pointer. Those of a service's row in Settings, of the title bar, of the account's panel and of an empty list are still `tonal`, then `border`, until their step of #548.
+- **Quiet**: a text button without its ground, for the way back and beside the filters: ViraUI's `flat`. Those of a service's row in Settings, "Support Scia" and the update's question are still drawn by hand, in `muted-foreground`, until their step of #548.
 - **Icon**: 32px with a 14px icon, no ground until the pointer is on it, always with a label and a tooltip.
 - **Asking**: an icon or a text button that turns, in place, into the word of what it is about to do. It is `destructive` when bytes would be lost.
 - Every one has the focus outline (2px, 2px off, `ring`). A button that does nothing for now is at 40% opacity; an icon button, in `muted-foreground`.
@@ -219,7 +216,7 @@ The bigger the thing, the rounder: 4px for a check box, 6px for the update's but
 
 ### Filters
 
-Three text buttons with their counts, the one in use on `tonal`. While rows are selected the selection's bar takes their place. Beside them "Start all" and "Clear completed", when there is what they act on, have an icon and no ground, and are their icons alone where the column is narrower than its full width, and while the search is open or a kind is chosen. At the end of the line, whatever is selected, stand a menu of kinds, an icon at rest and its word on `tonal` once a kind is chosen, and the search: an icon that opens into a field 32px tall with 8px corners, on `background`, with the focus outline. In a column under 320px, the smallest window with the account's panel open, the filters have 8px at their sides instead of 12px, and wrap when their counts still do not fit.
+Three text buttons with their counts, the one in use on `tonal`. While rows are selected the selection's bar takes their place. Beside them "Start all" and "Clear completed", when there is what they act on, have an icon and no ground, and are their icons alone where the column is narrower than its full width, and while the search is open or a kind is chosen. At the end of the line, whatever is selected, stand a menu of kinds, an icon at rest and a text button with its word once a kind is chosen, and the search: an icon that opens into a field 32px tall with 8px corners, on `background`, with the focus outline. In a column under 320px, the smallest window with the account's panel open, the filters have 8px at their sides instead of 12px, and wrap when their counts still do not fit.
 
 ### A row
 
@@ -228,6 +225,10 @@ A card with a 36px tile of the file's kind, the name, one line of state, its act
 ### The segment bar (signature)
 
 4px tall on a `tonal` track. Each connection fills its own stretch, in the colour of the download's state. When the size is unknown, one stretch moves along the track.
+
+### Settings
+
+A sheet from the bottom of the window, 480px wide, that stops 8px below the title bar and scrolls past that. Each setting is a row: its name and what it does on the left, its control on the right — a number typed or moved by one, a menu, a switch, or "Change…" beside the folder.
 
 ### Notices
 

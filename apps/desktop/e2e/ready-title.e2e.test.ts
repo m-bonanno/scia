@@ -5,7 +5,7 @@ import { DownloadStatus } from '@scia/core';
 import { startRangeServer } from '@scia/server/testing/range-server.ts';
 import type { Page } from 'playwright-core';
 import { describe, expect, it } from 'vitest';
-import { downloadsOf, paste, type Profile, rowOf, until, useRun } from './scia.ts';
+import { chooseKind, downloadsOf, paste, type Profile, rowOf, until, useRun } from './scia.ts';
 import { captureTo, viewportOf } from './under-notices.ts';
 
 const MIB = 1024 * 1024;
@@ -130,19 +130,18 @@ describe('the ready row of a video’s page, in the real app (#285)', () => {
         return { height: row?.getBoundingClientRect().height, text: filters?.textContent };
       });
     const one = { height: 32, text: 'All888In progress888Completed888' };
-    const kind = page.getByRole('combobox', { name: 'Kind' });
     const search = page.getByRole('searchbox', { name: 'Search downloads' });
     for (const width of [1040, 640]) {
       await viewportOf(page, width, 720);
       expect(await lineOf(), `At rest, ${String(width)}`).toEqual(one);
 
-      await kind.selectOption({ label: 'Document' });
+      await chooseKind(page, 'Document');
       expect(await lineOf(), `A kind, ${String(width)}`).toEqual(one);
       await page.keyboard.press('Control+F');
       await search.fill('notes');
       // The smallest window has no room for a kind, a search and both actions.
       if (width === 1040) expect(await lineOf(), 'A kind and a search').toEqual(one);
-      await kind.selectOption({ label: 'All kinds' });
+      await chooseKind(page, 'All kinds');
       expect(await lineOf(), `A search, ${String(width)}`).toEqual(one);
 
       await search.fill('');

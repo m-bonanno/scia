@@ -4,7 +4,7 @@
    system asks for. No `dark:` variant anywhere: a colour that changes is a token.
 
    Corallo, the default, is the owner's own. Each of the others is one of the "Minimal" palettes of
-   color-hex.com. A palette is five colours and a theme is sixteen tokens in two variants: where
+   color-hex.com. A palette is five colours and a theme is fifteen tokens in two variants: where
    the palette has a colour that fits and keeps WCAG 2.2 AA it is used as it is, and the rest are
    tones of the palette's own hues. No palette has the red of a failure; Corallo, Brick and Wood
    Floor, whose accent is itself a red or an orange, move it toward crimson so that the two stay
@@ -38,7 +38,6 @@
   --destructive-foreground: #2b0712;
   --border: #3d3d3d;
   --ring: #ff7f50;
-  --overlay: rgb(0 0 0 / 60%);
 }
 
 :root[data-theme='black-tie'] {
@@ -57,7 +56,6 @@
   --destructive-foreground: #2b0707;
   --border: #424242;
   --ring: #e3e3e3;
-  --overlay: rgb(0 0 0 / 60%);
 }
 
 :root[data-theme='brick'] {
@@ -76,7 +74,6 @@
   --destructive-foreground: #2b0712;
   --border: #51352d;
   --ring: #f16842;
-  --overlay: rgb(0 0 0 / 60%);
 }
 
 :root[data-theme='road-trip'] {
@@ -95,7 +92,6 @@
   --destructive-foreground: #2b0707;
   --border: #565656;
   --ring: #d2b746;
-  --overlay: rgb(0 0 0 / 60%);
 }
 
 :root[data-theme='earth'] {
@@ -114,7 +110,6 @@
   --destructive-foreground: #2b0707;
   --border: #463f30;
   --ring: #828345;
-  --overlay: rgb(0 0 0 / 60%);
 }
 
 :root[data-theme='bookstore'] {
@@ -133,7 +128,6 @@
   --destructive-foreground: #2b0707;
   --border: #7d4d30;
   --ring: #ceb035;
-  --overlay: rgb(0 0 0 / 60%);
 }
 
 :root[data-theme='new-car'] {
@@ -152,7 +146,6 @@
   --destructive-foreground: #2b0707;
   --border: #35414f;
   --ring: #71a8ea;
-  --overlay: rgb(0 0 0 / 60%);
 }
 
 :root[data-theme='wood-floor'] {
@@ -171,7 +164,6 @@
   --destructive-foreground: #2b0712;
   --border: #4f362b;
   --ring: #c9731e;
-  --overlay: rgb(0 0 0 / 60%);
 }
 
 :root[data-theme='ice'] {
@@ -190,7 +182,6 @@
   --destructive-foreground: #2b0707;
   --border: #003d6b;
   --ring: #7997d6;
-  --overlay: rgb(0 0 0 / 60%);
 }
 
 :root[data-theme='space'] {
@@ -209,7 +200,6 @@
   --destructive-foreground: #000000;
   --border: #4d3b72;
   --ring: #b39aed;
-  --overlay: rgb(0 0 0 / 60%);
 }
 
 @media (prefers-color-scheme: light) {
@@ -230,7 +220,6 @@
     --destructive-foreground: #ffffff;
     --border: #c4c4c4;
     --ring: #c94a14;
-    --overlay: rgb(17 17 17 / 40%);
   }
 
   :root[data-theme='black-tie'] {
@@ -249,7 +238,6 @@
     --destructive-foreground: #ffffff;
     --border: #bdbdbd;
     --ring: #202020;
-    --overlay: rgb(17 17 17 / 40%);
   }
 
   :root[data-theme='brick'] {
@@ -268,7 +256,6 @@
     --destructive-foreground: #ffffff;
     --border: #b4a389;
     --ring: #bf390b;
-    --overlay: rgb(81 19 1 / 40%);
   }
 
   :root[data-theme='road-trip'] {
@@ -287,7 +274,6 @@
     --destructive-foreground: #ffffff;
     --border: #cfcfcf;
     --ring: #756207;
-    --overlay: rgb(47 47 47 / 40%);
   }
 
   :root[data-theme='earth'] {
@@ -306,7 +292,6 @@
     --destructive-foreground: #ffffff;
     --border: #cccdb4;
     --ring: #2b5a23;
-    --overlay: rgb(84 66 24 / 40%);
   }
 
   :root[data-theme='bookstore'] {
@@ -325,7 +310,6 @@
     --destructive-foreground: #ffffff;
     --border: #d4cba7;
     --ring: #766206;
-    --overlay: rgb(62 16 0 / 40%);
   }
 
   :root[data-theme='new-car'] {
@@ -344,7 +328,6 @@
     --destructive-foreground: #ffffff;
     --border: #c7c7c7;
     --ring: #265285;
-    --overlay: rgb(28 28 28 / 40%);
   }
 
   :root[data-theme='wood-floor'] {
@@ -363,7 +346,6 @@
     --destructive-foreground: #ffffff;
     --border: #ddc6b4;
     --ring: #a54b00;
-    --overlay: rgb(112 48 13 / 40%);
   }
 
   :root[data-theme='ice'] {
@@ -382,7 +364,6 @@
     --destructive-foreground: #ffffff;
     --border: #aacdee;
     --ring: #5b73b4;
-    --overlay: rgb(0 61 107 / 40%);
   }
 
   :root[data-theme='space'] {
@@ -401,6 +382,5 @@
     --destructive-foreground: #ffffff;
     --border: #ccc7db;
     --ring: #4d3b72;
-    --overlay: rgb(28 25 54 / 40%);
   }
 }

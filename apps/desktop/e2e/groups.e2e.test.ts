@@ -49,15 +49,15 @@ async function statuses(page: Page): Promise<string[]> {
 // Simultaneous downloads set to one in Settings, as a person sets it: one file runs, two wait.
 async function oneAtATime(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Settings' }).click();
-  const simultaneous = page
-    .getByRole('dialog', { name: 'Settings' })
-    .getByRole('group', { name: 'Simultaneous downloads' });
-  const fewer = simultaneous.getByRole('button', { name: 'Decrease' });
-  await fewer.click();
-  await simultaneous.getByText('2', { exact: true }).waitFor();
-  await fewer.click();
-  await simultaneous.getByText('1', { exact: true }).waitFor();
-  await until(() => fewer.isDisabled());
+  const simultaneous = page.getByRole('textbox', { name: 'Simultaneous downloads' });
+  // Its field shows what was asked before the engine answers: the answer is waited for.
+  const kept = page.waitForResponse(
+    (answer) => answer.request().method() === 'PATCH' && answer.ok(),
+  );
+  await simultaneous.fill('1');
+  await simultaneous.press('Tab');
+  await kept;
+  expect(await simultaneous.inputValue()).toBe('1');
   await page.getByRole('button', { name: 'Close' }).click();
 }
 

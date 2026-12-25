@@ -315,7 +315,9 @@ export function App(): ReactNode {
       if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
       if (event.key.toLowerCase() !== 'f') return;
       event.preventDefault();
-      if (!settingsOpen) searchField.current?.open();
+      // An open menu has the keys, as Settings has.
+      const inMenu = event.target instanceof Element && event.target.closest('[role="menu"]');
+      if (!settingsOpen && !inMenu) searchField.current?.open();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
@@ -663,12 +665,15 @@ export function App(): ReactNode {
   }, [selecting]);
 
   // How tall the notices are, for the room every area that scrolls beneath them keeps under its
-  // end (`room-under-notices` in styles.css). Settings, inside this element, keeps its own.
+  // end (`room-under-notices` in styles.css). Settings, drawn outside this element, is told on its own.
   const noticesRoom = { '--notices-height': `${String(noticesHeight)}px` } as CSSProperties;
 
   return (
     <div
       className="flex h-screen flex-col"
+      // ViraUI hides it from a screen reader alone while Settings is open: after a press beside the
+      // sheet, Shift+Tab would walk into the list, and its keys would delete.
+      inert={settingsOpen}
       style={noticesRoom}
       // Chromium keeps what Tab moves to clear of that room, but not a focus the page moves itself
       // onto a control already in the scrollport: `nearest` does, for both (#143). Not the focus a

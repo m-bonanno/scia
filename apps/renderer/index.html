@@ -10,7 +10,9 @@
     />
     <title>Scia</title>
   </head>
-  <body>
+  <!-- Nothing here is dragged to be closed. Without this, a press inside ViraUI's sheet is taken for
+       the start of a drag, and an option of a menu open in it never gets its click. -->
+  <body data-base-ui-swipe-ignore>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

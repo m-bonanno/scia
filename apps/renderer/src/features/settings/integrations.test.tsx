@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, ApiError } from '@/lib/api.ts';
 import type { SciaBridge } from '@/lib/bridge.ts';
 import { CODE_READ_MS, IntegrationsSection } from './integrations.tsx';
+import { useKeptServices } from './use-kept-services.ts';
 
 // Made up: no account anywhere has this key.
 const KEY = 'spec-key-0000000000000000';
@@ -25,6 +26,12 @@ const connected: Integration = {
 };
 
 const ignore = () => undefined;
+
+// As Settings holds it: the section is on the page while it is open, what outlives a visit always.
+function Section({ open = false, onError }: { open?: boolean; onError: (error: unknown) => void }) {
+  const services = useKeptServices();
+  return open ? <IntegrationsSection services={services} onError={onError} /> : null;
+}
 
 function listing(...lists: Integration[][]) {
   const read = vi.spyOn(api, 'integrations');
@@ -50,7 +57,7 @@ describe('IntegrationsSection', () => {
 
   it('lists the services Scia knows, and says which are not connected', async () => {
     listing([notConnected]);
-    render(<IntegrationsSection open onError={ignore} />);
+    render(<Section open onError={ignore} />);
 
     expect(await screen.findByRole('heading', { name: 'Integrations' })).toBeInTheDocument();
     const service = await theService();
@@ -62,7 +69,7 @@ describe('IntegrationsSection', () => {
 
   it('asks for the key when "Use an API key" is pressed, in a field that hides it and takes the focus', async () => {
     listing([notConnected]);
-    render(<IntegrationsSection open onError={ignore} />);
+    render(<Section open onError={ignore} />);
     const service = await theService();
 
     await userEvent.click(service.getByRole('button', { name: 'Use an API key' }));
@@ -77,7 +84,7 @@ describe('IntegrationsSection', () => {
   // in the secondary text's colour, which the contrast spec holds at 4.5:1 on the dialog (#66).
   it("says what goes in the key's field while it is empty, at the contrast of text", async () => {
     listing([notConnected]);
-    render(<IntegrationsSection open onError={ignore} />);
+    render(<Section open onError={ignore} />);
     const service = await theService();
 
     await userEvent.click(service.getByRole('button', { name: 'Use an API key' }));
@@ -90,7 +97,7 @@ describe('IntegrationsSection', () => {
   it('connects with the key that was typed, and says whose account it is and until when it is premium', async () => {
     listing([notConnected]);
     const connect = vi.spyOn(api, 'connectIntegration').mockResolvedValue(connected);
-    render(<IntegrationsSection open onError={ignore} />);
+    render(<Section open onError={ignore} />);
     const service = await typeAKey();
 
     await userEvent.keyboard('{Enter}');
@@ -107,18 +114,18 @@ describe('IntegrationsSection', () => {
 
   it('says so of an account that is not premium, and of one whose date the service does not give', async () => {
     listing([{ ...connected, account: { name: 'bob', premium: false, premiumUntil: null } }]);
-    const { unmount } = render(<IntegrationsSection open onError={ignore} />);
+    const { unmount } = render(<Section open onError={ignore} />);
     expect(await screen.findByRole('status')).toHaveTextContent(/^Connected as bob · not premium$/);
     unmount();
 
     listing([{ ...connected, account: { name: 'eve', premium: true, premiumUntil: null } }]);
-    render(<IntegrationsSection open onError={ignore} />);
+    render(<Section open onError={ignore} />);
     expect(await screen.findByRole('status')).toHaveTextContent(/^Connected as eve · premium$/);
   });
 
   it('says only that it is connected while the service has not said whose account it is', async () => {
     listing([{ ...connected, account: null }]);
-    render(<IntegrationsSection open onError={ignore} />);
+    render(<Section open onError={ignore} />);
 
     expect(await screen.findByRole('status')).toHaveTextContent(/^Connected$/);
   });
@@ -161,7 +168,7 @@ describe('IntegrationsSection', () => {
       listing([notConnected]);
       vi.spyOn(api, 'connectIntegration').mockRejectedValue(new ApiError(status, code, 'no'));
       const onError = vi.fn();
-      render(<IntegrationsSection open onError={onError} />);
+      render(<Section open onError={onError} />);
       const service = await typeAKey();
 
       await userEvent.click(service.getByRole('button', { name: 'Connect' }));
@@ -179,7 +186,7 @@ describe('IntegrationsSection', () => {
 
   it('describes the field by its hint alone until something is wrong with the key', async () => {
     listing([notConnected]);
-    render(<IntegrationsSection open onError={ignore} />);
+    render(<Section open onError={ignore} />);
 
     const field = (await typeAKey()).getByLabelText('AllDebrid API key');
 
@@ -192,7 +199,7 @@ describe('IntegrationsSection', () => {
   it('blames no key when the engine could not be reached', async () => {
     listing([notConnected]);
     vi.spyOn(api, 'connectIntegration').mockRejectedValue(new TypeError('Failed to fetch'));
-    render(<IntegrationsSection open onError={ignore} />);
+    render(<Section open onError={ignore} />);
     const service = await typeAKey();
 
     await userEvent.click(service.getByRole('button', { name: 'Connect' }));
@@ -207,7 +214,7 @@ describe('IntegrationsSection', () => {
     vi.spyOn(api, 'connectIntegration')
       .mockRejectedValueOnce(new ApiError(422, ApiErrorCode.KeyRefused, 'no'))
       .mockResolvedValueOnce(connected);
-    render(<IntegrationsSection open onError={ignore} />);
+    render(<Section open onError={ignore} />);
     const service = await typeAKey();
 
     await userEvent.click(service.getByRole('button', { name: 'Connect' }));
@@ -222,7 +229,7 @@ describe('IntegrationsSection', () => {
     listing([notConnected]);
     vi.spyOn(api, 'connectIntegration').mockResolvedValue(connected);
     vi.spyOn(api, 'disconnectIntegration').mockResolvedValue();
-    render(<IntegrationsSection open onError={ignore} />);
+    render(<Section open onError={ignore} />);
     const service = await typeAKey();
     await userEvent.keyboard('{Enter}');
 
@@ -236,7 +243,7 @@ describe('IntegrationsSection', () => {
   it('sends the key as it was typed: what surrounds it is the engine’s to take away', async () => {
     listing([notConnected]);
     const connect = vi.spyOn(api, 'connectIntegration').mockResolvedValue(connected);
-    render(<IntegrationsSection open onError={ignore} />);
+    render(<Section open onError={ignore} />);
     await typeAKey(` ${KEY} `);
 
     await userEvent.keyboard('{Enter}');
@@ -247,7 +254,7 @@ describe('IntegrationsSection', () => {
   it('sends nothing while there is no key to send', async () => {
     listing([notConnected]);
     const connect = vi.spyOn(api, 'connectIntegration');
-    render(<IntegrationsSection open onError={ignore} />);
+    render(<Section open onError={ignore} />);
     const service = await typeAKey('   ');
 
     expect(service.getByRole('button', { name: 'Connect' })).toBeDisabled();
@@ -264,7 +271,7 @@ describe('IntegrationsSection', () => {
         answer = resolve;
       }),
     );
-    render(<IntegrationsSection open onError={ignore} />);
+    render(<Section open onError={ignore} />);
     const service = await typeAKey();
 
     await userEvent.keyboard('{Enter}{Enter}');
@@ -300,7 +307,7 @@ describe('IntegrationsSection', () => {
         refuse = reject;
       }),
     );
-    render(<IntegrationsSection open onError={ignore} />);
+    render(<Section open onError={ignore} />);
     const service = await typeAKey();
     await userEvent.keyboard('{Enter}');
 
@@ -329,7 +336,7 @@ describe('IntegrationsSection', () => {
     );
     render(
       <>
-        <IntegrationsSection open onError={ignore} />
+        <Section open onError={ignore} />
         <button type="button">Elsewhere</button>
       </>,
     );
@@ -355,7 +362,7 @@ describe('IntegrationsSection', () => {
     );
     render(
       <>
-        <IntegrationsSection open onError={ignore} />
+        <Section open onError={ignore} />
         <button type="button">Elsewhere</button>
       </>,
     );
@@ -375,7 +382,7 @@ describe('IntegrationsSection', () => {
     vi.spyOn(api, 'connectIntegration').mockRejectedValue(
       new ApiError(422, ApiErrorCode.KeyRefused, 'no'),
     );
-    render(<IntegrationsSection open onError={ignore} />);
+    render(<Section open onError={ignore} />);
     const service = await typeAKey();
     await userEvent.keyboard('{Enter}');
     expect(await service.findByRole('alert')).toBeInTheDocument();
@@ -392,7 +399,7 @@ describe('IntegrationsSection', () => {
   it('disconnects at the second press only, and then says it is not connected', async () => {
     listing([connected]);
     const disconnect = vi.spyOn(api, 'disconnectIntegration').mockResolvedValue();
-    render(<IntegrationsSection open onError={ignore} />);
+    render(<Section open onError={ignore} />);
     const service = await theService();
 
     await userEvent.click(service.getByRole('button', { name: 'Disconnect' }));
@@ -409,7 +416,7 @@ describe('IntegrationsSection', () => {
 
     it('says so, beside the ways to connect again', async () => {
       listing([{ ...notConnected, keyNotRead: true }]);
-      render(<IntegrationsSection open onError={ignore} />);
+      render(<Section open onError={ignore} />);
       const service = await theService();
 
       expect(service.getByRole('status')).toHaveTextContent(/^Not connected$/);
@@ -420,7 +427,7 @@ describe('IntegrationsSection', () => {
 
     it('says so across the row, under its name and its buttons, not beside them', async () => {
       listing([{ ...notConnected, keyNotRead: true }]);
-      render(<IntegrationsSection open onError={ignore} />);
+      render(<Section open onError={ignore} />);
       const service = await theService();
 
       const sentence = service.getByText(NOT_READ);
@@ -435,7 +442,7 @@ describe('IntegrationsSection', () => {
     it('offers to disconnect, which forgets the key and the sentence, at the second press', async () => {
       listing([{ ...notConnected, keyNotRead: true }]);
       const disconnect = vi.spyOn(api, 'disconnectIntegration').mockResolvedValue();
-      render(<IntegrationsSection open onError={ignore} />);
+      render(<Section open onError={ignore} />);
       const service = await theService();
 
       await userEvent.click(service.getByRole('button', { name: 'Disconnect' }));
@@ -453,7 +460,7 @@ describe('IntegrationsSection', () => {
 
     it('offers no Disconnect while the key form is open, and keeps saying the key was not read', async () => {
       listing([{ ...notConnected, keyNotRead: true }]);
-      render(<IntegrationsSection open onError={ignore} />);
+      render(<Section open onError={ignore} />);
       const service = await typeAKey();
 
       // Its failure would be the field's alert, and its success would leave the focus on nothing.
@@ -475,7 +482,7 @@ describe('IntegrationsSection', () => {
             refuse = reject;
           }),
         );
-        render(<IntegrationsSection open onError={ignore} />);
+        render(<Section open onError={ignore} />);
         const service = await theService();
         await userEvent.click(service.getByRole('button', { name: 'Disconnect' }));
         await userEvent.click(service.getByRole('button', { name: 'Disconnect' }));
@@ -525,7 +532,7 @@ describe('IntegrationsSection', () => {
     it('offers no Disconnect while a code is being asked for', async () => {
       listing([{ ...notConnected, keyNotRead: true }]);
       vi.spyOn(api, 'startIntegrationCode').mockReturnValue(new Promise(() => undefined));
-      render(<IntegrationsSection open onError={ignore} />);
+      render(<Section open onError={ignore} />);
       const service = await theService();
 
       await userEvent.click(service.getByRole('button', { name: 'Connect with a code' }));
@@ -537,7 +544,7 @@ describe('IntegrationsSection', () => {
     it('says nothing of it after a connected service is disconnected', async () => {
       listing([connected]);
       vi.spyOn(api, 'disconnectIntegration').mockResolvedValue();
-      render(<IntegrationsSection open onError={ignore} />);
+      render(<Section open onError={ignore} />);
       const service = await theService();
 
       await userEvent.click(service.getByRole('button', { name: 'Disconnect' }));
@@ -549,7 +556,7 @@ describe('IntegrationsSection', () => {
 
     it('says nothing of it for a service that was never connected', async () => {
       listing([notConnected]);
-      render(<IntegrationsSection open onError={ignore} />);
+      render(<Section open onError={ignore} />);
       const service = await theService();
 
       expect(service.queryByText(NOT_READ)).not.toBeInTheDocument();
@@ -558,7 +565,7 @@ describe('IntegrationsSection', () => {
     it('no longer says so once a key is connected again', async () => {
       listing([{ ...notConnected, keyNotRead: true }]);
       vi.spyOn(api, 'connectIntegration').mockResolvedValue(connected);
-      render(<IntegrationsSection open onError={ignore} />);
+      render(<Section open onError={ignore} />);
       const service = await typeAKey();
 
       await userEvent.keyboard('{Enter}');
@@ -573,7 +580,7 @@ describe('IntegrationsSection', () => {
     vi.spyOn(api, 'disconnectIntegration').mockRejectedValue(
       new ApiError(500, ApiErrorCode.InternalError, 'no'),
     );
-    render(<IntegrationsSection open onError={ignore} />);
+    render(<Section open onError={ignore} />);
     const service = await theService();
 
     await userEvent.click(service.getByRole('button', { name: 'Disconnect' }));
@@ -604,7 +611,7 @@ describe('IntegrationsSection', () => {
     'says what is wrong with a connected service that answered %s',
     async (failure, text) => {
       listing([{ ...connected, account: null, failure }]);
-      render(<IntegrationsSection open onError={ignore} />);
+      render(<Section open onError={ignore} />);
       const service = await theService();
 
       expect(service.getByText(text)).toBeInTheDocument();
@@ -614,11 +621,11 @@ describe('IntegrationsSection', () => {
 
   it('reads the services again each time Settings opens, and shows what the engine says now', async () => {
     const read = listing([notConnected], [connected]);
-    const { rerender } = render(<IntegrationsSection open onError={ignore} />);
+    const { rerender } = render(<Section open onError={ignore} />);
     expect(await screen.findByText('Not connected')).toBeInTheDocument();
 
-    rerender(<IntegrationsSection open={false} onError={ignore} />);
-    rerender(<IntegrationsSection open onError={ignore} />);
+    rerender(<Section open={false} onError={ignore} />);
+    rerender(<Section open onError={ignore} />);
 
     expect(await screen.findByRole('status')).toHaveTextContent(/^Connected as ada/);
     expect(read).toHaveBeenCalledTimes(2);
@@ -629,13 +636,13 @@ describe('IntegrationsSection', () => {
     vi.spyOn(api, 'connectIntegration').mockRejectedValue(
       new ApiError(422, ApiErrorCode.KeyRefused, 'no'),
     );
-    const { rerender } = render(<IntegrationsSection open onError={ignore} />);
+    const { rerender } = render(<Section open onError={ignore} />);
     const service = await typeAKey();
     await userEvent.click(service.getByRole('button', { name: 'Connect' }));
     expect(await service.findByRole('alert')).toBeInTheDocument();
 
-    rerender(<IntegrationsSection open={false} onError={ignore} />);
-    rerender(<IntegrationsSection open onError={ignore} />);
+    rerender(<Section open={false} onError={ignore} />);
+    rerender(<Section open onError={ignore} />);
 
     const again = await theService();
     expect(again.queryByRole('alert')).not.toBeInTheDocument();
@@ -648,7 +655,7 @@ describe('IntegrationsSection', () => {
     const failure = new Error('offline');
     vi.spyOn(api, 'integrations').mockRejectedValue(failure);
     const onError = vi.fn();
-    render(<IntegrationsSection open onError={onError} />);
+    render(<Section open onError={onError} />);
 
     await vi.waitFor(() => {
       expect(onError).toHaveBeenCalledExactlyOnceWith(failure);
@@ -708,7 +715,7 @@ describe('IntegrationsSection', () => {
 
     it('offers a code first, and a key as the other way', async () => {
       listing([notConnected]);
-      render(<IntegrationsSection open onError={ignore} />);
+      render(<Section open onError={ignore} />);
       const service = await theService();
 
       const code = service.getByRole('button', { name: 'Connect with a code' });
@@ -722,7 +729,7 @@ describe('IntegrationsSection', () => {
       withMain();
       listing([{ ...notConnected, keyNotRead: true }]);
       vi.spyOn(api, 'startIntegrationCode').mockResolvedValue(given);
-      render(<IntegrationsSection open onError={ignore} />);
+      render(<Section open onError={ignore} />);
       const service = await theService();
 
       await user.click(service.getByRole('button', { name: 'Connect with a code' }));
@@ -743,7 +750,7 @@ describe('IntegrationsSection', () => {
       withMain();
       listing([notConnected]);
       const start = vi.spyOn(api, 'startIntegrationCode').mockResolvedValue(given);
-      render(<IntegrationsSection open onError={ignore} />);
+      render(<Section open onError={ignore} />);
       const service = await theService();
 
       await user.click(service.getByRole('button', { name: 'Connect with a code' }));
@@ -769,7 +776,7 @@ describe('IntegrationsSection', () => {
       const user = setUp();
       listing([notConnected]);
       vi.spyOn(api, 'startIntegrationCode').mockResolvedValue(given);
-      render(<IntegrationsSection open onError={ignore} />);
+      render(<Section open onError={ignore} />);
       const service = await theService();
 
       await user.click(service.getByRole('button', { name: 'Connect with a code' }));
@@ -784,7 +791,7 @@ describe('IntegrationsSection', () => {
       openCodePage.mockRejectedValue(new Error('no browser'));
       listing([notConnected]);
       vi.spyOn(api, 'startIntegrationCode').mockResolvedValue(given);
-      render(<IntegrationsSection open onError={ignore} />);
+      render(<Section open onError={ignore} />);
       const service = await theService();
       await user.click(service.getByRole('button', { name: 'Connect with a code' }));
 
@@ -804,7 +811,7 @@ describe('IntegrationsSection', () => {
         .spyOn(api, 'integrationCode')
         .mockResolvedValueOnce(given)
         .mockResolvedValue({ ...given, status: 'connected' });
-      const { rerender } = render(<IntegrationsSection open onError={ignore} />);
+      const { rerender } = render(<Section open onError={ignore} />);
       const service = await theService();
       await user.click(service.getByRole('button', { name: 'Connect with a code' }));
       await service.findByText('ABCD', { selector: 'p' });
@@ -820,7 +827,7 @@ describe('IntegrationsSection', () => {
       await nextReading();
       expect(read).toHaveBeenCalledTimes(readings);
       const cancel = vi.spyOn(api, 'cancelIntegrationCode').mockResolvedValue();
-      rerender(<IntegrationsSection open={false} onError={ignore} />);
+      rerender(<Section open={false} onError={ignore} />);
       expect(cancel).not.toHaveBeenCalled();
     });
 
@@ -854,7 +861,7 @@ describe('IntegrationsSection', () => {
               refuse = reject;
             }),
         );
-        render(<IntegrationsSection open onError={ignore} />);
+        render(<Section open onError={ignore} />);
         const service = await theService();
         await user.click(service.getByRole('button', { name: 'Connect with a code' }));
         await service.findByText('ABCD', { selector: 'p' });
@@ -888,7 +895,7 @@ describe('IntegrationsSection', () => {
       const read = vi
         .spyOn(api, 'integrationCode')
         .mockResolvedValueOnce({ ...given, status: 'failed', failure: 'CODE_EXPIRED' });
-      render(<IntegrationsSection open onError={ignore} />);
+      render(<Section open onError={ignore} />);
       const service = await theService();
       await user.click(service.getByRole('button', { name: 'Connect with a code' }));
       await service.findByText('ABCD', { selector: 'p' });
@@ -913,7 +920,7 @@ describe('IntegrationsSection', () => {
       vi.spyOn(api, 'integrationCode').mockRejectedValue(
         new ApiError(404, ApiErrorCode.NotFound, 'No code was given.'),
       );
-      render(<IntegrationsSection open onError={ignore} />);
+      render(<Section open onError={ignore} />);
       const service = await theService();
       await user.click(service.getByRole('button', { name: 'Connect with a code' }));
       await service.findByText('ABCD', { selector: 'p' });
@@ -934,7 +941,7 @@ describe('IntegrationsSection', () => {
         .mockRejectedValueOnce(new TypeError('Failed to fetch'))
         // The reading after it is still on its way: nothing it says can hide what the first did.
         .mockImplementation(() => new Promise(() => undefined));
-      render(<IntegrationsSection open onError={ignore} />);
+      render(<Section open onError={ignore} />);
       const service = await theService();
       await user.click(service.getByRole('button', { name: 'Connect with a code' }));
       await service.findByText('ABCD', { selector: 'p' });
@@ -963,7 +970,7 @@ describe('IntegrationsSection', () => {
         status: 'failed',
         failure: 'KEY_NOT_KEPT',
       });
-      render(<IntegrationsSection open onError={ignore} />);
+      render(<Section open onError={ignore} />);
       const service = await theService();
       await user.click(service.getByRole('button', { name: 'Connect with a code' }));
       await service.findByText('ABCD', { selector: 'p' });
@@ -980,7 +987,7 @@ describe('IntegrationsSection', () => {
       vi.spyOn(api, 'startIntegrationCode').mockRejectedValue(
         new ApiError(502, ApiErrorCode.Unavailable, 'no'),
       );
-      render(<IntegrationsSection open onError={ignore} />);
+      render(<Section open onError={ignore} />);
       const service = await theService();
 
       await userEvent.click(service.getByRole('button', { name: 'Connect with a code' }));
@@ -1000,7 +1007,7 @@ describe('IntegrationsSection', () => {
             give = resolve;
           }),
       );
-      render(<IntegrationsSection open onError={ignore} />);
+      render(<Section open onError={ignore} />);
       const service = await theService();
       const button = service.getByRole('button', { name: 'Connect with a code' });
 
@@ -1019,7 +1026,7 @@ describe('IntegrationsSection', () => {
       vi.spyOn(api, 'startIntegrationCode').mockResolvedValue(given);
       const cancel = vi.spyOn(api, 'cancelIntegrationCode').mockResolvedValue();
       const read = vi.spyOn(api, 'integrationCode').mockResolvedValue(given);
-      render(<IntegrationsSection open onError={ignore} />);
+      render(<Section open onError={ignore} />);
       const service = await theService();
       await user.click(service.getByRole('button', { name: 'Connect with a code' }));
       await service.findByText('ABCD', { selector: 'p' });
@@ -1041,12 +1048,12 @@ describe('IntegrationsSection', () => {
       vi.spyOn(api, 'startIntegrationCode').mockResolvedValue(given);
       const read = vi.spyOn(api, 'integrationCode').mockResolvedValue(given);
       const cancel = vi.spyOn(api, 'cancelIntegrationCode').mockResolvedValue();
-      const { rerender } = render(<IntegrationsSection open onError={ignore} />);
+      const { rerender } = render(<Section open onError={ignore} />);
       const service = await theService();
       await user.click(service.getByRole('button', { name: 'Connect with a code' }));
       await service.findByText('ABCD', { selector: 'p' });
 
-      rerender(<IntegrationsSection open={false} onError={ignore} />);
+      rerender(<Section open={false} onError={ignore} />);
       const readings = read.mock.calls.length;
       await nextReading();
       await nextReading();
@@ -1060,15 +1067,15 @@ describe('IntegrationsSection', () => {
       const user = setUp();
       vi.spyOn(api, 'startIntegrationCode').mockResolvedValue(code);
       const read = vi.spyOn(api, 'integrationCode').mockResolvedValue(code);
-      const view = render(<IntegrationsSection open onError={ignore} />);
+      const view = render(<Section open onError={ignore} />);
       await user.click((await theService()).getByRole('button', { name: 'Connect with a code' }));
       await screen.findByText(code.code, { selector: 'p' });
-      view.rerender(<IntegrationsSection open={false} onError={ignore} />);
+      view.rerender(<Section open={false} onError={ignore} />);
       const open = () => {
-        view.rerender(<IntegrationsSection open onError={ignore} />);
+        view.rerender(<Section open onError={ignore} />);
       };
       const close = () => {
-        view.rerender(<IntegrationsSection open={false} onError={ignore} />);
+        view.rerender(<Section open={false} onError={ignore} />);
       };
       return { user, read, open, close };
     }
@@ -1222,19 +1229,19 @@ describe('IntegrationsSection', () => {
       const read = vi.spyOn(api, 'integrations');
       let late: (list: Integration[]) => void = () => undefined;
       read.mockResolvedValueOnce([notConnected]);
-      const view = render(<IntegrationsSection open onError={ignore} />);
+      const view = render(<Section open onError={ignore} />);
       await theService();
-      view.rerender(<IntegrationsSection open={false} onError={ignore} />);
+      view.rerender(<Section open={false} onError={ignore} />);
       read.mockImplementationOnce(
         () =>
           new Promise((resolve) => {
             late = resolve;
           }),
       );
-      view.rerender(<IntegrationsSection open onError={ignore} />);
-      view.rerender(<IntegrationsSection open={false} onError={ignore} />);
+      view.rerender(<Section open onError={ignore} />);
+      view.rerender(<Section open={false} onError={ignore} />);
       read.mockResolvedValueOnce([connected]);
-      view.rerender(<IntegrationsSection open onError={ignore} />);
+      view.rerender(<Section open onError={ignore} />);
       expect(await screen.findByText(/^Connected as ada/)).toBeInTheDocument();
 
       await act(async () => {
@@ -1251,11 +1258,11 @@ describe('IntegrationsSection', () => {
       vi.spyOn(api, 'startIntegrationCode').mockResolvedValue(given);
       const read = vi.spyOn(api, 'integrationCode').mockResolvedValue(given);
       const cancel = vi.spyOn(api, 'cancelIntegrationCode').mockResolvedValue();
-      const { rerender } = render(<IntegrationsSection open onError={ignore} />);
+      const { rerender } = render(<Section open onError={ignore} />);
       await user.click((await theService()).getByRole('button', { name: 'Connect with a code' }));
       await screen.findByText('ABCD', { selector: 'p' });
-      rerender(<IntegrationsSection open={false} onError={ignore} />);
-      rerender(<IntegrationsSection open onError={ignore} />);
+      rerender(<Section open={false} onError={ignore} />);
+      rerender(<Section open onError={ignore} />);
       const again = await theService();
       await again.findByText('ABCD', { selector: 'p' });
 
@@ -1263,8 +1270,8 @@ describe('IntegrationsSection', () => {
 
       expect(cancel).toHaveBeenCalledExactlyOnceWith('alldebrid');
       const readings = read.mock.calls.length;
-      rerender(<IntegrationsSection open={false} onError={ignore} />);
-      rerender(<IntegrationsSection open onError={ignore} />);
+      rerender(<Section open={false} onError={ignore} />);
+      rerender(<Section open onError={ignore} />);
       expect(
         await (await theService()).findByRole('button', { name: 'Connect with a code' }),
       ).toBeInTheDocument();
@@ -1277,10 +1284,10 @@ describe('IntegrationsSection', () => {
       vi.spyOn(api, 'startIntegrationCode').mockResolvedValue(given);
       const cancel = vi.spyOn(api, 'cancelIntegrationCode').mockResolvedValue();
       const read = vi.spyOn(api, 'integrationCode').mockResolvedValue(given);
-      const { rerender } = render(<IntegrationsSection open onError={ignore} />);
+      const { rerender } = render(<Section open onError={ignore} />);
       const reopen = async () => {
-        rerender(<IntegrationsSection open={false} onError={ignore} />);
-        rerender(<IntegrationsSection open onError={ignore} />);
+        rerender(<Section open={false} onError={ignore} />);
+        rerender(<Section open onError={ignore} />);
         return within(await screen.findByRole('listitem'));
       };
       await theService();
@@ -1328,7 +1335,7 @@ describe('IntegrationsSection', () => {
       listing([notConnected]);
       const coming = codeComing();
       const cancel = vi.spyOn(api, 'cancelIntegrationCode').mockResolvedValue();
-      render(<IntegrationsSection open onError={ignore} />);
+      render(<Section open onError={ignore} />);
       const service = await theService();
       await userEvent.click(service.getByRole('button', { name: 'Connect with a code' }));
 
@@ -1357,7 +1364,7 @@ describe('IntegrationsSection', () => {
       });
       const cancel = vi.spyOn(api, 'cancelIntegrationCode').mockResolvedValue();
       const start = vi.spyOn(api, 'startIntegrationCode').mockResolvedValueOnce(given);
-      render(<IntegrationsSection open onError={ignore} />);
+      render(<Section open onError={ignore} />);
       const service = await theService();
       await user.click(service.getByRole('button', { name: 'Connect with a code' }));
       await nextReading();
@@ -1390,11 +1397,11 @@ describe('IntegrationsSection', () => {
       listing([notConnected]);
       const coming = codeComing();
       const cancel = vi.spyOn(api, 'cancelIntegrationCode').mockResolvedValue();
-      const { rerender } = render(<IntegrationsSection open onError={ignore} />);
+      const { rerender } = render(<Section open onError={ignore} />);
       const service = await theService();
       await userEvent.click(service.getByRole('button', { name: 'Connect with a code' }));
 
-      rerender(<IntegrationsSection open={false} onError={ignore} />);
+      rerender(<Section open={false} onError={ignore} />);
       expect(cancel).toHaveBeenCalledTimes(1);
       await act(async () => {
         coming.give(given);
@@ -1413,7 +1420,7 @@ describe('IntegrationsSection', () => {
         failure: 'CODE_EXPIRED',
       });
       const start = vi.spyOn(api, 'startIntegrationCode').mockResolvedValueOnce(given);
-      render(<IntegrationsSection open onError={ignore} />);
+      render(<Section open onError={ignore} />);
       const service = await theService();
       await user.click(service.getByRole('button', { name: 'Connect with a code' }));
       await nextReading();
@@ -1443,7 +1450,7 @@ describe('IntegrationsSection', () => {
       vi.spyOn(api, 'startIntegrationCode')
         .mockResolvedValueOnce(given)
         .mockRejectedValueOnce(new ApiError(502, ApiErrorCode.Unavailable, 'no'));
-      render(<IntegrationsSection open onError={ignore} />);
+      render(<Section open onError={ignore} />);
       const service = await theService();
       await user.click(service.getByRole('button', { name: 'Connect with a code' }));
       await nextReading();
@@ -1482,7 +1489,7 @@ describe('IntegrationsSection', () => {
         listing([notConnected]);
         vi.spyOn(api, 'startIntegrationCode').mockResolvedValue(given);
         reading();
-        render(<IntegrationsSection open onError={ignore} />);
+        render(<Section open onError={ignore} />);
         const service = await theService();
         await user.click(service.getByRole('button', { name: 'Connect with a code' }));
         await user.click(await service.findByRole('button', { name: 'Open AllDebrid' }));
@@ -1504,7 +1511,7 @@ describe('IntegrationsSection', () => {
       const user = setUp();
       listing([notConnected]);
       vi.spyOn(api, 'startIntegrationCode').mockResolvedValue(given);
-      render(<IntegrationsSection open onError={ignore} />);
+      render(<Section open onError={ignore} />);
       const service = await theService();
 
       await user.click(service.getByRole('button', { name: 'Connect with a code' }));
@@ -1524,7 +1531,7 @@ describe('IntegrationsSection', () => {
           }),
       );
       vi.spyOn(api, 'cancelIntegrationCode').mockResolvedValue();
-      render(<IntegrationsSection open onError={ignore} />);
+      render(<Section open onError={ignore} />);
       const service = await theService();
       await userEvent.click(service.getByRole('button', { name: 'Connect with a code' }));
       await userEvent.click(service.getByRole('button', { name: 'Use an API key' }));
@@ -1547,7 +1554,7 @@ describe('IntegrationsSection', () => {
           }),
       );
       vi.spyOn(api, 'cancelIntegrationCode').mockResolvedValue();
-      render(<IntegrationsSection open onError={ignore} />);
+      render(<Section open onError={ignore} />);
       const service = await theService();
       await userEvent.click(service.getByRole('button', { name: 'Connect with a code' }));
       await userEvent.click(service.getByRole('button', { name: 'Use an API key' }));
@@ -1572,7 +1579,7 @@ describe('IntegrationsSection', () => {
         ...given,
         expiresAt: new Date(Date.now() + 20_000).toISOString(),
       });
-      render(<IntegrationsSection open onError={ignore} />);
+      render(<Section open onError={ignore} />);
       const service = await theService();
 
       await user.click(service.getByRole('button', { name: 'Connect with a code' }));
@@ -1595,7 +1602,7 @@ describe('IntegrationsSection', () => {
           code: 'EFGH',
           expiresAt: new Date(Date.now() + 300_000).toISOString(),
         });
-      render(<IntegrationsSection open onError={ignore} />);
+      render(<Section open onError={ignore} />);
       const service = await theService();
       await user.click(service.getByRole('button', { name: 'Connect with a code' }));
       await nextReading();
@@ -1611,7 +1618,7 @@ describe('IntegrationsSection', () => {
       listing([notConnected]);
       const start = vi.spyOn(api, 'startIntegrationCode').mockResolvedValue(given);
       const cancel = vi.spyOn(api, 'cancelIntegrationCode').mockResolvedValue();
-      render(<IntegrationsSection open onError={ignore} />);
+      render(<Section open onError={ignore} />);
       const service = await theService();
       service.getByRole('button', { name: 'Connect with a code' }).focus();
 
@@ -1627,7 +1634,7 @@ describe('IntegrationsSection', () => {
       listing([notConnected]);
       const start = vi.spyOn(api, 'startIntegrationCode').mockResolvedValue(given);
       const cancel = vi.spyOn(api, 'cancelIntegrationCode').mockResolvedValue();
-      render(<IntegrationsSection open onError={ignore} />);
+      render(<Section open onError={ignore} />);
       const service = await theService();
       service.getByRole('button', { name: 'Connect with a code' }).focus();
 
@@ -1646,7 +1653,7 @@ describe('IntegrationsSection', () => {
         .spyOn(api, 'startIntegrationCode')
         .mockResolvedValueOnce({ ...given, status: 'failed', failure: 'CODE_EXPIRED' })
         .mockResolvedValue({ ...given, code: 'EFGH' });
-      render(<IntegrationsSection open onError={ignore} />);
+      render(<Section open onError={ignore} />);
       const service = await theService();
       await userEvent.click(service.getByRole('button', { name: 'Connect with a code' }));
       (await service.findByRole('button', { name: 'Get a new code' })).focus();
@@ -1662,7 +1669,7 @@ describe('IntegrationsSection', () => {
       withMain();
       listing([notConnected]);
       vi.spyOn(api, 'startIntegrationCode').mockResolvedValue(given);
-      render(<IntegrationsSection open onError={ignore} />);
+      render(<Section open onError={ignore} />);
       const service = await theService();
       await userEvent.click(service.getByRole('button', { name: 'Connect with a code' }));
       const open = await service.findByRole('button', { name: 'Open AllDebrid' });

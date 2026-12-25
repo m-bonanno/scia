@@ -1,4 +1,6 @@
+import { Switch } from '@viraui/react';
 import { type ReactNode, useId } from 'react';
+import { SettingRow } from './setting-row.tsx';
 
 interface SettingSwitchProps {
   readonly label: string;
@@ -8,31 +10,22 @@ interface SettingSwitchProps {
   readonly onChange: (value: boolean) => void;
 }
 
-// A setting that is on or off: the betas (#82), the links of the clipboard (#128).
+// A setting that is on or off: the betas (#82), the links of the clipboard (#128). Its words are
+// pressed too.
 export function SettingSwitch({ label, hint, value, onChange }: SettingSwitchProps): ReactNode {
   const labelId = useId();
-  const hintId = useId();
   return (
-    <label className="flex items-center justify-between gap-4">
-      <span className="min-w-0">
-        <span id={labelId} className="block text-sm font-medium">
-          {label}
-        </span>
-        <span id={hintId} className="block text-sm text-muted-foreground">
-          {hint}
-        </span>
-      </span>
-      <input
-        type="checkbox"
-        role="switch"
-        checked={value}
+    <SettingRow render={<label />} label={<span id={labelId}>{label}</span>} hint={hint}>
+      <Switch
+        className="switch"
         aria-labelledby={labelId}
-        aria-describedby={hintId}
-        onChange={(event) => {
-          onChange(event.target.checked);
+        checked={value}
+        onCheckedChange={onChange}
+        // Space turns a switch, as the system's do; Enter, held down, would turn it over and over.
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') event.preventDefault();
         }}
-        className="relative h-5 w-9 shrink-0 cursor-pointer appearance-none rounded-full bg-tonal transition-colors before:absolute before:top-0.5 before:left-0.5 before:size-4 before:rounded-full before:bg-muted-foreground before:transition-transform checked:bg-accent checked:before:translate-x-4 checked:before:bg-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none motion-reduce:before:transition-none"
       />
-    </label>
+    </SettingRow>
   );
 }
