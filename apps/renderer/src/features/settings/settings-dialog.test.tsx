@@ -907,6 +907,65 @@ describe('SettingsDialog', () => {
       expect(update).not.toHaveBeenCalled();
     });
 
+    it('takes back what the engine has when left with a text that is no number', async () => {
+      const update = vi.spyOn(api, 'updateSettings').mockResolvedValue(settings);
+      render(<Dialog open onClose={ignore} onError={ignore} tell={ignore} />);
+      const field = await connections();
+
+      await userEvent.clear(field);
+      await userEvent.type(field, '.');
+      await userEvent.tab();
+      expect(field).toHaveValue('8');
+
+      // Over the number, which was never taken away.
+      await userEvent.type(field, ',', { initialSelectionStart: 0, initialSelectionEnd: 1 });
+      expect(field).toHaveValue(',');
+      await userEvent.tab();
+      expect(field).toHaveValue('8');
+      expect(update).not.toHaveBeenCalled();
+    });
+
+    it('is whole, whatever is typed', async () => {
+      const update = vi
+        .spyOn(api, 'updateSettings')
+        .mockResolvedValue({ ...settings, connectionsPerDownload: 2 });
+      render(<Dialog open onClose={ignore} onError={ignore} tell={ignore} />);
+      const field = await connections();
+
+      await userEvent.clear(field);
+      await userEvent.type(field, '2.4');
+      await userEvent.tab();
+
+      expect(update).toHaveBeenCalledExactlyOnceWith({ connectionsPerDownload: 2 });
+      expect(field).toHaveValue('2');
+    });
+
+    it('put back while its change is on its way is asked again, and stays', async () => {
+      const answers: (() => void)[] = [];
+      const update = vi.spyOn(api, 'updateSettings').mockImplementation(
+        (patch) =>
+          new Promise((resolve) => {
+            answers.push(() => {
+              resolve({ ...settings, ...patch } as Settings);
+            });
+          }),
+      );
+      render(<Dialog open onClose={ignore} onError={ignore} tell={ignore} />);
+      const field = await connections();
+
+      await userEvent.type(field, '{ArrowUp}{ArrowDown}');
+      expect(update.mock.calls).toEqual([
+        [{ connectionsPerDownload: 9 }],
+        [{ connectionsPerDownload: 8 }],
+      ]);
+      for (const answer of answers)
+        await act(async () => {
+          answer();
+        });
+
+      expect(field).toHaveValue('8');
+    });
+
     it('asks for nothing past the engine’s limits, typed or moved', async () => {
       const { min, max } = SETTINGS_LIMITS.connectionsPerDownload;
       const update = vi

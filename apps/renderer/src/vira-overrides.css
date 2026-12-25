@@ -61,9 +61,10 @@
     outline-offset: -2px;
   }
 
-  /* A list that opens upwards stops below the title bar, where the window's own buttons are. */
-  [data-side='top'] > :is([role='listbox'], [role='menu']) {
-    max-block-size: calc(var(--available-height) - 2.6875rem);
+  /* A list open in the sheet has the sheet's room, not the window's: it stays below the title bar,
+     where the window's own buttons are. */
+  [role='dialog'] {
+    overflow: clip;
   }
   /* A menu too tall for the window: its thumb stays inside its round corners. */
   [role='menu']::-webkit-scrollbar-track {

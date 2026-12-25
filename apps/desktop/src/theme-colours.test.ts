@@ -344,12 +344,14 @@ function givenIn(rule: string, variable: string): string | undefined {
 }
 
 describe('a switch', () => {
-  // Its thumb wears the ground it is on, so one pairing holds both edges.
+  // Off, its thumb wears the sheet's ground, so one pairing holds both edges; on, ViraUI draws it
+  // black or white, whichever is seen on the track.
   it('has a track that every theme holds to 3:1 on the sheet, off and on', () => {
     const off = givenIn('.switch:not([data-checked]) {', 'vui-switch-track-background');
 
     expect(PAIRS).toContainEqual([off, 'surface', NOT_TEXT]);
-    expect(PAIRS).toContainEqual(['accent', 'surface', NOT_TEXT]);
+    const on = /--global-primary:\s*var\(--([\w-]+)\)/.exec(sheet('vira-theme.css'))?.[1];
+    expect(PAIRS).toContainEqual([on, 'surface', NOT_TEXT]);
   });
 });
 

@@ -98,8 +98,20 @@
   /* Of a `ScrollRoom`, what scrolls is ViraUI's own box inside it. */
   &:not([data-scrollbar]),
   &[data-scrollbar] > :first-child {
-    padding-bottom: var(--notices-height, 0px);
     scroll-padding-bottom: var(--notices-height, 0px);
+  }
+  &:not([data-scrollbar]) {
+    padding-bottom: var(--notices-height, 0px);
+  }
+  /* What stands around a `ScrollRoom` is as tall as what it holds: its room is scrolled to, and
+     taken back from its height, or a notice would move everything under the pointer (#244). */
+  &[data-scrollbar] > :first-child > * {
+    margin-bottom: calc(-1 * var(--notices-height, 0px));
+    &::after {
+      content: '';
+      display: block;
+      height: var(--notices-height, 0px);
+    }
   }
 }
 

@@ -144,6 +144,28 @@ async function completedRows(run: Run, count: number): Promise<{ scia: Scia; nam
   return { scia, names };
 }
 
+// The page enlarged in the smallest window, where a kind chosen leaves the open search no room on
+// the filters' line.
+async function enlarged(scia: Scia, factor: number): Promise<void> {
+  const { app, page } = scia;
+  const width = await page.evaluate(() => window.innerWidth);
+  await app.evaluate(({ BrowserWindow }, zoom) => {
+    BrowserWindow.getAllWindows()[0]?.webContents.setZoomFactor(zoom);
+  }, factor);
+  await until(() => page.evaluate((before) => window.innerWidth !== before, width));
+}
+
+// How far under the filters the open search is.
+const searchUnderFilters = (page: Page) =>
+  page
+    .getByRole('searchbox', { name: 'Search downloads' })
+    .evaluate(
+      (search) =>
+        search.getBoundingClientRect().top -
+        (document.querySelector('[aria-label="Filter downloads"]')?.getBoundingClientRect().top ??
+          Infinity),
+    );
+
 // The area the list scrolls in, as the page lays it out.
 const scrollerOf = (page: Page) =>
   page.getByRole('treegrid', { name: 'Downloads' }).evaluate((grid) => {
@@ -539,8 +561,7 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
     const { scia } = await completedRows(run, 12);
     const { page } = scia;
     await windowOf(scia, 640, 720);
-    // A kind chosen says its word, and with counts of two digits leaves the open search no room on
-    // the line of the smallest window.
+    await enlarged(scia, 1.2);
     await chooseKind(page, 'Other');
     await drawn(page);
 
@@ -560,9 +581,7 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
 
     const search = page.getByRole('searchbox', { name: 'Search downloads' });
     expect(await search.inputValue()).toBe('file');
-    const filters = await filtersOf(page).boundingBox();
-    const field = await search.boundingBox();
-    expect(field?.y, 'The search takes a second line').toBeGreaterThan(filters?.y ?? Infinity);
+    expect(await searchUnderFilters(page), 'A second line').toBeGreaterThan(0);
     const { scrollTop } = await scrollerOf(page);
     expect(scrollTop, 'The first match, shown whole').toBe(0);
   });
@@ -571,6 +590,7 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
     const { scia } = await completedRows(run, 12);
     const { page } = scia;
     await windowOf(scia, 640, 720);
+    await enlarged(scia, 1.2);
     await chooseKind(page, 'Other');
     const topOf = async () => {
       await drawn(page);
@@ -582,20 +602,16 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
     const search = page.getByRole('searchbox', { name: 'Search downloads' });
     await search.waitFor();
     expect(await topOf(), 'The search open').toBe(atRest);
-    const filters = await filtersOf(page).boundingBox();
-    const secondLine = async () => (await search.boundingBox())?.y;
-    expect(await secondLine(), 'The search takes a second line').toBeGreaterThan(
-      filters?.y ?? Infinity,
-    );
+    expect(await searchUnderFilters(page), 'A second line').toBeGreaterThan(0);
 
     // Folded by something else than the search, which was typed in on a line of one.
-    await windowOf(scia, 1040, 720);
+    await enlarged(scia, 1);
     await search.fill('file');
     await drawn(page);
-    expect(await secondLine(), 'One line').toBe(filters?.y);
-    await windowOf(scia, 640, 720);
+    expect(await searchUnderFilters(page), 'One line').toBe(0);
+    await enlarged(scia, 1.2);
     await drawn(page);
-    expect(await secondLine(), 'A second line again').toBeGreaterThan(filters?.y ?? Infinity);
+    expect(await searchUnderFilters(page), 'A second line again').toBeGreaterThan(0);
     const { scrollTop } = await scrollerOf(page);
     expect(scrollTop, 'The first match, shown whole').toBe(0);
   });

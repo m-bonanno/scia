@@ -671,6 +671,9 @@ export function App(): ReactNode {
   return (
     <div
       className="flex h-screen flex-col"
+      // ViraUI hides it from a screen reader alone while Settings is open: after a press beside the
+      // sheet, Shift+Tab would walk into the list, and its keys would delete.
+      inert={settingsOpen}
       style={noticesRoom}
       // Chromium keeps what Tab moves to clear of that room, but not a focus the page moves itself
       // onto a control already in the scrollport: `nearest` does, for both (#143). Not the focus a

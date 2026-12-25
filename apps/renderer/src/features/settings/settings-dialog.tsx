@@ -12,6 +12,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { swallowHeldEnter } from '@/components/held-enter.ts';
 import { ScrollRoom } from '@/components/scroll-room.tsx';
 import { api } from '@/lib/api.ts';
 import { bridge } from '@/lib/bridge.ts';
@@ -61,16 +62,16 @@ export function SettingsDialog({ open, onClose, ...content }: SettingsDialogProp
   return (
     <Dialog
       open={open}
-      // It closes by Escape or its button alone: a stray press or drag would lose a key half typed.
+      // It closes by Escape or its button alone: a stray press would lose a key half typed. A drag
+      // is left alone in the whole page (index.html).
       disablePointerDismissal
       onOpenChange={(opens, details) => {
-        if (details.reason === 'swipe') {
-          details.cancel();
-        } else if (!opens) {
-          // A number still being typed is kept as its field is left, which Escape does not do.
-          body.current?.focus({ preventScroll: true });
-          onClose();
-        }
+        if (opens) return;
+        // Held on the sheet's own button, it would press the one that opened it, and open it again.
+        if (details.reason === 'close-press') swallowHeldEnter({ key: 'Enter' });
+        // A number still being typed is kept as its field is left, which Escape does not do.
+        body.current?.focus({ preventScroll: true });
+        onClose();
       }}
       // ViraUI leaves the focus on the sheet, outside what scrolls, where Page Down does nothing. Not
       // before it is open: the way back to the button that opened it would be lost.

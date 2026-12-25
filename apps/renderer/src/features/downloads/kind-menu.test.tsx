@@ -75,10 +75,38 @@ describe('KindMenu (#489)', () => {
     const onChange = vi.fn();
     render(<Kept onChange={onChange} />);
     kindMenu().focus();
-    await userEvent.keyboard('{Enter>5}');
-    expect(await screen.findByRole('menu')).toBeVisible();
+    // Slow enough for the focus to reach the first kind, which a repeat would choose.
+    await userEvent.setup({ delay: 50 }).keyboard('{Enter>5}');
+    expect(screen.getByRole('menuitemradio', { name: 'All kinds' })).toHaveFocus();
     expect(onChange).not.toHaveBeenCalled();
     await userEvent.keyboard('{/Enter}');
+  });
+
+  it('chooses at a held Enter, and does not open again', async () => {
+    render(<Kept />);
+    await userEvent.click(kindMenu());
+    const video = await screen.findByRole('menuitemradio', { name: 'Video' });
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}');
+    expect(video).toHaveFocus();
+    await userEvent.setup({ delay: 50 }).keyboard('{Enter>8}');
+    await waitFor(() => {
+      expect(screen.queryByRole('menu')).toBeNull();
+    });
+    expect(kindMenu()).toHaveFocus();
+    expect(kindMenu()).toHaveAccessibleName('Kind: Video');
+    await userEvent.keyboard('{/Enter}');
+  });
+
+  // "Show all kinds", and a link pasted.
+  it('keeps the focus when the kind is let go by something else, and takes none it had not', () => {
+    const { rerender } = render(<KindMenu kind={FileKind.Video} onChange={vi.fn()} />);
+    rerender(<KindMenu kind={null} onChange={vi.fn()} />);
+    expect(document.body).toHaveFocus();
+
+    rerender(<KindMenu kind={FileKind.Video} onChange={vi.fn()} />);
+    kindMenu().focus();
+    rerender(<KindMenu kind={null} onChange={vi.fn()} />);
+    expect(kindMenu()).toHaveFocus();
   });
 
   it('takes the focus when asked', () => {

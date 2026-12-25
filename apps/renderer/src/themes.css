@@ -4,7 +4,7 @@
    system asks for. No `dark:` variant anywhere: a colour that changes is a token.
 
    Corallo, the default, is the owner's own. Each of the others is one of the "Minimal" palettes of
-   color-hex.com. A palette is five colours and a theme is sixteen tokens in two variants: where
+   color-hex.com. A palette is five colours and a theme is fifteen tokens in two variants: where
    the palette has a colour that fits and keeps WCAG 2.2 AA it is used as it is, and the rest are
    tones of the palette's own hues. No palette has the red of a failure; Corallo, Brick and Wood
    Floor, whose accent is itself a red or an orange, move it toward crimson so that the two stay

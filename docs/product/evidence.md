@@ -115,6 +115,8 @@ Corallo, the default theme since #550, with letters and corners of its own. **Wr
 
 ViraUI's buttons, check boxes and tooltip (#554): **written, covered by specs, and used by the built app on Windows in CI's E2E suite**, whose captures were read one by one, dark and light. The tooltip was seen in headless Chrome alone, on the page served by the real engine: under the pointer, at the keyboard's focus, over Settings and its notices, at a row that leaves; no capture shows it. Forced colours were emulated there too. Not seen: a screen reader on any of them; high contrast on a real Windows; a person's hand; Linux's packages.
 
+Settings as a sheet from the bottom, and the menu of kinds, by ViraUI (#556): **written, covered by specs, and used by the built app on Windows in CI's E2E suite**, whose captures were read one by one, dark and light: the sheet at its whole height and in the smallest window, its menus, a number typed and moved, a notice over it, a service connected, the menu of kinds and the focus after it. Seen in headless Chrome alone, on the page served by the real engine: the page enlarged to 200 %, forced colours, a held key, a drag of the sheet, a press beside it, and the open menus at every place their button can have in four sizes of the window. Not seen: a screen reader on the sheet; high contrast on a real Windows; a finger; a person's hand; Linux's packages.
+
 ### The icon of the app
 
 Icon and identity of the app, starting from the mark Scia has. **The mark itself is approved as it is**: it is not redrawn. In the page it is drawn in the theme's accent — `#e3e3e3` or `#202020` in Black Tie, the default theme then (#52).

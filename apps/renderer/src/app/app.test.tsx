@@ -660,6 +660,32 @@ describe('App', () => {
     expect(add).toHaveBeenCalledOnce();
   });
 
+  it('closes Settings at Enter held on its button, and does not open them again (#556)', async () => {
+    render(<App />);
+    await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Settings' });
+    within(dialog).getByRole('button', { name: 'Close dialog' }).focus();
+
+    await userEvent.setup({ delay: 50 }).keyboard('{Enter>8/}');
+
+    expect(screen.getByRole('button', { name: 'Settings' })).toHaveFocus();
+    expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull();
+  });
+
+  it('puts the page out of reach of the keys while Settings is open (#556)', async () => {
+    render(<App />);
+    const page = screen.getByRole('main').closest('.h-screen');
+    expect(page).not.toHaveAttribute('inert');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Settings' });
+    expect(page).toHaveAttribute('inert');
+    expect(page).not.toContainElement(dialog);
+
+    await userEvent.keyboard('{Escape}');
+    expect(page).not.toHaveAttribute('inert');
+  });
+
   it('keeps Settings open when Enter, held to dismiss the last notice over it, lands on Close', async () => {
     vi.spyOn(api, 'updateSettings').mockRejectedValue(
       new ApiError(500, ApiErrorCode.InternalError, 'it broke'),

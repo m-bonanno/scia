@@ -1,5 +1,6 @@
+import { LOCALE } from '@scia/contracts/locale';
 import { NumberField } from '@viraui/react';
-import { type ReactNode, useId, useState } from 'react';
+import { type ReactNode, useId, useReducer, useRef, useState } from 'react';
 import { SettingRow } from './setting-row.tsx';
 
 interface SettingNumberProps {
@@ -26,11 +27,15 @@ export function SettingNumber({
   const id = useId();
   // What the person made of it, until the engine answers; undefined shows what the engine has.
   const [draft, setDraft] = useState<number | null>();
+  // The changes on their way: until they land, `value` is not what was last asked for.
+  const asking = useRef(0);
+  const [, redraw] = useReducer((times: number) => times + 1, 0);
   return (
     <SettingRow label={<label htmlFor={id}>{label}</label>} hint={hint}>
       <NumberField
         id={id}
         fitContent
+        locale={LOCALE}
         format={WHOLE}
         min={min}
         max={max}
@@ -38,13 +43,21 @@ export function SettingNumber({
         onValueChange={setDraft}
         onValueCommitted={(kept) => {
           // Left empty, it takes back the number it had.
-          if (kept === null || kept === value) {
+          if (kept === null || (kept === value && asking.current === 0)) {
             setDraft(undefined);
             return;
           }
+          asking.current += 1;
           void onChange(kept).then(() => {
+            asking.current -= 1;
             setDraft((now) => (now === kept ? undefined : now));
           });
+        }}
+        // Left with a text that is no number, such as a lone dot, nothing is committed, and the text
+        // stays until the field is drawn again.
+        onBlur={() => {
+          setDraft((now) => now ?? undefined);
+          redraw();
         }}
       />
     </SettingRow>

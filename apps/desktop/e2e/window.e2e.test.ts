@@ -171,6 +171,38 @@ describe('the real app, in the colours of the system', () => {
       }
     });
 
+    // Where the room above a control is a little more than the room below it, a menu made shorter on
+    // one side alone went from one to the other at every frame.
+    it('keeps an open menu on one side of its control, wherever the control is', async () => {
+      const { page } = await smallSettings();
+      const theme = page.getByRole('combobox', { name: 'Theme' });
+      for (const top of [215, 208, 201, 194]) {
+        await theme.evaluate((control, y) => {
+          let area = control.parentElement;
+          while (area !== null && getComputedStyle(area).overflowY !== 'scroll') {
+            area = area.parentElement;
+          }
+          if (area !== null) area.scrollTop += control.getBoundingClientRect().top - y;
+        }, top);
+        expect(await topOf(theme)).toBeCloseTo(top, 0);
+        await theme.click();
+        const list = page.getByRole('listbox');
+        await list.waitFor();
+        await until(() => page.evaluate(() => document.getAnimations().length === 0));
+        const tops = await list.evaluate(async (element) => {
+          const seen = new Set<number>();
+          for (let frame = 0; frame < 12; frame += 1) {
+            await new Promise(requestAnimationFrame);
+            seen.add(element.getBoundingClientRect().top);
+          }
+          return [...seen];
+        });
+        expect(tops, `Its control at ${String(top)}`).toHaveLength(1);
+        await page.keyboard.press('Escape');
+        await list.waitFor({ state: 'hidden' });
+      }
+    });
+
     it('scrolls at Page Down as soon as it is open, and closes by Escape or its button alone', async () => {
       const { page, sheet } = await smallSettings();
       const first = sheet.getByText('Simultaneous downloads', { exact: true });
@@ -179,8 +211,17 @@ describe('the real app, in the colours of the system', () => {
       await page.keyboard.press('PageDown');
       await until(async () => (await topOf(first)) < before);
 
-      // On the veil, and a drag down of the sheet's own title.
+      // On the veil, from where Shift+Tab reaches nothing of the page behind.
       await page.mouse.click(20, 300);
+      await page.keyboard.press('Shift+Tab');
+      expect(
+        await page.evaluate(
+          () =>
+            document.activeElement === document.body ||
+            document.activeElement?.closest('[role="dialog"]') !== null,
+        ),
+      ).toBe(true);
+      // And a drag down of the sheet's own title.
       await sheet.getByRole('heading', { name: 'Settings' }).hover();
       await page.mouse.down();
       await page.mouse.move(200, 400, { steps: 8 });

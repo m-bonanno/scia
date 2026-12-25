@@ -178,7 +178,7 @@ The default theme is Corallo, the owner's own: coral on near-black, or on light 
 - **Title** (500, 27px): the heading of Settings, ViraUI's own.
 - **Row name** (500, 15px, line height 1.375): the name of a download, and the text of the add field at weight 400.
 - **Body** (400, 14px): a row's line, hints, notices.
-- **Label** (500, 14px; 600 on the primary action and on the name of a setting): buttons, filters, settings. A menu's value and a number are 16px, 400.
+- **Label** (500, 14px; 600 on the primary action and on the name of a setting): buttons, filters, settings. A menu's value and a number are 14px, 400.
 - **Small** (400, 12px): the version, the lines of the account's panel.
 - **Code** (monospace, 500, 24px, tracking 0.1em): the code that connects a service.
 
@@ -193,7 +193,7 @@ The default theme is Corallo, the owner's own: coral on near-black, or on light 
 
 ## Elevation & Depth
 
-No shadows. Depth is tone: `background`, `surface` on it, `tonal` on both. Settings opens over the page, which ViraUI scales down a little, dims and blurs; a notice and the update's question are `tonal`. What opens above the page is opaque.
+No shadows, but for ViraUI's own under what opens above the page. Depth is tone: `background`, `surface` on it, `tonal` on both. Settings opens over the page, which ViraUI scales down a little, dims and blurs; a notice and the update's question are `tonal`. What opens above the page is opaque.
 
 ## Shapes
 
