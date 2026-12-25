@@ -193,22 +193,22 @@ The default theme is Corallo, the owner's own: coral on near-black, or on light 
 
 ## Elevation & Depth
 
-No shadows, but for ViraUI's own under what opens above the page. Depth is tone: `background`, `surface` on it, `tonal` on both. Settings opens over the page, which ViraUI scales down a little, dims and blurs; a notice and the update's question are `tonal`. What opens above the page is opaque.
+No shadows, but for ViraUI's own under what opens above the page. Depth is tone: `background`, `surface` on it, `tonal` on both. Settings opens over the page, which ViraUI scales down a little, dims and blurs; a notice is `tonal`, and a menu and the update's question are `surface` with an edge. What opens above the page is opaque.
 
 ## Shapes
 
-The bigger the thing, the rounder: 4px for a check box, 6px for the update's button, 8px for buttons and tiles, 12px for cards, notices and the field's own button, 16px for the field. What is ViraUI's takes the theme's own corners: in Corallo 6px for a check box and a switch, 12px for a button, 18px for a number and a menu, 36px for Settings. Bars are fully round. The icons are lucide's.
+The bigger the thing, the rounder: 4px for a check box, 8px for buttons and tiles, 12px for cards, notices and the field's own button, 16px for the field. What is ViraUI's takes the theme's own corners: in Corallo 6px for a check box and a switch, 12px for a button, 18px for a number, a menu and the key's field, 36px for Settings and the update's question. Bars are fully round. The icons are lucide's.
 
 ## Components
 
 ### Buttons
 
-- **Primary**: `primary`. The field's "Download" is its larger form, 36px tall with 12px corners.
-- **Text**: ViraUI's `secondary`, `foreground` thinned over what is under it, a little more of it under the pointer. Those of a service's row in Settings, of the title bar, of the account's panel and of an empty list are still `tonal`, then `border`, until their step of #548.
-- **Quiet**: a text button without its ground, for the way back and beside the filters: ViraUI's `flat`. Those of a service's row in Settings, "Support Scia" and the update's question are still drawn by hand, in `muted-foreground`, until their step of #548.
+- **Primary**: `primary`, the one action a question leads to: ViraUI's `primary`, which would be filled with the accent, given this ground. A folder's "Download" and the field's, its larger form, 36px tall with 12px corners, are still drawn by hand, until their steps of #548.
+- **Text**: ViraUI's `secondary`, `foreground` thinned over what is under it, a little more of it under the pointer. Those of the account's panel and of an empty list are still `tonal`, then `border`, until their step of #548.
+- **Quiet**: a text button without its ground, for the way back and beside the filters: ViraUI's `flat`.
 - **Icon**: 32px with a 14px icon, no ground until the pointer is on it, always with a label and a tooltip.
 - **Asking**: an icon or a text button that turns, in place, into the word of what it is about to do. It is `destructive` when bytes would be lost.
-- Every one has the focus outline (2px, 2px off, `ring`). A button that does nothing for now is at 40% opacity; an icon button, in `muted-foreground`.
+- Every one has the focus outline (2px, 2px off, `ring`). A button that does nothing for now is in `muted-foreground`, on ViraUI's own grey if it has a ground; one still drawn by hand is at 40% opacity.
 
 ### The add field
 

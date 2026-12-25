@@ -73,9 +73,6 @@ export const NOT_YET_VIRA = {
   'apps/renderer/src/features/downloads/download-list.tsx': 1,
   'apps/renderer/src/features/downloads/filter-tabs.tsx': 1,
   'apps/renderer/src/features/downloads/search-field.tsx': 1,
-  'apps/renderer/src/features/settings/integrations.tsx': 8,
-  'apps/renderer/src/features/settings/support-scia.tsx': 1,
-  'apps/renderer/src/features/update/update-offer.tsx': 7,
 };
 
 const SEPARATOR =

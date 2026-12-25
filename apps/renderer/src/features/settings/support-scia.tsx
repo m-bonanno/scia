@@ -1,5 +1,5 @@
+import { Button, Text } from '@viraui/react';
 import { type ReactNode, useRef, useState } from 'react';
-import { QUIET_BUTTON } from '@/components/button-styles.ts';
 import { useOnePress } from '@/components/one-press.ts';
 import { bridge } from '@/lib/bridge.ts';
 import { SUPPORT_PAGE_NOT_OPENED } from '@/lib/messages.ts';
@@ -19,9 +19,9 @@ export function SupportScia(): ReactNode {
 
   return (
     <>
-      <button
-        type="button"
-        className={QUIET_BUTTON}
+      <Button
+        size="s"
+        variant="flat"
         onKeyDown={press.onKeyDown}
         onClick={(event) => {
           if (press.sawTheOneBefore(event)) return;
@@ -34,11 +34,11 @@ export function SupportScia(): ReactNode {
         }}
       >
         Support Scia
-      </button>
+      </Button>
       {failed && (
-        <p role="alert" className="basis-full text-sm text-destructive">
+        <Text size="s" tone="danger" style={{ flexBasis: '100%' }} render={<p role="alert" />}>
           {SUPPORT_PAGE_NOT_OPENED}
-        </p>
+        </Text>
       )}
     </>
   );

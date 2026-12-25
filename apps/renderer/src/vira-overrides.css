@@ -14,6 +14,12 @@
     --vui-button-background: var(--destructive);
     --vui-button-color: var(--destructive-foreground);
   }
+  /* The one action a question leads to, on the ground of the field's "Download"; ViraUI fills it with
+     what is only drawn in Scia, the accent. Not while it can do nothing. */
+  .primary-fill:not(:disabled, [aria-disabled='true']) {
+    --vui-button-background: var(--primary);
+    --vui-button-color: var(--primary-foreground);
+  }
   /* A question that lies over what is beside it: ViraUI's ground lets it through. */
   .solid-fill {
     --vui-button-background: var(--tonal);
