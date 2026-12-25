@@ -98,8 +98,7 @@ describe('the bar of a download of unknown size', () => {
 describe('a paused bar', () => {
   const run = useRun();
 
-  // The bar's colour as the app draws it, against the token of the theme it wears: the token is
-  // named for Tailwind in styles.css, and nothing else would show it missing (#58, #260).
+  // The bar's colour as the app draws it, against the token of the theme it wears (#58, #260).
   it.each(['dark', 'light'] as const)(
     'wears the theme’s paused tone in the %s variant',
     async (variant) => {

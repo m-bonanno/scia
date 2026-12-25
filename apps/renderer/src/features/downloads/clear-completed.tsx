@@ -30,12 +30,7 @@ export function ClearCompleted({ count, onClear, onLeaveFocused }: ClearComplete
     };
   }, []);
   return (
-    // In a tight line it takes an icon's room, and the question lies over what is beside it: a line
-    // that folded as it asks would move the list (#534).
-    <span
-      ref={holder}
-      className="contents tight:relative tight:z-10 tight:flex tight:w-8 tight:whitespace-nowrap"
-    >
+    <span ref={holder} className="contents clear-completed">
       <ConfirmButton
         shape="word"
         icon={{ drawn: <X aria-hidden="true" />, tooltip: 'Clear completed' }}

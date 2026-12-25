@@ -221,17 +221,31 @@ describe('the search and the kind menu', () => {
   });
 });
 
-// A token the page names by a class (`bg-paused`) is one Tailwind knows: a class it does not know
-// it drops without a word, and the page draws nothing there (#260).
-describe('the names of the tokens', () => {
-  const named = /@theme inline\s*\{([^}]*)\}/.exec(pageRules)?.[1] ?? '';
-
-  it.each(Object.keys(tokensOf(DEFAULT_THEME, ColourScheme.Dark)))(
-    'name --%s for Tailwind',
-    (token) => {
-      expect(named).toContain(`--color-${token}: var(--${token});`);
-    },
+// A class no sheet knows draws nothing and says nothing, and a rule no class asks for is dead (#564).
+describe('the classes of the page', () => {
+  const code = readdirSync(RENDERER, { recursive: true, encoding: 'utf8' })
+    .filter((name) => /\.tsx?$/.test(name) && !name.includes('.test.'))
+    .map(sheet)
+    .join('\n');
+  const rules = [pageRules, sheet('vira-overrides.css')]
+    .join('\n')
+    .replace(/\/\*[\s\S]*?\*\//g, '');
+  const defined = new Set(
+    [...rules.matchAll(/(?<!\w)\.([a-z][\w-]*)/g)].map(([, name = '']) => name),
   );
+
+  it('are each defined by a sheet', () => {
+    const worn = [...code.matchAll(/className=(?:"[^"]*"|\{[^}]*\})/g)]
+      .flatMap(([given]) => [...given.matchAll(/["']([^"']*)["']/g)])
+      .flatMap(([, names = '']) => names.split(' '));
+
+    expect(worn.length).toBeGreaterThan(20);
+    expect(worn.filter((name) => !defined.has(name))).toEqual([]);
+  });
+
+  it('are each worn by the page', () => {
+    expect([...defined].filter((name) => !new RegExp(`['" ]${name}['" ]`).test(code))).toEqual([]);
+  });
 });
 
 // ViraUI's components draw with their own variables, which read the themes' tokens (#549): each

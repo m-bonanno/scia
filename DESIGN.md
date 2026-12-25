@@ -181,7 +181,7 @@ The default theme is Corallo, the owner's own: coral on near-black, or on light 
 - **Small** (400, 12px): the version, the lines of the account's panel.
 - **Code** (monospace, 600, 22px, tracking 0.1em): the code that connects a service.
 
-**The Tabular Rule.** Numbers are `tabular-nums` and go through `apps/renderer/src/lib/format.ts`.
+**The Tabular Rule.** Digits have one width, everywhere: ViraUI's reset asks it of the page. Numbers go through `apps/renderer/src/lib/format.ts`.
 
 ## Layout
 
@@ -235,7 +235,7 @@ At the bottom of the window, at most 448px wide, with a `destructive` icon and a
 
 ### Motion
 
-A row arrives in 180ms (ease-out, 4px up), and a stretch grows in 300ms (linear). `prefers-reduced-motion` turns all of it off: a bar without a measure, which moves otherwise, is a dashed line then.
+Every time is one of ViraUI's `--duration-*`. A row or a notice arrives in 200ms (`--duration-fast`, `--easing-entrance`, 4px up), and a stretch grows in 300ms (`--duration-normal`, linear, as the bytes come). `prefers-reduced-motion` turns all of it off: a bar without a measure, which moves otherwise, is a dashed line then.
 
 ## Do's and Don'ts
 

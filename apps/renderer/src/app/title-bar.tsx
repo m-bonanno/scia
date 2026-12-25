@@ -54,7 +54,6 @@ export function TitleBar({
             size="s"
             tone="muted"
             whiteSpace="nowrap"
-            className="tabular-nums"
             render={
               <Stack inline direction="row" vAlign="center" columnGap="xs" render={<span />} />
             }

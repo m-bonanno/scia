@@ -8,7 +8,7 @@
 | ------------- | -------------------- | --------------------------------------------------------------------------------------------- |
 | Desktop shell | `apps/desktop`       | Electron main + sandboxed preload, electron-builder (NSIS, AppImage, deb)                     |
 | Engine        | `apps/server`        | Hono under `/api/v1` on `127.0.0.1`, plain Node, runs in an Electron `utilityProcess`         |
-| Renderer      | `apps/renderer`      | React 19 + Vite + ViraUI, with Tailwind v4 until #548 is done; served by the engine           |
+| Renderer      | `apps/renderer`      | React 19 + Vite + ViraUI; served by the engine                                                |
 | Extension     | `apps/extension`     | Manifest V3 (Chromium), esbuild                                                               |
 | Domain        | `packages/core`      | Pure TypeScript — segments, queue, speed, file names, file kinds, a held file's rename. No IO |
 | Contracts     | `packages/contracts` | Zod schemas and constants shared by engine, renderer, shell and extension                     |

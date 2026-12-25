@@ -42,7 +42,6 @@ export function RowBody({
   const lineLook = {
     id: lineId,
     tone: failed ? 'danger' : 'muted',
-    className: 'tabular-nums',
   } as const;
   return (
     <Stack role="gridcell" rowGap="s">

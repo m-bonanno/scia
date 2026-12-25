@@ -1,100 +1,32 @@
-@layer viraui.preflight, viraui.components, viraui.overrides, theme, base, utilities;
-/* Without Tailwind's reset: ViraUI's is in its place. */
-@import 'tailwindcss/theme.css' layer(theme);
-@import 'tailwindcss/utilities.css' layer(utilities);
+@layer viraui.preflight, viraui.components, viraui.overrides, scia;
 @import './themes.css';
 
-@theme inline {
-  --font-sans: var(--font-family-body), ui-sans-serif, system-ui, sans-serif;
-  --color-background: var(--background);
-  --color-surface: var(--surface);
-  --color-surface-hover: var(--surface-hover);
-  --color-tonal: var(--tonal);
-  --color-foreground: var(--foreground);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-paused: var(--paused);
-  --color-destructive: var(--destructive);
-  --color-destructive-foreground: var(--destructive-foreground);
-  --color-border: var(--border);
-  --color-ring: var(--ring);
-}
-
-@theme {
-  --animate-row-in: row-in 180ms ease-out;
-
-  @keyframes row-in {
-    from {
-      opacity: 0;
-      transform: translateY(4px);
-    }
-    to {
-      opacity: 1;
-      transform: none;
-    }
-  }
-}
-
-/* The filters' line short of room: the list's column narrower than its full 45rem (#534), or a kind
-   chosen or the search open in the line (#545). */
-@custom-variant tight {
-  @container (width < 45rem) {
-    @slot;
-  }
-  .filters-line:is([data-kind], :has(input[type='search'])) & {
-    @slot;
-  }
-}
-
-/* The window has no system title bar: the page draws its own, as wide as the window's own
-   buttons leave it (env(titlebar-area-width)), and the whole of it moves the window. */
-@utility title-bar {
-  flex-shrink: 0;
-  width: env(titlebar-area-width, 100%);
-  height: 2.5rem;
-  -webkit-app-region: drag;
-  user-select: none;
-}
-
-@utility no-drag {
-  -webkit-app-region: no-drag;
-}
-
-/* An area that scrolls beneath the notices (#143): while they are shown, it ends as far above
-   them as they are tall, so its last row scrolls clear of them, and a control that takes the
-   focus under them is kept out of the scroll padding — by Chromium for Tab, by the app's root,
-   which scrolls every focus `nearest`, for one the page moves (WCAG 2.2, 2.4.11). The page says
-   how tall they are (`--notices-height`, on the app's root); Settings says its own. */
-@utility room-under-notices {
-  /* What scrolls is ViraUI's own box inside a `ScrollRoom`. */
-  > :first-child {
-    scroll-padding-bottom: var(--notices-height, 0px);
-  }
-  /* What stands around a `ScrollRoom` is as tall as what it holds: its room is scrolled to, and
-     taken back from its height, or a notice would move everything under the pointer (#244). */
-  > :first-child > * {
-    margin-bottom: calc(-1 * var(--notices-height, 0px));
-    &::after {
-      content: '';
-      display: block;
-      height: var(--notices-height, 0px);
-    }
-  }
-}
-
-@layer base {
+/* What ViraUI has nothing for. */
+@layer scia {
   html {
     /* The browser's own is a grey box over whatever a finger taps. */
     -webkit-tap-highlight-color: transparent;
-    @apply font-sans;
   }
   body {
-    @apply bg-background text-foreground antialiased;
-    margin: 0;
     overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+  /* A layout of ViraUI's sets `display`, which would show it. */
+  [hidden] {
+    display: none;
+  }
+  /* Digits have one width, so that a number that changes moves nothing: ViraUI asks it of the page,
+     and a button takes the system's font, which forgets it. */
+  button {
+    font-variant-numeric: inherit;
+  }
+  /* The whole line of a box to tick is pressed. */
+  label[data-line] {
+    cursor: pointer;
+  }
+  /* What only holds a place of the code, and has no box. */
+  .contents {
+    display: contents;
   }
   /* Nothing of the page, whatever its `z-index`, lies over what ViraUI opens beside it. */
   #root {
@@ -119,6 +51,18 @@
   }
   ::-webkit-scrollbar-thumb:hover {
     background: var(--foreground);
+  }
+  /* The window has no system title bar: the page draws its own, as wide as the window's own
+     buttons leave it (env(titlebar-area-width)), and the whole of it moves the window. */
+  .title-bar {
+    flex-shrink: 0;
+    width: env(titlebar-area-width, 100%);
+    height: 2.5rem;
+    -webkit-app-region: drag;
+    user-select: none;
+  }
+  .no-drag {
+    -webkit-app-region: no-drag;
   }
   .page {
     height: 100vh;
@@ -146,6 +90,25 @@
        reads the page's own `scrollbarOverlay` for what scrolls inside it too. */
     > :first-child {
       padding-inline-end: 0;
+    }
+  }
+  /* An area that scrolls beneath the notices (#143): while they are shown, it ends as far above
+     them as they are tall, so its last row scrolls clear of them, and a control that takes the
+     focus under them is kept out of the scroll padding — by Chromium for Tab, by the app's root,
+     which scrolls every focus `nearest`, for one the page moves (WCAG 2.2, 2.4.11). The page says
+     how tall they are (`--notices-height`, on the app's root); Settings says its own. What scrolls
+     is ViraUI's own box inside a `ScrollRoom`. */
+  .room-under-notices > :first-child {
+    scroll-padding-bottom: var(--notices-height, 0px);
+    /* What stands around a `ScrollRoom` is as tall as what it holds: its room is scrolled to, and
+       taken back from its height, or a notice would move everything under the pointer (#244). */
+    > * {
+      margin-bottom: calc(-1 * var(--notices-height, 0px));
+      &::after {
+        content: '';
+        display: block;
+        height: var(--notices-height, 0px);
+      }
     }
   }
   /* What ends a line of controls, whatever stands before it. */
@@ -185,6 +148,51 @@
     flex-grow: 1;
     width: 8rem;
   }
+  /* Short of room: the list's column narrower than its full 45rem (#534), or a kind chosen or the
+     search open in the line (#545). A button with an icon is then its icon alone, a square as an
+     icon button is. */
+  @container (width < 45rem) {
+    .filters-line {
+      --tight: yes;
+    }
+  }
+  .filters-line:is([data-kind], :has(input[type='search'])) {
+    --tight: yes;
+  }
+  @container style(--tight: yes) {
+    .folds {
+      gap: 0;
+      padding-inline: var(--space-s);
+    }
+    .folds .word {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    /* It takes an icon's room, and its question lies over what is beside it: a line that folded as
+       it asks would move the list (#534). */
+    .clear-completed {
+      position: relative;
+      z-index: 10;
+      display: flex;
+      width: var(--space-xl);
+      white-space: nowrap;
+    }
+  }
+  /* Both words of a button that asks stand in one cell, the one not said hidden: the box is the
+     wider of the two from the start, and the question takes no room the word did not have. */
+  .word {
+    grid-area: 1 / 1;
+  }
+  .word[aria-hidden='true'] {
+    visibility: hidden;
+  }
+  /* Beside an icon both begin where it ends, or the shorter one would stand away from it. */
+  .beside-icon {
+    justify-self: start;
+  }
   /* A press that is held selects rows, not their words (#411). */
   [role='treegrid'] {
     user-select: none;
@@ -214,6 +222,16 @@
   [data-tile]:not(:hover) > svg + [data-box] {
     display: none;
   }
+  /* A row that was not there, and a notice. */
+  .arrives {
+    animation: arrive var(--duration-fast) var(--easing-entrance);
+  }
+  @keyframes arrive {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
   /* The segment bar and a folder's: each connection, or each file, fills its own stretch of it. */
   .stretches {
     position: relative;
@@ -226,7 +244,7 @@
   .stretches > * {
     position: absolute;
     inset-block: 0;
-    transition: width 300ms linear;
+    transition: width var(--duration-normal) linear;
   }
   /* A folder's files are under it. */
   .disclosure {
@@ -235,25 +253,10 @@
   button[aria-expanded='true'] .disclosure {
     rotate: 90deg;
   }
-  /* A button that does nothing for now — disabled, or `aria-disabled` to keep the focus — does
-     not offer itself to the pointer. */
-  button:not(:disabled, [aria-disabled='true']) {
-    cursor: pointer;
-  }
   /* Selected text is the accent's own pair, whatever it was written on: a tint of the accent
      under the text's colour is no contrast at all in a theme whose accent is that colour. */
   ::selection {
     background: var(--accent);
     color: var(--accent-foreground);
-  }
-  /* !important: utilities sit in a later layer and would keep their own durations. */
-  @media (prefers-reduced-motion: reduce) {
-    *,
-    ::before,
-    ::after {
-      animation-duration: 0.01ms !important;
-      animation-iteration-count: 1 !important;
-      transition-duration: 0.01ms !important;
-    }
   }
 }

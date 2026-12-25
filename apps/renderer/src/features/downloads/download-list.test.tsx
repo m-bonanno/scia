@@ -92,7 +92,7 @@ describe("a row's arrival (#537)", () => {
   const two = aDownload({ id: 'a2', fileName: 'two.zip' });
   const three = aDownload({ id: 'a3', fileName: 'three.zip' });
   const arriving = () =>
-    [...document.querySelectorAll<HTMLElement>('.animate-row-in')].map((row) => row.dataset.row);
+    [...document.querySelectorAll<HTMLElement>('.arrives')].map((row) => row.dataset.row);
 
   it('is played by a row new to the list, not by one another filter, search or kind shows again', () => {
     const { rerender } = render(listOf([one], []));

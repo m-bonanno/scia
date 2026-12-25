@@ -67,7 +67,7 @@ export function IntegrationsSection({
           Services Scia can use. Each is connected once, with your account.
         </Text>
       </Stack>
-      <Stack rowGap="m" expandChildren render={<ul />}>
+      <Stack rowGap="m" hPadding={[0, 0]} expandChildren render={<ul />}>
         {integrations.map((integration) => (
           <IntegrationRow
             key={integration.id}

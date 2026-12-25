@@ -1051,7 +1051,7 @@ describe('App', () => {
     expect(startAll).toHaveAttribute('data-variant', 'flat');
     // In a narrow window the icon alone, with its name (#534).
     expect(startAll).toHaveAttribute('data-tip', 'Start all');
-    expect(within(startAll).getByText('Start all')).toHaveClass('tight:sr-only');
+    expect(startAll).toHaveClass('folds');
     await userEvent.click(startAll);
 
     expect(startReady).toHaveBeenCalledOnce();

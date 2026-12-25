@@ -290,7 +290,7 @@ function NoticeItem({
       radius="m"
       hPadding={['m', children === undefined ? 'm' : 's']}
       vPadding="s"
-      className="animate-row-in"
+      className="arrives"
       render={
         <Stack
           direction="row"

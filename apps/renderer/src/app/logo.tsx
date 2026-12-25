@@ -14,12 +14,11 @@ export function Logo({ size = 18 }: { readonly size?: number }): ReactNode {
       height={size}
       viewBox={VIEW_BOX}
       fill={MARK.fill}
-      stroke="currentColor"
+      stroke="var(--accent)"
       strokeWidth={MARK.strokeWidth}
       strokeLinecap={MARK.lineCap}
       strokeLinejoin={MARK.lineJoin}
       aria-hidden="true"
-      className="text-accent"
     >
       {MARK.strokes.map(({ d, opacity }) => (
         <path key={d} d={d} opacity={opacity} />

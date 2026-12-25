@@ -833,13 +833,13 @@ export function App(): ReactNode {
                           size="s"
                           variant="flat"
                           addon={<Play aria-hidden="true" />}
-                          className="tight:gap-0 tight:px-2"
+                          className="folds"
                           data-tip="Start all"
                           onClick={() => {
                             api.startReady().catch(report);
                           }}
                         >
-                          <span className="tight:sr-only">Start all</span>
+                          <span className="word">Start all</span>
                         </Button>
                       )}
                       {/* Last, so that beside the filters it stays put when "Start all" leaves; and

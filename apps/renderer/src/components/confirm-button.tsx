@@ -1,6 +1,5 @@
 import { Button } from '@viraui/react';
 import { type ReactNode, type Ref, useImperativeHandle, useRef, useState } from 'react';
-import { cn } from '@/lib/cn.ts';
 import { useGridTabIndex } from './in-grid.ts';
 import { useOnePress } from './one-press.ts';
 
@@ -86,21 +85,18 @@ export function ConfirmButton(props: ConfirmButtonProps): ReactNode {
     [asking],
   );
 
-  // In a tight line only its icon is left of it, a square as an icon button is, until it asks.
-  const folds = icon !== undefined && !asking;
-
   return (
     <Button
       ref={element}
       size="s"
       variant={asking || (word && icon === undefined) ? 'secondary' : 'flat'}
-      // Its figures are of one width, so that a count that changes does not move the box.
-      className={cn(
-        'tabular-nums',
-        asking &&
-          (props.destructive === true ? 'destructive-fill' : icon !== undefined && 'solid-fill'),
-        folds && 'tight:gap-0 tight:px-2',
-      )}
+      className={
+        asking
+          ? props.destructive === true
+            ? 'destructive-fill'
+            : icon && 'solid-fill'
+          : icon && 'folds'
+      }
       tabIndex={tabIndex}
       addon={word ? icon?.drawn : asking ? undefined : children}
       aria-label={asking ? undefined : label}
@@ -122,21 +118,13 @@ export function ConfirmButton(props: ConfirmButtonProps): ReactNode {
       }}
     >
       {word
-        ? // Both words in one cell, the one not said hidden: the box is the wider of the two from the
-          // start, and the question takes no room the word did not have. Beside an icon both begin
-          // where it ends, or the shorter one would stand away from it.
-          [children, confirmLabel].map(
+        ? [children, confirmLabel].map(
             (said, index) =>
               said !== undefined && (
                 <span
                   key={index}
                   aria-hidden={asking !== (index === 1) || undefined}
-                  className={cn(
-                    'col-start-1 row-start-1',
-                    icon !== undefined && 'justify-self-start',
-                    asking !== (index === 1) && 'invisible',
-                    folds && 'tight:sr-only',
-                  )}
+                  className={icon === undefined ? 'word' : 'word beside-icon'}
                 >
                   {said}
                 </span>

@@ -57,7 +57,6 @@ function Word({
     <Button
       size="s"
       variant="secondary"
-      className="tabular-nums"
       onKeyDown={press.onKeyDown}
       onClick={(event) => {
         if (!press.sawTheOneBefore(event)) onPress();
@@ -142,7 +141,7 @@ export function SelectionBar({
         copyNames(event, names(), onCopied);
       }}
     >
-      <Text size="s" weight={500} className="tabular-nums">
+      <Text size="s" weight={500}>
         {`${formatCount(total)} selected`}
       </Text>
       {word('start', actionLabel('Start', start.length, total), start.length, () => {

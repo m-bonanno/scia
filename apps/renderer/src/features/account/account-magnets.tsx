@@ -209,7 +209,7 @@ export function AccountMagnets({ id, again, onClose, tell }: AccountMagnetsProps
             {stateOf(read)}
           </Text>
           {read.magnets !== null && read.magnets.length > 0 && (
-            <Stack rowGap="m" render={<ul />}>
+            <Stack rowGap="m" hPadding={[0, 0]} render={<ul />}>
               {newestFirst(read.magnets).map((magnet) => (
                 <Row
                   key={magnet.id}
@@ -252,7 +252,7 @@ function Row({ magnet, onTake }: RowProps): ReactNode {
       <Magnet size={16} color="var(--muted-foreground)" aria-hidden="true" data-shrink="false" />
       <Stack data-grow="true" minWidth="0">
         <CutText dir="auto">{magnet.name}</CutText>
-        <CutText size="xs" tone={failed ? 'danger' : 'muted'} className="tabular-nums">
+        <CutText size="xs" tone={failed ? 'danger' : 'muted'}>
           {line}
         </CutText>
       </Stack>

@@ -154,7 +154,7 @@
   }
   /* It fills as the segment bar does. */
   [role='progressbar'] > * > [data-progressing] {
-    transition: width 300ms linear;
+    transition: width var(--duration-normal) linear;
   }
   /* Nothing runs, and how much is there nobody knows: an empty track. */
   .bar-at-rest [data-indeterminate]::before {

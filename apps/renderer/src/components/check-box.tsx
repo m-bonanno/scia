@@ -28,7 +28,7 @@ export function CheckBox({
   const tabIndex = useGridTabIndex() ?? 0;
   return (
     <Stack
-      render={<label data-line="" className="cursor-pointer" />}
+      render={<label data-line="" />}
       direction="row"
       columnGap="s"
       vAlign="center"

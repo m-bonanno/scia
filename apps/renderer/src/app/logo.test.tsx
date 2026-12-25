@@ -49,8 +49,7 @@ describe('Logo', () => {
 
     expect(svg.getAttribute('width')).toBe('26');
     expect(svg.getAttribute('height')).toBe('26');
-    expect(svg.getAttribute('stroke')).toBe('currentColor');
-    expect(svg).toHaveClass('text-accent');
+    expect(svg).toHaveAttribute('stroke', 'var(--accent)');
     expect(svg.getAttribute('aria-hidden')).toBe('true');
   });
 });
