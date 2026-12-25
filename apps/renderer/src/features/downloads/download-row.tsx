@@ -1,5 +1,6 @@
 import type { Download } from '@scia/contracts';
 import { DownloadStatus, FileKind, isUnfinished } from '@scia/core';
+import { Surface } from '@viraui/react';
 import {
   AppWindow,
   ExternalLink,
@@ -18,14 +19,12 @@ import {
   X,
 } from 'lucide-react';
 import { memo, type ReactNode, useCallback, useId, useLayoutEffect, useRef } from 'react';
-import { FOCUS_RING } from '@/components/button-styles.ts';
 import { ConfirmButton, type ConfirmButtonHandle } from '@/components/confirm-button.tsx';
 import { IconButton } from '@/components/icon-button.tsx';
 import { useOnePress } from '@/components/one-press.ts';
-import { cn } from '@/lib/cn.ts';
 import { useArrival } from './arrival.ts';
-import { cardGround, type RowPlace, rowAttributes } from './row-place.ts';
-import { RowTile } from './row-tile.tsx';
+import { RowBody } from './row-body.tsx';
+import { cardLook, type RowPlace, rowAttributes } from './row-place.ts';
 import { SegmentBar } from './segment-bar.tsx';
 import { shownName } from './shown-name.ts';
 import { statusLine, statusLineWraps } from './status-line.ts';
@@ -121,22 +120,17 @@ export const DownloadRow = memo(function DownloadRow({
   actions,
 }: DownloadRowProps) {
   const { id, status } = download;
-  const Icon = KIND_ICON[download.kind];
   const completed = status === DownloadStatus.Completed;
-  const failed = status === DownloadStatus.Failed;
   const main = MAIN[status];
   const program = download.kind === FileKind.Program;
   const { open, reveal, trash } = actions;
   const openButton = useRef<ConfirmButtonHandle>(null);
-  const name = shownName(download);
   const nameId = useId();
   const lineId = useId();
   // Nothing is lost with a download that has no byte and is not running: it goes at one press. A
   // running one may get its first byte under the press.
   const asksToDelete =
     isUnfinished(status) && (download.downloadedBytes > 0 || status === DownloadStatus.Downloading);
-  const line = statusLine(download);
-  const wraps = statusLineWraps(download);
   // A file of a group, inside the group's card: the card's ground is the group's.
   const nested = place.level === 2;
   const arrival = useArrival(place);
@@ -159,14 +153,12 @@ export const DownloadRow = memo(function DownloadRow({
   });
 
   return (
-    <div
+    <Surface
       {...rowAttributes(place, `${nameId} ${lineId}`)}
-      className={cn(
-        nested
-          ? cn('rounded-lg py-2', selected && '-mx-2 bg-surface-hover px-2')
-          : cn(arrival, 'rounded-xl px-4 py-3 transition-colors', cardGround(selected)),
-        FOCUS_RING,
-      )}
+      {...(nested
+        ? { ...(selected && { color: 2 }), radius: 's', hPadding: 's', vPadding: 's' }
+        : cardLook(selected))}
+      className={nested ? undefined : arrival}
       onDoubleClick={(event) => {
         // A double press on one of the row's buttons is that button's, not the row's.
         if (event.target instanceof Element && event.target.closest('button') !== null) return;
@@ -181,32 +173,17 @@ export const DownloadRow = memo(function DownloadRow({
         if (!event.repeat) openButton.current?.press();
       }}
     >
-      <div role="gridcell">
-        <div className="flex items-center gap-3">
-          <RowTile icon={Icon} state={place.selected} anySelected={place.anySelected} />
-          <div className="min-w-0 flex-1">
-            <p
-              id={nameId}
-              className="truncate text-[0.9375rem] leading-snug font-medium"
-              title={name}
-              // A title comes in any script: its own direction says where it begins and is cut.
-              dir="auto"
-            >
-              {name}
-            </p>
-            <p
-              id={lineId}
-              className={cn(
-                'text-sm tabular-nums',
-                failed ? 'text-destructive' : 'text-muted-foreground',
-                !wraps && 'truncate',
-              )}
-              title={wraps ? undefined : line}
-            >
-              {line}
-            </p>
-          </div>
-          <div className="flex shrink-0 items-center gap-0.5">
+      <RowBody
+        place={place}
+        icon={KIND_ICON[download.kind]}
+        nameId={nameId}
+        name={shownName(download)}
+        lineId={lineId}
+        line={statusLine(download)}
+        failed={status === DownloadStatus.Failed}
+        wraps={statusLineWraps(download)}
+        actions={
+          <>
             {status === DownloadStatus.Queued && (
               // Leaving under the focus as the download starts, it hands the focus to its row: a
               // second Enter on the Pause beside it would pause what was just started.
@@ -273,14 +250,11 @@ export const DownloadRow = memo(function DownloadRow({
             >
               <X aria-hidden="true" />
             </ConfirmButton>
-          </div>
-        </div>
-        {!completed && (
-          <div className="mt-3">
-            <SegmentBar download={download} />
-          </div>
-        )}
-      </div>
-    </div>
+          </>
+        }
+      >
+        {!completed && <SegmentBar download={download} />}
+      </RowBody>
+    </Surface>
   );
 }, isSame);

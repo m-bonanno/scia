@@ -21,7 +21,7 @@ import {
   useRun,
   windowOf,
 } from './scia.ts';
-import { captureTo, viewportOf } from './under-notices.ts';
+import { captureTo, scrollToEnd, viewportOf } from './under-notices.ts';
 
 const KIB = 1024;
 const MIB = 1024 * KIB;
@@ -60,13 +60,13 @@ const namesShown = (page: Page) =>
   rowsOf(page).evaluateAll((rows) =>
     rows.map((row) => {
       const id = row.getAttribute('aria-labelledby')?.split(' ')[0] ?? '';
-      return document.getElementById(id)?.title ?? '';
+      return document.getElementById(id)?.textContent ?? '';
     }),
   );
 
 // A press on the row's name: the row's body, not one of its controls.
 const pressName = (page: Page, fileName: string, modifiers: ('Control' | 'Shift')[] = []) =>
-  rowOf(page, fileName).getByTitle(fileName, { exact: true }).click({ modifiers });
+  rowOf(page, fileName).getByText(fileName, { exact: true }).click({ modifiers });
 
 // A host slow enough for its downloads to be running all through a spec.
 async function slowHost(run: Run, fileName: string) {
@@ -171,7 +171,9 @@ const searchUnderFilters = (page: Page) =>
 const scrollerOf = (page: Page) =>
   page.getByRole('treegrid', { name: 'Downloads' }).evaluate((grid) => {
     let area = grid.parentElement;
-    while (area !== null && getComputedStyle(area).overflowY !== 'auto') area = area.parentElement;
+    while (area !== null && !['auto', 'scroll'].includes(getComputedStyle(area).overflowY)) {
+      area = area.parentElement;
+    }
     const box = area?.getBoundingClientRect();
     return { scrollTop: area?.scrollTop ?? 0, bottom: box?.bottom ?? 0 };
   });
@@ -504,12 +506,7 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
       await arrived(page, 'running.bin');
       await windowOf(scia, width, height);
       // From the end of the list, where the browser cuts the scroll short as the area grows.
-      const toTheEnd = () =>
-        page.getByRole('treegrid', { name: 'Downloads' }).evaluate((grid) => {
-          const area = grid.closest('.overflow-y-auto');
-          if (area === null) throw new Error('The list scrolls in no area.');
-          area.scrollTop = area.scrollHeight;
-        });
+      const toTheEnd = () => scrollToEnd(page.getByRole('treegrid', { name: 'Downloads' }));
       await toTheEnd();
       const topOf = async () => {
         await drawn(page);
@@ -773,7 +770,7 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
       await paste(page, link);
       const group = rowsOf(page)
         .filter({ has: page.getByRole('button', { name: 'Files', exact: true }) })
-        .filter({ has: page.getByTitle(ALBUM, { exact: true }) });
+        .filter({ has: page.getByText(ALBUM, { exact: true }) });
       await group.getByRole('button', { name: 'Files', exact: true }).click();
       const files = page.getByRole('rowgroup', { name: `Files of ${ALBUM}` }).getByRole('row');
       await until(async () => (await files.count()) === FILES.length);

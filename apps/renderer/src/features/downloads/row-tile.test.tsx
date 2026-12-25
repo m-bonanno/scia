@@ -19,41 +19,33 @@ describe('RowTile (#411)', () => {
     expect(tileOf('all', true)).toHaveAttribute('aria-hidden', 'true');
   });
 
-  it('wears the accent and a check when its row is selected', () => {
+  it('wears a check when its row is selected', () => {
     const tile = tileOf('all', true);
 
-    expect(tile).toHaveClass('bg-accent', 'text-accent-foreground');
-    expect(tile).not.toHaveClass('bg-tonal');
+    expect(tile).toHaveAttribute('data-tile', 'all');
     expect(icons(tile)).toEqual([expect.stringContaining('lucide-check')]);
   });
 
-  it('wears the accent and a minus when only some of a group’s files are selected', () => {
+  it('wears a minus when only some of a group’s files are selected', () => {
     const tile = tileOf('some', true);
 
-    expect(tile).toHaveClass('bg-accent', 'text-accent-foreground');
+    expect(tile).toHaveAttribute('data-tile', 'some');
     expect(icons(tile)).toEqual([expect.stringContaining('lucide-minus')]);
   });
 
   it('shows an empty box in place of its icon while other rows are selected', () => {
     const tile = tileOf('none', true);
 
-    expect(tile).toHaveClass('bg-tonal');
-    expect(tile).not.toHaveClass('bg-accent');
     expect(icons(tile)).toEqual([]);
-    expect(tile.querySelector('[data-box]')).toHaveClass(
-      'size-4',
-      'rounded',
-      'border-2',
-      'border-muted-foreground',
-    );
+    expect(tile.querySelector('[data-box]')).not.toBeNull();
   });
 
-  it('shows its kind at rest, and the empty box under the pointer only', () => {
+  // Which of the two is seen is the style sheet's: the box under the pointer only.
+  it('holds its kind and the empty box at rest', () => {
     const tile = tileOf('none', false);
 
-    expect(tile).toHaveClass('group/tile', 'bg-tonal', 'text-muted-foreground');
-    const [icon] = tile.querySelectorAll('svg');
-    expect(icon).toHaveClass('lucide-magnet', 'group-hover/tile:hidden');
-    expect(tile.querySelector('[data-box]')).toHaveClass('hidden', 'group-hover/tile:block');
+    expect(tile).toHaveAttribute('data-tile', 'none');
+    expect(icons(tile)).toEqual([expect.stringContaining('lucide-magnet')]);
+    expect(tile.querySelector('[data-box]')).not.toBeNull();
   });
 });

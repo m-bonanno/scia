@@ -1,5 +1,5 @@
 @layer viraui.overrides {
-  /* The page draws its own scroll bars (#154): Chromium lets these two win over its
+  /* A menu's scroll bar is the page's own (#154): Chromium lets these two win over its
      pseudo-elements, and ViraUI sets them on everything. */
   *,
   ::before,
@@ -141,6 +141,38 @@
   [data-tip-box] {
     z-index: 11;
     transition: none;
+  }
+
+  /* Every bar is drawn on the segment bar's own track. */
+  [role='progressbar'] {
+    --vui-linear-progress-track-background: var(--tonal);
+  }
+  /* It fills as the segment bar does. */
+  [role='progressbar'] > * > [data-progressing] {
+    transition: width 300ms linear;
+  }
+  /* Nothing runs, and how much is there nobody knows: an empty track. */
+  .bar-at-rest [data-indeterminate]::before {
+    content: none;
+  }
+  /* Standing still, the part that moves would read as a share done: the whole line, dashed (#537). */
+  @media (prefers-reduced-motion: reduce) {
+    [role='progressbar'] [data-indeterminate]::before {
+      inline-size: 100%;
+      mask-image: repeating-linear-gradient(90deg, black 0 0.375rem, transparent 0 0.75rem);
+    }
+  }
+  /* A bar is grounds alone, which the system drops. */
+  @media (forced-colors: active) {
+    [role='progressbar'] {
+      border-radius: var(--radius-full);
+      outline: 1px solid;
+    }
+    .stretches > *,
+    [role='progressbar'] > * > :is([data-progressing], [data-complete]),
+    [role='progressbar'] [data-indeterminate]::before {
+      background: CanvasText !important;
+    }
   }
 
   /* A long name without a space is cut at its end, not where its last word would begin. */

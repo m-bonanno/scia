@@ -140,7 +140,7 @@ describe('GroupRow (#214)', () => {
     const files = [aFile(), queued()];
     render(drawn({ files }));
 
-    expect(screen.getByText('Python course')).toHaveAttribute('title', 'Python course');
+    expect(screen.getByText('Python course')).toHaveAttribute('data-tip', '');
     expect(disclosure()).toHaveAttribute('aria-expanded', 'false');
     const list = filesList();
     expect(list).toHaveAttribute('aria-label', 'Files of Python course');
@@ -153,14 +153,15 @@ describe('GroupRow (#214)', () => {
     render(drawn({ files: [completed(), aFile(), queued()] }));
 
     expect(screen.getByText('1/3')).toHaveAttribute('aria-hidden', 'true');
-    expect(screen.getByText('1 of 3 done')).toHaveClass('sr-only');
+    expect(screen.getByText('1 of 3 done')).toBeInTheDocument();
   });
 
   it('draws its failed files’ count in the colour of a failure, and the rest in the quiet one', () => {
     render(drawn({ files: [aFile(), failed(), failed()] }));
 
-    expect(screen.getByText('2 failed')).toHaveClass('text-destructive');
-    expect(screen.getByText('2 failed').closest('p')).toHaveClass('text-muted-foreground');
+    const count = screen.getByText('2 failed');
+    expect(count).toHaveAttribute('data-text-tone', 'danger');
+    expect(count.closest('[data-tip]')).toHaveAttribute('data-text-tone', 'muted');
   });
 
   it('draws no bar once every file is completed', () => {
@@ -254,10 +255,10 @@ describe('GroupRow (#214)', () => {
     );
     // Its files are rows beside the group's, never inside it.
     expect(groupRow()).not.toContainElement(items[0] ?? null);
-    expect(items.map((item) => within(item).getByTitle(/\.mp4$/).textContent)).toEqual(
+    expect(items.map((item) => within(item).getByText(/\.mp4$/).textContent)).toEqual(
       files.map((file) => file.fileName),
     );
-    expect(items[0]).not.toHaveClass('bg-surface');
+    expect(items[0]).toHaveAttribute('data-surface-has-color', 'false');
 
     await userEvent.click(within(items[1] ?? document.body).getByRole('button', { name: 'Pause' }));
     expect(rows.pause).toHaveBeenCalledExactlyOnceWith(files[1]?.id);
@@ -471,7 +472,9 @@ describe('GroupRow (#214)', () => {
   it('says the whole of a line that can be cut in its tooltip, as it is seen', () => {
     render(drawn({ files: [completed(), queued()] }));
 
-    expect(screen.getByTitle(/^1\/2 · Queued$/)).toHaveClass('truncate');
+    const line = screen.getByText('1/2').closest('[data-tip]');
+    expect(line).toHaveAttribute('data-tip', '');
+    expect(line).toHaveAttribute('data-whole', '1/2 · Queued');
   });
 
   it('offers no trash while no file of the group is finished', () => {

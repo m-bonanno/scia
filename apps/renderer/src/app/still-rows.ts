@@ -1,12 +1,5 @@
 import { type RefObject, useLayoutEffect, useRef } from 'react';
 
-interface StillRows {
-  // The filters, or the selection's bar: what grows and shrinks above the list.
-  readonly line: RefObject<HTMLDivElement | null>;
-  // The one child of the area the list scrolls in, its parent.
-  readonly rows: RefObject<HTMLDivElement | null>;
-}
-
 // What narrows the list, a step each, '' where nothing does: the filter, the kind, the search.
 export type View = readonly string[];
 
@@ -16,6 +9,9 @@ export type Trail = readonly { readonly view: View; top: number }[];
 // Whether the second is the first, or the first narrowed further.
 const holds = (wider: View, view: View): boolean =>
   wider.every((step, at) => step === '' || step === view[at]);
+
+const contentOf = (area: HTMLElement | null) =>
+  area?.querySelector<HTMLElement>(':scope > :first-child') ?? null;
 
 // Keeps the rows where they are on the screen while the line above them changes height under a
 // person's gesture (#525): a selection never makes it shorter, and what the bar or the open search
@@ -27,9 +23,11 @@ export function useStillRows(
   // By identity: what the list shows, once it changes, leaves no row to hold still.
   view: View,
   trailRef: RefObject<Trail>,
-): StillRows {
+  // The area the list scrolls in, whose one child holds the rows.
+  scrollerRef: RefObject<HTMLElement | null>,
+): RefObject<HTMLDivElement | null> {
+  // The filters, or the selection's bar: what grows and shrinks above the list.
   const line = useRef<HTMLDivElement>(null);
-  const rows = useRef<HTMLDivElement>(null);
   const height = useRef(0);
   // How much of the list's scroll is owed to the line.
   const taken = useRef(0);
@@ -50,8 +48,8 @@ export function useStillRows(
   }, [selecting]);
 
   const scrollBy = useRef((change: number, from?: number) => {
-    const content = rows.current;
-    const area = content?.parentElement ?? null;
+    const area = scrollerRef.current;
+    const content = contentOf(area);
     if (area === null || content === null || change === 0) return;
     const top = from ?? area.scrollTop;
     taken.current += change;
@@ -65,14 +63,14 @@ export function useStillRows(
   // A list at its top, but for what the line took, stays there: Chromium would hold its rows, and
   // keep a row added above them out of sight.
   const anchor = useRef(() => {
-    const content = rows.current;
-    const top = content?.parentElement?.scrollTop ?? 0;
+    const content = contentOf(scrollerRef.current);
+    const top = scrollerRef.current?.scrollTop ?? 0;
     if (content === null) return;
     content.style.overflowAnchor = taken.current > 0 && top <= taken.current ? 'none' : '';
   });
 
   useLayoutEffect(() => {
-    const area = rows.current?.parentElement ?? null;
+    const area = scrollerRef.current;
     if (area === null) return;
     // As last scrolled to: what is shown now may be shorter, and the browser has cut the scroll.
     const left = trailRef.current.at(-1);
@@ -86,11 +84,11 @@ export function useStillRows(
     // What the line grew by in the same moment is not taken from what was found: the observer,
     // told after this, would scroll the first match under the line.
     height.current = line.current?.getBoundingClientRect().height ?? height.current;
-  }, [view, trailRef]);
+  }, [view, trailRef, scrollerRef]);
 
   useLayoutEffect(() => {
     const watched = line.current;
-    const area = rows.current?.parentElement ?? null;
+    const area = scrollerRef.current;
     if (watched === null || area === null) return undefined;
     const onScroll = () => {
       anchor.current();
@@ -133,7 +131,7 @@ export function useStillRows(
       area.removeEventListener('scroll', onScroll);
       watched.removeEventListener('focusin', onFocus);
     };
-  }, []);
+  }, [scrollerRef]);
 
-  return { line, rows };
+  return line;
 }

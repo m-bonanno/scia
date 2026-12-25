@@ -37,7 +37,13 @@ export function rowAttributes(place: RowPlace, labelledBy: string) {
   } as const;
 }
 
-// A card's ground: one class chosen, never both — `cn` does not merge them.
-export function cardGround(selected: boolean): string {
-  return selected ? 'bg-surface-hover' : 'bg-surface hover:bg-surface-hover';
+// How a card looks: ViraUI's levels are the theme's `surface` and `surface-hover`.
+export function cardLook(selected: boolean) {
+  return {
+    color: selected ? 2 : 1,
+    hoverColor: 2,
+    radius: 'm',
+    hPadding: 'm',
+    vPadding: 'm',
+  } as const;
 }

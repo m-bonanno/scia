@@ -1,6 +1,5 @@
 import { Check, type LucideIcon, Minus } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { cn } from '@/lib/cn.ts';
 import type { SelectedState } from './selection.ts';
 
 interface RowTileProps {
@@ -10,34 +9,19 @@ interface RowTileProps {
   readonly anySelected: boolean;
 }
 
-function EmptyBox({ className }: { readonly className?: string }): ReactNode {
-  return (
-    <span data-box className={cn('size-4 rounded border-2 border-muted-foreground', className)} />
-  );
-}
-
-// The row's kind, and its check box: the row's `aria-selected` says the state, not the tile.
+// The row's kind, and its check box, which takes the kind's place under the pointer (`styles.css`):
+// the row's `aria-selected` says the state, not the tile.
 export function RowTile({ icon: Icon, state, anySelected }: RowTileProps): ReactNode {
-  const on = state !== 'none';
   return (
-    <div
-      data-tile
-      aria-hidden="true"
-      className={cn(
-        'group/tile flex size-9 shrink-0 items-center justify-center rounded-lg',
-        on ? 'bg-accent text-accent-foreground' : 'bg-tonal text-muted-foreground',
-      )}
-    >
+    <div data-tile={state} aria-hidden="true">
       {state === 'all' ? (
         <Check size={18} />
       ) : state === 'some' ? (
         <Minus size={18} />
-      ) : anySelected ? (
-        <EmptyBox />
       ) : (
         <>
-          <Icon size={18} className="group-hover/tile:hidden" />
-          <EmptyBox className="hidden group-hover/tile:block" />
+          {!anySelected && <Icon size={18} />}
+          <span data-box />
         </>
       )}
     </div>

@@ -91,12 +91,30 @@ describe('the ready row of a video’s page, in the real app (#285)', () => {
     const titled = rowOf(page, TITLE);
     await titled.waitFor();
     // Markup a site writes is text: the row holds no element it named.
-    expect(await titled.locator('p').first().textContent()).toBe(TITLE);
+    expect(await titled.getByText(TITLE, { exact: true }).innerHTML()).not.toContain('<');
     expect(await titled.locator('b').count()).toBe(0);
     expect(await titled.getByRole('button', { name: 'Start' }).isVisible()).toBe(true);
     // A row whose title has not come, or never will, keeps its address.
     await rowOf(page, 'youtube.com/watch?v=YE7VzlLtp-4').waitFor();
     expect((await downloadsOf(page)).map((download) => download.title)).toEqual([TITLE, null]);
+  });
+
+  it('says the whole of a name in a tooltip where it is cut, and nowhere else (#560)', async () => {
+    const profile = await run.profile();
+    const long = 'A talk whose title goes on and on, '.repeat(8).trim();
+    await readyRows(profile, [
+      { url: WATCH, fileName: 'watch', title: long },
+      { url: WATCH, fileName: 'watch', title: 'A short one' },
+    ]);
+    const { page } = await run.launch(profile);
+    const tip = page.getByRole('tooltip');
+
+    await page.getByRole('treegrid').getByText(long, { exact: true }).hover();
+    await tip.waitFor();
+    expect(await tip.textContent()).toBe(long);
+    // From an open tip, the next opens at once.
+    await page.getByText('A short one', { exact: true }).hover();
+    await tip.waitFor({ state: 'detached' });
   });
 
   // A line that folds moves the list (#534, #545). Both actions there, and counts of three digits,

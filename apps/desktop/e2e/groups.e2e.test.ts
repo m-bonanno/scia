@@ -13,7 +13,7 @@ function groupOf(page: Page) {
   return page
     .getByRole('row')
     .filter({ has: page.getByRole('button', { name: 'Files', exact: true }) })
-    .filter({ has: page.getByTitle(ALBUM, { exact: true }) });
+    .filter({ has: page.getByText(ALBUM, { exact: true }) });
 }
 
 // Waits for every download to complete, within a limit under the spec's own, and says otherwise
@@ -88,7 +88,7 @@ describe('the real app, with a link that opens into several files (#214)', () =>
     await until(async () => (await files.count()) === FILES.length);
     expect(await disclosure.getAttribute('aria-expanded')).toBe('true');
     for (const name of FILES) {
-      expect(await filesOf.getByTitle(name, { exact: true }).count()).toBe(1);
+      expect(await filesOf.getByText(name, { exact: true }).count()).toBe(1);
     }
     await disclosure.click();
     await until(async () => (await files.count()) === 0);

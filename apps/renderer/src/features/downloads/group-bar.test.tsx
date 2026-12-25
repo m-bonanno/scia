@@ -92,11 +92,11 @@ describe('GroupBar', () => {
   });
 
   it.each([
-    [DownloadStatus.Downloading, 'bg-accent'],
-    [DownloadStatus.Completed, 'bg-accent'],
-    [DownloadStatus.Paused, 'bg-paused'],
-    [DownloadStatus.Failed, 'bg-destructive'],
-    [DownloadStatus.Queued, 'bg-muted-foreground'],
+    [DownloadStatus.Downloading, 'var(--accent)'],
+    [DownloadStatus.Completed, 'var(--accent)'],
+    [DownloadStatus.Paused, 'var(--paused)'],
+    [DownloadStatus.Failed, 'var(--destructive)'],
+    [DownloadStatus.Queued, 'var(--muted-foreground)'],
   ])('fills the bytes of a %s file in its own tone', (status, tone) => {
     const { container } = render(
       <GroupBar
@@ -105,11 +105,11 @@ describe('GroupBar', () => {
     );
 
     const [, stretch] = container.querySelectorAll('[role="progressbar"] > div');
-    expect(stretch).toHaveClass(tone);
+    expect(stretch).toHaveStyle({ backgroundColor: tone });
   });
 
   it('moves without a measure while a file of a group of no known size runs', () => {
-    const { container } = render(
+    render(
       <GroupBar
         files={[
           aFile({ status: DownloadStatus.Downloading, totalBytes: null, downloadedBytes: 10 }),
@@ -118,25 +118,21 @@ describe('GroupBar', () => {
       />,
     );
 
-    // Standing still under reduced motion, a quarter would read as 25 % done (#537).
-    expect(container.querySelector('.animate-indeterminate')).toHaveClass(
-      'motion-reduce:w-full',
-      'motion-reduce:animate-none',
-    );
-    expect(screen.getByRole('progressbar', { name: 'Progress' })).not.toHaveAttribute(
-      'aria-valuenow',
-    );
+    const bar = screen.getByRole('progressbar', { name: 'Progress' });
+    expect(bar).toHaveAttribute('data-indeterminate');
+    expect(bar).not.toHaveClass('bar-at-rest');
+    expect(bar).not.toHaveAttribute('aria-valuenow');
+    expect(bar).not.toHaveAttribute('aria-valuetext');
   });
 
   it('draws an empty track while nothing of a group of no known size runs', () => {
-    const { container } = render(
+    render(
       <GroupBar
         files={[aFile({ status: DownloadStatus.Queued, totalBytes: null, downloadedBytes: 0 })]}
       />,
     );
 
-    expect(screen.getByRole('progressbar', { name: 'Progress' })).toBeEmptyDOMElement();
-    expect(container.querySelector('.animate-indeterminate')).toBeNull();
+    expect(screen.getByRole('progressbar', { name: 'Progress' })).toHaveClass('bar-at-rest');
   });
 
   // A stretch moves to its new width over 300 ms only while every stretch stays where it is: a

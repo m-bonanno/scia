@@ -91,7 +91,7 @@ describe('the real app, with a magnet', () => {
     const group = page
       .getByRole('row')
       .filter({ has: page.getByRole('button', { name: 'Files', exact: true }) })
-      .filter({ has: page.getByTitle('Holiday films', { exact: true }) });
+      .filter({ has: page.getByText('Holiday films', { exact: true }) });
     await until(async () => (await group.count()) === 1);
     const root = join(profile.downloads, 'Holiday films');
     expect(Buffer.compare(await readFile(join(root, 'film.mkv')), film)).toBe(0);

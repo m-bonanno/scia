@@ -305,4 +305,30 @@ describe('Tips', () => {
     restOn(cut);
     expect(tip()).toHaveTextContent('a-very-long-name.mp4');
   });
+
+  it('says a line again as it changes under its open tip, without the words for a screen reader alone', async () => {
+    const line = (files: string) => (
+      <>
+        <CutText whole={`${files} · Downloading`}>
+          <span data-testid="line">{files}</span> · Downloading
+        </CutText>
+        <Tips />
+      </>
+    );
+    const { rerender } = render(line('1/14'));
+    const cut = screen.getByTestId('line').closest<HTMLElement>('[data-tip]')!;
+    vi.spyOn(cut, 'scrollHeight', 'get').mockReturnValue(40);
+    restOn(cut);
+    expect(tip()).toHaveTextContent('1/14 · Downloading');
+
+    const heard = () =>
+      act(async () => {
+        await Promise.resolve();
+      });
+    // The tip's own arrival is heard first: what follows is the line's.
+    await heard();
+    rerender(line('2/14'));
+    await heard();
+    expect(tip()).toHaveTextContent('2/14 · Downloading');
+  });
 });

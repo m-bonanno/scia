@@ -137,9 +137,10 @@ describe('the real app, in the colours of the system', () => {
     await until(async () => (await pageWears(scia.page)) === ColourScheme.Light);
   });
 
-  // 8 px and no arrow buttons, in every area that scrolls (#154): Chromium draws the system's,
-  // arrows included, wherever the page's own are not taken.
-  it('draws its own thin scrollbar where an area scrolls', async () => {
+  // 8 px and no arrow buttons (#154), also where ViraUI leaves the scroll bar to the system, as in a
+  // menu too tall for the window: Chromium draws the system's, arrows included, wherever the
+  // page's own is not taken.
+  it('draws its own thin scrollbar where ViraUI draws none', async () => {
     const scia = await run.launch(await run.profile());
 
     const width = await scia.page.evaluate(() => {

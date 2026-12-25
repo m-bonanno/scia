@@ -1,19 +1,18 @@
 import type { Download, Group } from '@scia/contracts';
 import { DownloadStatus, isUnfinished } from '@scia/core';
+import { Bleed, SROnly, Stack, Surface, Text } from '@viraui/react';
 import { ChevronRight, Folder, FolderOpen, Pause, Play, RotateCw, Trash2, X } from 'lucide-react';
 import { type ReactNode, useCallback, useId, useRef } from 'react';
-import { FOCUS_RING } from '@/components/button-styles.ts';
 import { ConfirmButton, type ConfirmButtonHandle } from '@/components/confirm-button.tsx';
 import { IconButton } from '@/components/icon-button.tsx';
 import { useOnePress } from '@/components/one-press.ts';
-import { cn } from '@/lib/cn.ts';
 import { formatCount, SEPARATOR } from '@/lib/format.ts';
 import { useArrival } from './arrival.ts';
 import { DownloadRow, type Main, MainAction, type RowActions } from './download-row.tsx';
 import { GroupBar } from './group-bar.tsx';
 import { groupLine, type LinePart, partText } from './group-line.ts';
-import { cardGround, type RowPlace, rowAttributes } from './row-place.ts';
-import { RowTile } from './row-tile.tsx';
+import { RowBody } from './row-body.tsx';
+import { cardLook, type RowPlace, rowAttributes } from './row-place.ts';
 
 // Each acts on the files of the group it applies to, in one request.
 export interface GroupActions {
@@ -50,12 +49,18 @@ const idsOf = (files: readonly Download[], ...statuses: DownloadStatus[]): strin
   files.filter((file) => statuses.includes(file.status)).map((file) => file.id);
 
 function Part({ part }: { readonly part: LinePart }): ReactNode {
-  if (part.kind === 'failed') return <span className="text-destructive">{part.text}</span>;
+  if (part.kind === 'failed') {
+    return (
+      <Text tone="danger" trim={false}>
+        {part.text}
+      </Text>
+    );
+  }
   if (part.kind === 'text') return part.text;
   return (
     <>
       <span aria-hidden="true">{partText(part)}</span>
-      <span className="sr-only">{`${formatCount(part.done)} of ${formatCount(part.of)} done`}</span>
+      <SROnly>{`${formatCount(part.done)} of ${formatCount(part.of)} done`}</SROnly>
     </>
   );
 }
@@ -77,7 +82,7 @@ export function GroupRow({
   const nameId = useId();
   const lineId = useId();
   const disclosure = useRef<HTMLButtonElement>(null);
-  const fileList = useRef<HTMLDivElement>(null);
+  const fileList = useRef<HTMLElement>(null);
   const remove = useRef<ConfirmButtonHandle>(null);
   const togglePress = useOnePress();
   const retryPress = useOnePress();
@@ -118,12 +123,10 @@ export function GroupRow({
 
   return (
     // The card holds the group's row and, beside it, its files' rows: a row holds no row.
-    <div
-      className={cn(
-        arrival,
-        'rounded-xl px-4 py-3 transition-colors',
-        cardGround(place.selected === 'all'),
-      )}
+    <Surface
+      {...cardLook(place.selected === 'all')}
+      className={arrival}
+      render={<Stack rowGap="s" />}
       onDoubleClick={(event) => {
         // A double press on a button is that button's, and one on a file is that file's.
         const { target } = event;
@@ -135,10 +138,10 @@ export function GroupRow({
         toggle();
       }}
     >
-      <div
+      <Surface
         {...rowAttributes(place, `${nameId} ${lineId}`)}
         aria-expanded={expanded}
-        className={cn('rounded-lg', FOCUS_RING)}
+        radius="s"
         onKeyDown={(event) => {
           // The row's own keys; its controls' keys are theirs and the list's.
           if (event.target !== event.currentTarget) return;
@@ -153,8 +156,23 @@ export function GroupRow({
           }
         }}
       >
-        <div role="gridcell">
-          <div className="flex items-center gap-3">
+        <RowBody
+          place={place}
+          icon={Folder}
+          nameId={nameId}
+          name={group.name}
+          lineId={lineId}
+          line={line.parts.map((part, index) => (
+            // The parts of one line in a fixed order: their places are their keys.
+            <span key={index}>
+              {index > 0 && SEPARATOR}
+              <Part part={part} />
+            </span>
+          ))}
+          wholeLine={line.parts.map(partText).join(SEPARATOR)}
+          // A failure's sentence ends with its remedy: it wraps rather than lose it.
+          wraps={line.wraps}
+          lead={
             <IconButton
               ref={disclosure}
               label="Files"
@@ -165,44 +183,11 @@ export function GroupRow({
                 if (!togglePress.sawTheOneBefore(event)) toggle();
               }}
             >
-              <ChevronRight
-                aria-hidden="true"
-                className={cn(
-                  'transition-transform motion-reduce:transition-none',
-                  expanded && 'rotate-90',
-                )}
-              />
+              <ChevronRight aria-hidden="true" className="disclosure" />
             </IconButton>
-            <RowTile icon={Folder} state={place.selected} anySelected={place.anySelected} />
-            <div className="min-w-0 flex-1">
-              <p
-                id={nameId}
-                className="truncate text-[0.9375rem] leading-snug font-medium"
-                title={group.name}
-                // A folder's name comes in any script: its own direction says where it begins and is cut.
-                dir="auto"
-              >
-                {group.name}
-              </p>
-              <p
-                id={lineId}
-                className={cn(
-                  'text-sm text-muted-foreground tabular-nums',
-                  // A failure's sentence ends with its remedy: it wraps rather than lose it.
-                  !line.wraps && 'truncate',
-                )}
-                title={line.wraps ? undefined : line.parts.map(partText).join(SEPARATOR)}
-              >
-                {line.parts.map((part, index) => (
-                  // The parts of one line in a fixed order: their places are their keys.
-                  <span key={index}>
-                    {index > 0 && SEPARATOR}
-                    <Part part={part} />
-                  </span>
-                ))}
-              </p>
-            </div>
-            <div className="flex shrink-0 items-center gap-0.5">
+          }
+          actions={
+            <>
               {main !== undefined && (
                 <span ref={handOnToRemove} className="contents">
                   <MainAction
@@ -270,22 +255,22 @@ export function GroupRow({
               >
                 <X aria-hidden="true" />
               </ConfirmButton>
-            </div>
-          </div>
-          {!allCompleted && (
-            <div className="mt-3">
-              <GroupBar files={files} />
-            </div>
-          )}
-        </div>
-      </div>
-      <div
+            </>
+          }
+        >
+          {!allCompleted && <GroupBar files={files} />}
+        </RowBody>
+      </Surface>
+      <Stack
         ref={fileList}
         role="rowgroup"
         id={filesId}
         aria-label={`Files of ${group.name}`}
         hidden={!expanded}
-        className="mt-3 flex flex-col pl-11"
+        // Under the folder's tile and up to its actions, the ground of a selected file wider by
+        // its padding on both sides.
+        render={<Bleed amount="s" />}
+        hPadding={['2xl', 0]}
       >
         {expanded &&
           shown.map((file, index) => (
@@ -296,7 +281,7 @@ export function GroupRow({
               actions={rowActions}
             />
           ))}
-      </div>
-    </div>
+      </Stack>
+    </Surface>
   );
 }

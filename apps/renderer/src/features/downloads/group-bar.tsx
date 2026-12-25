@@ -2,7 +2,6 @@ import type { Download } from '@scia/contracts';
 import { DownloadStatus } from '@scia/core';
 import type { ReactNode } from 'react';
 import { UnmeasuredBar } from '@/components/unmeasured-bar.tsx';
-import { cn } from '@/lib/cn.ts';
 import { FILL } from './bar-fill.ts';
 
 // How much of a file is there: a stream by its pieces of time, a file of unknown size by nothing.
@@ -39,15 +38,10 @@ export function GroupBar({ files }: { readonly files: readonly Download[] }): Re
 
   if (total <= 0) {
     return (
-      <div
-        className="h-1 overflow-hidden rounded-full bg-tonal"
-        role="progressbar"
-        aria-label="Progress"
-      >
-        {files.some((file) => file.status === DownloadStatus.Downloading) && (
-          <UnmeasuredBar fill={FILL[DownloadStatus.Downloading]} />
-        )}
-      </div>
+      <UnmeasuredBar
+        label="Progress"
+        moves={files.some((file) => file.status === DownloadStatus.Downloading)}
+      />
     );
   }
 
@@ -61,7 +55,7 @@ export function GroupBar({ files }: { readonly files: readonly Download[] }): Re
       // once, and a stretch moves to its new width only while the layout stays, so that it never
       // goes back while its bytes stay (#316).
       key={files.map((file) => `${file.id}:${String(file.totalBytes)}`).join('|')}
-      className="relative h-1 overflow-hidden rounded-full bg-tonal"
+      className="stretches"
       role="progressbar"
       aria-label="Progress"
       {...(allKnown && {
@@ -73,11 +67,8 @@ export function GroupBar({ files }: { readonly files: readonly Download[] }): Re
       {files.map((file, index) => (
         <div
           key={file.id}
-          className={cn(
-            'absolute inset-y-0 transition-[width] duration-300 ease-linear motion-reduce:transition-none',
-            FILL[file.status],
-          )}
           style={{
+            backgroundColor: FILL[file.status],
             left: `${String(((lefts[index] ?? 0) / total) * 100)}%`,
             width: `${String((((sizes[index] ?? 0) * (fractions[index] ?? 0)) / total) * 100)}%`,
           }}

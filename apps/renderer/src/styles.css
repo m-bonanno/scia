@@ -31,7 +31,6 @@
 
 @theme {
   --animate-row-in: row-in 180ms ease-out;
-  --animate-indeterminate: indeterminate 1.6s ease-in-out infinite;
 
   @keyframes row-in {
     from {
@@ -41,15 +40,6 @@
     to {
       opacity: 1;
       transform: none;
-    }
-  }
-
-  @keyframes indeterminate {
-    from {
-      transform: translateX(-100%);
-    }
-    to {
-      transform: translateX(400%);
     }
   }
 }
@@ -84,18 +74,6 @@
    focus under them is kept out of the scroll padding — by Chromium for Tab, by the app's root,
    which scrolls every focus `nearest`, for one the page moves (WCAG 2.2, 2.4.11). The page says
    how tall they are (`--notices-height`, on the app's root); Settings says its own. */
-/* The scroll bar's room is kept on both sides of the list, bar or not, and taken back from the
-   rows' own margins: they stay under the field above, `max-w-3xl px-6` (#537). */
-@utility list-room {
-  scrollbar-gutter: stable both-edges;
-  /* A row's height clear of the notices, whatever the window: the page scrolls for the rest. */
-  min-height: calc(6rem + var(--notices-height, 0px));
-}
-@utility list-rows {
-  max-width: calc(48rem - 2 * var(--scrollbar));
-  padding-inline: calc(1.5rem - var(--scrollbar));
-}
-
 @utility room-under-notices {
   /* Of a `ScrollRoom`, what scrolls is ViraUI's own box inside it. */
   &:not([data-scrollbar]),
@@ -119,7 +97,6 @@
 
 @layer base {
   html {
-    --scrollbar: 8px;
     /* The browser's own is a grey box over whatever a finger taps. */
     -webkit-tap-highlight-color: transparent;
     @apply font-sans;
@@ -133,13 +110,14 @@
   #root {
     isolation: isolate;
   }
-  /* The scrollbar is the page's own (#154): 8 px, always there where an area scrolls, no arrow
-     buttons, the thumb in the secondary text's colour, which every theme holds above the 3:1 a
-     bar needs on each ground that scrolls. Chromium's pseudo-elements, not `scrollbar-width` and
-     `scrollbar-color`: with those Chromium keeps the system's arrows, and they win over these. */
+  /* Where ViraUI leaves the scroll bar to the system, as in a menu too tall for the window, it is
+     the page's own (#154): 8 px, no arrow buttons, the thumb in the secondary text's colour, which
+     every theme holds above the 3:1 a bar needs. Chromium's pseudo-elements, not `scrollbar-width`
+     and `scrollbar-color`: with those Chromium keeps the system's arrows, and they win over
+     these. */
   ::-webkit-scrollbar {
-    width: var(--scrollbar);
-    height: var(--scrollbar);
+    width: 8px;
+    height: 8px;
   }
   ::-webkit-scrollbar-track,
   ::-webkit-scrollbar-corner {
@@ -151,6 +129,34 @@
   }
   ::-webkit-scrollbar-thumb:hover {
     background: var(--foreground);
+  }
+  .page {
+    height: 100vh;
+  }
+  /* What takes the room its neighbours leave, and no more: what is in it scrolls. */
+  .takes-room {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
+  }
+  /* With the page enlarged, what is above the list scrolls away with it. */
+  .page-room > :first-child {
+    overflow-anchor: none;
+    scroll-padding-bottom: var(--notices-height, 0px);
+    /* As tall as the page at least, or the list would not end where the window does. */
+    > [role='presentation'] {
+      display: grid;
+    }
+  }
+  .list-room {
+    flex: 1 1 0;
+    /* A row's height clear of the notices, whatever the window: the page scrolls for the rest. */
+    min-height: calc(6rem + var(--notices-height, 0px));
+    /* The rows stay as wide as the field above them (#537): the bar lies in their margin. ViraUI
+       reads the page's own `scrollbarOverlay` for what scrolls inside it too. */
+    > :first-child {
+      padding-inline-end: 0;
+    }
   }
   /* What ends a line of controls, whatever stands before it. */
   .at-end {
@@ -171,6 +177,59 @@
   .search-room {
     flex-grow: 1;
     width: 8rem;
+  }
+  /* A press that is held selects rows, not their words (#411). */
+  [role='treegrid'] {
+    user-select: none;
+  }
+  /* A row's kind, and its check box: the box takes the kind's place under the pointer. */
+  [data-tile] {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: var(--radius-s);
+    background: var(--tonal);
+    color: var(--muted-foreground);
+  }
+  [data-tile]:not([data-tile='none']) {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  [data-box] {
+    width: 1rem;
+    height: 1rem;
+    border: 2px solid;
+    border-radius: var(--radius-xs);
+  }
+  [data-tile]:hover > svg:has(+ [data-box]),
+  [data-tile]:not(:hover) > svg + [data-box] {
+    display: none;
+  }
+  /* The segment bar and a folder's: each connection, or each file, fills its own stretch of it. */
+  .stretches {
+    position: relative;
+    height: 4px;
+    overflow: hidden;
+    border-radius: var(--radius-full);
+    corner-shape: round;
+    background: var(--tonal);
+  }
+  .stretches > * {
+    position: absolute;
+    inset-block: 0;
+    transition: width 300ms linear;
+  }
+  /* A folder's files are under it. */
+  .disclosure {
+    transition: rotate var(--duration-fast) var(--easing-standard);
+  }
+  button[aria-expanded='true'] .disclosure {
+    rotate: 90deg;
+  }
+  .any-break {
+    overflow-wrap: anywhere;
   }
   /* A button that does nothing for now — disabled, or `aria-disabled` to keep the focus — does
      not offer itself to the pointer. */

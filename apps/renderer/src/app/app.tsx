@@ -14,6 +14,7 @@ import {
 import { createPortal } from 'react-dom';
 import { Button, SROnly, Stack } from '@viraui/react';
 import { Play } from 'lucide-react';
+import { ScrollRoom } from '@/components/scroll-room.tsx';
 import { AccountMagnets } from '@/features/account/account-magnets.tsx';
 import { type Added, AddBar } from '@/features/downloads/add-bar.tsx';
 import { type Pasted, pastedIn } from '@/features/downloads/pasted.ts';
@@ -128,7 +129,7 @@ export function App(): ReactNode {
   // Whether a press of the pointer is in this task: the focus it gives is not scrolled.
   const pressing = useRef(false);
   const field = useRef<HTMLInputElement>(null);
-  const scroller = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLElement>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsLayer, setSettingsLayer] = useState<SettingsLayer | null>(null);
   // "Downloads at once" as the engine last said it: the bar's Start now counts what it can start.
@@ -638,7 +639,7 @@ export function App(): ReactNode {
     (): View => [filter === Filter.All ? '' : filter, kind ?? '', words],
     [filter, kind, words],
   );
-  const { line: lineAbove, rows: listRoom } = useStillRows(selecting, view, trail);
+  const lineAbove = useStillRows(selecting, view, trail, scroller);
   const selectionBar = useRef<SelectionBarHandle>(null);
   const askRemove = useCallback(() => {
     selectionBar.current?.askRemove();
@@ -668,8 +669,8 @@ export function App(): ReactNode {
   const noticesRoom = { '--notices-height': `${String(noticesHeight)}px` } as CSSProperties;
 
   return (
-    <div
-      className="flex h-screen flex-col"
+    <Stack
+      className="page"
       // ViraUI hides it from a screen reader alone while Settings is open: after a press beside the
       // sheet, Shift+Tab would walk into the list, and its keys would delete.
       inert={settingsOpen}
@@ -726,183 +727,204 @@ export function App(): ReactNode {
           )
         }
       />
-      <div className="relative flex min-h-0 flex-1">
+      <Stack className="takes-room" direction="row">
         {/* With the page enlarged the list keeps a row's height, and what is above it scrolls away
             (#537); at the smallest window three notices ask for it too. `useStillRows` alone keeps the
             rows where they are, so the browser's own anchoring is off. */}
-        <main className="flex min-h-0 min-w-0 flex-1 scroll-pb-(--notices-height) flex-col overflow-y-auto [overflow-anchor:none]">
-          {/* Inside Settings while it is open: a modal dialog leaves the rest of the page out of
+        <main className="takes-room">
+          <ScrollRoom className="page-room" scrollbarOverlay={false}>
+            <Stack fullHeight hAlign="center">
+              {/* Inside Settings while it is open: a modal dialog leaves the rest of the page out of
               reach of a screen reader, this region with it (#336). */}
-          {settingsOpen && settingsLayer !== null
-            ? createPortal(statusRegion, settingsLayer.element)
-            : statusRegion}
-          <div className="@container mx-auto flex w-full max-w-3xl flex-col gap-4 px-6 pt-4 pb-4">
-            <AddBar
-              onAdd={(pasted) => add(pasted, true)}
-              inputRef={field}
-              takesMagnets={connected}
-            />
-            <Stack
-              ref={lineAbove}
-              className="filters-line"
-              direction="row"
-              wrap
-              vAlign="center"
-              columnGap="s"
-              rowGap="s"
-              data-kind={kind ?? undefined}
-              onBlur={(event) => searchField.current?.lineBlurred(event)}
-            >
-              {selecting ? (
-                <div ref={barHolder} className="contents">
-                  <SelectionBar
-                    ref={selectionBar}
-                    actions={barActions(selection.selected, liveRows, maxConcurrent)}
-                    onStart={(ids) => {
-                      actOnSelected('start', [api.startMany(ids)]);
-                    }}
-                    onStartNow={(ids) => {
-                      actOnSelected('startNow', [api.startNowMany(ids)]);
-                    }}
-                    onPause={(ids) => {
-                      actOnSelected('pause', [api.pauseMany(ids)]);
-                    }}
-                    onResume={(ids) => {
-                      actOnSelected('resume', [api.resumeMany(ids)]);
-                    }}
-                    onRetry={(ids) => {
-                      actOnSelected(
-                        'retry',
-                        askByKind(ids, {
-                          downloads: api.retryMany,
-                          magnets: api.retryMagnets,
-                          bundles: api.retryBundles,
-                        }),
-                      );
-                    }}
-                    onRemove={(ids) => {
-                      actOnSelected(
-                        'remove',
-                        askByKind(ids, {
-                          downloads: api.removeMany,
-                          magnets: (ids) =>
-                            removing(removedByPerson.current, ids, api.removeMagnets(ids)),
-                          bundles: (ids) =>
-                            removing(removedByPerson.current, ids, api.removeBundles(ids)),
-                        }),
-                      );
-                    }}
-                    onTrash={trashFiles}
-                    onSelectNone={selection.none}
-                    names={() =>
-                      namesOf(
-                        rows,
-                        selection.selected,
-                        namesByRow({
-                          entries: visible,
-                          magnets: shownMagnets,
-                          bundles: shownBundles,
-                        }),
-                      )
-                    }
-                    onCopied={copied}
-                  />
-                </div>
-              ) : (
-                <FilterTabs ref={filterTabs} filter={filter} counts={counts} onChange={setFilter} />
-              )}
-              {!selecting && (hasReady || completedAll > 0) && (
-                <Stack direction="row" columnGap="xs">
-                  {hasReady && (
-                    <Button
-                      size="s"
-                      variant="flat"
-                      addon={<Play aria-hidden="true" />}
-                      className="tight:gap-0 tight:px-2"
-                      data-tip="Start all"
-                      onClick={() => {
-                        api.startReady().catch(report);
-                      }}
-                    >
-                      <span className="tight:sr-only">Start all</span>
-                    </Button>
-                  )}
-                  {/* Last, so that beside the filters it stays put when "Start all" leaves; and
-                      the second click of a burst that it slides under only makes it ask. */}
-                  {completedAll > 0 && (
-                    <ClearCompleted
-                      count={completedAll}
-                      onClear={() => {
-                        api.clearCompleted().catch(report);
-                      }}
-                      onLeaveFocused={focusFilter}
+              {settingsOpen && settingsLayer !== null
+                ? createPortal(statusRegion, settingsLayer.element)
+                : statusRegion}
+              <Stack
+                enableContainer
+                fullWidth
+                maxWidth="48rem"
+                hPadding="l"
+                vPadding="m"
+                rowGap="m"
+              >
+                <AddBar
+                  onAdd={(pasted) => add(pasted, true)}
+                  inputRef={field}
+                  takesMagnets={connected}
+                />
+                <Stack
+                  ref={lineAbove}
+                  className="filters-line"
+                  direction="row"
+                  wrap
+                  vAlign="center"
+                  columnGap="s"
+                  rowGap="s"
+                  data-kind={kind ?? undefined}
+                  onBlur={(event) => searchField.current?.lineBlurred(event)}
+                >
+                  {selecting ? (
+                    <div ref={barHolder} className="contents">
+                      <SelectionBar
+                        ref={selectionBar}
+                        actions={barActions(selection.selected, liveRows, maxConcurrent)}
+                        onStart={(ids) => {
+                          actOnSelected('start', [api.startMany(ids)]);
+                        }}
+                        onStartNow={(ids) => {
+                          actOnSelected('startNow', [api.startNowMany(ids)]);
+                        }}
+                        onPause={(ids) => {
+                          actOnSelected('pause', [api.pauseMany(ids)]);
+                        }}
+                        onResume={(ids) => {
+                          actOnSelected('resume', [api.resumeMany(ids)]);
+                        }}
+                        onRetry={(ids) => {
+                          actOnSelected(
+                            'retry',
+                            askByKind(ids, {
+                              downloads: api.retryMany,
+                              magnets: api.retryMagnets,
+                              bundles: api.retryBundles,
+                            }),
+                          );
+                        }}
+                        onRemove={(ids) => {
+                          actOnSelected(
+                            'remove',
+                            askByKind(ids, {
+                              downloads: api.removeMany,
+                              magnets: (ids) =>
+                                removing(removedByPerson.current, ids, api.removeMagnets(ids)),
+                              bundles: (ids) =>
+                                removing(removedByPerson.current, ids, api.removeBundles(ids)),
+                            }),
+                          );
+                        }}
+                        onTrash={trashFiles}
+                        onSelectNone={selection.none}
+                        names={() =>
+                          namesOf(
+                            rows,
+                            selection.selected,
+                            namesByRow({
+                              entries: visible,
+                              magnets: shownMagnets,
+                              bundles: shownBundles,
+                            }),
+                          )
+                        }
+                        onCopied={copied}
+                      />
+                    </div>
+                  ) : (
+                    <FilterTabs
+                      ref={filterTabs}
+                      filter={filter}
+                      counts={counts}
+                      onChange={setFilter}
                     />
                   )}
+                  {!selecting && (hasReady || completedAll > 0) && (
+                    <Stack direction="row" columnGap="xs">
+                      {hasReady && (
+                        <Button
+                          size="s"
+                          variant="flat"
+                          addon={<Play aria-hidden="true" />}
+                          className="tight:gap-0 tight:px-2"
+                          data-tip="Start all"
+                          onClick={() => {
+                            api.startReady().catch(report);
+                          }}
+                        >
+                          <span className="tight:sr-only">Start all</span>
+                        </Button>
+                      )}
+                      {/* Last, so that beside the filters it stays put when "Start all" leaves; and
+                      the second click of a burst that it slides under only makes it ask. */}
+                      {completedAll > 0 && (
+                        <ClearCompleted
+                          count={completedAll}
+                          onClear={() => {
+                            api.clearCompleted().catch(report);
+                          }}
+                          onLeaveFocused={focusFilter}
+                        />
+                      )}
+                    </Stack>
+                  )}
+                  {/* Drawn while rows are selected too: it says why the list is short (#489). */}
+                  <Stack
+                    className="at-end"
+                    direction="row"
+                    hAlign="end"
+                    vAlign="center"
+                    columnGap="s"
+                  >
+                    <KindMenu ref={kindMenu} kind={kind} onChange={setKind} />
+                    <SearchField
+                      ref={searchField}
+                      text={searchText}
+                      onText={setSearchText}
+                      flexible={!selecting}
+                    />
+                  </Stack>
                 </Stack>
-              )}
-              {/* Drawn while rows are selected too: it says why the list is short (#489). */}
-              <Stack className="at-end" direction="row" hAlign="end" vAlign="center" columnGap="s">
-                <KindMenu ref={kindMenu} kind={kind} onChange={setKind} />
-                <SearchField
-                  ref={searchField}
-                  text={searchText}
-                  onText={setSearchText}
-                  flexible={!selecting}
-                />
               </Stack>
+              <ScrollRoom
+                areaRef={scroller}
+                className="list-room room-under-notices"
+                // A press on the empty area around the list selects none; one on its scroll bar, which
+                // lies outside what scrolls, scrolls only. The list says itself what a press inside it
+                // does.
+                onPointerDown={(event) => {
+                  if (event.button !== 0 || !(event.target instanceof Element)) return;
+                  if (event.target.closest('[role="treegrid"]') !== null) return;
+                  if (scroller.current?.contains(event.target) === true) selection.none();
+                }}
+              >
+                <Stack hAlign="center">
+                  <Stack fullWidth maxWidth="48rem" hPadding="l" vPadding={['xs', 'xl']}>
+                    {live.connection !== Connection.Connecting && (
+                      <DownloadList
+                        entries={visible}
+                        magnets={shownMagnets}
+                        bundles={shownBundles}
+                        filter={filter}
+                        actions={rowActions}
+                        groupActions={groupActions}
+                        expanded={expanded}
+                        onToggle={toggleGroup}
+                        magnetActions={magnetActions}
+                        bundleActions={bundleActions}
+                        onEmptied={focusFilter}
+                        selection={selection}
+                        onAskRemove={askRemove}
+                        onCopied={copied}
+                        scroller={scroller}
+                        narrowed={{ text: searchText.trim(), kind, otherTab }}
+                        onClearSearch={() => {
+                          setSearchText('');
+                          searchField.current?.open();
+                        }}
+                        onShowAllKinds={() => {
+                          setKind(null);
+                          kindMenu.current?.focus();
+                        }}
+                      />
+                    )}
+                  </Stack>
+                </Stack>
+              </ScrollRoom>
             </Stack>
-          </div>
-          <div
-            ref={scroller}
-            className="list-room room-under-notices flex-1 overflow-y-auto"
-            // A press on the empty area around the list selects none; one on its scroll bar, which
-            // lies outside the area's client width, scrolls only. The list says itself what a
-            // press inside it does.
-            onPointerDown={(event) => {
-              if (event.button !== 0 || !(event.target instanceof Element)) return;
-              if (event.target.closest('[role="treegrid"]') !== null) return;
-              const area = event.currentTarget;
-              const fromLeft = event.clientX - area.getBoundingClientRect().left;
-              if (fromLeft >= area.clientLeft + area.clientWidth) return;
-              selection.none();
-            }}
-          >
-            <div ref={listRoom} className="list-rows mx-auto w-full pt-1 pb-8">
-              {live.connection !== Connection.Connecting && (
-                <DownloadList
-                  entries={visible}
-                  magnets={shownMagnets}
-                  bundles={shownBundles}
-                  filter={filter}
-                  actions={rowActions}
-                  groupActions={groupActions}
-                  expanded={expanded}
-                  onToggle={toggleGroup}
-                  magnetActions={magnetActions}
-                  bundleActions={bundleActions}
-                  onEmptied={focusFilter}
-                  selection={selection}
-                  onAskRemove={askRemove}
-                  onCopied={copied}
-                  scroller={scroller}
-                  narrowed={{ text: searchText.trim(), kind, otherTab }}
-                  onClearSearch={() => {
-                    setSearchText('');
-                    searchField.current?.open();
-                  }}
-                  onShowAllKinds={() => {
-                    setKind(null);
-                    kindMenu.current?.focus();
-                  }}
-                />
-              )}
-            </div>
-          </div>
+          </ScrollRoom>
         </main>
         {panelOpen && (
           <AccountMagnets id={PANEL_ID} again={settingsClosed} onClose={closePanel} tell={tell} />
         )}
-      </div>
+      </Stack>
       <SettingsDialog
         ref={setSettingsLayer}
         open={settingsOpen}
@@ -927,6 +949,6 @@ export function App(): ReactNode {
         home={() => (settingsOpen ? (settingsLayer?.top() ?? null) : field.current)}
         layer={settingsOpen ? (settingsLayer?.element ?? null) : null}
       />
-    </div>
+    </Stack>
   );
 }

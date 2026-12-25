@@ -34,14 +34,15 @@ function Page({
   readonly selecting?: boolean;
   readonly view?: View;
 }): ReactNode {
-  const { line, rows } = useStillRows(selecting, view, useRef<Trail>([]));
+  const scroller = useRef<HTMLDivElement>(null);
+  const line = useStillRows(selecting, view, useRef<Trail>([]), scroller);
   return (
     <>
       <div ref={line} data-testid="line">
         <input aria-label="Search" />
       </div>
-      <div data-testid="scroller">
-        <div ref={rows} data-testid="rows" />
+      <div ref={scroller} data-testid="scroller">
+        <div data-testid="rows" />
       </div>
     </>
   );

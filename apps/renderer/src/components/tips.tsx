@@ -7,8 +7,8 @@ import { flushSync } from 'react-dom';
 const OPENS_AFTER_MS = 600;
 const LEAVES_AFTER_MS = 200;
 
-// What carries a tip: `data-tip` holds its words; left empty, the tip is the text itself, said only
-// when it is cut short.
+// What carries a tip: `data-tip` holds its words; left empty, the tip is the text itself, or what
+// `data-whole` holds, said only when it is cut short.
 const CARRIES = '[data-tip]';
 
 function wordsOf(element: Element): string | null {
@@ -17,7 +17,7 @@ function wordsOf(element: Element): string | null {
   if (words !== '') return words;
   const cut =
     element.scrollWidth > element.clientWidth || element.scrollHeight > element.clientHeight;
-  return cut ? element.textContent : null;
+  return cut ? (element.getAttribute('data-whole') ?? element.textContent) : null;
 }
 
 function isOnTip({ clientX, clientY }: PointerEvent): boolean {
@@ -66,7 +66,12 @@ export function Tips(): ReactNode {
       }
       shown = of;
       standsBy = of;
-      changes.observe(document, { attributeFilter: ['data-tip'], childList: true, subtree: true });
+      changes.observe(document, {
+        attributeFilter: ['data-tip'],
+        characterData: true,
+        childList: true,
+        subtree: true,
+      });
       setTip((before) => (before?.of === of && before.says === says ? before : { of, says }));
       setOpen(true);
     };

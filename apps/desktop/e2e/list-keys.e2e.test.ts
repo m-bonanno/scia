@@ -31,7 +31,7 @@ async function focusedOf(page: Page): Promise<Focused> {
     return {
       onRow: row !== null && element === row,
       row: row?.dataset.row ?? null,
-      name: nameId === undefined ? null : (document.getElementById(nameId)?.title ?? null),
+      name: nameId === undefined ? null : (document.getElementById(nameId)?.textContent ?? null),
       label: element?.getAttribute('aria-label') ?? element?.tagName ?? null,
       inList: list !== null && element !== null && list.contains(element),
     };
@@ -74,7 +74,7 @@ async function outlineOfFocus(page: Page): Promise<{ scrollTop: number; inside: 
   return page.evaluate(() => {
     const element = document.activeElement;
     let area = element?.parentElement ?? null;
-    while (area !== null && getComputedStyle(area).overflowY !== 'auto') {
+    while (area !== null && !['auto', 'scroll'].includes(getComputedStyle(area).overflowY)) {
       area = area.parentElement;
     }
     if (element === null || area === null) return null;
@@ -156,7 +156,7 @@ describe('the real app, its list of downloads walked with the keyboard (#442)', 
     await paste(page, link);
     const group = rowsOf(page)
       .filter({ has: page.getByRole('button', { name: 'Files', exact: true }) })
-      .filter({ has: page.getByTitle(ALBUM, { exact: true }) });
+      .filter({ has: page.getByText(ALBUM, { exact: true }) });
     await group.waitFor();
     const groupKey = await group.getAttribute('data-row');
     const files = page.getByRole('rowgroup', { name: `Files of ${ALBUM}` }).getByRole('row');
