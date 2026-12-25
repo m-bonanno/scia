@@ -1,7 +1,7 @@
 import { ColourScheme, DEFAULT_THEME, Theme, WINDOW_COLOURS } from '@scia/contracts/theme';
 import type { ElectronApplication, Locator, Page } from 'playwright-core';
 import { describe, expect, it } from 'vitest';
-import { choose, until, useRun, windowOf } from './scia.ts';
+import { atRest, choose, until, useRun, windowOf } from './scia.ts';
 import { scrollToEnd } from './under-notices.ts';
 
 // The variant Electron would take from the system, set as the system would set it: the page's
@@ -149,7 +149,7 @@ describe('the real app, in the colours of the system', () => {
       // Its rows and its services drawn, and at rest: before them it is short.
       await sheet.getByRole('region', { name: 'Integrations' }).getByText('AllDebrid').waitFor();
       await sheet.getByRole('switch', { name: 'Beta versions' }).waitFor();
-      await until(() => page.evaluate(() => document.getAnimations().length === 0));
+      await atRest(page);
       return { page, sheet };
     }
     const topOf = async (thing: Locator) => (await thing.boundingBox())?.y ?? -1;
@@ -162,7 +162,7 @@ describe('the real app, in the colours of the system', () => {
         await page.getByRole('combobox', { name: menu }).click();
         const options = page.getByRole('option');
         await options.first().waitFor();
-        await until(() => page.evaluate(() => document.getAnimations().length === 0));
+        await atRest(page);
         expect(await topOf(page.getByRole('listbox')), menu).toBeGreaterThanOrEqual(TITLE_BAR);
         // Escape closes the menu alone.
         await page.keyboard.press('Escape');
@@ -188,7 +188,7 @@ describe('the real app, in the colours of the system', () => {
         await theme.click();
         const list = page.getByRole('listbox');
         await list.waitFor();
-        await until(() => page.evaluate(() => document.getAnimations().length === 0));
+        await atRest(page);
         const tops = await list.evaluate(async (element) => {
           const seen = new Set<number>();
           for (let frame = 0; frame < 12; frame += 1) {
@@ -226,7 +226,7 @@ describe('the real app, in the colours of the system', () => {
       await page.mouse.down();
       await page.mouse.move(200, 400, { steps: 8 });
       await page.mouse.up();
-      await until(() => page.evaluate(() => document.getAnimations().length === 0));
+      await atRest(page);
       expect(await sheet.isVisible()).toBe(true);
 
       await page.keyboard.press('Escape');

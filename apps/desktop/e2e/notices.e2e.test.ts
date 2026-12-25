@@ -6,7 +6,7 @@ import type { Locator, Page } from 'playwright-core';
 import { API_PREFIX, ApiErrorCode } from '@scia/contracts';
 import { describe, expect, it } from 'vitest';
 import { NOTICE_MS } from '../../renderer/src/features/notices/notice-limits.ts';
-import { allCompleted, drawnCompleted, paste, rowOf, until, useRun } from './scia.ts';
+import { atRest, allCompleted, drawnCompleted, paste, rowOf, until, useRun } from './scia.ts';
 import {
   bottomOf,
   captureTo,
@@ -54,7 +54,7 @@ async function openSettings(page: Page): Promise<Locator> {
   await settings.getByRole('region', { name: 'Integrations' }).getByText('AllDebrid').waitFor();
   await settings.getByRole('switch', { name: 'Beta versions' }).waitFor();
   // Risen to its place: what is measured on its way moves between two reads.
-  await until(() => page.evaluate(() => document.getAnimations().length === 0));
+  await atRest(page);
   return settings;
 }
 
@@ -318,7 +318,7 @@ describe('the real app says what went wrong in a notice', () => {
     await change.click();
     await settings.getByRole('list', { name: 'Notices' }).getByRole('listitem').waitFor();
     await until(async () => (await roomAround(change)) > 0);
-    await until(() => page.evaluate(() => document.getAnimations().length === 0));
+    await atRest(page);
 
     expect(await places()).toEqual(before);
     // What the notice lies over is reached by scrolling.

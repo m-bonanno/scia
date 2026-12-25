@@ -940,31 +940,36 @@ describe('SettingsDialog', () => {
       expect(field).toHaveValue('2');
     });
 
-    it('put back while its change is on its way is asked again, and stays', async () => {
-      const answers: (() => void)[] = [];
-      const update = vi.spyOn(api, 'updateSettings').mockImplementation(
-        (patch) =>
-          new Promise((resolve) => {
-            answers.push(() => {
-              resolve({ ...settings, ...patch } as Settings);
-            });
-          }),
-      );
-      render(<Dialog open onClose={ignore} onError={ignore} tell={ignore} />);
-      const field = await connections();
+    it.each([
+      ['put back', '{ArrowUp}{ArrowDown}', [9, 8]],
+      ['moved there and back', '{ArrowUp}{ArrowDown}{ArrowUp}', [9, 8, 9]],
+    ])(
+      '%s while its changes are on their way, says the last one all along',
+      async (_, keys, asked) => {
+        const answers: (() => void)[] = [];
+        const update = vi.spyOn(api, 'updateSettings').mockImplementation(
+          (patch) =>
+            new Promise((resolve) => {
+              answers.push(() => {
+                resolve({ ...settings, ...patch } as Settings);
+              });
+            }),
+        );
+        render(<Dialog open onClose={ignore} onError={ignore} tell={ignore} />);
+        const field = await connections();
 
-      await userEvent.type(field, '{ArrowUp}{ArrowDown}');
-      expect(update.mock.calls).toEqual([
-        [{ connectionsPerDownload: 9 }],
-        [{ connectionsPerDownload: 8 }],
-      ]);
-      for (const answer of answers)
-        await act(async () => {
-          answer();
-        });
-
-      expect(field).toHaveValue('8');
-    });
+        await userEvent.type(field, keys);
+        expect(update.mock.calls).toEqual(
+          asked.map((connectionsPerDownload) => [{ connectionsPerDownload }]),
+        );
+        for (const answer of answers) {
+          await act(async () => {
+            answer();
+          });
+          expect(field).toHaveValue(String(asked.at(-1)));
+        }
+      },
+    );
 
     it('asks for nothing past the engine’s limits, typed or moved', async () => {
       const { min, max } = SETTINGS_LIMITS.connectionsPerDownload;

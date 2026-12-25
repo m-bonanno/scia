@@ -296,6 +296,17 @@ export async function paste(page: Page, ...urls: string[]): Promise<void> {
   await page.getByRole('button', { name: /^Download/ }).click();
 }
 
+// What opens is on the page a frame before it starts to move: at rest is once two are drawn, and
+// nothing moves.
+export async function atRest(page: Page): Promise<void> {
+  await until(() =>
+    page.evaluate(async () => {
+      for (let frame = 0; frame < 2; frame += 1) await new Promise(requestAnimationFrame);
+      return document.getAnimations().length === 0;
+    }),
+  );
+}
+
 // Chooses in one of ViraUI's menus, whose options are on the page while it is open.
 export async function choose(page: Page, menu: string, option: string): Promise<void> {
   await page.getByRole('combobox', { name: menu }).click();

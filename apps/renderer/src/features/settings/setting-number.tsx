@@ -29,6 +29,7 @@ export function SettingNumber({
   const [draft, setDraft] = useState<number | null>();
   // The changes on their way: until they land, `value` is not what was last asked for.
   const asking = useRef(0);
+  const last = useRef<number>(undefined);
   const [, redraw] = useReducer((times: number) => times + 1, 0);
   return (
     <SettingRow label={<label htmlFor={id}>{label}</label>} hint={hint}>
@@ -48,9 +49,12 @@ export function SettingNumber({
             return;
           }
           asking.current += 1;
+          last.current = kept;
           void onChange(kept).then(() => {
             asking.current -= 1;
-            setDraft((now) => (now === kept ? undefined : now));
+            if (asking.current > 0) return;
+            const landed = last.current;
+            setDraft((now) => (now === landed ? undefined : now));
           });
         }}
         // Left with a text that is no number, such as a lone dot, nothing is committed, and the text
