@@ -221,17 +221,31 @@ describe('the search and the kind menu', () => {
   });
 });
 
-// A token the page names by a class (`bg-paused`) is one Tailwind knows: a class it does not know
-// it drops without a word, and the page draws nothing there (#260).
-describe('the names of the tokens', () => {
-  const named = /@theme inline\s*\{([^}]*)\}/.exec(pageRules)?.[1] ?? '';
-
-  it.each(Object.keys(tokensOf(DEFAULT_THEME, ColourScheme.Dark)))(
-    'name --%s for Tailwind',
-    (token) => {
-      expect(named).toContain(`--color-${token}: var(--${token});`);
-    },
+// A class no sheet knows draws nothing and says nothing, and a rule no class asks for is dead (#564).
+describe('the classes of the page', () => {
+  const code = readdirSync(RENDERER, { recursive: true, encoding: 'utf8' })
+    .filter((name) => /\.tsx?$/.test(name) && !name.includes('.test.'))
+    .map(sheet)
+    .join('\n');
+  const rules = [pageRules, sheet('vira-overrides.css')]
+    .join('\n')
+    .replace(/\/\*[\s\S]*?\*\//g, '');
+  const defined = new Set(
+    [...rules.matchAll(/(?<!\w)\.([a-z][\w-]*)/g)].map(([, name = '']) => name),
   );
+
+  const worn = [...code.matchAll(/className=(?:"[^"]*"|\{[^}]*\})/g)]
+    .flatMap(([given]) => [...given.matchAll(/["']([^"']*)["']/g)])
+    .flatMap(([, names = '']) => names.split(' '));
+
+  it('are each defined by a sheet', () => {
+    expect(worn.length).toBeGreaterThan(20);
+    expect(worn.filter((name) => !defined.has(name))).toEqual([]);
+  });
+
+  it('are each worn by the page', () => {
+    expect([...defined].filter((name) => !worn.includes(name))).toEqual([]);
+  });
 });
 
 // ViraUI's components draw with their own variables, which read the themes' tokens (#549): each
@@ -350,19 +364,25 @@ describe('the page’s style sheets', () => {
 
 // The token one of Scia's rules over ViraUI gives to a variable of a component.
 function givenIn(rule: string, variable: string): string | undefined {
+  return new RegExp(`--${variable}:\\s*var\\(--([\\w-]+)\\)`).exec(bodyOf(rule))?.[1];
+}
+
+function bodyOf(rule: string): string {
   const rules = sheet('vira-overrides.css');
   const at = rules.indexOf(rule);
-  const body = at < 0 ? '' : rules.slice(at, rules.indexOf('}', at));
-  return new RegExp(`--${variable}:\\s*var\\(--([\\w-]+)\\)`).exec(body)?.[1];
+  return at < 0 ? '' : rules.slice(at, rules.indexOf('}', at));
 }
 
 describe('a switch', () => {
-  // Off, its thumb wears the sheet's ground, so one pairing holds both edges; on, ViraUI draws it
-  // black or white, whichever is seen on the track.
-  it('has a track that every theme holds to 3:1 on the sheet, off and on', () => {
-    const off = givenIn('.switch:not([data-checked]) {', 'vui-switch-track-background');
+  // On, ViraUI draws its thumb black or white, whichever is seen on the track.
+  it('has an edge and a thumb off, and a track on, that every theme holds to 3:1 on the sheet', () => {
+    const rule = '.switch:not([data-checked]) {';
+    const edge = /box-shadow: inset 0 0 0 1px var\(--([\w-]+)\)/.exec(bodyOf(rule))?.[1];
 
-    expect(PAIRS).toContainEqual([off, 'surface', NOT_TEXT]);
+    expect(PAIRS).toContainEqual([edge, 'surface', NOT_TEXT]);
+    expect(givenIn(rule, 'vui-switch-thumb-background')).toBe(edge);
+    // A full track is a switch that is on.
+    expect(bodyOf(rule)).toContain('--vui-switch-track-background: transparent;');
     const on = /--global-primary:\s*var\(--([\w-]+)\)/.exec(sheet('vira-theme.css'))?.[1];
     expect(PAIRS).toContainEqual([on, 'surface', NOT_TEXT]);
   });

@@ -64,6 +64,41 @@ async function oneAtATime(page: Page): Promise<void> {
 describe('the real app, with a link that opens into several files (#214)', () => {
   const run = useRun();
 
+  it('says in words what failed where there is little room, and asks under the pointer (#564)', async () => {
+    const { site, link } = await slowAlbum(run, MIB, 0, { '/f/day-3': 404 });
+    const { page } = await run.launch(await run.profile(), { args: [`--bunkr=${site.url}`] });
+    await paste(page, link);
+    const group = groupOf(page);
+    const retry = group.getByRole('button', { name: 'Retry 1 failed', exact: true });
+    await retry.waitFor();
+    const trash = group.getByRole('button', { name: 'Move to trash', exact: true });
+    const question = group.getByRole('button', { name: 'Trash 2, delete 1 unfinished' });
+    await trash.waitFor();
+
+    // The smallest window at 200 %: beside four actions the words had 14 px, a letter a line. At
+    // 560 px there is room for the actions beside the words, and none for the question.
+    for (const width of [320, 560]) {
+      await viewportOf(page, width, 420);
+      const words = await group.locator('.row-words').boundingBox();
+      const action = await retry.boundingBox();
+      const pressed = await trash.boundingBox();
+      if (words === null || action === null || pressed === null) throw new Error('Not drawn');
+      expect(words.width).toBeGreaterThanOrEqual(80);
+      expect(action.y).toBeGreaterThanOrEqual(words.y + words.height);
+      const x = pressed.x + pressed.width / 2;
+      const y = pressed.y + pressed.height / 2;
+      await page.mouse.click(x, y);
+      const asked = await question.boundingBox();
+      if (asked === null) throw new Error('Not asked');
+      expect(asked.x).toBeLessThan(x);
+      expect(asked.x + asked.width).toBeGreaterThan(x);
+      expect(asked.y).toBeLessThan(y);
+      expect(asked.y + asked.height).toBeGreaterThan(y);
+      await question.blur();
+      await trash.waitFor();
+    }
+  }, 120_000);
+
   it('draws them as one row that opens into theirs, acts on them all at once, and opens their folder', async () => {
     const profile = await run.profile();
     const { site, link } = await slowAlbum(run, 12 * MIB, 300);
@@ -117,19 +152,17 @@ describe('the real app, with a link that opens into several files (#214)', () =>
     });
     await group.getByText('Paused', { exact: true }).waitFor();
 
-    // In the smallest window at 200 % its question is wider than its card, and is read to its end:
-    // the list scrolls to it (#560).
+    // In the smallest window at 200 % its actions are under its name, which is read, and their
+    // question is whole in the window (#564).
     await viewportOf(page, 320, 420);
     await group.getByRole('button', { name: 'Remove', exact: true }).press('Enter');
     const question = group.getByRole('button', { name: 'Delete 3 unfinished', exact: true });
     await question.waitFor();
-    const endIsSeen = await question.evaluate((button) => {
-      button.scrollIntoView({ block: 'nearest', inline: 'end', behavior: 'instant' });
-      const { right, top, height } = button.getBoundingClientRect();
-      // Clear of the list's scroll bar.
-      return button.contains(document.elementFromPoint(right - 16, top + height / 2));
-    });
-    expect(endIsSeen).toBe(true);
+    const asked = await question.boundingBox();
+    const name = await group.getByText(ALBUM, { exact: true }).boundingBox();
+    if (asked === null || name === null) throw new Error('Not drawn');
+    expect(asked.x + asked.width).toBeLessThanOrEqual(320);
+    expect(name.width).toBeGreaterThanOrEqual(80);
     // Left unanswered.
     await page.getByRole('textbox', { name: 'Links to download' }).focus();
     await question.waitFor({ state: 'hidden' });

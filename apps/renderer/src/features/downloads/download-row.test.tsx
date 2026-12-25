@@ -101,7 +101,7 @@ describe('DownloadRow', () => {
 
     expect(item).toHaveAttribute('aria-level', '2');
     expect(item).toHaveAttribute('data-surface-has-color', 'false');
-    expect(item).not.toHaveClass('animate-row-in');
+    expect(item).not.toHaveClass('arrives');
     expect(screen.getByRole('progressbar')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Pause' }));
     expect(row.pause).toHaveBeenCalledWith('d1');

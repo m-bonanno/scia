@@ -1,5 +1,4 @@
 import { fileURLToPath } from 'node:url';
-import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { DEV_API_PORT, DEV_API_TOKEN } from '../server/src/dev-token.ts';
@@ -7,7 +6,7 @@ import { DEV_API_PORT, DEV_API_TOKEN } from '../server/src/dev-token.ts';
 const devApi = process.env.SCIA_DEV_API ?? `http://127.0.0.1:${String(DEV_API_PORT)}`;
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react()],
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },

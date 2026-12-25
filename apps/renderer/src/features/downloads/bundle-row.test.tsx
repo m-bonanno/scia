@@ -140,7 +140,7 @@ describe('BundleRow', () => {
     expect(download).toHaveAccessibleName('Download 3 files');
     for (const box of item.getAllByRole('checkbox')) {
       expect(box).toBeChecked();
-      expect(box).toHaveAttribute('aria-readonly', 'true');
+      expect(box).toHaveAttribute('aria-disabled', 'true');
     }
 
     settle(false);
@@ -170,7 +170,7 @@ describe('BundleRow', () => {
     expect(all).not.toBeChecked();
     settle(false);
     await vi.waitFor(() => {
-      expect(all).not.toHaveAttribute('aria-readonly');
+      expect(all).not.toHaveAttribute('aria-disabled');
     });
     expect(all).toBePartiallyChecked();
   });

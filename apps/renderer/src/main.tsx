@@ -6,7 +6,6 @@ import '@fontsource-variable/geist';
 import '@fontsource-variable/oxanium';
 import '@viraui/react/preflight.css';
 import './styles.css';
-import './not-yet-vira.css';
 import './vira-theme.css';
 import './vira-corallo.css';
 import './vira-overrides.css';

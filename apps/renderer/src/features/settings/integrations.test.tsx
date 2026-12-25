@@ -93,6 +93,22 @@ describe('IntegrationsSection', () => {
     expect(field).toHaveAttribute('placeholder', 'Paste your API key');
   });
 
+  it('brings the whole of the key’s form into sight, its buttons and a refusal too (#564)', async () => {
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
+    listing([notConnected]);
+    vi.spyOn(api, 'connectIntegration').mockRejectedValue(
+      new ApiError(422, ApiErrorCode.KeyRefused, 'refused'),
+    );
+    render(<Section open onError={ignore} />);
+    const service = await typeAKey();
+    const form = service.getByLabelText('AllDebrid API key').closest('form');
+    expect(scrolled.mock.instances).toEqual([form]);
+
+    await userEvent.click(service.getByRole('button', { name: 'Connect' }));
+    await service.findByRole('alert');
+    expect(scrolled.mock.instances).toEqual([form, form]);
+  });
+
   it('connects with the key that was typed, and says whose account it is and until when it is premium', async () => {
     listing([notConnected]);
     const connect = vi.spyOn(api, 'connectIntegration').mockResolvedValue(connected);

@@ -15,6 +15,8 @@ class UnchangingSizes {
   }
 }
 globalThis.ResizeObserver = UnchangingSizes;
+// Nor does it scroll: a spec that asks what was brought into sight puts its own in.
+Element.prototype.scrollIntoView = () => undefined;
 
 afterEach(cleanup);
 

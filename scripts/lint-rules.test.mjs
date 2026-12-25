@@ -39,7 +39,6 @@ const SCRIPT_SPEC = 'scripts/example.test.mjs';
 const PAGE = [COMPONENT, PAGE_MODULE];
 
 const RAW_COLOUR = expect.stringMatching(/^A raw colour/);
-const DARK = expect.stringMatching(/^No `dark:` variant/);
 const TO_FIXED = expect.stringMatching(/^Never `toFixed`/);
 const BY_HAND = expect.stringMatching(/^A control made by hand/);
 const SEPARATOR = expect.stringMatching(/^A hard-coded `\\` separator/);
@@ -50,18 +49,12 @@ const WALL_CLOCK = expect.stringMatching(/^Take the time as an argument/);
 const asText = (text) => `export const a = '${text}';`;
 
 describe('raw colours in the renderer (apps/renderer/CLAUDE.md)', () => {
-  it.each([
-    ['#fff'],
-    ['#fff8'],
-    ['#1e1e1e'],
-    ['#00000080'],
-    ['#FFF'],
-    ['bg-[#1e1e1e]'],
-    ['shadow-[0_0_0_1px_#fff]'],
-    ['color: #fff;'],
-  ])('flags a hex: %s', async (text) => {
-    for (const path of PAGE) expect(await flagsOf(path, asText(text))).toEqual([RAW_COLOUR]);
-  });
+  it.each([['#fff'], ['#fff8'], ['#1e1e1e'], ['#00000080'], ['#FFF'], ['color: #fff;']])(
+    'flags a hex: %s',
+    async (text) => {
+      for (const path of PAGE) expect(await flagsOf(path, asText(text))).toEqual([RAW_COLOUR]);
+    },
+  );
 
   it.each([
     ['rgb(0 0 0)'],
@@ -79,120 +72,12 @@ describe('raw colours in the renderer (apps/renderer/CLAUDE.md)', () => {
     for (const path of PAGE) expect(await flagsOf(path, asText(text))).toEqual([RAW_COLOUR]);
   });
 
-  it.each([
-    ['bg'],
-    ['text'],
-    ['border'],
-    ['border-x'],
-    ['border-y'],
-    ['border-t'],
-    ['border-r'],
-    ['border-b'],
-    ['border-l'],
-    ['border-s'],
-    ['border-e'],
-    ['outline'],
-    ['ring'],
-    ['ring-offset'],
-    ['inset-ring'],
-    ['shadow'],
-    ['inset-shadow'],
-    ['text-shadow'],
-    ['drop-shadow'],
-    ['fill'],
-    ['stroke'],
-    ['from'],
-    ['via'],
-    ['to'],
-    ['decoration'],
-    ['accent'],
-    ['caret'],
-    ['divide'],
-    ['placeholder'],
-    ['border-bs'],
-    ['border-be'],
-    ['scrollbar-thumb'],
-    ['scrollbar-track'],
-    ['mask-t-from'],
-    ['mask-r-from'],
-    ['mask-b-from'],
-    ['mask-l-from'],
-    ['mask-x-from'],
-    ['mask-y-from'],
-    ['mask-linear-from'],
-    ['mask-radial-from'],
-    ['mask-conic-from'],
-    ['mask-t-to'],
-    ['mask-r-to'],
-    ['mask-b-to'],
-    ['mask-l-to'],
-    ['mask-x-to'],
-    ['mask-y-to'],
-    ['mask-linear-to'],
-    ['mask-radial-to'],
-    ['mask-conic-to'],
-  ])(
-    'flags each utility of the installed Tailwind (4.3.5) that takes its palette: %s-red-500',
-    async (utility) => {
-      for (const path of PAGE) {
-        expect(await flagsOf(path, asText(`${utility}-red-500`))).toEqual([RAW_COLOUR]);
-      }
-    },
-  );
-
-  it.each([
-    ['slate'],
-    ['gray'],
-    ['zinc'],
-    ['neutral'],
-    ['stone'],
-    ['mauve'],
-    ['olive'],
-    ['mist'],
-    ['taupe'],
-    ['red'],
-    ['orange'],
-    ['amber'],
-    ['yellow'],
-    ['lime'],
-    ['green'],
-    ['emerald'],
-    ['teal'],
-    ['cyan'],
-    ['sky'],
-    ['blue'],
-    ['indigo'],
-    ['violet'],
-    ['purple'],
-    ['fuchsia'],
-    ['pink'],
-    ['rose'],
-  ])('flags each palette of Tailwind: bg-%s-500', async (palette) => {
-    for (const path of PAGE) {
-      expect(await flagsOf(path, asText(`bg-${palette}-500`))).toEqual([RAW_COLOUR]);
-    }
-  });
-
-  it.each([
-    ['text-white'],
-    ['bg-black'],
-    ['bg-red-50'],
-    ['bg-red-950'],
-    ['hover:bg-red-500'],
-    ['!bg-red-500'],
-    ['bg-red-500!'],
-    ['bg-red-500/50'],
-    ['border-zinc-200 bg-surface'],
-  ])('flags a class of the palette wherever it stands: %s', async (text) => {
-    for (const path of PAGE) expect(await flagsOf(path, asText(text))).toEqual([RAW_COLOUR]);
-  });
-
   it('flags a raw colour in a template and in JSX', async () => {
     expect(
       await flagsOf(COMPONENT, 'export const a = (hue: number) => `hsl(${String(hue)} 50% 50%)`;'),
     ).toEqual([RAW_COLOUR]);
     expect(
-      await flagsOf(COMPONENT, 'export const A = () => <div className="text-black" />;'),
+      await flagsOf(COMPONENT, 'export const A = () => <i style={{ color: "#fff" }} />;'),
     ).toEqual([RAW_COLOUR]);
   });
 
@@ -201,18 +86,12 @@ describe('raw colours in the renderer (apps/renderer/CLAUDE.md)', () => {
     expect(await flagsOf(COMPONENT, asText('(#138)'))).toEqual([RAW_COLOUR]);
   });
 
-  it('flags a path whose name reads as a palette class, and leaves a named colour to the review (#400)', async () => {
-    expect(await flagsOf(COMPONENT, asText('/icons/fill-white.svg'))).toEqual([RAW_COLOUR]);
+  it('leaves a named colour to the review (#400)', async () => {
     expect(await flagsOf(COMPONENT, 'export const s = { color: "white" };')).toEqual([]);
-    expect(await flagsOf(COMPONENT, asText('bg-[red]'))).toEqual([]);
   });
 
   it.each([
-    ['bg-surface text-muted-foreground'],
-    ['text-accent-foreground outline-ring'],
-    ['bg-surface-hover'],
-    ['bg-transparent'],
-    ['text-whitesmoke'],
+    ['var(--accent)'],
     ['collab(2)'],
     ['#main'],
     ['#fade-in'],
@@ -221,7 +100,6 @@ describe('raw colours in the renderer (apps/renderer/CLAUDE.md)', () => {
     ['note#fff'],
     ['1#fff'],
     ['x-#fff'],
-    ['x-text-white'],
   ])('leaves a token, and a hex that does not stand alone, alone: %s', async (text) => {
     for (const path of PAGE) expect(await flagsOf(path, asText(text))).toEqual([]);
   });
@@ -229,25 +107,6 @@ describe('raw colours in the renderer (apps/renderer/CLAUDE.md)', () => {
   it('leaves the renderer’s specs to their own words, an issue number among them', async () => {
     expect(await flagsOf(RENDERER_SPEC, asText('keeps the bar (#138)'))).toEqual([]);
   });
-});
-
-describe('the `dark:` variant in the renderer (apps/renderer/CLAUDE.md)', () => {
-  it.each([
-    ["export const a = 'dark:bg-surface';"],
-    ["export const a = 'bg-surface dark:bg-background';"],
-    ["export const a = 'hover:dark:text-foreground';"],
-    ["export const a = 'not-dark:bg-surface';"],
-    ['export const a = (on: boolean) => `${on ? "x" : ""} dark:text-foreground`;'],
-  ])('flags %s', async (code) => {
-    for (const path of PAGE) expect(await flagsOf(path, code)).toEqual([DARK]);
-  });
-
-  it.each([["export const a = 'the dark variant';"], ["export const a = 'theme-dark:x';"]])(
-    'leaves the word alone: %s',
-    async (code) => {
-      for (const path of PAGE) expect(await flagsOf(path, code)).toEqual([]);
-    },
-  );
 });
 
 describe('`toFixed` in the renderer (apps/renderer/CLAUDE.md)', () => {
@@ -614,7 +473,7 @@ describe('each group of files keeps every rule that is its own', () => {
   });
 
   it('flags a raw colour and `toFixed` on one line of a component', async () => {
-    const code = 'export const a = (n: number) => `${n.toFixed(1)} text-white`;';
+    const code = 'export const a = (n: number) => `${n.toFixed(1)} #fff`;';
 
     expect(await flagsOf(COMPONENT, code)).toEqual([TO_FIXED, RAW_COLOUR]);
   });

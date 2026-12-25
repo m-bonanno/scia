@@ -235,7 +235,8 @@ describe('the real app, with what Settings says', () => {
 
   it("unlocks a file host's link through a connected AllDebrid, and downloads it", async () => {
     const profile = await run.profile();
-    const body = randomBytes(512 * KIB);
+    // Eight seconds at the limit chosen below.
+    const body = randomBytes(2048 * KIB);
     const host = run.keep(await startRangeServer({ body }));
     const link = 'https://hoster.example/file/e2e';
     const service = run.keep(
@@ -252,9 +253,33 @@ describe('the real app, with what Settings says', () => {
     await page.getByLabel('AllDebrid API key').fill(KEY);
     await page.getByRole('button', { name: 'Connect', exact: true }).click();
     await page.getByRole('button', { name: 'Disconnect' }).waitFor();
+    await choose(page, 'Speed limit', '256 KB/s');
+    await page.getByRole('combobox', { name: 'Speed limit' }).getByText('256 KB/s').waitFor();
     await page.getByRole('button', { name: 'Close' }).click();
 
     await paste(page, link);
+
+    // The smallest window at 200 %, less the system's buttons: beside the account's button there is
+    // room for the version and the limit under the speed, then for the speed alone, and Settings
+    // stays (#564).
+    const bar = page.getByRole('banner');
+    const limit = bar.getByText('limit 256 KB/s');
+    const version = bar.getByText('0.0.0');
+    await limit.waitFor();
+    for (const width of [300, 251]) {
+      const over = await bar.evaluate((header, to) => {
+        header.style.width = `${String(to)}px`;
+        return header.scrollWidth - header.clientWidth;
+      }, width);
+      expect(over, `Out of a title bar of ${String(width)} px`).toBe(0);
+      expect(await bar.getByText('Total speed:').isVisible()).toBe(true);
+      expect(await limit.isVisible(), `The limit in ${String(width)} px`).toBe(width === 300);
+      expect(await version.isVisible(), `The version in ${String(width)} px`).toBe(width === 300);
+      expect(
+        await version.evaluate((element) => element.scrollWidth - element.clientWidth),
+        'The version is not cut',
+      ).toBe(0);
+    }
 
     await rowOf(page, 'via-service.bin').getByRole('button', { name: 'Show in folder' }).waitFor();
     const written = await readFile(join(profile.downloads, 'via-service.bin'));

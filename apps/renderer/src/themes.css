@@ -1,7 +1,7 @@
 /* The themes: one set of tokens, defined by each theme for the dark and for the light variant. The
    page wears the theme named on <html> (data-theme, which the engine writes into the page it
    serves and lib/theme.ts changes), the default one when none is named, and the variant the
-   system asks for. No `dark:` variant anywhere: a colour that changes is a token.
+   system asks for. No component names a variant: a colour that changes is a token.
 
    Corallo, the default, is the owner's own. Each of the others is one of the "Minimal" palettes of
    color-hex.com. A palette is five colours and a theme is fifteen tokens in two variants: where

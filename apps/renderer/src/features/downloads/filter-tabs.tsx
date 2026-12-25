@@ -51,7 +51,7 @@ export function FilterTabs({ filter, counts, onChange, ref }: FilterTabsProps): 
         >
           <Stack direction="row" vAlign="baseline" columnGap="xs" render={<span />}>
             {FILTER_LABELS[option]}
-            <Text size="s" trim={false} className="filter-count tabular-nums">
+            <Text size="s" trim={false} className="filter-count">
               {formatCount(counts[option])}
             </Text>
           </Stack>

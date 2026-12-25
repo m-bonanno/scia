@@ -166,7 +166,7 @@ The default theme is Corallo, the owner's own: coral on near-black, or on light 
 - **Paused** (`paused`): a paused bar.
 - A ready or a queued bar is `muted-foreground`.
 
-**The Token Rule.** A component names a token, never a raw colour, a theme or a `dark:` variant. Lint refuses the rest.
+**The Token Rule.** A component names a token, never a raw colour, a theme or a variant. Lint refuses a raw colour.
 
 ## Typography
 
@@ -181,14 +181,14 @@ The default theme is Corallo, the owner's own: coral on near-black, or on light 
 - **Small** (400, 12px): the version, the lines of the account's panel.
 - **Code** (monospace, 600, 22px, tracking 0.1em): the code that connects a service.
 
-**The Tabular Rule.** Numbers are `tabular-nums` and go through `apps/renderer/src/lib/format.ts`.
+**The Tabular Rule.** Digits have one width, everywhere: ViraUI's reset asks it of the page. Numbers go through `apps/renderer/src/lib/format.ts`.
 
 ## Layout
 
-- The window opens at 1040 by 720 and is never smaller than 640 by 420. There are no breakpoints: a line of controls wraps.
+- The window opens at 1040 by 720 and is never smaller than 640 by 420. There is no breakpoint of the window: each part answers to its own width. A line of controls wraps or keeps its icons alone, a folder's row, and one whose sentence wraps, puts its actions under its words, and the title bar puts the limit under the speed, then cuts the version, then gives up the limit and at last the version, or beside an update the speed.
 - One column, at most 768px wide and centred, with 24px at its sides. The field and the filters stay; the list scrolls under them, the scroll bar in the margin beside it, so that the rows stay as wide as the field. A press on a scroll bar's track goes to that point, as ViraUI's does. The list keeps 96px clear of the notices: with the page enlarged, or three notices in the smallest window, the field and the filters scroll away.
 - The account's panel stands beside the list, which narrows.
-- Spacing is ViraUI's scale, 2, 4, 8, 16 and 24px: 8px between cards, and between a tile, its text and the bar; 16px inside a card, and between the field and the filters.
+- Spacing is ViraUI's scale, 2, 4, 8, 16, 24 and 32px: 8px between cards, and between a tile, its text and the bar; 16px inside a card, between the field and the filters, and between the rows of Settings; 32px between its sections.
 
 ## Elevation & Depth
 
@@ -235,7 +235,7 @@ At the bottom of the window, at most 448px wide, with a `destructive` icon and a
 
 ### Motion
 
-A row arrives in 180ms (ease-out, 4px up), and a stretch grows in 300ms (linear). `prefers-reduced-motion` turns all of it off: a bar without a measure, which moves otherwise, is a dashed line then.
+Every time is one of ViraUI's `--duration-*`. A row or a notice arrives in 200ms (`--duration-fast`, `--easing-entrance`, 4px up), and a stretch grows in 300ms (`--duration-normal`, linear, as the bytes come). `prefers-reduced-motion` turns all of it off: a bar without a measure, which moves otherwise, is a dashed line then.
 
 ## Do's and Don'ts
 

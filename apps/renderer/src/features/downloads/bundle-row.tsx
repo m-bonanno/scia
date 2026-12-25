@@ -170,14 +170,8 @@ function FileChoice({
                   });
                 }}
               >
-                <CutText>{file.name}</CutText>
-                <Text
-                  size="s"
-                  trim={false}
-                  tone="muted"
-                  whiteSpace="nowrap"
-                  className="tabular-nums"
-                >
+                <CutText dir="auto">{file.name}</CutText>
+                <Text size="s" trim={false} tone="muted" whiteSpace="nowrap">
                   {formatBytes(file.size)}
                 </Text>
               </CheckBox>

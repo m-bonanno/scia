@@ -18,13 +18,10 @@ const inText = (pattern, message) => [
 ];
 
 const RAW_COLOUR =
-  'A raw colour: use a token of src/themes.css, named for Tailwind in src/styles.css (apps/renderer/CLAUDE.md, "Tokens, never raw colours"). An id or an issue number spelled in hex digits (`#add`, `#138`) reads as one too.';
+  'A raw colour: use a token of src/themes.css (apps/renderer/CLAUDE.md, "Tokens, never raw colours"). An id or an issue number spelled in hex digits (`#add`, `#138`) reads as one too.';
 
-// A class or a value stands alone in its text when no letter, digit or `-` touches it: Tailwind's
-// `_` (its space inside an arbitrary value) and `!` (its important mark) do not. Nor does `/`, so a
-// path such as `/icons/fill-white.svg` reads as a palette class: the trade kept for a rule that
-// reads text, as the hex digits of an id are (#400). A named colour (`white` in a style, `bg-[red]`)
-// is left to the review: a word of the copy would be flagged with it.
+// A value stands alone in its text when no letter, digit or `-` touches it. A named colour (`white` in
+// a style) is left to the review: a word of the copy would be flagged with it.
 const ALONE_BEFORE = String.raw`(?<![\da-z-])`;
 const ALONE_AFTER = String.raw`(?![\da-z-])`;
 
@@ -34,22 +31,10 @@ const RENDERER_SYNTAX = [
     RAW_COLOUR,
   ),
   ...inText(String.raw`/\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\(/`, RAW_COLOUR),
-  // Tailwind's own palette, each utility of the Tailwind this repository installs (4.3.5) that takes
-  // one, its masks among them: a class the page's tokens did not name. Listed by hand: Tailwind
-  // gives its class list only through an untyped API of a package no package.json declares, so a
-  // bump of Tailwind reads its new utilities here (#400).
-  ...inText(
-    `/${ALONE_BEFORE}(?:bg|text|border(?:-(?:[xytrblse]|bs|be))?|outline|ring(?:-offset)?|inset-ring|shadow|inset-shadow|text-shadow|drop-shadow|fill|stroke|from|via|to|decoration|accent|caret|divide|placeholder|scrollbar-(?:thumb|track)|mask-(?:[trblxy]|linear|radial|conic)-(?:from|to))-(?:white|black|(?:slate|gray|zinc|neutral|stone|mauve|olive|mist|taupe|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\\d{2,3})${ALONE_AFTER}/`,
-    RAW_COLOUR,
-  ),
-  ...inText(
-    `/${ALONE_BEFORE}(?:not-)?dark:/`,
-    'No `dark:` variant: a colour that changes is a token, defined by every theme in its dark and in its light variant (apps/renderer/CLAUDE.md, "Tokens, never raw colours").',
-  ),
   {
     selector: "MemberExpression:matches([property.name='toFixed'], [property.value='toFixed'])",
     message:
-      'Never `toFixed`: a number goes through lib/format.ts, in the one LOCALE of @scia/contracts/locale (apps/renderer/CLAUDE.md, "Numbers are tabular-nums").',
+      'Never `toFixed`: a number goes through lib/format.ts, in the one LOCALE of @scia/contracts/locale (apps/renderer/CLAUDE.md, "Numbers have digits of one width").',
   },
 ];
 

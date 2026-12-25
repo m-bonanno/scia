@@ -223,38 +223,41 @@ export function GroupRow({
                   <FolderOpen aria-hidden="true" />
                 </IconButton>
               )}
-              {trash !== undefined && finished.length > 0 && (
+              {/* What asks goes to a line of its own together, so that its question stays there. */}
+              <Stack direction="row" vAlign="center" columnGap="2xs">
+                {trash !== undefined && finished.length > 0 && (
+                  <ConfirmButton
+                    label="Move to trash"
+                    confirmLabel={
+                      unfinished > 0
+                        ? `Trash ${formatCount(finished.length)}, delete ${formatCount(unfinished)} unfinished`
+                        : `Move ${formatCount(finished.length)} to trash`
+                    }
+                    destructive={unfinished > 0}
+                    onConfirm={() => {
+                      trash(files.map((file) => file.id));
+                    }}
+                  >
+                    <Trash2 aria-hidden="true" />
+                  </ConfirmButton>
+                )}
                 <ConfirmButton
-                  label="Move to trash"
+                  ref={remove}
+                  label="Remove"
+                  // Files a press takes away together are not brought back: it always asks.
                   confirmLabel={
                     unfinished > 0
-                      ? `Trash ${formatCount(finished.length)}, delete ${formatCount(unfinished)} unfinished`
-                      : `Move ${formatCount(finished.length)} to trash`
+                      ? `Delete ${formatCount(unfinished)} unfinished`
+                      : `Remove ${formatCount(files.length)}`
                   }
                   destructive={unfinished > 0}
                   onConfirm={() => {
-                    trash(files.map((file) => file.id));
+                    actions.remove(files.map((file) => file.id));
                   }}
                 >
-                  <Trash2 aria-hidden="true" />
+                  <X aria-hidden="true" />
                 </ConfirmButton>
-              )}
-              <ConfirmButton
-                ref={remove}
-                label="Remove"
-                // Files a press takes away together are not brought back: it always asks.
-                confirmLabel={
-                  unfinished > 0
-                    ? `Delete ${formatCount(unfinished)} unfinished`
-                    : `Remove ${formatCount(files.length)}`
-                }
-                destructive={unfinished > 0}
-                onConfirm={() => {
-                  actions.remove(files.map((file) => file.id));
-                }}
-              >
-                <X aria-hidden="true" />
-              </ConfirmButton>
+              </Stack>
             </>
           }
         >

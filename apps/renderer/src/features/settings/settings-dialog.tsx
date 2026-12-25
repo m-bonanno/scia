@@ -186,13 +186,14 @@ function SettingsContent({
       <Stack
         ref={body}
         tabIndex={-1}
-        rowGap="l"
+        // More between its sections than between the rows of one.
+        rowGap="xl"
         hPadding="m"
         vPadding="s"
         style={{ outline: 'none' }}
       >
         {settings !== null && (
-          <Stack rowGap="l" render={<section />}>
+          <Stack rowGap="m" render={<section />}>
             <SettingNumber
               label="Simultaneous downloads"
               hint="The others wait in the queue for their turn."
@@ -231,7 +232,6 @@ function SettingsContent({
                     size="s"
                     tone="muted"
                     whiteSpace="nowrap"
-                    trim={false}
                   >
                     <bdi dir="ltr">{settings.downloadDirectory}</bdi>
                   </Text>

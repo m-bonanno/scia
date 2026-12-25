@@ -28,7 +28,7 @@ export function CheckBox({
   const tabIndex = useGridTabIndex() ?? 0;
   return (
     <Stack
-      render={<label data-line="" className="cursor-pointer" />}
+      render={<label data-line="" />}
       direction="row"
       columnGap="s"
       vAlign="center"
@@ -42,6 +42,7 @@ export function CheckBox({
           checked={checked}
           indeterminate={mixed}
           readOnly={held}
+          aria-disabled={held ? true : undefined}
           onCheckedChange={onChange}
         />
       </Field.Root>

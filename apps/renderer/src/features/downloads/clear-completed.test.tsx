@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { ClearCompleted } from './clear-completed.tsx';
@@ -24,16 +24,15 @@ describe('ClearCompleted (#215)', () => {
   it('is an icon with its name in a narrow window, and says its question there (#534)', async () => {
     render(<ClearCompleted count={2} onClear={vi.fn()} onLeaveFocused={vi.fn()} />);
     const button = screen.getByRole('button', { name: 'Clear completed' });
-    const word = within(button).getByText('Clear completed');
 
     expect(button).toHaveAttribute('data-tip', 'Clear completed');
-    expect(word).toHaveClass('tight:sr-only');
+    expect(button).toHaveClass('folds');
 
     await userEvent.click(button);
 
     expect(button).toHaveAccessibleName('Clear 2 completed');
     expect(button).not.toHaveAttribute('data-tip');
-    expect(within(button).getByText('Clear 2 completed')).not.toHaveClass('tight:sr-only');
+    expect(button).not.toHaveClass('folds');
   });
 
   it('moves no focus when it is drawn again with another way to hand it on', () => {
