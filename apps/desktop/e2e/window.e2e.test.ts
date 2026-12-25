@@ -235,6 +235,31 @@ describe('the real app, in the colours of the system', () => {
       await until(() => settings.evaluate((button) => button === document.activeElement));
     });
 
+    // The area cuts what is drawn past its edge, and an outline is 4 px out of its control.
+    it('shows the whole outline of every control the keys reach', async () => {
+      const { page } = await smallSettings();
+      const seen: string[] = [];
+      for (const key of ['Tab', 'Shift+Tab']) {
+        for (let press = 0; press < 12; press += 1) {
+          await page.keyboard.press(key);
+          const room = await page.evaluate(() => {
+            const on = document.activeElement;
+            const area = on?.closest('[data-scrollbar]')?.firstElementChild;
+            if (on === null || area === null || area === undefined) return null;
+            const [control, edge] = [on.getBoundingClientRect(), area.getBoundingClientRect()];
+            return {
+              name: on.getAttribute('role') ?? on.textContent,
+              least: Math.min(control.top - edge.top, edge.bottom - control.bottom),
+            };
+          });
+          if (room !== null) seen.push(`${room.least < 4 ? 'cut' : 'whole'}: ${room.name}`);
+        }
+      }
+
+      expect(seen.length).toBeGreaterThan(10);
+      expect(seen.filter((control) => control.startsWith('cut'))).toEqual([]);
+    });
+
     // The sheet's corner is round, and its thumb runs along the edge beside it.
     it('keeps its scroll thumb inside the corner at the end', async () => {
       const { page, sheet } = await smallSettings();

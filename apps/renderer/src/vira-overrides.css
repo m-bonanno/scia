@@ -60,6 +60,10 @@
   [data-scrollbar] > :first-child {
     outline-offset: -2px;
   }
+  /* A control the focus brings into sight comes with its outline, not up to the edge alone. */
+  [data-scrollbar] :focus-visible {
+    scroll-margin-block: var(--space-s);
+  }
 
   /* A list open in the sheet has the sheet's room, not the window's: it stays below the title bar,
      where the window's own buttons are. */

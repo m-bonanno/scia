@@ -218,7 +218,7 @@ describe('the real app downloads', () => {
     const line = () =>
       page.evaluate(() => {
         const filters = document.querySelector('[role="group"][aria-label="Filter downloads"]');
-        const kind = document.querySelector('select[aria-label="Kind"]');
+        const kind = document.querySelector('[aria-label^="Kind: "]');
         const list = document.querySelector('[role="treegrid"]');
         return {
           filters: filters?.getBoundingClientRect().top,

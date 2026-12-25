@@ -601,7 +601,8 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
     await page.keyboard.press('Control+F');
     const search = page.getByRole('searchbox', { name: 'Search downloads' });
     await search.waitFor();
-    expect(await topOf(), 'The search open').toBe(atRest);
+    // To a pixel: the page enlarged has places between two.
+    expect(await topOf(), 'The search open').toBeCloseTo(atRest, 0);
     expect(await searchUnderFilters(page), 'A second line').toBeGreaterThan(0);
 
     // Folded by something else than the search, which was typed in on a line of one.
