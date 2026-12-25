@@ -160,6 +160,25 @@ describe('the real app, its list of downloads walked with the keyboard (#442)', 
     await focusComesTo(page, { onRow: true, row: fifth }, 'The fourth row removed by its ×');
   });
 
+  it('goes a page of rows down at Page Down and back at Page Up, the row reached whole in sight', async () => {
+    const page = await twelveCompleted(run);
+    await viewportOf(page, 640, 420);
+    const keys = await keysOf(page);
+    await tabIntoList(page);
+    const reached: { at: number; inside: boolean | undefined }[] = [];
+
+    for (const key of ['PageDown', 'PageDown', 'PageUp', 'PageUp']) {
+      await page.keyboard.press(key);
+      const { row } = await focusedOf(page);
+      const outline = await outlineOfFocus(page);
+      reached.push({ at: keys.indexOf(row ?? ''), inside: outline?.inside });
+    }
+
+    const page1 = reached[0]?.at ?? 0;
+    expect(page1, JSON.stringify(reached)).toBeGreaterThan(1);
+    expect(reached).toEqual([page1, 2 * page1, page1, 0].map((at) => ({ at, inside: true })));
+  });
+
   it('opens a group with →, enters its controls with → again, reaches its files with ↓, and goes back and closes it with ←', async () => {
     const profile = await run.profile();
     const { site, link } = await slowAlbum(run, 12 * MIB, 300);

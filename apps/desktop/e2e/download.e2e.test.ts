@@ -42,6 +42,19 @@ describe('the real app downloads', () => {
     expect(ranges.length).toBeGreaterThan(1);
   });
 
+  it('gives the focus back to the field at Enter on its "Download", which that press disables', async () => {
+    const host = run.keep(await startRangeServer({ body: randomBytes(64 * 1024) }));
+    const { page } = await run.launch(await run.profile());
+    const field = page.getByRole('textbox', { name: 'Links to download' });
+    await field.fill(host.url);
+
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+
+    await until(async () => (await field.inputValue()) === '');
+    expect(await field.evaluate((each) => each === document.activeElement)).toBe(true);
+  });
+
   it('takes every completed download off the list at the second press of "Clear completed", keeping the files (#215)', async () => {
     const profile = await run.profile();
     const first = randomBytes(1024 * 1024);

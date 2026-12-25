@@ -115,6 +115,12 @@ describe('the ready row of a video’s page, in the real app (#285)', () => {
     // From an open tip, the next opens at once.
     await page.getByText('A short one', { exact: true }).hover();
     await tip.waitFor({ state: 'detached' });
+
+    // The keyboard alone reads it too, once it rests on the row (#568).
+    await rowOf(page, long).focus();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowLeft');
+    await tip.getByText(long, { exact: true }).waitFor();
   });
 
   // A line that folds moves the list (#534, #545). Both actions there, and counts of three digits,

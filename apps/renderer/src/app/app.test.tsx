@@ -86,6 +86,14 @@ afterEach(() => {
 });
 
 describe('App', () => {
+  it('has a heading for its main area, which the panel’s and Settings’ stand under', () => {
+    render(<App />);
+
+    expect(
+      within(screen.getByRole('main')).getByRole('heading', { level: 1, name: 'Downloads' }),
+    ).toBeInTheDocument();
+  });
+
   it('says the file did not open, not that the engine is silent, when main cannot open it', async () => {
     live.downloads = [aDownload({ status: DownloadStatus.Completed })];
     const openDownload = vi.fn(async () => {
@@ -418,6 +426,85 @@ describe('App', () => {
       expect(field).toHaveValue('');
     });
     expect(field).not.toHaveAttribute('aria-invalid', 'true');
+  });
+
+  // The press disables the button it is on, which would leave the focus on nothing.
+  describe('when "Download" is pressed', () => {
+    const LINK = 'https://example.com/a.zip';
+    const refused = () => new ApiError(400, ApiErrorCode.InvalidRequest, 'not links');
+
+    async function onDownload() {
+      render(<App />);
+      const field = screen.getByRole('textbox', { name: 'Links to download' });
+      await userEvent.type(field, LINK);
+      await userEvent.tab();
+      expect(screen.getByRole('button', { name: 'Download' })).toHaveFocus();
+      return field;
+    }
+
+    it.each(['{Enter}', ' '])(
+      'gives the focus back to the field at the key "%s", and leaves it there once taken',
+      async (key) => {
+        vi.spyOn(api, 'addDownloads').mockResolvedValue([]);
+        const field = await onDownload();
+
+        await userEvent.keyboard(key);
+
+        expect(field).toHaveFocus();
+        await vi.waitFor(() => {
+          expect(field).toHaveValue('');
+        });
+        expect(field).toHaveFocus();
+      },
+    );
+
+    it('sends once at Enter held on it, though the engine refuses', async () => {
+      const add = vi.spyOn(api, 'addDownloads').mockRejectedValue(refused());
+      const field = await onDownload();
+
+      await userEvent.keyboard('{Enter>9/}');
+      await vi.waitFor(() => {
+        expect(field).toHaveAttribute('aria-invalid', 'true');
+      });
+
+      expect(add).toHaveBeenCalledOnce();
+      expect(field).toHaveFocus();
+    });
+
+    it('leaves a focus that went elsewhere before the answer where it is', async () => {
+      let take: (downloads: Download[]) => void = () => undefined;
+      vi.spyOn(api, 'addDownloads').mockReturnValue(
+        new Promise((resolve) => {
+          take = resolve;
+        }),
+      );
+      const field = await onDownload();
+      await userEvent.keyboard('{Enter}');
+      const settingsButton = screen.getByRole('button', { name: 'Settings' });
+      act(() => {
+        settingsButton.focus();
+      });
+
+      take([]);
+
+      await vi.waitFor(() => {
+        expect(field).toHaveValue('');
+      });
+      expect(settingsButton).toHaveFocus();
+    });
+
+    // A paste on the page adds its links at once; in the field it is text (`onPaste` in app.tsx).
+    it('does not take the focus to the field at a press of the pointer', async () => {
+      vi.spyOn(api, 'addDownloads').mockResolvedValue([]);
+      const field = await onDownload();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Download' }));
+
+      await vi.waitFor(() => {
+        expect(field).toHaveValue('');
+      });
+      expect(field).not.toHaveFocus();
+    });
   });
 
   it('drops from the field what the engine took while more was typed', async () => {
@@ -1027,7 +1114,7 @@ describe('App', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Settings' });
     await choose(await within(dialog).findByRole('combobox', { name: 'Theme' }), 'Space');
 
-    const notices = await within(dialog).findByRole('list', { name: 'Notices' });
+    const notices = await within(dialog).findByRole('region', { name: 'Notices' });
     expect(notices).toHaveTextContent('Scia could not change the theme. Try again.');
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Close dialog' }));

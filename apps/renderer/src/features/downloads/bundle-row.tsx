@@ -12,6 +12,7 @@ import { useOnePress } from '@/components/one-press.ts';
 import { UnmeasuredBar } from '@/components/unmeasured-bar.tsx';
 import { formatBytes } from '@/lib/format.ts';
 import { SERVICE_NAME } from '@/lib/messages.ts';
+import { aPageFrom } from './a-page.ts';
 import { useArrival } from './arrival.ts';
 import { bundleLine } from './bundle-line.ts';
 import { countOf } from './selection-status.ts';
@@ -125,13 +126,19 @@ function FileChoice({
       onKeyDown={(event) => {
         const { target, currentTarget } = event;
         if (!(target instanceof HTMLElement) || !target.matches(BOX)) return;
-        if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+        const modified = event.shiftKey || event.ctrlKey || event.altKey || event.metaKey;
+        const paging = !modified && (event.key === 'PageUp' || event.key === 'PageDown');
+        if (!paging && event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
         // Past either end the key goes nowhere: kept from the list, it would leave the row.
         event.preventDefault();
         const boxes = [...currentTarget.querySelectorAll<HTMLElement>(BOX)];
-        const to = boxes[boxes.indexOf(target) + (event.key === 'ArrowDown' ? 1 : -1)];
+        const at = boxes.indexOf(target);
+        const beyond = event.key.endsWith('Down')
+          ? boxes.slice(at + 1)
+          : boxes.slice(0, at).reverse();
+        const to = paging ? aPageFrom(target, beyond) : beyond[0];
         if (to === undefined) return;
-        to.focus();
+        to.focus({ preventScroll: paging });
         // Inside the scroller, the box and its outline, which its line's padding holds, in sight.
         to.closest('[data-line]')?.scrollIntoView({ block: 'nearest' });
       }}

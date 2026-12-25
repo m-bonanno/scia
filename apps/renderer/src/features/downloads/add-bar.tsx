@@ -1,6 +1,7 @@
 import { Button, Textfield } from '@viraui/react';
 import { Link } from 'lucide-react';
-import { type ReactNode, type Ref, type SubmitEvent, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, type SubmitEvent, useRef, useState } from 'react';
+import { swallowHeldEnter } from '@/components/held-enter.ts';
 import { fieldAfterAdd } from './field-after-add.ts';
 import { type Pasted, pastedIn } from './pasted.ts';
 import { countOf } from './selection-status.ts';
@@ -14,7 +15,7 @@ export type Added =
 
 interface AddBarProps {
   readonly onAdd: (pasted: Pasted) => Promise<Added>;
-  readonly inputRef?: Ref<HTMLInputElement>;
+  readonly inputRef: RefObject<HTMLInputElement | null>;
   // Whether a service is connected, which a magnet needs: the placeholder names magnets only then.
   readonly takesMagnets: boolean;
 }
@@ -84,6 +85,11 @@ export function AddBar({ onAdd, inputRef, takesMagnets }: AddBarProps): ReactNod
             disabled={nothing || busy}
             // One Tab from the empty field goes to the filters.
             focusableWhenDisabled={false}
+            // It is disabled by its own press: one of the keyboard leaves the focus in the field.
+            onKeyDown={swallowHeldEnter}
+            onClick={(event) => {
+              if (event.detail === 0) inputRef.current?.focus();
+            }}
           >
             {buttonLabel(pasted)}
           </Button>

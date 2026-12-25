@@ -322,6 +322,34 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
     await filtersOf(page).waitFor();
   });
 
+  it('walks the bar with the arrows as one Tab stop, and only asks while Space is held on its Remove', async () => {
+    const { scia } = await completedRows(run, 2);
+    const { page } = scia;
+    const focused = (name: string) =>
+      barOf(page)
+        .getByRole('button', { name, exact: true })
+        .evaluate((button) => button === document.activeElement);
+    await rowsOf(page).first().focus();
+    await page.keyboard.press('Control+A');
+    await barOf(page).waitFor();
+
+    // Back over the search and the menu of kinds, to the bar's first button.
+    for (let step = 0; step < 3; step += 1) await page.keyboard.press('Shift+Tab');
+    expect(await focused('Move to trash')).toBe(true);
+    await page.keyboard.press('End');
+    expect(await focused('Select none')).toBe(true);
+    await page.keyboard.press('ArrowLeft');
+    expect(await focused('Remove')).toBe(true);
+    // Each press of a key not let go is a repeat of it.
+    for (let repeat = 0; repeat < 5; repeat += 1) await page.keyboard.down('Space');
+    await page.keyboard.up('Space');
+
+    await barOf(page).getByRole('button', { name: 'Remove 2', exact: true }).waitFor();
+    expect(await rowsOf(page).count()).toBe(2);
+    await page.keyboard.press('Tab');
+    expect(await barOf(page).evaluate((bar) => bar.contains(document.activeElement))).toBe(false);
+  });
+
   it('pauses, resumes and removes a selection, asking first, keeping the completed file and deleting the unfinished ones', async () => {
     const profile = await run.profile();
     const reportBody = randomBytes(256 * KIB);

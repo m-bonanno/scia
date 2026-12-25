@@ -1,4 +1,4 @@
-import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Notices } from './notices.tsx';
@@ -93,6 +93,19 @@ describe('Notices', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     expect(screen.queryByText('Scia could not open the file.')).not.toBeInTheDocument();
+  });
+
+  it('is a place of the page by name, only while a notice is there', () => {
+    render(<Page told={['One']} />);
+    expect(screen.queryByRole('region')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'tell One' }));
+    expect(
+      within(screen.getByRole('region', { name: 'Notices' })).getAllByRole('listitem'),
+    ).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByRole('region')).not.toBeInTheDocument();
   });
 
   it('goes by itself once it has been there for its time, and not before', () => {
