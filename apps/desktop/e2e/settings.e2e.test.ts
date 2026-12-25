@@ -18,7 +18,7 @@ const PREMIUM_UNTIL = 4_102_444_800;
 describe('the real app, with what Settings says', () => {
   const run = useRun();
 
-  it('holds a download at the speed limit chosen in Settings', async () => {
+  it('holds a download at the speed limit chosen in Settings, and Settings in a title bar with no room for both', async () => {
     const profile = await run.profile();
     // 2 MB at 256 KB/s is owed eight seconds, counted from the host's first range, past the probe
     // of the first byte and whatever is asked of a service. The host sends as fast as it is read:
@@ -36,6 +36,21 @@ describe('the real app, with what Settings says', () => {
     await paste(page, host.url);
     await until(() => host.ranges.some((range) => range !== undefined && range !== 'bytes=0-0'));
     const started = performance.now();
+
+    // The smallest window at a zoom of 200 %, whole and less the system's buttons (#564).
+    const bar = page.getByRole('banner');
+    const limit = bar.getByText('limit 256 KB/s');
+    await limit.waitFor();
+    await viewportOf(page, 320, 210);
+    for (const width of [320, 251]) {
+      await bar.evaluate((header, px) => {
+        header.style.width = `${String(px)}px`;
+      }, width);
+      const button = await bar.getByRole('button', { name: 'Settings' }).boundingBox();
+      if (button === null) throw new Error('Not drawn');
+      expect(button.x + button.width, `In a bar of ${String(width)}`).toBeLessThanOrEqual(width);
+      expect(await limit.isVisible(), 'The speed, where it has room').toBe(width === 320);
+    }
     await until(() => allCompleted(page));
 
     expect(performance.now() - started).toBeGreaterThan(6000);

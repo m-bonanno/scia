@@ -38,6 +38,7 @@ export function TitleBar({
     <Stack
       render={<header />}
       className="title-bar"
+      enableContainer
       direction="row"
       vAlign="center"
       columnGap="s"

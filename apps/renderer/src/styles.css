@@ -16,8 +16,9 @@
     display: none;
   }
   /* Digits have one width, so that a number that changes moves nothing: ViraUI asks it of the page,
-     and a button takes the system's font, which forgets it. */
-  button {
+     and a button and a field take the system's font, which forgets it. */
+  button,
+  input {
     font-variant-numeric: inherit;
   }
   /* The whole line of a box to tick is pressed. */
@@ -60,7 +61,6 @@
     height: 2.5rem;
     -webkit-app-region: drag;
     user-select: none;
-    container-type: inline-size;
   }
   /* The smallest window at 200 %, less the system's buttons: Settings stays in reach, and the rows
      say their speeds (#564). */
@@ -123,9 +123,6 @@
      beside its actions and the widest of their questions, they go under it (#564). The row's width
      says so, never what the actions hold, and the line that asks stays the first: a question would
      leave the pointer that asked it (#32). */
-  .row-breaks {
-    container-type: inline-size;
-  }
   .row-words {
     flex: 1 1 0;
   }
