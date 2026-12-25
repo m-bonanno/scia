@@ -127,7 +127,7 @@
   }
   /* A thumb at its end stays inside the sheet's round corner. */
   [role='dialog'] [data-scrollbar] > [data-orientation='vertical'] {
-    margin-block-end: var(--space-l);
+    margin-block-end: var(--space-s);
   }
   /* The outline of an area that scrolls, inside the edge that would cut it. */
   [data-scrollbar] > :first-child {

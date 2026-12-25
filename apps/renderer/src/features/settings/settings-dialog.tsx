@@ -179,11 +179,6 @@ function SettingsContent({
       style={
         {
           minInlineSize: `min(${WIDTH}, 100vw - 2rem)`,
-          // What scrolls goes on to the sheet's edge, over ViraUI's own room below it, and is cut by
-          // the sheet's own corners.
-          borderRadius: '0 0 var(--radius-l) var(--radius-l)',
-          blockSize: 'calc(100% + var(--space-m))',
-          marginBlockEnd: 'calc(-1 * var(--space-m))',
           '--notices-height': `${String(noticesHeight)}px`,
         } as CSSProperties
       }
@@ -194,11 +189,11 @@ function SettingsContent({
         // More between its sections than between the rows of one.
         rowGap="xl"
         hPadding="m"
-        vPadding={['s', 'm']}
+        vPadding="s"
         style={{ outline: 'none' }}
       >
         {settings !== null && (
-          <Stack rowGap="l" render={<section />}>
+          <Stack rowGap="m" render={<section />}>
             <SettingNumber
               label="Simultaneous downloads"
               hint="The others wait in the queue for their turn."

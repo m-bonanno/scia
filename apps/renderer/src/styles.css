@@ -91,8 +91,9 @@
   }
   .list-room {
     flex: 1 1 0;
-    /* A row's height clear of the notices, whatever the window: the page scrolls for the rest. */
-    min-height: calc(6rem + var(--notices-height, 0px));
+    /* A row's height clear of the notices, its actions under its words, whatever the window: the
+       page scrolls for the rest. */
+    min-height: calc(8rem + var(--notices-height, 0px));
     /* The rows stay as wide as the field above them (#537): the bar lies in their margin. ViraUI
        reads the page's own `scrollbarOverlay` for what scrolls inside it too. */
     > :first-child {
