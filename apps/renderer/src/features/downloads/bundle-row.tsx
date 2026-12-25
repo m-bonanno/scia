@@ -170,10 +170,8 @@ function FileChoice({
                   });
                 }}
               >
-                <CutText trim="both" dir="auto">
-                  {file.name}
-                </CutText>
-                <Text size="s" tone="muted" whiteSpace="nowrap">
+                <CutText dir="auto">{file.name}</CutText>
+                <Text size="s" trim={false} tone="muted" whiteSpace="nowrap">
                   {formatBytes(file.size)}
                 </Text>
               </CheckBox>

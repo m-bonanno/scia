@@ -1,7 +1,7 @@
 import { Text, type TextProps } from '@viraui/react';
 import type { ReactNode } from 'react';
 
-interface CutTextProps extends Omit<TextProps, 'className' | 'render' | 'whiteSpace'> {
+interface CutTextProps extends Omit<TextProps, 'className' | 'render' | 'trim' | 'whiteSpace'> {
   // What its tooltip says, where the text holds words for a screen reader alone too.
   readonly whole?: string | undefined;
 }
