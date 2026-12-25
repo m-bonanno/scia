@@ -1,3 +1,4 @@
+import { Stack, Surface, Text } from '@viraui/react';
 import { CircleAlert, X } from 'lucide-react';
 import {
   type ReactNode,
@@ -10,7 +11,6 @@ import {
 import { createPortal } from 'react-dom';
 import { swallowHeldEnter } from '@/components/held-enter.ts';
 import { IconButton } from '@/components/icon-button.tsx';
-import { cn } from '@/lib/cn.ts';
 import { NOTICE_MS, NOTICES_AT_MOST } from './notice-limits.ts';
 import type { Notice } from './use-notices.ts';
 
@@ -62,7 +62,7 @@ export function Notices({
 
   // Mounted while empty too: it hands on the focus of the last notice to leave.
   const stack = (
-    <Stack
+    <Shown
       timed={timed}
       lasting={lasting}
       onDismiss={onDismiss}
@@ -76,7 +76,7 @@ export function Notices({
 
 const LASTING = 'lasting:';
 
-interface StackProps {
+interface ShownProps {
   readonly timed: readonly Notice[];
   readonly lasting: string | null;
   readonly onDismiss: (id: number) => void;
@@ -85,7 +85,7 @@ interface StackProps {
   readonly announced: RefObject<Set<string>>;
 }
 
-function Stack({ timed, lasting, onDismiss, onHeight, home, announced }: StackProps): ReactNode {
+function Shown({ timed, lasting, onDismiss, onHeight, home, announced }: ShownProps): ReactNode {
   const list = useRef<HTMLUListElement>(null);
   // The notice whose × has the focus: it holds the stack while it is there.
   const [focusedId, setFocusedId] = useState<number | null>(null);
@@ -187,10 +187,14 @@ function List({
     };
   }, [list, onHeight]);
   return (
-    <ul
+    <Stack
       ref={list}
-      aria-label="Notices"
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-10 flex flex-col items-center gap-2 p-4"
+      className="notices"
+      hAlign="center"
+      rowGap="s"
+      hPadding="m"
+      vPadding="m"
+      render={<ul aria-label="Notices" />}
       onPointerEnter={() => {
         setPointed(true);
       }}
@@ -205,7 +209,7 @@ function List({
       {/* Held while the pointer is on the stack or the focus is in it: a slow reader keeps it
           all, and nothing slides from under the pointer. */}
       {children(pointed || focusHeld)}
-    </ul>
+    </Stack>
   );
 }
 
@@ -281,18 +285,35 @@ function NoticeItem({
   }, [announced, announceAs]);
 
   return (
-    <li
-      className={cn(
-        'pointer-events-auto flex w-full max-w-md animate-row-in items-start gap-3 rounded-xl bg-tonal py-2 pl-4 text-sm text-foreground',
-        children === undefined ? 'pr-4' : 'pr-2',
-      )}
+    <Surface
+      color={3}
+      radius="m"
+      hPadding={['m', children === undefined ? 'm' : 's']}
+      vPadding="s"
+      className="animate-row-in"
+      render={
+        <Stack
+          direction="row"
+          vAlign="center"
+          columnGap="s"
+          fullWidth
+          maxWidth="28rem"
+          render={<li />}
+        />
+      }
     >
-      <CircleAlert size={16} aria-hidden="true" className="mt-2 shrink-0 text-destructive" />
+      <CircleAlert size={16} color="var(--destructive)" aria-hidden="true" data-shrink="false" />
       {/* A new node for each time it is told: a screen reader hears an alert as it arrives. */}
-      <p key={announceAs} role={announce ? 'alert' : undefined} className="min-w-0 flex-1 py-1.5">
+      <Text
+        key={announceAs}
+        size="s"
+        trim={false}
+        data-grow="true"
+        render={<p role={announce ? 'alert' : undefined} />}
+      >
         {text}
-      </p>
+      </Text>
       {children}
-    </li>
+    </Surface>
   );
 }

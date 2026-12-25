@@ -80,6 +80,14 @@ describe('AccountMagnets', () => {
     expect(rows[1]).toHaveTextContent(/Ready · 24\.0\sMB/);
   });
 
+  it('has its tooltip on a name and a line that may be cut', async () => {
+    vi.spyOn(api, 'accountMagnets').mockResolvedValue([holiday]);
+    const { region } = panel();
+
+    expect(await within(region()).findByText('Holiday films')).toHaveAttribute('data-tip', '');
+    expect(within(region()).getByText(/^Ready · /)).toHaveAttribute('data-tip', '');
+  });
+
   it('takes the focus to its heading when it opens, and closes at Escape', async () => {
     vi.spyOn(api, 'accountMagnets').mockResolvedValue([]);
     const { region, onClose } = panel();

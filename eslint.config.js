@@ -64,12 +64,6 @@ const MADE_BY_HAND = [
     'A control made by hand: the interface is built with ViraUI, a component used through its props (CLAUDE.md, "Nothing in the interface is made by hand").',
 }));
 
-// What was drawn by hand before ViraUI (#548), and how many of them each file has: lint leaves the
-// file alone, and scripts/lint-rules.test.mjs holds the number. A step that converts one lowers it.
-export const NOT_YET_VIRA = {
-  'apps/renderer/src/features/account/account-magnets.tsx': 1,
-};
-
 const SEPARATOR =
   'A hard-coded `\\` separator: build the path with `path.join`, since CI runs every spec on Linux and on Windows (docs/development/testing.md, "Writing a spec").';
 
@@ -250,7 +244,7 @@ export default tseslint.config(
   },
   {
     files: ['apps/renderer/src/**/*.tsx'],
-    ignores: [...SPECS, ...Object.keys(NOT_YET_VIRA)],
+    ignores: SPECS,
     rules: {
       'no-restricted-syntax': ['error', ...MADE_BY_HAND, ...RENDERER_SYNTAX, ...FIXED_TEMP_FOLDER],
     },

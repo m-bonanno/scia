@@ -155,9 +155,9 @@ The default theme is Corallo, the owner's own: coral on near-black, or on light 
 
 - **Background** (`background`): the page.
 - **Surface** (`surface`; a card selected or under the pointer, `surface-hover`): a row's card, the add field, Settings and its menus.
-- **Tonal** (`tonal`): a bar's track, a row's tile, a text button still drawn by hand, a notice.
+- **Tonal** (`tonal`): a bar's track, a row's tile, a notice.
 - **Text** (`foreground`, `muted-foreground`): the name, and what is said of it.
-- **Border** (`border`): a text button still drawn by hand, under the pointer. A field's boundary is ViraUI's `--global-contrast`.
+- A field's boundary is ViraUI's `--global-contrast`. `border` is given to ViraUI, and nothing the page draws today wears it.
 - **Ring** (`ring`): the focus outline.
 
 ### States
@@ -196,18 +196,18 @@ No shadows, but for ViraUI's own under what opens above the page. Depth is tone:
 
 ## Shapes
 
-The bigger the thing, the rounder: 4px for a check box, 12px for a notice. What is ViraUI's, and a row's tile, takes the theme's own corners: in Corallo 6px for a check box and a switch, 12px for a button, a tile and the search, 18px for a card, a number, a menu, a field and its "Download", 36px for Settings and the update's question. In the other themes ViraUI's: 4, 8, 12 and 24px. Bars are fully round. The icons are lucide's.
+The bigger the thing, the rounder: what is drawn takes the theme's own corners. In Corallo 6px for a check box and a switch, 12px for a button, a tile and the search, 18px for a card, a notice, a number, a menu, a field and its "Download", 36px for Settings and the update's question. In the other themes ViraUI's: 4, 8, 12 and 24px. Bars are fully round. The icons are lucide's.
 
 ## Components
 
 ### Buttons
 
 - **Primary**: `primary`, the one action a question leads to: ViraUI's `primary`, which would be filled with the accent, given this ground. The field's "Download" is its larger form, 40px tall. So is a folder's filled, 32px tall.
-- **Text**: ViraUI's `secondary`, `foreground` thinned over what is under it, a little more of it under the pointer. Those of the account's panel are still `tonal`, then `border`, until their step of #548.
+- **Text**: ViraUI's `secondary`, `foreground` thinned over what is under it, a little more of it under the pointer.
 - **Quiet**: a text button without its ground, for the way back and beside the filters: ViraUI's `flat`.
 - **Icon**: 32px with a 14px icon, no ground until the pointer is on it, always with a label and a tooltip.
 - **Asking**: an icon or a text button that turns, in place, into the word of what it is about to do. It is `destructive` when bytes would be lost.
-- Every one has the focus outline (2px, 2px off, `ring`). A button that does nothing for now is in `muted-foreground`, on ViraUI's own grey if it has a ground; one still drawn by hand is at 40% opacity.
+- Every one has the focus outline (2px, 2px off, `ring`). A button that does nothing for now is in `muted-foreground`, on ViraUI's own grey if it has a ground.
 
 ### The add field
 
@@ -231,7 +231,7 @@ A sheet from the bottom of the window, 480px wide, that stops 8px below the titl
 
 ### Notices
 
-At the bottom of the window, at most 448px wide, with a `destructive` icon and a "Dismiss" button. They stack, the newest last.
+At the bottom of the window, at most 448px wide, with a `destructive` icon and a "Dismiss" button, both at the middle of the text's height. They stack, the newest last.
 
 ### Motion
 

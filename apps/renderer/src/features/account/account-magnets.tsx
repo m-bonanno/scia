@@ -1,13 +1,14 @@
 import type { AccountMagnet } from '@scia/contracts';
 import { MagnetStage } from '@scia/core';
+import { Button, Stack, Surface, Text } from '@viraui/react';
 import { Magnet, X } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { FOCUS_RING, TEXT_BUTTON } from '@/components/button-styles.ts';
+import { CutText } from '@/components/cut-text.tsx';
 import { swallowHeldEnter } from '@/components/held-enter.ts';
 import { IconButton } from '@/components/icon-button.tsx';
+import { ScrollRoom } from '@/components/scroll-room.tsx';
 import { isWindowBlur } from '@/components/window-blur.ts';
 import { api } from '@/lib/api.ts';
-import { cn } from '@/lib/cn.ts';
 import {
   type AccountTrouble,
   accountMagnetMessage,
@@ -158,9 +159,12 @@ export function AccountMagnets({ id, again, onClose, tell }: AccountMagnetsProps
   };
 
   return (
-    <aside
+    <Surface
       id={id}
+      color={1}
       aria-labelledby={headingId}
+      data-shrink="false"
+      render={<Stack minWidth="20rem" maxWidth="20rem" render={<aside />} />}
       onFocus={(event) => {
         held.current = event.target;
       }}
@@ -172,34 +176,40 @@ export function AccountMagnets({ id, again, onClose, tell }: AccountMagnetsProps
       onKeyDown={(event) => {
         if (event.key === 'Escape') onClose();
       }}
-      className="flex w-80 shrink-0 flex-col bg-surface"
     >
-      <div className="flex h-12 shrink-0 items-center gap-2 pr-2 pl-4">
-        <h2
+      <Stack
+        direction="row"
+        hAlign="space-between"
+        vAlign="center"
+        hPadding={['m', 's']}
+        vPadding="s"
+      >
+        <Text
           ref={heading}
           id={headingId}
-          tabIndex={-1}
-          className={cn('min-w-0 truncate text-sm font-semibold', FOCUS_RING)}
+          size="s"
+          weight="semibold"
+          trim={false}
+          render={<h2 tabIndex={-1} />}
         >
           {SERVICE} magnets
-        </h2>
+        </Text>
         <IconButton
           label="Close"
-          className="ml-auto"
           // Close hands the focus to the button that opens the panel: a held Enter would open it.
           onKeyDown={swallowHeldEnter}
           onClick={onClose}
         >
           <X aria-hidden="true" />
         </IconButton>
-      </div>
-      <div className="room-under-notices min-h-0 flex-1 overflow-y-auto">
-        <div className="px-3 pb-4">
-          <p role="status" className="px-1 py-2 text-sm text-muted-foreground empty:py-0">
+      </Stack>
+      <ScrollRoom className="takes-room room-under-notices">
+        <Stack rowGap="s" hPadding="m" vPadding={[0, 'm']}>
+          <Text size="s" tone="muted" render={<p role="status" />}>
             {stateOf(read)}
-          </p>
+          </Text>
           {read.magnets !== null && read.magnets.length > 0 && (
-            <ul className="flex flex-col gap-1">
+            <Stack rowGap="m" render={<ul />}>
               {newestFirst(read.magnets).map((magnet) => (
                 <Row
                   key={magnet.id}
@@ -207,11 +217,11 @@ export function AccountMagnets({ id, again, onClose, tell }: AccountMagnetsProps
                   onTake={take}
                 />
               ))}
-            </ul>
+            </Stack>
           )}
-        </div>
-      </div>
-    </aside>
+        </Stack>
+      </ScrollRoom>
+    </Surface>
   );
 }
 
@@ -238,36 +248,28 @@ function Row({ magnet, onTake }: RowProps): ReactNode {
   const failed = magnet.stage === MagnetStage.Failed;
   const line = accountMagnetLine(magnet);
   return (
-    <li className="flex items-center gap-3 rounded-lg px-1 py-2">
-      <Magnet size={16} aria-hidden="true" className="shrink-0 text-muted-foreground" />
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm" title={magnet.name}>
-          {magnet.name}
-        </p>
-        <p
-          title={line}
-          className={cn(
-            'truncate text-xs tabular-nums',
-            failed ? 'text-destructive' : 'text-muted-foreground',
-          )}
-        >
+    <Stack direction="row" vAlign="center" columnGap="s" render={<li />}>
+      <Magnet size={16} color="var(--muted-foreground)" aria-hidden="true" data-shrink="false" />
+      <Stack data-grow="true" minWidth="0">
+        <CutText dir="auto">{magnet.name}</CutText>
+        <CutText size="xs" tone={failed ? 'danger' : 'muted'} className="tabular-nums">
           {line}
-        </p>
-      </div>
+        </CutText>
+      </Stack>
       {/* One element whatever the press made of it: the focus stays where it was. */}
       {ready && (
-        <button
-          type="button"
+        <Button
+          size="s"
+          variant="secondary"
           aria-label={`Download ${magnet.name}`}
           aria-disabled={magnet.inScia ? true : undefined}
-          className={TEXT_BUTTON}
           onClick={() => {
             if (!magnet.inScia) onTake(magnet);
           }}
         >
           Download
-        </button>
+        </Button>
       )}
-    </li>
+    </Stack>
   );
 }
