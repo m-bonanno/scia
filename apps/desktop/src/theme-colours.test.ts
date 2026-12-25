@@ -368,6 +368,16 @@ describe('the one action a question leads to', () => {
   });
 });
 
+describe('a field whose text was refused', () => {
+  it('keeps a focus outline that every theme holds above 3:1', () => {
+    const rule = /input\[data-invalid\]\[data-dirty\]\) \{\s*outline-color: var\(--([\w-]+)\)/;
+    const outline = rule.exec(sheet('vira-overrides.css'))?.[1];
+
+    expect(PAIRS).toContainEqual([outline, 'background', TEXT]);
+    expect(PAIRS).toContainEqual([outline, 'surface', TEXT]);
+  });
+});
+
 // The scrollbar is the page's own, in its tokens: the system's has arrow buttons and no theme.
 describe('the scrollbar', () => {
   const groundOf = (selector: string) => {

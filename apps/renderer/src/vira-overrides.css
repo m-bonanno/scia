@@ -25,6 +25,11 @@
     --vui-button-background: var(--tonal);
   }
 
+  /* ViraUI halves the red of a refused field's outline, which is then under 3:1 in every theme. */
+  :has(> input[data-invalid][data-dirty]) {
+    outline-color: var(--destructive);
+  }
+
   /* ViraUI draws an empty box with its ground alone, under 3:1 in every theme. */
   .check-box {
     --vui-checkbox-border-color: var(--muted-foreground);
