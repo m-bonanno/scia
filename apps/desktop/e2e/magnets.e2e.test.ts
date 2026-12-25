@@ -4,12 +4,13 @@ import { join } from 'node:path';
 import { startAllDebridServer } from '@scia/server/testing/alldebrid-server.ts';
 import { startRangeServer } from '@scia/server/testing/range-server.ts';
 import { API_PREFIX, ApiErrorCode } from '@scia/contracts';
-import type { Page } from 'playwright-core';
+import type { Locator, Page } from 'playwright-core';
 import { describe, expect, it } from 'vitest';
 import {
   allCompleted,
   downloadsOf,
   drawnCompleted,
+  enlarged,
   paste,
   rowOf,
   type Scia,
@@ -184,21 +185,26 @@ describe('the real app, with a magnet', () => {
     const toggle = page.getByRole('button', { name: 'AllDebrid magnets' });
     const panel = page.getByRole('complementary', { name: 'AllDebrid magnets' });
     const main = page.getByRole('main');
+    const boxOf = (part: Locator) =>
+      part.evaluate((each) => {
+        const { left, top, width } = each.getBoundingClientRect();
+        return { left, top, width };
+      });
 
     // The smallest window at 100 %: the two side by side.
-    await viewportOf(page, 640, 420);
+    await windowOf(scia, 640, 420);
     await toggle.press('Enter');
     await panel.waitFor();
-    expect(await main.boundingBox()).toMatchObject({ x: 0, width: 320 });
+    expect(await boxOf(main)).toMatchObject({ left: 0, width: 320 });
     await page.keyboard.press('Escape');
 
-    await viewportOf(page, 420, 420);
+    await enlarged(scia, 1.25);
     await rowOf(page, 'file-4.zip').focus();
     await page.keyboard.press('Space');
-    const before = await rowOf(page, 'file-4.zip').boundingBox();
+    const before = await boxOf(rowOf(page, 'file-4.zip'));
     await toggle.press('Enter');
     await panel.waitFor();
-    expect(await panel.boundingBox()).toMatchObject({ x: 0, width: 420 });
+    expect(await boxOf(panel)).toMatchObject({ left: 0, width: 512 });
     expect(await main.count(), 'Out of a screen reader’s reach').toBe(0);
     await page.locator('main').getByRole('status').getByText('1 selected').waitFor();
     for (let press = 0; press < 6; press += 1) {
@@ -210,7 +216,7 @@ describe('the real app, with a magnet', () => {
 
     await panel.getByRole('button', { name: 'Close' }).press('Enter');
     await main.waitFor();
-    expect(await rowOf(page, 'file-4.zip').boundingBox()).toEqual(before);
+    expect(await boxOf(rowOf(page, 'file-4.zip'))).toEqual(before);
     expect(await rowOf(page, 'file-4.zip').getAttribute('aria-selected')).toBe('true');
   });
 
