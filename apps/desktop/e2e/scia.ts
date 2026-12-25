@@ -313,6 +313,18 @@ export async function choose(page: Page, menu: string, option: string): Promise<
   await page.getByRole('option', { name: option, exact: true }).click();
 }
 
+// A colour token as the page resolves it, read through an element that wears it: the built
+// stylesheet writes it in its shortest form.
+export const tokenOf = (page: Page, token: string) =>
+  page.evaluate((name) => {
+    const probe = document.createElement('div');
+    probe.style.backgroundColor = `var(${name})`;
+    document.body.append(probe);
+    const colour = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return colour;
+  }, token);
+
 // The menu of kinds, whose button says the kind in force.
 export const kindMenuOf = (page: Page) => page.getByRole('button', { name: /^Kind: / });
 

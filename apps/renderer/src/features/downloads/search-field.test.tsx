@@ -74,6 +74,13 @@ describe('SearchField (#489)', () => {
     expect(onText).toHaveBeenLastCalledWith('ab');
   });
 
+  it('keeps the focus, and stays open, at a press on its icon', async () => {
+    render(<Field />);
+    await userEvent.click(folded());
+    await userEvent.click(searchbox().parentElement!.querySelector('svg')!);
+    expect(searchbox()).toHaveFocus();
+  });
+
   it('is cleared by its ×, the focus kept in it', async () => {
     render(<Field initial="holiday" />);
     await userEvent.click(screen.getByRole('button', { name: 'Clear search' }));

@@ -119,6 +119,8 @@ Settings as a sheet from the bottom, and the menu of kinds, by ViraUI (#556): **
 
 A service's rows, "Support Scia" and the question of an update, by ViraUI (#557): **written, covered by specs, and used by the built app on Windows in CI's E2E suite**, whose captures were read one by one, dark and light: a service connected by a key and by a code, and the page of its code. Seen in headless Chrome alone, on the page served by the real engine: a refused key, a code that ended, the question of an update in each of its states, by the keys and by the mouse, and in forced colours; the services and the update's button with the page enlarged to 200 %. An update cannot be offered to the built app in the suite. Not seen: a real update asked and installed from this question; the services in forced colours; a screen reader; a person's hand.
 
+The title bar, the add field, the filters, the search and the selection's bar, by ViraUI (#558): **written, covered by specs, and used by the built app on Windows in CI's E2E suite**, whose captures were read one by one, dark and light: a link typed and sent, the search open, emptied and folded, a kind chosen, rows selected at every width of the window, and none of them moving a row of the list. Seen in headless Chrome alone, on the page served by the real engine: the page enlarged to 200 %, forced colours, a press on the search's own icon. Not seen: a screen reader on the filters and on a refusal; high contrast on a real Windows; a person's hand.
+
 ### The icon of the app
 
 Icon and identity of the app, starting from the mark Scia has. **The mark itself is approved as it is**: it is not redrawn. In the page it is drawn in the theme's accent — `#e3e3e3` or `#202020` in Black Tie, the default theme then (#52).

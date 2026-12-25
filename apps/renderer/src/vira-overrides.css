@@ -54,6 +54,32 @@
     outline-color: var(--destructive);
   }
 
+  /* The page's main field, taller than ViraUI's one size of it; and the search, as tall as the
+     buttons beside it, or the list would move as it opens. */
+  .add-field {
+    --vui-textfield-input-height: 3rem;
+  }
+  .search-field {
+    --vui-textfield-input-height: var(--space-xl);
+    --vui-textfield-control-group-border-radius: var(--radius-s);
+  }
+  /* Chromium's own button to empty it, beside Scia's. */
+  .search-field ::-webkit-search-cancel-button {
+    appearance: none;
+  }
+  /* The secondary tone only where the button has no ground: on it, in New Car light, it is 4.06:1. */
+  [aria-pressed='false']:not(:hover) .filter-count {
+    color: var(--muted-foreground);
+  }
+  /* The filter in use is told by its ground, which the system drops. */
+  @media (forced-colors: active) {
+    [aria-pressed='true'] {
+      forced-color-adjust: none;
+      --vui-button-background: Highlight;
+      --vui-button-color: HighlightText;
+    }
+  }
+
   /* ViraUI draws an empty box with its ground alone, under 3:1 in every theme. */
   .check-box {
     --vui-checkbox-border-color: var(--muted-foreground);

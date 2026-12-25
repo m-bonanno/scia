@@ -1,4 +1,4 @@
-import { Button } from '@viraui/react';
+import { Button, Stack, Text } from '@viraui/react';
 import {
   type ReactNode,
   type Ref,
@@ -124,11 +124,16 @@ export function SelectionBar({
       </span>
     );
   return (
-    <div
+    <Stack
       ref={toolbar}
       role="toolbar"
       aria-label="Selected downloads"
-      className="flex min-w-[min(20rem,100%)] flex-1 flex-wrap items-center gap-2"
+      direction="row"
+      wrap
+      vAlign="center"
+      columnGap="s"
+      rowGap="s"
+      minWidth="min(20rem, 100%)"
       onKeyDown={(event) => {
         if (event.key === 'Escape') onSelectNone();
         else if (event.key === 'Delete' && !event.repeat) removeButton.current?.press();
@@ -137,7 +142,9 @@ export function SelectionBar({
         copyNames(event, names(), onCopied);
       }}
     >
-      <span className="text-sm font-medium tabular-nums">{`${formatCount(total)} selected`}</span>
+      <Text size="s" weight={500} className="tabular-nums">
+        {`${formatCount(total)} selected`}
+      </Text>
       {word('start', actionLabel('Start', start.length, total), start.length, () => {
         onStart(start);
       })}
@@ -188,13 +195,13 @@ export function SelectionBar({
       <Button
         size="s"
         variant="flat"
-        className="ml-auto"
+        className="at-end"
         aria-keyshortcuts="Escape"
         data-tip="Select none (Esc)"
         onClick={onSelectNone}
       >
         Select none
       </Button>
-    </div>
+    </Stack>
   );
 }

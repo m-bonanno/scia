@@ -1,3 +1,4 @@
+import { Stack, Textfield } from '@viraui/react';
 import { Search, X } from 'lucide-react';
 import {
   type FocusEvent,
@@ -8,10 +9,8 @@ import {
   useRef,
   useState,
 } from 'react';
-import { FOCUS_RING } from '@/components/button-styles.ts';
 import { IconButton } from '@/components/icon-button.tsx';
 import { isWindowBlur } from '@/components/window-blur.ts';
-import { cn } from '@/lib/cn.ts';
 
 export interface SearchFieldHandle {
   // Ctrl/Cmd+F, and the empty list's "Clear search": open, focused, its text selected.
@@ -96,20 +95,25 @@ export function SearchField({ text, onText, flexible = false, ref }: SearchField
     );
   }
   return (
-    <div
-      className={cn('relative flex items-center', flexible ? 'w-32 max-w-48 grow' : 'w-48')}
+    <Stack
+      className="search-room"
+      minWidth={flexible ? '8rem' : '12rem'}
+      maxWidth="12rem"
       onFocus={() => {
         setOpen(true);
       }}
+      // A press beside the text, on the field's own icon, stays in the field.
+      onMouseDown={(event) => {
+        if (event.target === input.current) return;
+        event.preventDefault();
+        input.current?.focus();
+      }}
     >
-      <Search
-        size={16}
-        aria-hidden="true"
-        className="pointer-events-none absolute left-2.5 text-muted-foreground"
-      />
-      <input
+      <Textfield
         ref={input}
+        className="search-field"
         type="search"
+        fullWidth
         aria-label="Search downloads"
         placeholder="Name or site"
         value={text}
@@ -127,26 +131,23 @@ export function SearchField({ text, onText, flexible = false, ref }: SearchField
           next.current = 'button';
           setOpen(false);
         }}
-        className={cn(
-          'h-8 w-full rounded-lg border border-border bg-background pr-8 pl-8 text-sm text-foreground placeholder:text-muted-foreground',
-          '[&::-webkit-search-cancel-button]:appearance-none',
-          FOCUS_RING,
-        )}
+        startAddon={<Search size={16} aria-hidden="true" />}
+        endAddon={
+          text !== '' && (
+            <IconButton
+              label="Clear search"
+              // Out of the Tab order: one Tab from the field goes to the list. Escape clears it too.
+              tabIndex={-1}
+              onClick={() => {
+                next.current = 'input';
+                onText('');
+              }}
+            >
+              <X aria-hidden="true" />
+            </IconButton>
+          )
+        }
       />
-      {text !== '' && (
-        <IconButton
-          label="Clear search"
-          // Out of the Tab order: one Tab from the field goes to the list. Escape clears it too.
-          tabIndex={-1}
-          className="absolute right-0"
-          onClick={() => {
-            next.current = 'input';
-            onText('');
-          }}
-        >
-          <X aria-hidden="true" />
-        </IconButton>
-      )}
-    </div>
+    </Stack>
   );
 }

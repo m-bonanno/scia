@@ -12,7 +12,7 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { Button } from '@viraui/react';
+import { Button, SROnly, Stack } from '@viraui/react';
 import { Play } from 'lucide-react';
 import { AccountMagnets } from '@/features/account/account-magnets.tsx';
 import { type Added, AddBar } from '@/features/downloads/add-bar.tsx';
@@ -58,7 +58,6 @@ import { useLearnedSettings } from '@/features/settings/use-learned-settings.ts'
 import { UpdateOffer } from '@/features/update/update-offer.tsx';
 import { api, ApiError } from '@/lib/api.ts';
 import { bridge } from '@/lib/bridge.ts';
-import { cn } from '@/lib/cn.ts';
 import { Connection, useLive } from '@/lib/live.ts';
 import {
   bundleActionMessage,
@@ -509,9 +508,9 @@ export function App(): ReactNode {
   const { say, sayLater } = status;
   useListStatus(live, removedByPerson, status.follow);
   const statusRegion = (
-    <p role="status" className="sr-only">
+    <SROnly role="status" render={<p />}>
       {status.text === '' ? null : <span key={status.said}>{status.text}</span>}
-    </p>
+    </SROnly>
   );
   const onGesture = useCallback(
     (count: number) => {
@@ -743,11 +742,16 @@ export function App(): ReactNode {
               inputRef={field}
               takesMagnets={connected}
             />
-            <div
+            <Stack
               ref={lineAbove}
+              className="filters-line"
+              direction="row"
+              wrap
+              vAlign="center"
+              columnGap="s"
+              rowGap="s"
               data-kind={kind ?? undefined}
               onBlur={(event) => searchField.current?.lineBlurred(event)}
-              className="filters-line flex flex-wrap content-start items-center gap-2"
             >
               {selecting ? (
                 <div ref={barHolder} className="contents">
@@ -808,7 +812,7 @@ export function App(): ReactNode {
                 <FilterTabs ref={filterTabs} filter={filter} counts={counts} onChange={setFilter} />
               )}
               {!selecting && (hasReady || completedAll > 0) && (
-                <div className="flex gap-1">
+                <Stack direction="row" columnGap="xs">
                   {hasReady && (
                     <Button
                       size="s"
@@ -834,12 +838,10 @@ export function App(): ReactNode {
                       onLeaveFocused={focusFilter}
                     />
                   )}
-                </div>
+                </Stack>
               )}
               {/* Drawn while rows are selected too: it says why the list is short (#489). */}
-              <div
-                className={cn('ml-auto flex items-center gap-2', !selecting && 'grow justify-end')}
-              >
+              <Stack className="at-end" direction="row" hAlign="end" vAlign="center" columnGap="s">
                 <KindMenu ref={kindMenu} kind={kind} onChange={setKind} />
                 <SearchField
                   ref={searchField}
@@ -847,8 +849,8 @@ export function App(): ReactNode {
                   onText={setSearchText}
                   flexible={!selecting}
                 />
-              </div>
-            </div>
+              </Stack>
+            </Stack>
           </div>
           <div
             ref={scroller}

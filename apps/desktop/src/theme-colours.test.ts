@@ -9,6 +9,9 @@ type Tokens = Record<string, string | undefined>;
 
 const RENDERER = join(import.meta.dirname, '..', '..', 'renderer', 'src');
 const sheet = (name: string) => readFileSync(join(RENDERER, name), 'utf8');
+const MAIN = join(RENDERER, 'main.tsx');
+// ViraUI's own theme, under Scia's.
+const viraSheet = readFileSync(createRequire(MAIN).resolve('@viraui/foundation/vira.css'), 'utf8');
 
 const styles = sheet('themes.css');
 const pageRules = sheet('styles.css');
@@ -208,13 +211,11 @@ describe('the rows selected', () => {
 describe('the search and the kind menu', () => {
   it('hold every pairing they draw', () => {
     for (const pair of [
-      // The placeholder, the field's icon, the folded button and the menu at rest.
-      ['muted-foreground', 'background', TEXT],
-      // What is typed.
+      // The placeholder; what is typed, and the field's icons.
+      ['muted-foreground', 'surface', TEXT],
+      ['foreground', 'surface', TEXT],
+      // The search folded and the menu at rest: icons on the page.
       ['foreground', 'background', TEXT],
-      // The menu with a kind chosen, its chevron, and the × under the pointer.
-      ['foreground', 'tonal', TEXT],
-      ['muted-foreground', 'tonal', TEXT],
       // The focus outline of the field, the menu and the buttons.
       ['ring', 'background', NOT_TEXT],
     ] as const) {
@@ -246,24 +247,44 @@ describe('the colours the themes give ViraUI', () => {
   );
   const tokenOf = (name: string) => /^var\(--([\w-]+)\)$/.exec(given.get(name) ?? '')?.[1];
 
+  const channel = (hex: string, start: number) => parseInt(hex.slice(start, start + 2), 16);
+  const over = (ground: string, ink: string, share: number) =>
+    `#${[1, 3, 5]
+      .map((start) => channel(ground, start) * (1 - share) + channel(ink, start) * share)
+      .map((mixed) => Math.round(mixed).toString(16).padStart(2, '0'))
+      .join('')}`;
+
   // A button's ground is that ink over whatever is under the button, 3 % more of it under the
   // pointer.
   it.each(variants)('keep a button’s words readable in $theme, $scheme', ({ theme, scheme }) => {
     const { foreground = '', ...tokens } = tokensOf(theme, scheme);
     const ink = Number(/ (\d+)%\)$/.exec(given.get('global-contrast') ?? '')?.[1]) / 100 + 0.03;
-    const channel = (hex: string, start: number) => parseInt(hex.slice(start, start + 2), 16);
-    const inked = (ground: string) =>
-      `#${[1, 3, 5]
-        .map((start) => channel(ground, start) * (1 - ink) + channel(foreground, start) * ink)
-        .map((mixed) => Math.round(mixed).toString(16).padStart(2, '0'))
-        .join('')}`;
     const ratios = ['background', 'surface', 'surface-hover', 'tonal'].map((under) => [
       under,
-      contrast(foreground, inked(tokens[under] ?? '')),
+      contrast(foreground, over(tokens[under] ?? '', foreground, ink)),
     ]);
 
     expect(ratios.filter(([, ratio]) => !(Number(ratio) >= TEXT))).toEqual([]);
   });
+
+  // "Download" with nothing to send, and "Connect" with no key typed.
+  it.each(variants)(
+    'keep a button that does nothing readable in $theme, $scheme',
+    ({ theme, scheme }) => {
+      const [, light, dark] =
+        /--global-disabled-background: light-dark\(oklab\(from oklab\(0% 0 0\) l a b \/ ([\d.]+)\), oklab\(from oklab\(100% 0 0\) l a b \/ ([\d.]+)\)\)/.exec(
+          viraSheet,
+        ) ?? [];
+      const { surface = '', 'muted-foreground': words = '' } = tokensOf(theme, scheme);
+      const ground =
+        scheme === ColourScheme.Light
+          ? over(surface, '#000000', Number(light))
+          : over(surface, '#ffffff', Number(dark));
+
+      expect(tokenOf('global-disabled-foreground')).toBe('muted-foreground');
+      expect(contrast(words, ground)).toBeGreaterThanOrEqual(TEXT);
+    },
+  );
 
   it('are tokens every theme defines', () => {
     const tokens = Object.keys(tokensOf(DEFAULT_THEME, ColourScheme.Dark));
@@ -281,18 +302,13 @@ describe('the colours the themes give ViraUI', () => {
   it.each(['vira-theme.css', 'vira-corallo.css'])(
     'reach ViraUI: %s sets names of its theme, and is loaded after it',
     (own) => {
-      const main = join(RENDERER, 'main.tsx');
-      const theirs = readFileSync(
-        createRequire(main).resolve('@viraui/foundation/vira.css'),
-        'utf8',
-      );
-      const loaded = [...readFileSync(main, 'utf8').matchAll(/^import '(.+\.css)';$/gm)].map(
+      const loaded = [...readFileSync(MAIN, 'utf8').matchAll(/^import '(.+\.css)';$/gm)].map(
         ([, name]) => name,
       );
       const names = [...sheet(own).matchAll(/^\s*--([\w-]+):/gm)].map(([, name = '']) => name);
 
       expect(names).not.toEqual([]);
-      expect(names.filter((name) => !theirs.includes(`--${name}:`))).toEqual([]);
+      expect(names.filter((name) => !viraSheet.includes(`--${name}:`))).toEqual([]);
       expect(loaded.indexOf(`./${own}`)).toBeGreaterThan(
         loaded.indexOf('@viraui/foundation/vira.css'),
       );

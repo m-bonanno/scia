@@ -1,7 +1,7 @@
 import { ColourScheme, DEFAULT_THEME, Theme, WINDOW_COLOURS } from '@scia/contracts/theme';
 import type { ElectronApplication, Locator, Page } from 'playwright-core';
 import { describe, expect, it } from 'vitest';
-import { atRest, choose, type Scia, until, useRun, windowOf } from './scia.ts';
+import { atRest, choose, type Scia, tokenOf, until, useRun, windowOf } from './scia.ts';
 import { scrollToEnd } from './under-notices.ts';
 
 // The variant Electron would take from the system, set as the system would set it: the page's
@@ -103,6 +103,25 @@ describe('the real app, in the colours of the system', () => {
 
       await until(async () => (await pageWears(scia.page)) === scheme);
       await until(() => windowIn(scia.app, overlay, DEFAULT_THEME, scheme));
+    },
+  );
+
+  it.each(Object.values(ColourScheme))(
+    "fills the field's button with the theme's own colour once there is something to send, %s (#558)",
+    async (scheme) => {
+      const { app, page } = await run.launch(await run.profile());
+      await systemAsks(app, scheme);
+      await until(async () => (await pageWears(page)) === scheme);
+      const primary = await tokenOf(page, '--primary');
+      const ground = () =>
+        page
+          .getByRole('button', { name: 'Download', exact: true })
+          .evaluate((button) => getComputedStyle(button).backgroundColor);
+      expect(await ground()).not.toBe(primary);
+
+      await page.getByRole('textbox', { name: 'Links to download' }).fill('https://example.com/a');
+
+      await until(async () => (await ground()) === primary);
     },
   );
 

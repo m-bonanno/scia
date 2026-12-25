@@ -1,3 +1,4 @@
+import { SROnly, Stack, Text } from '@viraui/react';
 import { ArrowDown, Magnet, Settings } from 'lucide-react';
 import type { ReactNode, Ref } from 'react';
 import { swallowHeldEnter } from '@/components/held-enter.ts';
@@ -34,28 +35,46 @@ export function TitleBar({
   beside,
 }: TitleBarProps): ReactNode {
   return (
-    <header className="title-bar flex h-10 shrink-0 items-center gap-2 pr-1 pl-4">
+    <Stack
+      render={<header />}
+      className="title-bar"
+      direction="row"
+      vAlign="center"
+      columnGap="s"
+      hPadding={['m', 'xs']}
+    >
       <Logo />
-      <span className="text-sm font-semibold tracking-tight">Scia</span>
+      <Text size="s" weight="semibold" tracking="-0.025em" whiteSpace="nowrap">
+        Scia
+      </Text>
       {beside}
-      <div className="ml-auto flex items-center gap-2">
+      <Stack className="at-end" direction="row" vAlign="center" columnGap="s">
         {bytesPerSecond > 0 && (
-          <span className="flex items-center gap-1 text-sm text-muted-foreground tabular-nums">
-            <ArrowDown size={14} aria-hidden="true" className="text-accent" />
-            <span className="sr-only">Total speed: </span>
+          <Text
+            size="s"
+            tone="muted"
+            whiteSpace="nowrap"
+            className="tabular-nums"
+            render={
+              <Stack inline direction="row" vAlign="center" columnGap="xs" render={<span />} />
+            }
+          >
+            <ArrowDown size={14} color="var(--accent)" aria-hidden="true" />
+            <SROnly>Total speed: </SROnly>
             {/* One run of text: what is read aloud or copied has the spaces that are seen. */}
             <span>
               {formatSpeed(bytesPerSecond)}
               {speedLimitBytesPerSecond !== null &&
                 `${SEPARATOR}limit ${formatSpeed(speedLimitBytesPerSecond)}`}
             </span>
-          </span>
+          </Text>
         )}
         {magnets !== undefined && (
           <IconButton
             {...(magnetsToggleRef === undefined ? {} : { ref: magnetsToggleRef })}
             label={`${SERVICE_NAME.alldebrid} magnets`}
-            className="no-drag aria-expanded:bg-tonal"
+            className="no-drag"
+            variant={magnets.open ? 'secondary' : 'flat'}
             aria-expanded={magnets.open}
             aria-controls={magnets.open ? magnets.panelId : undefined}
             // Pressed, it moves the focus into the panel or back: a held Enter would press on.
@@ -68,7 +87,7 @@ export function TitleBar({
         <IconButton label="Settings" className="no-drag" onClick={onOpenSettings}>
           <Settings aria-hidden="true" />
         </IconButton>
-      </div>
-    </header>
+      </Stack>
+    </Stack>
   );
 }
