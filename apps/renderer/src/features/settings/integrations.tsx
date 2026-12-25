@@ -3,7 +3,6 @@ import {
   type IntegrationCode,
   IntegrationCodeFailure,
   IntegrationCodeStatus,
-  type IntegrationId,
 } from '@scia/contracts';
 import { Unplug } from 'lucide-react';
 import {
@@ -30,25 +29,22 @@ import {
   SERVICE_NAME,
   serviceTroubleMessage,
 } from '@/lib/messages.ts';
+import type { KeptServices } from './use-kept-services.ts';
 
 interface IntegrationsSectionProps {
-  // Settings is on screen: the services are read again at every visit, and nothing of a visit
-  // — a key half typed, a refusal — is there at the next.
-  readonly open: boolean;
+  readonly services: KeptServices;
   readonly onError: (error: unknown) => void;
 }
 
-export function IntegrationsSection({ open, onError }: IntegrationsSectionProps): ReactNode {
+// Mounted at each visit: the services are read again, and nothing of the visit before — a key half
+// typed, a refusal — is there.
+export function IntegrationsSection({
+  services: { integrations, setIntegrations, left, setLeft },
+  onError,
+}: IntegrationsSectionProps): ReactNode {
   const titleId = useId();
-  // Kept from one visit to the next: a visit draws the last list at once, and keeps it while the
-  // engine does not answer.
-  const [integrations, setIntegrations] = useState<Integration[] | null>(null);
-  // The code each row left on screen, waiting, when Settings last closed: the engine waits for it
-  // as long as it works (#146), and the row draws it again at the next visit.
-  const [left, setLeft] = useState<ReadonlyMap<IntegrationId, IntegrationCode>>(new Map());
 
   useEffect(() => {
-    if (!open) return undefined;
     let current = true;
     api
       .integrations()
@@ -59,13 +55,13 @@ export function IntegrationsSection({ open, onError }: IntegrationsSectionProps)
     return () => {
       current = false;
     };
-  }, [open, onError]);
+  }, [setIntegrations, onError]);
 
-  if (!open || integrations === null) return null;
+  if (integrations === null) return null;
   return (
     <section className="flex flex-col gap-2" aria-labelledby={titleId}>
       <div>
-        <h3 id={titleId} className="text-sm font-medium">
+        <h3 id={titleId} className="text-sm font-semibold">
           Integrations
         </h3>
         <p className="text-sm text-muted-foreground">
@@ -384,7 +380,7 @@ function IntegrationRow({
     <li ref={row} className="flex flex-col gap-3" onKeyDown={swallowHeldEnter}>
       <div className="flex items-center justify-between gap-4">
         <div className="min-w-0">
-          <p className="text-sm font-medium">{name}</p>
+          <p className="text-sm font-semibold">{name}</p>
           <p role="status" className="text-sm text-muted-foreground">
             {accountLine(integration)}
           </p>
@@ -462,7 +458,7 @@ function IntegrationRow({
       )}
       {entering && !integration.connected && (
         <form onSubmit={connect} className="flex flex-col gap-2">
-          <label htmlFor={fieldId} className="text-sm font-medium">
+          <label htmlFor={fieldId} className="text-sm font-semibold">
             {name} API key
           </label>
           <input

@@ -296,6 +296,21 @@ export async function paste(page: Page, ...urls: string[]): Promise<void> {
   await page.getByRole('button', { name: /^Download/ }).click();
 }
 
+// Chooses in one of ViraUI's menus, whose options are on the page while it is open.
+export async function choose(page: Page, menu: string, option: string): Promise<void> {
+  await page.getByRole('combobox', { name: menu }).click();
+  await page.getByRole('option', { name: option, exact: true }).click();
+}
+
+// The menu of kinds, whose button says the kind in force.
+export const kindMenuOf = (page: Page) => page.getByRole('button', { name: /^Kind: / });
+
+export async function chooseKind(page: Page, kind: string): Promise<void> {
+  await kindMenuOf(page).click();
+  await page.getByRole('menuitemradio', { name: kind }).click();
+  await page.getByRole('menu').waitFor({ state: 'detached' });
+}
+
 // The engine's list, read as the page reads it: for what a row does not say, such as how many
 // bytes have arrived.
 export async function downloadsOf(page: Page): Promise<Download[]> {

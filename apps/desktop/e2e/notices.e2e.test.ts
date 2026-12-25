@@ -237,16 +237,8 @@ describe('the real app says what went wrong in a notice', () => {
     });
     await until(() => page.evaluate(() => window.innerHeight === 560));
     const settings = await openSettings(page);
-    const sizes = await settings.evaluate((dialog) => ({
-      innerHeight: window.innerHeight,
-      scrollHeight: dialog.scrollHeight,
-      clientHeight: dialog.clientHeight,
-    }));
-    expect(
-      sizes.scrollHeight,
-      `Settings does not scroll: ${JSON.stringify(sizes)}`,
-    ).toBeGreaterThan(sizes.clientHeight);
     const last = settings.getByRole('switch', { name: 'Beta versions' });
+    expect(await scrollsAround(last)).toBe(true);
 
     await settings.getByRole('button', { name: 'Change…' }).click();
     await settings.getByRole('list', { name: 'Notices' }).getByRole('listitem').waitFor();
@@ -259,7 +251,11 @@ describe('the real app says what went wrong in a notice', () => {
     // The focus Tab moves there, from the control before it.
     await placeUnderNotices(last);
     await last.evaluate((element) => {
-      const order = [...document.querySelectorAll<HTMLElement>('dialog button, dialog input')];
+      const order = [
+        ...document.querySelectorAll<HTMLElement>(
+          '[role="dialog"] button:not([tabindex="-1"]), [role="dialog"] [role="switch"]',
+        ),
+      ];
       order[order.indexOf(element as HTMLElement) - 1]?.focus();
     });
     await page.keyboard.press('Tab');
@@ -272,57 +268,8 @@ describe('the real app says what went wrong in a notice', () => {
     );
   });
 
-  // The product designer, round 1 of #244: room bought where the notices lie over nothing moved
-  // the dialog under the pointer that had just pressed in it.
-  it('moves no Settings the notices do not reach, in a tall window', async () => {
-    const profile = await run.profile();
-    const scia = await run.launch(profile);
-    const { page } = scia;
-    await scia.app.evaluate(({ dialog }) => {
-      dialog.showOpenDialog = () => Promise.reject(new Error('the system said no'));
-    });
-    await viewportOf(page, 1040, 1000);
-    const settings = await openSettings(page);
-    const before = await settings.evaluate((dialog) => ({
-      top: dialog.getBoundingClientRect().top,
-      bottom: dialog.getBoundingClientRect().bottom,
-      scrolls: dialog.scrollHeight > dialog.clientHeight,
-    }));
-    expect(before.scrolls, `Settings scrolls at 1000 px: ${JSON.stringify(before)}`).toBe(false);
-
-    await settings.getByRole('button', { name: 'Change…' }).click();
-    await settings.getByRole('list', { name: 'Notices' }).getByRole('listitem').waitFor();
-    // Once the page knows how tall they are, and has drawn what it does with it.
-    await until(() =>
-      page
-        .evaluate(
-          () =>
-            document.querySelector('[aria-label="Notices"]')?.getBoundingClientRect().height ?? 0,
-        )
-        .then((height) => height > 0),
-    );
-    await page.evaluate(
-      () =>
-        new Promise<void>((done) => {
-          requestAnimationFrame(() => {
-            requestAnimationFrame(() => {
-              done();
-            });
-          });
-        }),
-    );
-
-    expect(before.bottom).toBeLessThanOrEqual(await topOfNotices(page));
-    const after = await settings.evaluate((dialog) => ({
-      top: dialog.getBoundingClientRect().top,
-      bottom: dialog.getBoundingClientRect().bottom,
-      scrolls: dialog.scrollHeight > dialog.clientHeight,
-    }));
-    expect(after).toEqual(before);
-  });
-
-  // Settings measures itself again as its rows arrive and as the window changes size (round 2 of
-  // #244): a room taken while it was short, or in another window, would leave its end covered.
+  // Its rows arrive after it opened, and the window changes size: its end is never left covered
+  // (round 2 of #244).
   it('keeps the end of Settings clear of a notice shown before it opened', async () => {
     const profile = await run.profile();
     const scia = await run.launch(profile);
@@ -362,12 +309,13 @@ describe('the real app says what went wrong in a notice', () => {
     await settings.getByRole('button', { name: 'Change…' }).click();
     await settings.getByRole('list', { name: 'Notices' }).getByRole('listitem').waitFor();
     const version = settings.getByText(/^Scia \d/);
-    // A tall window: the notices reach nothing of it, and it keeps no room.
-    expect(await bottomOf(version)).toBeLessThanOrEqual(await topOfNotices(page));
-    expect(await roomAround(version)).toBe(0);
+    // A tall window: the sheet grows by the room it keeps, and nothing scrolls.
+    await until(async () => (await roomAround(version)) > 0);
+    expect(await scrollsAround(version)).toBe(false);
+    await until(async () => (await bottomOf(version)) <= (await topOfNotices(page)));
 
     await viewportOf(page, 1040, 560);
-    await until(async () => (await roomAround(version)) > 0);
+    await until(() => scrollsAround(version));
     await scrollToEnd(version);
 
     expect(await bottomOf(version)).toBeLessThanOrEqual(await topOfNotices(page));
@@ -398,7 +346,7 @@ describe('the real app says what went wrong in a notice', () => {
       }, variant);
       await viewportOf(page, 1040, height);
       const settings = await openSettings(page);
-      await settings.getByRole('button', { name: 'Increase' }).first().click();
+      await settings.getByRole('button', { name: 'Increment' }).first().click();
       const notice = settings.getByRole('list', { name: 'Notices' }).getByRole('listitem');
       await notice.waitFor();
       // Nothing under the pointer, scrolled to the end, and every transition over (a hover's

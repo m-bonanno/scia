@@ -30,6 +30,46 @@
     }
   }
 
+  /* ViraUI draws the track of a switch that is off with its ink alone, under 3:1 in every theme. */
+  .switch:not([data-checked]) {
+    --vui-switch-track-background: var(--muted-foreground);
+  }
+  /* A track, its thumb and a scroll bar's thumb are grounds, which the system drops. */
+  @media (forced-colors: active) {
+    .switch {
+      border: 1px solid;
+    }
+    .switch > *,
+    [data-scrollbar] > [data-orientation] > * {
+      background: CanvasText;
+    }
+  }
+
+  /* ViraUI's scroll bar in the tones #154 asks for, which every theme holds above 3:1. */
+  [data-scrollbar] {
+    --vui-scroll-area-thumb-background: var(--muted-foreground);
+  }
+  [data-scrollbar] > [data-orientation] > :hover {
+    --vui-scroll-area-thumb-background: var(--foreground);
+  }
+  /* A thumb at its end stays inside the sheet's round corner. */
+  [role='dialog'] [data-scrollbar] > [data-orientation='vertical'] {
+    margin-block-end: var(--space-s);
+  }
+  /* The outline of an area that scrolls, inside the edge that would cut it. */
+  [data-scrollbar] > :first-child {
+    outline-offset: -2px;
+  }
+
+  /* A list that opens upwards stops below the title bar, where the window's own buttons are. */
+  [data-side='top'] > :is([role='listbox'], [role='menu']) {
+    max-block-size: calc(var(--available-height) - 2.6875rem);
+  }
+  /* A menu too tall for the window: its thumb stays inside its round corners. */
+  [role='menu']::-webkit-scrollbar-track {
+    margin-block: var(--radius-m);
+  }
+
   /* ViraUI slides its box from one control to the next; a new one would come from the corner of the
      page. Over the notices, which are drawn beside it in Settings. */
   [data-tip-box] {
@@ -40,5 +80,12 @@
   /* A long name without a space is cut at its end, not where its last word would begin. */
   .cut-text {
     word-break: break-all;
+  }
+
+  /* A path is cut at its start, where its box begins right to left (#40). */
+  .cut-path {
+    overflow: hidden;
+    text-align: left;
+    text-overflow: ellipsis;
   }
 }

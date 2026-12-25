@@ -32,7 +32,7 @@ describe('SupportScia', () => {
   });
 
   it('asks main to open the support page, naming nothing', async () => {
-    render(<SupportScia open />);
+    render(<SupportScia />);
 
     await userEvent.click(screen.getByRole('button', { name: 'Support Scia' }));
 
@@ -40,7 +40,7 @@ describe('SupportScia', () => {
   });
 
   it('opens one page for a double click', () => {
-    render(<SupportScia open />);
+    render(<SupportScia />);
     const support = screen.getByRole('button', { name: 'Support Scia' });
 
     fireEvent.click(support, { detail: 1 });
@@ -50,7 +50,7 @@ describe('SupportScia', () => {
   });
 
   it('opens one page for Enter held down', async () => {
-    render(<SupportScia open />);
+    render(<SupportScia />);
     screen.getByRole('button', { name: 'Support Scia' }).focus();
 
     await userEvent.keyboard('{Enter>5/}');
@@ -60,7 +60,7 @@ describe('SupportScia', () => {
 
   it('says where the page is when main could not open it', async () => {
     openSupportPage.mockRejectedValue(new Error('No browser.'));
-    render(<SupportScia open />);
+    render(<SupportScia />);
 
     await userEvent.click(screen.getByRole('button', { name: 'Support Scia' }));
 
@@ -71,7 +71,7 @@ describe('SupportScia', () => {
 
   it('forgets that it could not open the page at the next press', async () => {
     openSupportPage.mockRejectedValueOnce(new Error('No browser.'));
-    render(<SupportScia open />);
+    render(<SupportScia />);
     const support = screen.getByRole('button', { name: 'Support Scia' });
     await userEvent.click(support);
     await screen.findByRole('alert');
@@ -84,12 +84,12 @@ describe('SupportScia', () => {
   // Settings stays mounted: what one visit said does not greet the next.
   it('forgets that it could not open the page when Settings closes and opens again', async () => {
     openSupportPage.mockRejectedValue(new Error('No browser.'));
-    const { rerender } = render(<SupportScia open />);
+    const { rerender } = render(<SupportScia />);
     await userEvent.click(screen.getByRole('button', { name: 'Support Scia' }));
     await screen.findByRole('alert');
 
-    rerender(<SupportScia open={false} />);
-    rerender(<SupportScia open />);
+    rerender(<></>);
+    rerender(<SupportScia />);
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
@@ -103,11 +103,11 @@ describe('SupportScia', () => {
         refuse = reject;
       }),
     );
-    const { rerender } = render(<SupportScia open />);
+    const { rerender } = render(<SupportScia />);
     await userEvent.click(screen.getByRole('button', { name: 'Support Scia' }));
 
-    rerender(<SupportScia open={false} />);
-    rerender(<SupportScia open />);
+    rerender(<></>);
+    rerender(<SupportScia />);
     await act(async () => {
       refuse(new Error('No browser.'));
       await Promise.resolve();
@@ -123,7 +123,7 @@ describe('SupportScia', () => {
         refuse = reject;
       }),
     );
-    render(<SupportScia open />);
+    render(<SupportScia />);
     const support = screen.getByRole('button', { name: 'Support Scia' });
     // Two presses, each a burst of its own.
     fireEvent.click(support, { detail: 1 });
@@ -140,7 +140,7 @@ describe('SupportScia', () => {
 
   it('is not offered in a plain browser, which has no main to open the page', () => {
     delete window.scia;
-    render(<SupportScia open />);
+    render(<SupportScia />);
 
     expect(screen.queryByRole('button', { name: 'Support Scia' })).not.toBeInTheDocument();
   });

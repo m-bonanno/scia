@@ -1,7 +1,8 @@
 import { ColourScheme, DEFAULT_THEME, Theme, WINDOW_COLOURS } from '@scia/contracts/theme';
-import type { ElectronApplication, Page } from 'playwright-core';
+import type { ElectronApplication, Locator, Page } from 'playwright-core';
 import { describe, expect, it } from 'vitest';
-import { until, useRun } from './scia.ts';
+import { choose, until, useRun, windowOf } from './scia.ts';
+import { scrollToEnd } from './under-notices.ts';
 
 // The variant Electron would take from the system, set as the system would set it: the page's
 // `prefers-color-scheme` and main's `nativeTheme` both follow it.
@@ -111,7 +112,7 @@ describe('the real app, in the colours of the system', () => {
     await systemAsks(scia.app, ColourScheme.Light);
     await scia.page.getByRole('button', { name: 'Settings' }).click();
 
-    await scia.page.getByRole('combobox', { name: 'Theme' }).selectOption(Theme.Ice);
+    await choose(scia.page, 'Theme', 'Ice');
 
     await until(() => windowIn(scia.app, overlay, Theme.Ice, ColourScheme.Light));
     await until(async () => (await pageWears(scia.page)) === ColourScheme.Light);
@@ -135,51 +136,82 @@ describe('the real app, in the colours of the system', () => {
     expect(width).toBe(8);
   });
 
-  // Chromium does not clip a scrollbar to its area's rounded corners: without arrows at its ends,
-  // the thumb of Settings, at the top or at the bottom of its scroll, was drawn over the veil
-  // beyond the dialog's corner.
-  it.each(['top', 'bottom'] as const)(
-    'keeps the thumb of Settings inside its corner, scrolled to the %s',
-    async (end) => {
+  describe('Settings, in the window at its smallest', () => {
+    // As tall as the title bar, where Windows draws the window's own buttons and a press moves the
+    // window.
+    const TITLE_BAR = 40;
+    async function smallSettings(): Promise<{ page: Page; sheet: Locator }> {
       const scia = await run.launch(await run.profile());
       const { page } = scia;
-      // The window at its smallest: Settings scrolls.
-      await scia.app.evaluate(({ BrowserWindow }) => {
-        BrowserWindow.getAllWindows()[0]?.setContentSize(640, 420);
-      });
-      await until(() => page.evaluate(() => window.innerHeight === 420));
+      await windowOf(scia, 640, 420);
       await page.getByRole('button', { name: 'Settings' }).click();
-      const dialog = page.getByRole('dialog', { name: 'Settings' });
-      // Its rows and its services drawn: before them it is short, and nothing scrolls.
-      await page.getByText('Simultaneous downloads', { exact: true }).waitFor();
-      await page.getByRole('region', { name: 'Integrations' }).getByText('AllDebrid').waitFor();
-      await until(() => dialog.evaluate((element) => element.scrollHeight > element.clientHeight));
-      await dialog.evaluate((element, to) => {
-        element.scrollTop = to === 'top' ? 0 : element.scrollHeight;
-      }, end);
-      await until(() =>
-        dialog.evaluate(
-          (element, to) =>
-            to === 'top'
-              ? element.scrollTop === 0
-              : element.scrollTop + element.clientHeight >= element.scrollHeight - 1,
-          end,
+      const sheet = page.getByRole('dialog', { name: 'Settings' });
+      // Its rows and its services drawn, and at rest: before them it is short.
+      await sheet.getByRole('region', { name: 'Integrations' }).getByText('AllDebrid').waitFor();
+      await sheet.getByRole('switch', { name: 'Beta versions' }).waitFor();
+      await until(() => page.evaluate(() => document.getAnimations().length === 0));
+      return { page, sheet };
+    }
+    const topOf = async (thing: Locator) => (await thing.boundingBox())?.y ?? -1;
+
+    it('stays below the title bar, its menus too, the way up and the way down', async () => {
+      const { page, sheet } = await smallSettings();
+      expect(await topOf(sheet)).toBeGreaterThanOrEqual(TITLE_BAR);
+
+      for (const menu of ['Speed limit', 'Theme']) {
+        await page.getByRole('combobox', { name: menu }).click();
+        const options = page.getByRole('option');
+        await options.first().waitFor();
+        await until(() => page.evaluate(() => document.getAnimations().length === 0));
+        expect(await topOf(page.getByRole('listbox')), menu).toBeGreaterThanOrEqual(TITLE_BAR);
+        // Escape closes the menu alone.
+        await page.keyboard.press('Escape');
+        await options.first().waitFor({ state: 'hidden' });
+        expect(await sheet.isVisible()).toBe(true);
+      }
+    });
+
+    it('scrolls at Page Down as soon as it is open, and closes by Escape or its button alone', async () => {
+      const { page, sheet } = await smallSettings();
+      const first = sheet.getByText('Simultaneous downloads', { exact: true });
+      const before = await topOf(first);
+
+      await page.keyboard.press('PageDown');
+      await until(async () => (await topOf(first)) < before);
+
+      // On the veil, and a drag down of the sheet's own title.
+      await page.mouse.click(20, 300);
+      await sheet.getByRole('heading', { name: 'Settings' }).hover();
+      await page.mouse.down();
+      await page.mouse.move(200, 400, { steps: 8 });
+      await page.mouse.up();
+      await until(() => page.evaluate(() => document.getAnimations().length === 0));
+      expect(await sheet.isVisible()).toBe(true);
+
+      await page.keyboard.press('Escape');
+      await sheet.waitFor({ state: 'hidden' });
+      const settings = page.getByRole('button', { name: 'Settings' });
+      await until(() => settings.evaluate((button) => button === document.activeElement));
+    });
+
+    // The sheet's corner is round, and its thumb runs along the edge beside it.
+    it('keeps its scroll thumb inside the corner at the end', async () => {
+      const { page, sheet } = await smallSettings();
+      await scrollToEnd(sheet.getByText(/^Scia \d/));
+      const thumb = await sheet
+        .locator('[data-scrollbar] > [data-orientation="vertical"] > *')
+        .boundingBox();
+      if (thumb === null) throw new Error('No thumb is drawn.');
+
+      const beside = Math.round(thumb.x + thumb.width);
+      const [ground, edge] = await Promise.all(
+        [thumb.y + thumb.height / 2, thumb.y + thumb.height - 3].map(
+          async (y) =>
+            (await pixelsOf(page, { x: beside, y: Math.round(y), width: 1, height: 1 }))[0] ?? [],
         ),
       );
-      await until(() => page.evaluate(() => document.getAnimations().length === 0));
-      const box = await dialog.boundingBox();
-      if (box === null) throw new Error('Settings is not drawn.');
 
-      // Inside the corner's square, outside its rounding (a 16 px radius): two pixels in from the
-      // right edge, four from the top or five from the bottom; and four beyond the edge, on the veil.
-      const y = Math.round(end === 'top' ? box.y + 4 : box.y + box.height - 5);
-      const right = Math.round(box.x + box.width);
-      const [corner = [], veil = []] = [
-        (await pixelsOf(page, { x: right - 2, y, width: 1, height: 1 }))[0],
-        (await pixelsOf(page, { x: right + 4, y, width: 1, height: 1 }))[0],
-      ];
-
-      expect(near(corner, veil), `corner ${String(corner)}, veil ${String(veil)}`).toBe(true);
-    },
-  );
+      expect(near(edge ?? [], ground ?? []), `${String(edge)} beside ${String(ground)}`).toBe(true);
+    });
+  });
 });

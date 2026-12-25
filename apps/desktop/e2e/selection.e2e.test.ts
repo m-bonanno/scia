@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { ALBUM, FILES, slowAlbum } from './album.ts';
 import {
   allCompleted,
+  chooseKind,
   downloadsOf,
   drawnCompleted,
   paste,
@@ -540,7 +541,7 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
     await windowOf(scia, 640, 720);
     // A kind chosen says its word, and with counts of two digits leaves the open search no room on
     // the line of the smallest window.
-    await page.getByRole('combobox', { name: 'Kind' }).selectOption('other');
+    await chooseKind(page, 'Other');
     await drawn(page);
 
     // In one task of the page, which no key pressed from here is sure to be: the text is there
@@ -570,7 +571,7 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
     const { scia } = await completedRows(run, 12);
     const { page } = scia;
     await windowOf(scia, 640, 720);
-    await page.getByRole('combobox', { name: 'Kind' }).selectOption('other');
+    await chooseKind(page, 'Other');
     const topOf = async () => {
       await drawn(page);
       return (await centreOf(page, 3)).top;

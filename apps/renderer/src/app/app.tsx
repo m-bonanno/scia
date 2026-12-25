@@ -315,7 +315,9 @@ export function App(): ReactNode {
       if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
       if (event.key.toLowerCase() !== 'f') return;
       event.preventDefault();
-      if (!settingsOpen) searchField.current?.open();
+      // An open menu has the keys, as Settings has.
+      const inMenu = event.target instanceof Element && event.target.closest('[role="menu"]');
+      if (!settingsOpen && !inMenu) searchField.current?.open();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
@@ -663,7 +665,7 @@ export function App(): ReactNode {
   }, [selecting]);
 
   // How tall the notices are, for the room every area that scrolls beneath them keeps under its
-  // end (`room-under-notices` in styles.css). Settings, inside this element, keeps its own.
+  // end (`room-under-notices` in styles.css). Settings, drawn outside this element, is told on its own.
   const noticesRoom = { '--notices-height': `${String(noticesHeight)}px` } as CSSProperties;
 
   return (

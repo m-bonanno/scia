@@ -17,4 +17,7 @@
   --highlight-red: var(--destructive);
   /* A translucent ink, as ViraUI's own: it makes its other tones by changing the alpha. */
   --global-contrast: oklab(from var(--foreground) l a b / 11%);
+  /* What opens above the page is opaque: ViraUI lets a fifth of the page through, and over a bright
+     button the secondary text falls under 4.5:1 in most themes. */
+  --effect-vibrancy: initial;
 }
