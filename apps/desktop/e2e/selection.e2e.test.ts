@@ -156,15 +156,15 @@ async function enlarged(scia: Scia, factor: number): Promise<void> {
   await until(() => page.evaluate((before) => window.innerWidth !== before, width));
 }
 
-// How far under the filters the open search is.
+// How far the open search starts under the filters' end: below zero on their own line.
 const searchUnderFilters = (page: Page) =>
   page
     .getByRole('searchbox', { name: 'Search downloads' })
     .evaluate(
       (search) =>
         search.getBoundingClientRect().top -
-        (document.querySelector('[aria-label="Filter downloads"]')?.getBoundingClientRect().top ??
-          Infinity),
+        (document.querySelector('[aria-label="Filter downloads"]')?.getBoundingClientRect()
+          .bottom ?? Infinity),
     );
 
 // The area the list scrolls in, as the page lays it out.
@@ -598,7 +598,7 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
     await enlarged(scia, 1);
     await search.fill('file');
     await drawn(page);
-    expect(await searchUnderFilters(page), 'One line').toBe(0);
+    expect(await searchUnderFilters(page), 'One line').toBeLessThan(0);
     await enlarged(scia, 1.2);
     await drawn(page);
     expect(await searchUnderFilters(page), 'A second line again').toBeGreaterThan(0);
