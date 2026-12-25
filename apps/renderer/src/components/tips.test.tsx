@@ -297,7 +297,7 @@ describe('Tips', () => {
       </>,
     );
     const cut = screen.getByText('a-very-long-name.mp4');
-    vi.spyOn(cut, 'scrollHeight', 'get').mockReturnValue(40);
+    vi.spyOn(cut, 'scrollWidth', 'get').mockReturnValue(40);
 
     restOn(screen.getByText('short.mp4'));
     expect(tip()).toBeNull();
@@ -317,7 +317,7 @@ describe('Tips', () => {
     );
     const { rerender } = render(line('1/14'));
     const cut = screen.getByTestId('line').closest<HTMLElement>('[data-tip]')!;
-    vi.spyOn(cut, 'scrollHeight', 'get').mockReturnValue(40);
+    vi.spyOn(cut, 'scrollWidth', 'get').mockReturnValue(40);
     restOn(cut);
     expect(tip()).toHaveTextContent('1/14 · Downloading');
 

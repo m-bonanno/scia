@@ -208,8 +208,8 @@ export function DownloadList({
         <Surface color={1} radius="m" hPadding="m" vPadding="m">
           <Logo size={26} />
         </Surface>
-        <Stack hAlign="center" rowGap="s" fullWidth>
-          <Text weight={500} align="center" maxWidth="100%" className="any-break">
+        <Stack hAlign="center" rowGap="m" fullWidth>
+          <Text weight={500} align="center" maxWidth="100%">
             {title}
           </Text>
           {hint !== null && (

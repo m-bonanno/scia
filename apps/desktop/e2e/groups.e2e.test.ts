@@ -116,6 +116,24 @@ describe('the real app, with a link that opens into several files (#214)', () =>
       );
     });
     await group.getByText('Paused', { exact: true }).waitFor();
+
+    // In the smallest window at 200 % its question is wider than its card, and is read to its end:
+    // the list scrolls to it (#560).
+    await viewportOf(page, 320, 420);
+    await group.getByRole('button', { name: 'Remove', exact: true }).press('Enter');
+    const question = group.getByRole('button', { name: 'Delete 3 unfinished', exact: true });
+    await question.waitFor();
+    const endIsSeen = await question.evaluate((button) => {
+      button.scrollIntoView({ block: 'nearest', inline: 'end', behavior: 'instant' });
+      const { right, top, height } = button.getBoundingClientRect();
+      // Clear of the list's scroll bar.
+      return button.contains(document.elementFromPoint(right - 16, top + height / 2));
+    });
+    expect(endIsSeen).toBe(true);
+    // Left unanswered.
+    await page.getByRole('textbox', { name: 'Links to download' }).focus();
+    await question.waitFor({ state: 'hidden' });
+    await viewportOf(page, 1040, 720);
     await group.getByRole('button', { name: 'Resume', exact: true }).click();
     await untilAllCompleted(page, 75_000);
 

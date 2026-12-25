@@ -15,9 +15,8 @@ function wordsOf(element: Element): string | null {
   if (!element.isConnected) return null;
   const words = element.getAttribute('data-tip');
   if (words !== '') return words;
-  const cut =
-    element.scrollWidth > element.clientWidth || element.scrollHeight > element.clientHeight;
-  return cut ? (element.getAttribute('data-whole') ?? element.textContent) : null;
+  if (element.scrollWidth <= element.clientWidth) return null;
+  return element.getAttribute('data-whole') ?? element.textContent;
 }
 
 function isOnTip({ clientX, clientY }: PointerEvent): boolean {

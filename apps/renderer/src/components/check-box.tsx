@@ -52,6 +52,7 @@ export function CheckBox({
         vAlign="center"
         hAlign="space-between"
         fullWidth
+        minWidth="0"
       >
         {children}
       </Stack>

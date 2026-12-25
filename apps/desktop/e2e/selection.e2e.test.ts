@@ -191,6 +191,29 @@ const drawn = (page: Page) =>
       }),
   );
 
+// Each card's height inside its padding, and the one the list gives it while it is out of sight.
+const heightsOf = (page: Page) =>
+  rowsOf(page).evaluateAll((rows) =>
+    rows.map((row) => {
+      const { paddingTop, paddingBottom, containIntrinsicBlockSize } = getComputedStyle(row);
+      return {
+        drawn: row.clientHeight - parseFloat(paddingTop) - parseFloat(paddingBottom),
+        given: parseFloat(containIntrinsicBlockSize.replace('auto ', '')),
+      };
+    }),
+  );
+
+// What the first row's tile shows of its two: its kind's icon, its box.
+const tileShows = (page: Page) =>
+  rowsOf(page)
+    .first()
+    .locator('[data-tile] > *')
+    .evaluateAll((parts) =>
+      parts
+        .filter((part) => getComputedStyle(part).display !== 'none')
+        .map((part) => (part.hasAttribute('data-box') ? 'box' : 'kind')),
+    );
+
 const centreOf = async (page: Page, index: number) => {
   const box = await rowsOf(page).nth(index).boundingBox();
   if (box === null) throw new Error(`Row ${String(index)} is not drawn.`);
@@ -213,6 +236,16 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
     expect(await filtersOf(page).count()).toBe(1);
     expect(await page.getByRole('button', { name: 'Clear completed' }).count()).toBe(1);
     const topBefore = (await centreOf(page, 0)).top;
+
+    // With a bar and without: another height would move the list as it scrolls (#560).
+    const heights = await heightsOf(page);
+    expect(new Set(heights.map(({ given }) => given)).size).toBe(2);
+    expect(heights.map(({ drawn }) => drawn)).toEqual(heights.map(({ given }) => given));
+
+    await page.mouse.move(1, 1);
+    expect(await tileShows(page)).toEqual(['kind']);
+    await rowsOf(page).first().locator('[data-tile]').hover();
+    expect(await tileShows(page)).toEqual(['box']);
 
     await pressName(page, 'second.bin');
     await barOf(page).waitFor();

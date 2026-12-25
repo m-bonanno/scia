@@ -175,13 +175,9 @@
     }
   }
 
-  /* A long name without a space is cut at its end, not where its last word would begin. */
+  /* Beside its icon whichever way it is written: a name comes in any script, and a path is written
+     right to left to be cut at its start (#40). */
   .cut-text {
-    word-break: break-all;
-  }
-
-  /* A path is cut at its start, where its box begins right to left (#40). */
-  .cut-path {
     overflow: hidden;
     text-align: left;
     text-overflow: ellipsis;

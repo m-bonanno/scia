@@ -44,9 +44,8 @@ typography:
     fontWeight: 500
   row-name:
     fontFamily: 'Oxanium Variable, Geist Variable, system-ui, sans-serif'
-    fontSize: '0.9375rem'
+    fontSize: '0.875rem'
     fontWeight: 500
-    lineHeight: 1.375
   body:
     fontFamily: 'Oxanium Variable, Geist Variable, system-ui, sans-serif'
     fontSize: '0.875rem'
@@ -74,17 +73,17 @@ components:
   button-primary:
     backgroundColor: '{colors.primary}'
     textColor: '{colors.primary-foreground}'
-    typography: '{typography.label-strong}'
-    rounded: '{rounded.lg}'
+    typography: '{typography.label}'
+    rounded: '{rounded.xl}'
     height: '32px'
-    padding: '0 12px'
+    padding: '0 8px'
   button-text:
     backgroundColor: '{colors.tonal}'
     textColor: '{colors.foreground}'
     typography: '{typography.label}'
-    rounded: '{rounded.lg}'
+    rounded: '{rounded.xl}'
     height: '32px'
-    padding: '0 12px'
+    padding: '0 8px'
   button-text-hover:
     backgroundColor: '{colors.border}'
   button-destructive:
@@ -115,7 +114,7 @@ components:
   row-tile:
     backgroundColor: '{colors.tonal}'
     textColor: '{colors.muted-foreground}'
-    rounded: '{rounded.lg}'
+    rounded: '{rounded.xl}'
     size: '36px'
   segment-bar:
     backgroundColor: '{colors.tonal}'
@@ -197,7 +196,7 @@ No shadows, but for ViraUI's own under what opens above the page. Depth is tone:
 
 ## Shapes
 
-The bigger the thing, the rounder: 4px for a check box, 8px for buttons and tiles, 12px for cards and notices. What is ViraUI's, and a row's tile, takes the theme's own corners: in Corallo 6px for a check box and a switch, 12px for a button, a tile and the search, 18px for a card, a number, a menu, a field and its "Download", 36px for Settings and the update's question. In the other themes ViraUI's: 4, 8, 12 and 24px. Bars are fully round. The icons are lucide's.
+The bigger the thing, the rounder: 4px for a check box, 12px for a notice. What is ViraUI's, and a row's tile, takes the theme's own corners: in Corallo 6px for a check box and a switch, 12px for a button, a tile and the search, 18px for a card, a number, a menu, a field and its "Download", 36px for Settings and the update's question. In the other themes ViraUI's: 4, 8, 12 and 24px. Bars are fully round. The icons are lucide's.
 
 ## Components
 
