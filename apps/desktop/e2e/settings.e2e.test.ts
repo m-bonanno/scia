@@ -260,9 +260,12 @@ describe('the real app, with what Settings says', () => {
     await paste(page, link);
 
     // The smallest window at 200 %, less the system's buttons: beside the account's button there is
-    // room for the limit under the speed, then for the speed alone, and Settings stays (#564).
+    // room for the version and the limit under the speed, then for the speed alone, and Settings
+    // stays (#564).
     const bar = page.getByRole('banner');
-    await bar.getByText('limit 256 KB/s').waitFor();
+    const limit = bar.getByText('limit 256 KB/s');
+    const version = bar.getByText('0.0.0');
+    await limit.waitFor();
     for (const width of [300, 251]) {
       const over = await bar.evaluate((header, to) => {
         header.style.width = `${String(to)}px`;
@@ -270,6 +273,12 @@ describe('the real app, with what Settings says', () => {
       }, width);
       expect(over, `Out of a title bar of ${String(width)} px`).toBe(0);
       expect(await bar.getByText('Total speed:').isVisible()).toBe(true);
+      expect(await limit.isVisible(), `The limit in ${String(width)} px`).toBe(width === 300);
+      expect(await version.isVisible(), `The version in ${String(width)} px`).toBe(width === 300);
+      expect(
+        await version.evaluate((element) => element.scrollWidth - element.clientWidth),
+        'The version is not cut',
+      ).toBe(0);
     }
 
     await rowOf(page, 'via-service.bin').getByRole('button', { name: 'Show in folder' }).waitFor();

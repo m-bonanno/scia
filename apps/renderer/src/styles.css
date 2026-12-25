@@ -74,6 +74,12 @@
       display: none;
     }
   }
+  /* Beside the speed the version would be left a digit. */
+  @container (13.75rem <= width < 15rem) {
+    .title-bar:has(.total-speed) > .cut-text {
+      display: none;
+    }
+  }
   @container (width < 13.75rem) {
     .title-bar .total-speed {
       display: none;
