@@ -1,10 +1,17 @@
 import { UpdateRestart } from '@scia/contracts/bridge';
+import { Button, Elevator, Popover, Stack, Surface, Text } from '@viraui/react';
 import { CircleArrowUp } from 'lucide-react';
-import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { FOCUS_RING, PRIMARY_BUTTON, QUIET_BUTTON_ON_TONAL } from '@/components/button-styles.ts';
+import {
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { swallowHeldEnter } from '@/components/held-enter.ts';
 import { isWindowBlur } from '@/components/window-blur.ts';
-import { cn } from '@/lib/cn.ts';
 import {
   updateFileNotShown,
   updateNotInstalled,
@@ -64,15 +71,12 @@ export function UpdateOffer({
   // Main could not show the file: said in the popover until it closes.
   const [notShown, setNotShown] = useState(false);
   const [shownFor, setShownFor] = useState(offered);
-  const wrapper = useRef<HTMLDivElement>(null);
-  const opener = useRef<HTMLButtonElement>(null);
   const first = useRef<HTMLButtonElement>(null);
   // The focus was on the button or in its question: when they leave, it goes home.
   const holdsFocus = useRef(false);
   // Each ask to show the file has its turn: an answer for an ask the popover closed on, or for an
   // earlier version, says nothing.
   const showTurn = useRef(0);
-  const panelId = useId();
   const textId = useId();
 
   // An offer that leaves takes its question with it, also while main restarts: the next one
@@ -89,31 +93,27 @@ export function UpdateOffer({
   const open = asked !== Asked.Closed;
   const restarting = asked === Asked.Restarting;
 
-  const close = (refocus: boolean) => {
-    if (restarting) return;
+  const close = () => {
     setAsked(Asked.Closed);
     setNotShown(false);
     showTurn.current += 1;
-    if (refocus) opener.current?.focus();
   };
 
-  // A press anywhere else, or the focus leaving for elsewhere, puts the question away — but not
-  // while main restarts.
+  // A focus a shortcut moves elsewhere, the search or the field, puts the question away: ViraUI
+  // closes it for Tab, Escape and a press.
+  const focusMoved = useEffectEvent(() => {
+    if (!holdsFocus.current && !restarting) close();
+  });
   useEffect(() => {
-    if (!open || restarting) return undefined;
-    const away = (event: Event) => {
-      if (event.target instanceof Node && wrapper.current?.contains(event.target) === true) return;
-      setAsked(Asked.Closed);
-      setNotShown(false);
-      showTurn.current += 1;
+    if (!open) return undefined;
+    const heard = () => {
+      focusMoved();
     };
-    document.addEventListener('pointerdown', away);
-    document.addEventListener('focusin', away);
+    document.addEventListener('focusin', heard);
     return () => {
-      document.removeEventListener('pointerdown', away);
-      document.removeEventListener('focusin', away);
+      document.removeEventListener('focusin', heard);
     };
-  }, [open, restarting]);
+  }, [open]);
 
   // The least consequential answer takes the focus as the question opens or changes — a focus
   // still on the button or in its question, not one the person took elsewhere meanwhile.
@@ -129,22 +129,16 @@ export function UpdateOffer({
     home()?.focus();
   }, [offered, home]);
 
-  // A newer offer ends the asks of the one before, and closes the question under the focus: the
-  // focus goes to the button that stays.
+  // A newer offer ends the asks of the one before.
   useLayoutEffect(() => {
     showTurn.current += 1;
-    if (offered === null || !holdsFocus.current) return;
-    if (wrapper.current?.contains(document.activeElement) !== true) opener.current?.focus();
   }, [offered]);
 
   if (offered === null) {
     return (
-      <span
-        className="no-drag text-xs text-muted-foreground tabular-nums"
-        title={`Scia ${version}`}
-      >
+      <Text size="xs" tone="muted" className="no-drag" data-tip={`Scia ${version}`}>
         {version}
-      </span>
+      </Text>
     );
   }
 
@@ -161,7 +155,6 @@ export function UpdateOffer({
         if (answer === UpdateRestart.Restarting) return;
         if (answer === UpdateRestart.Nothing) {
           setAsked(Asked.Closed);
-          opener.current?.focus();
           onGone();
           return;
         }
@@ -187,7 +180,6 @@ export function UpdateOffer({
     );
   };
 
-  const waits = asked === Asked.Waiting || asked === Asked.NotRestarted;
   const text =
     asked === Asked.NotInstalled
       ? updateNotInstalled(offered)
@@ -197,128 +189,105 @@ export function UpdateOffer({
           ? updateWhileDownloading(offered)
           : updateQuestion(offered);
 
+  // The one the focus goes to: what does the least.
+  const back = (
+    <Popover.Close
+      ref={first}
+      aria-describedby={textId}
+      render={<Button size="s" variant="flat" disabled={restarting} />}
+    >
+      {asked === Asked.Question || restarting ? 'Later' : 'Close'}
+    </Popover.Close>
+  );
+
   return (
-    <div
-      ref={wrapper}
-      className="no-drag relative"
+    <Stack
+      inline
+      minWidth="0"
+      className="no-drag"
       onFocus={() => {
         holdsFocus.current = true;
       }}
       onBlur={(event) => {
-        if (isWindowBlur(event)) return;
-        if (!event.currentTarget.contains(event.relatedTarget)) holdsFocus.current = false;
+        if (!isWindowBlur(event)) holdsFocus.current = false;
       }}
-      onKeyDown={(event) => {
-        // A press of Enter moves the focus, or opens the question: its repeats answer nothing.
-        swallowHeldEnter(event);
-        if (event.key === 'Escape' && open) close(true);
-      }}
+      // A press of Enter moves the focus, or opens the question: its repeats answer nothing.
+      onKeyDown={swallowHeldEnter}
     >
-      <button
-        ref={opener}
-        type="button"
-        title={`Scia ${version}`}
-        aria-expanded={open}
-        aria-controls={open ? panelId : undefined}
-        onClick={() => {
-          if (open) close(false);
-          else setAsked(notInstalled ? Asked.NotInstalled : Asked.Question);
+      <Popover
+        open={open}
+        onOpenChange={(opens) => {
+          if (restarting) return;
+          if (opens) setAsked(notInstalled ? Asked.NotInstalled : Asked.Question);
+          else close();
         }}
-        className={cn(
-          'group inline-flex h-6 items-center gap-1.5 rounded-md bg-tonal px-2 text-xs font-medium text-foreground transition-colors hover:bg-border',
-          FOCUS_RING,
-        )}
       >
-        {/* Under the pointer the ground is border, on which the accent is not seen enough. */}
-        <CircleArrowUp
-          size={14}
-          aria-hidden="true"
-          className="text-accent group-hover:text-foreground"
-        />
-        {`Update to ${offered}`}
-      </button>
-      {open && (
-        <div
-          id={panelId}
-          role="dialog"
-          aria-labelledby={textId}
-          // A press on its text keeps the focus in it, where Escape is heard.
-          tabIndex={-1}
-          className="absolute top-full left-0 z-20 mt-2 flex w-72 animate-row-in flex-col gap-3 rounded-xl bg-tonal p-4 text-sm text-foreground"
+        <Popover.Trigger
+          // Not over its own question.
+          data-tip={open ? undefined : `Scia ${version}`}
+          aria-description={`Scia ${version}`}
+          render={
+            <Button
+              size="s"
+              variant="secondary"
+              className="gives-way"
+              addon={<CircleArrowUp aria-hidden="true" />}
+            />
+          }
         >
-          <div>
-            <p id={textId}>{text}</p>
-            {/* In the page while the popover says the update was not installed, empty or not: a
-                region drawn with its sentence is not heard. */}
-            {asked === Asked.NotInstalled && (
-              <p role="status" className={notShown ? 'mt-2' : undefined}>
-                {notShown ? updateFileNotShown(offered) : ''}
-              </p>
-            )}
-          </div>
-          <div className="flex justify-end gap-2">
-            {asked === Asked.NotInstalled ? (
-              <>
-                <button
-                  ref={first}
-                  type="button"
-                  aria-describedby={textId}
-                  className={QUIET_BUTTON_ON_TONAL}
-                  onClick={() => {
-                    close(true);
-                  }}
-                >
-                  Close
-                </button>
-                <button
-                  type="button"
-                  aria-describedby={textId}
-                  className={PRIMARY_BUTTON}
-                  onClick={showFile}
-                >
-                  Show in folder
-                </button>
-              </>
-            ) : waits ? (
-              <button
-                ref={first}
-                type="button"
-                aria-describedby={textId}
-                className={QUIET_BUTTON_ON_TONAL}
-                onClick={() => {
-                  close(true);
-                }}
-              >
-                Close
-              </button>
-            ) : (
-              <>
-                <button
-                  ref={first}
-                  type="button"
-                  aria-describedby={textId}
-                  className={QUIET_BUTTON_ON_TONAL}
-                  aria-disabled={restarting}
-                  onClick={() => {
-                    close(true);
-                  }}
-                >
-                  Later
-                </button>
-                <button
-                  type="button"
-                  aria-describedby={textId}
-                  className={PRIMARY_BUTTON}
-                  aria-disabled={restarting}
-                  onClick={restart}
-                >
-                  {restarting ? 'Restarting…' : 'Restart now'}
-                </button>
-              </>
-            )}
-          </div>
-        </div>
-      )}
-    </div>
+          {`Update to ${offered}`}
+        </Popover.Trigger>
+        {/* Its own chrome, for a width of its own: a sentence would make ViraUI's as wide. */}
+        <Popover.Sheet unstyled align="start">
+          <Elevator resting={1}>
+            <Surface
+              color={1}
+              border="all"
+              radius="l"
+              hPadding="m"
+              vPadding="m"
+              render={<Stack rowGap="m" maxWidth="20rem" />}
+            >
+              <Popover.Title id={textId} render={<Text size="s" render={<p />} />}>
+                {text}
+              </Popover.Title>
+              {/* In the page while the popover says the update was not installed, empty or not: a
+              region drawn with its sentence is not heard. */}
+              {asked === Asked.NotInstalled && (
+                <Text size="s" render={<p role="status" />}>
+                  {notShown ? updateFileNotShown(offered) : ''}
+                </Text>
+              )}
+              <Stack direction="row" hAlign="end" columnGap="s">
+                {back}
+                {asked === Asked.NotInstalled && (
+                  <Button
+                    size="s"
+                    variant="primary"
+                    className="primary-fill"
+                    aria-describedby={textId}
+                    onClick={showFile}
+                  >
+                    Show in folder
+                  </Button>
+                )}
+                {(asked === Asked.Question || restarting) && (
+                  <Button
+                    size="s"
+                    variant="primary"
+                    className="primary-fill"
+                    aria-describedby={textId}
+                    disabled={restarting}
+                    onClick={restart}
+                  >
+                    {restarting ? 'Restarting…' : 'Restart now'}
+                  </Button>
+                )}
+              </Stack>
+            </Surface>
+          </Elevator>
+        </Popover.Sheet>
+      </Popover>
+    </Stack>
   );
 }

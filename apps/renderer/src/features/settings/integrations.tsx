@@ -4,6 +4,7 @@ import {
   IntegrationCodeFailure,
   IntegrationCodeStatus,
 } from '@scia/contracts';
+import { Button, SROnly, Stack, Text, Textfield } from '@viraui/react';
 import { Unplug } from 'lucide-react';
 import {
   type ReactNode,
@@ -14,12 +15,10 @@ import {
   useRef,
   useState,
 } from 'react';
-import { FOCUS_RING, QUIET_BUTTON, TEXT_BUTTON } from '@/components/button-styles.ts';
 import { ConfirmButton } from '@/components/confirm-button.tsx';
 import { swallowHeldEnter } from '@/components/held-enter.ts';
 import { api, ApiError } from '@/lib/api.ts';
 import { bridge } from '@/lib/bridge.ts';
-import { cn } from '@/lib/cn.ts';
 import { formatDate, formatDuration, SEPARATOR } from '@/lib/format.ts';
 import {
   codeFailedMessage,
@@ -59,16 +58,16 @@ export function IntegrationsSection({
 
   if (integrations === null) return null;
   return (
-    <section className="flex flex-col gap-2" aria-labelledby={titleId}>
-      <div>
-        <h3 id={titleId} className="text-sm font-semibold">
+    <Stack rowGap="m" render={<section aria-labelledby={titleId} />}>
+      <Stack rowGap="s">
+        <Text size="s" weight="semibold" render={<h3 id={titleId} />}>
           Integrations
-        </h3>
-        <p className="text-sm text-muted-foreground">
+        </Text>
+        <Text size="s" tone="muted" render={<p />}>
           Services Scia can use. Each is connected once, with your account.
-        </p>
-      </div>
-      <ul className="flex flex-col gap-2">
+        </Text>
+      </Stack>
+      <Stack rowGap="m" expandChildren render={<ul />}>
         {integrations.map((integration) => (
           <IntegrationRow
             key={integration.id}
@@ -89,8 +88,8 @@ export function IntegrationsSection({
             }}
           />
         ))}
-      </ul>
-    </section>
+      </Stack>
+    </Stack>
   );
 }
 
@@ -140,9 +139,6 @@ function IntegrationRow({
 }: IntegrationRowProps): ReactNode {
   const { id } = integration;
   const name = SERVICE_NAME[id];
-  const fieldId = useId();
-  const hintId = useId();
-  const alertId = useId();
   // A code left at the visit before whose time has not run out: the engine may still wait for it.
   const [resumed] = useState(() =>
     leftCode !== undefined && Date.parse(leftCode.expiresAt) > Date.now() ? leftCode : undefined,
@@ -185,7 +181,7 @@ function IntegrationRow({
   // Moved on whenever the person leaves the code — Cancel, "Use an API key", Settings closed — and
   // at every new ask: an answer to an ask that is no longer the last one is not shown.
   const askTurn = useRef(0);
-  const row = useRef<HTMLLIElement>(null);
+  const row = useRef<HTMLDivElement>(null);
   // Only a focus that is on what leaves is handed on: one that went elsewhere stays there.
   const focusIsHere = () => row.current?.contains(document.activeElement) ?? false;
   const handFocusTo = (target: FocusTarget) => {
@@ -369,27 +365,38 @@ function IntegrationRow({
   };
 
   const alert = refusal !== null && (
-    <p id={alertId} role="alert" className="text-sm text-destructive">
+    <Text size="s" tone="danger" render={<p role="alert" />}>
       {refusal}
-    </p>
+    </Text>
   );
 
   return (
     // Most presses here move the focus — to the code's buttons, to Cancel, back to the row:
     // Enter held on one would press the next (#136).
-    <li ref={row} className="flex flex-col gap-3" onKeyDown={swallowHeldEnter}>
-      <div className="flex items-center justify-between gap-4">
-        <div className="min-w-0">
-          <p className="text-sm font-semibold">{name}</p>
-          <p role="status" className="text-sm text-muted-foreground">
+    <Stack ref={row} rowGap="m" expandChildren onKeyDown={swallowHeldEnter} render={<li />}>
+      {/* With the page enlarged the ways to connect go under the name; "Disconnect" is an icon and
+          stays beside it. */}
+      <Stack
+        direction="row"
+        wrap={!integration.connected}
+        hAlign="space-between"
+        vAlign="center"
+        columnGap="m"
+        rowGap="s"
+      >
+        <Stack rowGap="s" minWidth="0">
+          <Text size="s" weight="semibold" render={<p />}>
+            {name}
+          </Text>
+          <Text size="s" tone="muted" render={<p role="status" />}>
             {accountLine(integration)}
-          </p>
+          </Text>
           {integration.connected && integration.failure !== null && (
-            <p className="text-sm text-destructive">
+            <Text size="s" tone="danger" render={<p />}>
               {serviceTroubleMessage(integration.failure, id)}
-            </p>
+            </Text>
           )}
-        </div>
+        </Stack>
         {integration.connected ? (
           <ConfirmButton
             ref={takeFocus('disconnect')}
@@ -403,45 +410,44 @@ function IntegrationRow({
           </ConfirmButton>
         ) : (
           mode === 'idle' && (
-            <div className="flex shrink-0 gap-2">
-              <button
-                type="button"
+            <Stack direction="row" wrap columnGap="s" rowGap="s">
+              <Button
                 ref={takeFocus('connect-key')}
-                aria-disabled={disconnecting}
-                className={QUIET_BUTTON}
+                size="s"
+                variant="flat"
+                disabled={disconnecting}
                 onClick={() => {
-                  if (disconnecting) return;
                   // A code still being asked for is left for the key.
                   leaveCode();
                   setMode('key');
                 }}
               >
                 Use an API key
-              </button>
+              </Button>
               {/* While a code is asked for, or a disconnection is on its way, it does nothing, and
                   keeps the focus a press gave it. */}
-              <button
-                type="button"
+              <Button
                 ref={takeFocus('connect-code')}
-                aria-disabled={asking || disconnecting}
-                className={TEXT_BUTTON}
+                size="s"
+                variant="secondary"
+                disabled={asking || disconnecting}
                 onClick={startCode}
               >
                 {asking ? 'Getting a code…' : 'Connect with a code'}
-              </button>
-            </div>
+              </Button>
+            </Stack>
           )
         )}
-      </div>
+      </Stack>
       {/* Across the row, under its head: beside the buttons it was a column three words wide.
           Disconnect is the way out for a person who will not connect again (ADR 0023) — offered,
           as the ways to connect are, only while none is open or being asked for: its failure would be
           said by the key's field or the code, and its success would leave the focus on nothing. */}
       {integration.keyNotRead && (
-        <div className="flex items-center justify-between gap-4">
-          <p className="text-sm text-destructive">
+        <Stack direction="row" hAlign="space-between" vAlign="center" columnGap="m">
+          <Text size="s" tone="danger" render={<p />}>
             Scia could not read back the key it kept for {name}. Connect it again.
-          </p>
+          </Text>
           {mode === 'idle' && !asking && (
             <ConfirmButton
               ref={takeFocus('disconnect')}
@@ -454,15 +460,18 @@ function IntegrationRow({
               <Unplug aria-hidden="true" />
             </ConfirmButton>
           )}
-        </div>
+        </Stack>
       )}
       {entering && !integration.connected && (
-        <form onSubmit={connect} className="flex flex-col gap-2">
-          <label htmlFor={fieldId} className="text-sm font-semibold">
-            {name} API key
-          </label>
-          <input
-            id={fieldId}
+        <Stack rowGap="m" expandChildren render={<form onSubmit={connect} />}>
+          <Textfield
+            label={`${name} API key`}
+            description={`Create one in your ${name} account, under API keys. Scia keeps it where this computer protects it.`}
+            // By the field it is about, in the place of what describes it.
+            error={refusal === null ? undefined : <span role="alert">{refusal}</span>}
+            invalid={refusal !== null}
+            dirty={refusal !== null}
+            fullWidth
             type="password"
             value={apiKey}
             onChange={(event) => {
@@ -475,28 +484,15 @@ function IntegrationRow({
             // What is being checked is what the field says: it is not changed meanwhile.
             readOnly={busy}
             spellCheck={false}
-            aria-invalid={refusal !== null}
-            aria-describedby={refusal === null ? hintId : `${alertId} ${hintId}`}
-            className={cn(
-              'h-9 w-full rounded-lg border border-border bg-transparent px-3 text-sm placeholder:text-muted-foreground',
-              FOCUS_RING,
-            )}
           />
-          {/* By the field it is about, before anything else. */}
-          {alert}
-          <p id={hintId} className="text-sm text-muted-foreground">
-            Create one in your {name} account, under API keys. Scia keeps it where this computer
-            protects it.
-          </p>
-          <div className="flex justify-end gap-2">
+          <Stack direction="row" hAlign="end" columnGap="s">
             {/* It does nothing while the key is being checked: the check cannot be taken back,
                 and a key the service accepts meanwhile is kept. */}
-            <button
-              type="button"
-              aria-disabled={busy}
-              className={QUIET_BUTTON}
+            <Button
+              size="s"
+              variant="flat"
+              disabled={busy}
               onClick={() => {
-                if (busy) return;
                 handFocusOn.current = 'connect-key';
                 setMode('idle');
                 setApiKey('');
@@ -504,23 +500,24 @@ function IntegrationRow({
               }}
             >
               Cancel
-            </button>
+            </Button>
             {/* While the key is checked it does nothing, and keeps the focus a press gave it:
                 a button the system disables drops the focus on the page. */}
-            <button
+            <Button
               type="submit"
-              disabled={apiKey.trim() === ''}
-              aria-disabled={busy}
-              className={TEXT_BUTTON}
+              size="s"
+              variant="secondary"
+              disabled={busy || apiKey.trim() === ''}
+              focusableWhenDisabled={busy}
             >
               {busy ? 'Checking…' : 'Connect'}
-            </button>
-          </div>
+            </Button>
+          </Stack>
           {/* Said to who does not see the button change. */}
-          <p role="status" className="sr-only">
+          <SROnly render={<p role="status" />}>
             {busy ? `Checking the key with ${name}…` : ''}
-          </p>
-        </form>
+          </SROnly>
+        </Stack>
       )}
       {mode === 'code' && code !== null && !integration.connected && (
         <CodePanel
@@ -546,7 +543,7 @@ function IntegrationRow({
       {mode === 'idle' && alert}
       {/* Said to who does not see the page change, from a line that is always there: a live
           region, not a second status of the row, which is the account line. */}
-      <p aria-live="polite" className="sr-only">
+      <SROnly render={<p aria-live="polite" />}>
         {!drawn
           ? ''
           : asking
@@ -554,8 +551,8 @@ function IntegrationRow({
             : mode === 'code' && code?.status === IntegrationCodeStatus.Waiting
               ? `Enter the code ${code.code} on ${placeOf(code)}. Waiting for you to confirm it on ${name}…`
               : ''}
-      </p>
-    </li>
+      </SROnly>
+    </Stack>
   );
 }
 
@@ -599,53 +596,55 @@ function CodePanel({
   // With no main to open the page, Cancel is what the focus goes to.
   const opens = waiting && canOpen;
   return (
-    <div className="flex flex-col gap-2">
-      <p id={whereId} className="text-sm">
-        On <span className="font-medium">{placeOf(code)}</span>, enter this code:{' '}
-        <span className="sr-only">{code.code}</span>
-      </p>
-      <p aria-hidden="true" className="font-mono text-2xl font-medium tracking-widest select-all">
+    <Stack rowGap="m" expandChildren>
+      <Text size="s" render={<p id={whereId} />}>
+        On <Text weight="semibold">{placeOf(code)}</Text>, enter this code:{' '}
+        <SROnly>{code.code}</SROnly>
+      </Text>
+      <Text
+        size="2xl"
+        family="mono"
+        weight="semibold"
+        tracking="0.1em"
+        // One press takes it whole.
+        style={{ userSelect: 'all' }}
+        render={<p aria-hidden="true" />}
+      >
         {code.code}
-      </p>
+      </Text>
       {failure !== null && (
-        <p role="alert" className="text-sm text-destructive">
+        <Text size="s" tone="danger" render={<p role="alert" />}>
           {failure}
-        </p>
+        </Text>
       )}
       {alert}
       {waiting && (
-        <p className="text-sm text-muted-foreground">
+        <Text size="s" tone="muted" render={<p />}>
           Scia connects as soon as you confirm it. The code works for {formatDuration(lasts)}.
-        </p>
+        </Text>
       )}
-      <div className="flex justify-end gap-2">
-        <button
-          type="button"
+      <Stack direction="row" hAlign="end" columnGap="s">
+        <Button
           ref={waiting && !canOpen ? actionRef : undefined}
+          size="s"
+          variant="flat"
           aria-describedby={waiting && !canOpen ? whereId : undefined}
-          className={QUIET_BUTTON}
           onClick={onCancel}
         >
           Cancel
-        </button>
+        </Button>
         {!waiting ? (
           // While a new code is asked for it does nothing, and keeps the focus a press gave it.
-          <button
-            type="button"
-            ref={actionRef}
-            aria-disabled={asking}
-            className={TEXT_BUTTON}
-            onClick={onAgain}
-          >
+          <Button ref={actionRef} size="s" variant="secondary" disabled={asking} onClick={onAgain}>
             {asking ? 'Getting a code…' : 'Get a new code'}
-          </button>
+          </Button>
         ) : (
           opens && (
-            <button
-              type="button"
+            <Button
               ref={actionRef}
+              size="s"
+              variant="secondary"
               aria-describedby={whereId}
-              className={TEXT_BUTTON}
               // The second click of a double click opens no second page — also when its first
               // click asked for the code, on the button this one replaced.
               onClick={(event) => {
@@ -654,10 +653,10 @@ function CodePanel({
               }}
             >
               Open {name}
-            </button>
+            </Button>
           )
         )}
-      </div>
-    </div>
+      </Stack>
+    </Stack>
   );
 }

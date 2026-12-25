@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, parse } from 'node:path';
 import { startAllDebridServer } from '@scia/server/testing/alldebrid-server.ts';
 import { startRangeServer } from '@scia/server/testing/range-server.ts';
-import type { ElectronApplication, Locator } from 'playwright-core';
+import type { ElectronApplication, Locator, Page } from 'playwright-core';
 import { describe, expect, it } from 'vitest';
 import { allCompleted, choose, paste, rowOf, until, useRun } from './scia.ts';
 import { captureTo, scrollToEnd, viewportOf } from './under-notices.ts';
@@ -321,7 +321,7 @@ describe('the real app, with what Settings says', () => {
 
     const asked = service.requests.find((request) => request.url === '/v4.1/pin/get');
     expect(asked?.authorization).toBeUndefined();
-    const code = (await page.locator('p.font-mono').textContent()) ?? '';
+    const code = await codeShown(page);
     expect(code).toMatch(/^[A-Z0-9]{4}$/);
     await until(async () => (await openedBy(scia)).length > 0);
     expect(await openedBy(scia)).toEqual([`https://alldebrid.com/pin/?pin=${code}`]);
@@ -340,7 +340,7 @@ describe('the real app, with what Settings says', () => {
     const { page } = scia;
     await page.getByRole('button', { name: 'Settings' }).click();
     await page.getByRole('button', { name: 'Connect with a code' }).click();
-    const code = (await page.locator('p.font-mono').textContent()) ?? '';
+    const code = await codeShown(page);
     expect(code).toMatch(/^[A-Z0-9]{4}$/);
     await page.getByRole('button', { name: 'Close' }).click();
     await page.getByRole('dialog', { name: 'Settings' }).waitFor({ state: 'hidden' });
@@ -387,7 +387,7 @@ describe('the real app, with what Settings says', () => {
 
     // Opened again before it is confirmed, Settings shows the code the engine still waits for.
     await page.getByRole('button', { name: 'Settings' }).click();
-    await page.locator('p.font-mono', { hasText: code }).waitFor();
+    await until(async () => (await codeShown(page)) === code);
     await page.getByRole('button', { name: 'Close' }).click();
     await page.getByRole('dialog', { name: 'Settings' }).waitFor({ state: 'hidden' });
 
@@ -479,6 +479,12 @@ async function placeOf(thing: Locator, where: 'top' | 'middle' | 'bottom'): Prom
     if (at === 'top') return top;
     return at === 'bottom' ? bottom : (top + bottom) / 2;
   }, where);
+}
+
+// The code to enter on the service's site, as a screen reader is told it.
+async function codeShown(page: Page): Promise<string> {
+  const said = await page.getByText('enter this code:').textContent();
+  return /enter this code: (\S+)$/.exec(said ?? '')?.[1] ?? '';
 }
 
 async function openedBy(scia: { readonly app: ElectronApplication }): Promise<string[]> {

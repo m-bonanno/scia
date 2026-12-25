@@ -1,5 +1,5 @@
 import { UpdateRestart } from '@scia/contracts/bridge';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
@@ -33,6 +33,13 @@ function offer(overrides: Partial<Parameters<typeof UpdateOffer>[0]> = {}) {
   };
 }
 
+// ViraUI moves the focus as the question opens and as it closes, a moment later.
+async function focusOn(name: string) {
+  await waitFor(() => {
+    expect(screen.getByRole('button', { name })).toHaveFocus();
+  });
+}
+
 describe('UpdateOffer', () => {
   it('says the version Scia is, and nothing to press, when no update is offered', () => {
     offer({ offered: null });
@@ -46,7 +53,8 @@ describe('UpdateOffer', () => {
 
     const button = screen.getByRole('button', { name: 'Update to 1.0.0-beta.18' });
     expect(button).toHaveAttribute('aria-expanded', 'false');
-    expect(button).toHaveAttribute('title', 'Scia 1.0.0-beta.17');
+    expect(button).toHaveAttribute('data-tip', 'Scia 1.0.0-beta.17');
+    expect(button).toHaveAccessibleDescription('Scia 1.0.0-beta.17');
     expect(screen.queryByText('1.0.0-beta.17')).not.toBeInTheDocument();
   });
 
@@ -57,12 +65,13 @@ describe('UpdateOffer', () => {
     const question = screen.getByRole('dialog', {
       name: 'Restart now to install 1.0.0-\u2060beta.18?',
     });
-    expect(screen.getByRole('button', { name: 'Update to 1.0.0-beta.18' })).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    );
-    expect(screen.getByRole('button', { name: 'Later' })).toHaveFocus();
+    const opener = screen.getByRole('button', { name: 'Update to 1.0.0-beta.18' });
+    expect(opener).toHaveAttribute('aria-expanded', 'true');
+    // Its tooltip would cover the question.
+    expect(opener).not.toHaveAttribute('data-tip');
+    await focusOn('Later');
     expect(props.onRestart).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Restart now' })).toHaveClass('primary-fill');
 
     await userEvent.click(screen.getByRole('button', { name: 'Restart now' }));
 
@@ -77,7 +86,7 @@ describe('UpdateOffer', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Later' }));
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Update to 1.0.0-beta.18' })).toHaveFocus();
+    await focusOn('Update to 1.0.0-beta.18');
     expect(props.onRestart).not.toHaveBeenCalled();
   });
 
@@ -88,7 +97,7 @@ describe('UpdateOffer', () => {
     await userEvent.keyboard('{Escape}');
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Update to 1.0.0-beta.18' })).toHaveFocus();
+    await focusOn('Update to 1.0.0-beta.18');
   });
 
   it('goes back when the person presses elsewhere', async () => {
@@ -121,14 +130,14 @@ describe('UpdateOffer', () => {
 
     expect(screen.getByRole('dialog')).toHaveAccessibleName(NOTE);
     expect(screen.queryByRole('button', { name: 'Restart now' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
+    await focusOn('Close');
     expect(props.onRestart).not.toHaveBeenCalled();
   });
 
   it('becomes the note, with the focus on Close, when a download starts while it asks', async () => {
     const { props, rerender } = offer();
     await userEvent.click(screen.getByRole('button', { name: 'Update to 1.0.0-beta.18' }));
-    expect(screen.getByRole('button', { name: 'Later' })).toHaveFocus();
+    await focusOn('Later');
 
     rerender(
       <>
@@ -139,7 +148,7 @@ describe('UpdateOffer', () => {
     );
 
     expect(screen.getByRole('dialog')).toHaveAccessibleName(NOTE);
-    expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
+    await focusOn('Close');
   });
 
   it('says so when main does not restart, in words true whatever kept it', async () => {
@@ -153,7 +162,7 @@ describe('UpdateOffer', () => {
     );
     // Pausing is no remedy when the engine is what did not answer.
     expect(screen.getByRole('dialog')).not.toHaveTextContent('Pause');
-    expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
+    await focusOn('Close');
   });
 
   it('says the same when main fails to answer', async () => {
@@ -186,6 +195,10 @@ describe('UpdateOffer', () => {
 
     const later = screen.getByRole('button', { name: 'Later' });
     expect(later).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('button', { name: 'Restarting…' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
     await userEvent.click(later);
 
     expect(screen.getByRole('dialog')).toHaveTextContent('Restarting…');
@@ -282,11 +295,14 @@ describe('UpdateOffer', () => {
       offer();
       await userEvent.click(screen.getByRole('button', { name: 'Update to 1.0.0-beta.18' }));
 
+      await focusOn('Later');
       act(() => {
         screen.getByRole('textbox', { name: 'Links to download' }).focus();
       });
 
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      });
     });
 
     it('hears Escape after a press on its text', async () => {
@@ -315,7 +331,7 @@ describe('UpdateOffer', () => {
 
       await userEvent.click(screen.getByRole('button', { name: 'Close' }));
 
-      expect(screen.getByRole('button', { name: 'Update to 1.0.0-beta.18' })).toHaveFocus();
+      await focusOn('Update to 1.0.0-beta.18');
     });
 
     it('stays the note when the download ends: Close does not become Restart now', async () => {
@@ -344,7 +360,7 @@ describe('UpdateOffer', () => {
       const { props, rerender } = offer({ onRestart: vi.fn(async () => UpdateRestart.Nothing) });
       await userEvent.click(screen.getByRole('button', { name: 'Update to 1.0.0-beta.18' }));
       await userEvent.click(screen.getByRole('button', { name: 'Restart now' }));
-      expect(screen.getByRole('button', { name: 'Update to 1.0.0-beta.18' })).toHaveFocus();
+      await focusOn('Update to 1.0.0-beta.18');
 
       rerender(page({ ...props, offered: null }));
 
@@ -419,14 +435,14 @@ describe('UpdateOffer', () => {
     it('hands the focus of its question to the button when a newer version closes it', async () => {
       const { props, rerender } = offer({ notInstalled: true });
       await userEvent.click(screen.getByRole('button', { name: 'Update to 1.0.0-beta.18' }));
+      await focusOn('Close');
       const close = screen.getByRole('button', { name: 'Close' });
-      expect(close).toHaveFocus();
 
       fireEvent.blur(close);
       rerender(page({ ...props, offered: '1.0.0-beta.19', notInstalled: false }));
 
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Update to 1.0.0-beta.19' })).toHaveFocus();
+      await focusOn('Update to 1.0.0-beta.19');
     });
   });
 
@@ -556,7 +572,7 @@ describe('UpdateOffer', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Update to 1.0.0-beta.18' }));
 
       expect(screen.getByRole('dialog', { name: SAID })).toBeVisible();
-      expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
+      await focusOn('Close');
       expect(screen.getByRole('button', { name: 'Show in folder' })).toBeVisible();
       expect(screen.queryByRole('button', { name: 'Restart now' })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Later' })).not.toBeInTheDocument();
@@ -579,7 +595,7 @@ describe('UpdateOffer', () => {
 
       expect(props.onShowFile).toHaveBeenCalledOnce();
       expect(screen.getByRole('dialog', { name: SAID })).toBeVisible();
-      expect(screen.getByRole('button', { name: 'Show in folder' })).toHaveFocus();
+      await focusOn('Show in folder');
       expect(screen.getByRole('status')).toHaveTextContent('');
       expect(props.onRestart).not.toHaveBeenCalled();
     });
@@ -626,7 +642,7 @@ describe('UpdateOffer', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Close' }));
 
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Update to 1.0.0-beta.18' })).toHaveFocus();
+      await focusOn('Update to 1.0.0-beta.18');
     });
 
     it('offers the next version as ever, its question closed', async () => {
@@ -642,7 +658,7 @@ describe('UpdateOffer', () => {
       );
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       // The focus the popover held goes to the button that stays.
-      expect(screen.getByRole('button', { name: 'Update to 1.0.0-beta.19' })).toHaveFocus();
+      await focusOn('Update to 1.0.0-beta.19');
       await userEvent.click(screen.getByRole('button', { name: 'Update to 1.0.0-beta.19' }));
 
       expect(
@@ -674,11 +690,11 @@ describe('UpdateOffer', () => {
     it('leaves the focus in a question that stays open', async () => {
       const { rerender, props } = offer();
       await userEvent.click(screen.getByRole('button', { name: 'Update to 1.0.0-beta.18' }));
-      expect(screen.getByRole('button', { name: 'Later' })).toHaveFocus();
+      await focusOn('Later');
 
       newer(props, rerender);
 
-      expect(screen.getByRole('button', { name: 'Later' })).toHaveFocus();
+      await focusOn('Later');
     });
   });
 });

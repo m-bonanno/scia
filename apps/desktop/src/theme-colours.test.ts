@@ -355,6 +355,29 @@ describe('a switch', () => {
   });
 });
 
+// ViraUI fills its primary button with the accent, which is only drawn in Scia.
+describe('the one action a question leads to', () => {
+  it('has a label that every theme holds to 4.5:1 on its ground', () => {
+    const rule = ".primary-fill:not(:disabled, [aria-disabled='true']) {";
+
+    expect(PAIRS).toContainEqual([
+      givenIn(rule, 'vui-button-color'),
+      givenIn(rule, 'vui-button-background'),
+      TEXT,
+    ]);
+  });
+});
+
+describe('a field whose text was refused', () => {
+  it('keeps a focus outline that every theme holds above 3:1', () => {
+    const rule = /input\[data-invalid\]\[data-dirty\]\) \{\s*outline-color: var\(--([\w-]+)\)/;
+    const outline = rule.exec(sheet('vira-overrides.css'))?.[1];
+
+    expect(PAIRS).toContainEqual([outline, 'background', TEXT]);
+    expect(PAIRS).toContainEqual([outline, 'surface', TEXT]);
+  });
+});
+
 // The scrollbar is the page's own, in its tokens: the system's has arrow buttons and no theme.
 describe('the scrollbar', () => {
   const groundOf = (selector: string) => {
