@@ -95,6 +95,7 @@ describe('offerMagnetsToEngine', () => {
             downloadedBytes: 0,
             bytesPerSecond: 0,
             failure: null,
+            accountMagnet: null,
             createdAt: '2026-11-21T10:00:00.000Z',
           },
         ],

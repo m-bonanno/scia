@@ -1499,7 +1499,7 @@ describe('DownloadList', () => {
 
       press(rowOf('download:p1'), { clientX: 200, clientY: 50 });
       pointerOver('download:p3');
-      // Over the account's panel, beside the list.
+      // Beside the list.
       fireEvent.pointerMove(rowOf('download:p3'), { buttons: 1, clientX: 600, clientY: 150 });
 
       expect(selectedRows()).toEqual(['download:p1', 'download:p2', 'download:p3']);

@@ -136,8 +136,8 @@ const PAIRS: readonly (readonly [string, string, number])[] = [
   ['ring', 'surface-hover', NOT_TEXT],
   ['ring', 'tonal', NOT_TEXT],
   // The scrollbar's thumb, at rest and under the pointer, on the grounds of the areas that
-  // scroll: the list and Settings on the page's, the account's panel and a menu on a surface
-  // (#154, #206).
+  // scroll: the list, the AllDebrid page and Settings on the page's, a menu on a surface (#154,
+  // #206).
   ['muted-foreground', 'background', NOT_TEXT],
   ['muted-foreground', 'surface', NOT_TEXT],
   ['foreground', 'background', NOT_TEXT],

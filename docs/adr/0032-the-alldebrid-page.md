@@ -1,0 +1,38 @@
+# ADR 0032 — The AllDebrid page
+
+- **Status**: accepted; it supersedes in part [ADR 0016](./0016-the-magnets-of-the-account.md): the panel, and `inScia` in point 1
+- **Date**: 2026-12-26
+
+## Context
+
+[ADR 0016](./0016-the-magnets-of-the-account.md) put the magnets of the connected AllDebrid account in a panel of 320 px beside the list. The owner still opens alldebrid.com for the rest: to delete a magnet or start it again, to send a `.torrent` file, to see when premium ends, for the links saved there. On 26 December 2026 they asked for a page of Scia for it (#591): "Una pagina di Scia dedicata ad AllDebrid, visibile solo quando AllDebrid è connesso, da cui posso fare tutto quello che oggi faccio su alldebrid.com, così non devo più aprire il sito."
+
+A row of 320 px has no room for more than one action, and in a narrow window the panel already covered the list (#569). But the first rule of Scia's interface is one screen, one field, one list, and a second screen has to earn its place.
+
+## Decision
+
+The owner's, one by one (#591), but for what is said to be the team's.
+
+1. **The page takes the list's place, in the same window.** One button of the title bar leads to it, "AllDebrid", and back, "Back to downloads". It is there only while AllDebrid is connected, as the panel's was. The field above is one, and stays: what is pasted while the page is shown brings the list back, where it appears.
+2. **The list says what Scia is doing, the page what is on AllDebrid.** Nothing is shown on both with its numbers. A magnet of the account that is in Scia's list says on the page "In Scia's list", and its "Show" leads to its row. "Download" on a ready one leaves the person on the page, to take others.
+3. **The magnets are in three groups**, each with its count: ready, being fetched, failed (#213's first point). Newest first in each.
+4. **The page is AllDebrid's alone.** Nothing in it is made for a second service: there is one.
+5. **A download names the magnet of the account it came from** (the team's, for point 2): `accountMagnet` on a download and on a magnet, the service's id, `null` for whatever came another way. `inScia` leaves the answer of `GET /magnets/account`. It was true only while the magnet's own row waited in the list, and went back to false the moment its files took its place, when "Download" was offered again; and it was up to five seconds old. The page now reads where a magnet is from the list itself, which it hears four times a second.
+6. **The list stays laid out under the page, out of sight and out of reach** (the team's, as #569 did under the panel): it comes back as it was, scroll, selection and search included. The region that says what happens in the list is outside it, and is heard on both.
+7. **A group draws its first 20** (the team's), and the rest at "Show all": an account holds up to 1,000 magnets, and the groups under a long one stay in reach.
+
+What ADR 0016 decided of the asks stands: only while the page is shown and the window visible, every five seconds, one at a time.
+
+## Alternatives considered
+
+- **A larger panel.** It keeps one screen, but every action still has to fit beside the list, and where the window is narrow the panel is a page in all but name.
+- **A window of its own.** Two windows to find and to close, for something looked at now and then.
+- **The magnets of the account as rows of the list.** The list would hold what Scia is not doing: up to 1,000 rows that never move, among the downloads.
+- **A page for any debrid service.** There is one service; a shape for two would be guessed.
+
+## Consequences
+
+- "One screen, one field, one list" now reads: one field and one list, and the page of an account for who connected one. Who has not connected AllDebrid sees no change.
+- Files downloaded before this change name no magnet: the page offers "Download" for theirs, as the panel did.
+- An older Scia that reads the newer `state.json` drops `accountMagnet`, and nothing else.
+- What else the page holds comes in its own steps (#593 to #598).

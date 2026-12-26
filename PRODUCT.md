@@ -20,7 +20,7 @@ Any link, fetched over several connections at once and resumed when it breaks, w
 
 ## Positioning
 
-Browsers are slow and fragile at this; other download managers are powerful, heavy and full of options. Scia is one window, one field, one list, and its progress bar shows each connection filling its own stretch of the file.
+Browsers are slow and fragile at this; other download managers are powerful, heavy and full of options. Scia is one window, one field, one list — and, for who connects AllDebrid, one page of what is on that account — and its progress bar shows each connection filling its own stretch of the file.
 
 ## Operating Context
 
@@ -32,7 +32,7 @@ Browsers are slow and fragile at this; other download managers are powerful, hea
 
 - What is built, and what is next: [`docs/product/roadmap.md`](docs/product/roadmap.md). What a person has seen working: [`docs/product/evidence.md`](docs/product/evidence.md).
 - How each control behaves is settled in `apps/renderer/CLAUDE.md`, "Behaviour", much of it by the owner. A finding that contradicts it is a question for the owner, not a fix.
-- Every extra feature has to earn its place, and one that needs a second screen most of all.
+- Every extra feature has to earn its place, and one that needs a screen of its own most of all: only the AllDebrid page has ([ADR 0032](docs/adr/0032-the-alldebrid-page.md)).
 - It collects nothing, and it respects the hosts (`CLAUDE.md`, "Respect the hosts").
 
 ## Brand Commitments

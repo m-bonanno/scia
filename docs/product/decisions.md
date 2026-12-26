@@ -368,3 +368,14 @@ The roadmap gave these without a date; the issue holds it.
   - the browser's own downloads handed to Scia: "Spenta, con l'offerta di accenderla (Recommended)", offered when the extension is paired (#207).
   - if the store refuses the extension for the sites' sessions: "Tutta e solo su GitHub", over a version without them in the store, which was recommended.
   - the Windows installer: "Resta senza firma". The free signing for open source asks for no proprietary part, and ViraUI is one.
+- #591, a page of Scia for the AllDebrid account, so that alldebrid.com need not be opened: asked one by one with a recommendation.
+  - its shape: a page in the list's place, over a larger panel and over a window of its own: "Sì, la pagina". It changes the decision of 21 November 2026 (#138), a side panel and the list the one main screen.
+  - what it holds at first: "Tutto" — the account's magnets in groups, deleted and restarted; `.torrent` files; the end of premium and the quotas of the file hosts; the links saved on the account ("Anche i link salvati"); several rows at once ("Sì, nella prima versione"). Later: the files of a magnet chosen one by one, a link with a password. Never: the history, the quality of a stream, the account's notifications, its fidelity points and its vouchers.
+  - what is said where: "Lista completa, pagina breve" — the list says what Scia is doing, the page what is on AllDebrid, and a magnet that is in both has its numbers in the list alone.
+  - #213 split, "Dividerla": its groups come with the page; the look of a magnet's row in the list stays in it, and `v1.0.0` does not wait for that.
+  - Settings keeps the connection alone, "Solo la connessione": the end of premium and the quotas go to the page.
+  - what is deleted on the account asks with a second press on its own button, "Secondo clic sul pulsante". Remove in the list still touches nothing there, "Resta com'è" ([ADR 0014](../adr/0014-magnets-through-a-service.md)).
+  - a `.torrent` file also by a double click on it, "Anche con doppio clic sul file", Scia offered by the system and never made its default: "Scia offerta, mai imposta".
+  - links are saved from a button of the page, "Pulsante nella pagina", never from the field above.
+  - other debrid services: "Solo AllDebrid".
+  - when: "Prima della v1.0.0", in seven steps (#592 to #598).
