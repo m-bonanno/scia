@@ -44,7 +44,7 @@
 - 🔗 **AllDebrid**, connected with a code or a key: file hosts' links and folders, magnets, and the magnets of your account.
 - 🖼️ **Bunkr albums**, every file into a folder named after the album.
 - 📂 **A link of several files is one row**: a magnet, the files chosen from a host's folder or an album, opened into its files when you want them, and paused, resumed, retried or removed as one.
-- 📋 **Links to files and videos you copy**, once "Take links from the clipboard" is on in Settings, wait in the list as "Ready": a video's page under its title.
+- 📋 **Links to files and videos you copy**, once "Take links from the clipboard" is on in Settings, wait in the list as "Ready": a video's page under its title. On a Wayland desktop, a link copied while another window is in use is taken with `wl-clipboard` installed: apt installs it with the `.deb`, the AppImage uses your system's, and Plasma 6.5 or later needs its version 2.3 or later. Without it, and on GNOME, which lets no app do this, the last link you copied is taken once you are back in Scia.
 
 ### On your desktop
 

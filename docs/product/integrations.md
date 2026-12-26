@@ -76,3 +76,11 @@ ADR: [0024](../adr/0024-a-bunkr-album-read-by-scia.md), and its amendment. Issue
 | yt-dlp's releases (`github.com/yt-dlp/yt-dlp`), their signed sums | The shipped yt-dlp is brought up to date, while nothing downloads | [0011](../adr/0011-yt-dlp-kept-up-to-date.md)                                                                                                        |
 
 How often each is asked, and with what: [vision.md](./vision.md), "It collects nothing".
+
+## Programs of the system Scia runs
+
+| What                                                                     | Why                                                                                                                 | ADR                                                   |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| `wl-paste` (the package `wl-clipboard`), on Linux with a Wayland desktop | "Take links from the clipboard" sees a link copied while another window is in use, where the desktop lets it (#583) | [0012](../adr/0012-links-taken-from-the-clipboard.md) |
+
+It runs only while that setting is on, reaches no network, and ends with Scia.

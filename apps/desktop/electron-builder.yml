@@ -105,6 +105,9 @@ appImage:
 
 deb:
   packageCategory: net
+  # The first is electron-builder's own, which a list of ours replaces. wl-clipboard reads the
+  # clipboard on Wayland (#583): Scia runs without it, and GNOME has no use for it.
+  recommends: [libappindicator3-1, wl-clipboard]
   # The AppStream metainfo a software centre reads for the name, icon and developer (#434). The
   # path is relative to apps/desktop, where every packaging run starts (fpm's own directory).
   fpm:

@@ -1,6 +1,6 @@
 # ADR 0012 — Links taken from the clipboard: main reads, the engine keeps what it knows
 
-- **Status**: accepted; point 4 amended by [ADR 0017](./0017-a-magnet-taken-from-the-clipboard.md); point 3 and its consequence on the three empty reads amended below, "Amendment — the clipboard's formats read before it is called empty" (#134); point 7's "nothing is asked of its host before its Start" amended below for a video's page, "Amendment — the title of a video's page read when it is taken" (#285); that amendment's points 3 and 6 amended below, "Amendment — a title given a read's time, and a second try" (#399); Instagram's posts offered below, "Amendment — an Instagram post copied" (#451)
+- **Status**: accepted; point 4 amended by [ADR 0017](./0017-a-magnet-taken-from-the-clipboard.md); point 3 and its consequence on the three empty reads amended below, "Amendment — the clipboard's formats read before it is called empty" (#134); point 7's "nothing is asked of its host before its Start" amended below for a video's page, "Amendment — the title of a video's page read when it is taken" (#285); that amendment's points 3 and 6 amended below, "Amendment — a title given a read's time, and a second try" (#399); Instagram's posts offered below, "Amendment — an Instagram post copied" (#451); point 1's reader on Wayland amended below, "Amendment — the clipboard on Wayland, read by wl-paste" (#583)
 - **Date**: 2026-11-21
 
 ## Context
@@ -112,3 +112,25 @@ Consequences:
 ## Amendment — an Instagram post copied (2026-12-02, #451)
 
 A copied Instagram link was offered only as a reel (`/reel/`, `/reels/`, `/tv/`). The owner decided on 2 December 2026, on #208 ("Sì, anche i post (Consigliato)"; [decisions.md](../product/decisions.md#2-december-2026)), that a copied post (`/p/…`) is offered "Ready" too: a post may be a video, a picture or several (ADR 0009, "Amendment — the picture of a post"). Under its user's name (`/<user>/p/…`) too, as Instagram's own pages write it. Its ready row is named as its read names it — its caption's first line, or "Post by <user>". A profile, a tag or a story is no post, and is not offered.
+
+## Amendment — the clipboard on Wayland, read by wl-paste (2026-12-26, #583)
+
+Linux was untried when this ADR was written. On Wayland the owner saw that a link copied in the browser came to the list only once Scia's window was the one in use again, with no notification (26 December 2026, `v1.0.0-beta.101`, COSMIC). Wayland hands the clipboard to the app that has the keyboard, and to a program that speaks a protocol made for clipboard managers: `ext-data-control-v1`, or `wlr-data-control` before it. COSMIC offers both to any app that is not in a sandbox; KDE offers the second up to Plasma 6.4 and the first alone from 6.5 on; the wlroots compositors offer one or both; GNOME offers none. Electron 44 speaks neither. Run as an X11 app it is no better off on COSMIC, which gives X11 the clipboard only while an X11 window has the keyboard.
+
+The owner decided on 26 December 2026 that it is fixed before `v1.0.0`. Point 1 is amended: **on Wayland main reads through `wl-paste`, of the package `wl-clipboard`** (`apps/desktop/src/wayland-clipboard.ts`), where it is installed and the desktop has the protocol; elsewhere through Electron, as before. Points 2 to 8 stand: the switch, what is taken, the digest alone kept, the count alone said.
+
+1. **One process while the switch is on**, `wl-paste --type text --watch`, which hands main a line for each text copied, in base64 so that a text is one line. A copy that offers no plain text — a page's picture, which offers its HTML, or files — is no text, and a program that has not handed its text over in five seconds is given up on. Main takes one text at each beat, so links copied faster than the beat are all taken.
+2. **No other call of `wl-paste`.** Without the protocol `wl-paste --watch` ends at once, while its other calls open a small window that takes the keyboard for a moment.
+3. **What was there at the start is the watch's first line.** `wl-clipboard` before 2.2 says nothing of an empty clipboard: after two seconds with no line there is no text there.
+4. **It ends with the switch, and with Scia**, also with a Scia that is killed: `setpriv --pdeathsig` (util-linux) has the system end it with its parent.
+5. **Where it cannot run** — no protocol, no `wl-paste`, no `setpriv` — the log says so once in a turn (`clipboard_read_by_electron`, with the reason) and Electron reads: a link copied while another window is in use is then taken once Scia's is again, the last one alone. There Electron says of any clipboard that it holds no text while Scia has not the keyboard, so what was there at the start is asked only once it has.
+6. **The `.deb` recommends `wl-clipboard`**, which apt installs with it. The AppImage uses the one the system has.
+
+Consequences:
+
+- `wl-clipboard` speaks `ext-data-control-v1` from 2.3 on: with an older one, Plasma 6.5 or later is of point 5. Read in the sources of both, not run on KDE.
+- With the switch on, every text copied is asked of its program, whichever window is in use: a text offered for one paste alone (`wl-copy --paste-once`) is used up by Scia, as by any clipboard manager.
+- Under point 5, a link copied before Scia's window has been in use once, as after a start in the tray, is held for what was there at the start, and not taken.
+- The first update of a `.deb` without `wl-clipboard` has apt fetch it ([ADR 0029](./0029-scia-updates-itself-on-linux.md)): with no network at that moment the update does not go through, and the next start says so.
+
+Set aside: shipping `wl-paste` in Scia's packages, since its author publishes no build of it, and it is under the GPL; speaking the protocol from main through koffi, since a text is handed over as a file descriptor on a socket, which takes a client of Wayland written by hand; `wl-clipboard` as a dependency of the `.deb`, since Scia runs without it and GNOME has no use for it.

@@ -11,7 +11,7 @@ import {
   type CodeConnectFailed,
   type IntegrationId,
 } from '@scia/contracts';
-import { app, clipboard, dialog, Notification, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, Notification, shell } from 'electron';
 import log from 'electron-log/main';
 import { windowsAppId } from './engine/app-identity.ts';
 import { ClipboardWatch } from './engine/clipboard-watch.ts';
@@ -75,6 +75,7 @@ import { askTrayHost } from './tray-host.ts';
 import { createSystemTray } from './tray.ts';
 import { createUpdater } from './updater.ts';
 import { namespacesRefused } from './user-namespaces.ts';
+import { type Clipboard, waylandClipboard } from './wayland-clipboard.ts';
 import { appOrigin, MainWindow } from './window.ts';
 
 // How long main waits for the engine to answer a question of its own. The engine is on this
@@ -341,14 +342,29 @@ async function boot(): Promise<void> {
     });
   }
 
-  // The links copied while the switch is on (engine/clipboard-watch.ts, docs/adr/0012): main
-  // reads the clipboard, the engine keeps what it knows, ready. Said by the system when the
-  // person is not looking at the list.
-  const clipboardWatch = new ClipboardWatch({
+  const electronClipboard: Clipboard = {
     read: () => clipboard.readText(),
     // Electron 44 lists the standard formats from Windows' `IsClipboardFormatAvailable`, which
     // answers without opening the clipboard.
     holdsText: () => clipboard.has('text/plain'),
+    every: (ms, run) => {
+      const timer = setInterval(run, ms);
+      return () => {
+        clearInterval(timer);
+      };
+    },
+  };
+  // The links copied while the switch is on (engine/clipboard-watch.ts, docs/adr/0012): main
+  // reads the clipboard, the engine keeps what it knows, ready. Said by the system when the
+  // person is not looking at the list.
+  const clipboardWatch = new ClipboardWatch({
+    ...(process.platform === 'linux' && process.env.WAYLAND_DISPLAY
+      ? waylandClipboard({
+          electron: electronClipboard,
+          hasKeyboard: () => BrowserWindow.getFocusedWindow() !== null,
+          log,
+        })
+      : electronClipboard),
     offer: (links) => offerToEngine(links, engine(), OFFER_ANSWER_LIMIT_MS),
     added: (added) => {
       notifyOffered('clipboard_links_added', added, offeredNotice);
@@ -356,12 +372,6 @@ async function boot(): Promise<void> {
     offerMagnets: (magnets) => offerMagnetsToEngine(magnets, engine(), OFFER_ANSWER_LIMIT_MS),
     sent: (sent) => {
       notifyOffered('clipboard_magnets_sent', sent, sentNotice);
-    },
-    every: (ms, run) => {
-      const timer = setInterval(run, ms);
-      return () => {
-        clearInterval(timer);
-      };
     },
     log,
   });
