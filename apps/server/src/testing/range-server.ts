@@ -40,6 +40,13 @@ export interface RangeServerOptions {
   // Answers the first byte as a range, then every other range with the whole file and a 200: a
   // host that stopped serving ranges after it said it did.
   readonly ignoresRangesAfterProbe?: boolean;
+  // What the host answers a range other than the first byte with, in place of the range asked: its
+  // first byte and the one after its last, and what it says of it, when not what it sends — null for
+  // a host that says nothing. Undefined for a range answered as asked.
+  readonly answersRange?: (wanted: {
+    readonly start: number;
+    readonly end: number;
+  }) => { readonly start: number; readonly end: number; readonly said?: string | null } | undefined;
   // The Content-Type of every answer with a body: a page is `text/html`.
   readonly contentType?: string;
   // The ETag of every answer with a body; `"v1"` if absent.
@@ -194,18 +201,23 @@ export async function startRangeServer(options: RangeServerOptions): Promise<Ran
       void send(response, options.body, options, mayDrop, counted, heldOn(link));
       return;
     }
-    const start = Number(range[1]);
-    const end = range[2] === '' ? options.body.length - 1 : Number(range[2]);
+    const wanted = {
+      start: Number(range[1]),
+      end: range[2] === '' ? options.body.length : Number(range[2]) + 1,
+    };
+    const answered = firstByte ? undefined : options.answersRange?.(wanted);
+    const { start, end } = answered ?? wanted;
     if (start >= options.body.length) {
       response.writeHead(416, { 'content-range': `bytes */${String(options.body.length)}` }).end();
       return;
     }
-    const slice = options.body.subarray(start, end + 1);
-    response.writeHead(206, {
-      ...headers,
-      'content-length': String(slice.length),
-      'content-range': `bytes ${String(start)}-${String(start + slice.length - 1)}/${String(options.body.length)}`,
-    });
+    const slice = options.body.subarray(start, end);
+    const said =
+      answered?.said === undefined
+        ? `bytes ${String(start)}-${String(start + slice.length - 1)}/${String(options.body.length)}`
+        : answered.said;
+    if (said !== null) headers['content-range'] = said;
+    response.writeHead(206, { ...headers, 'content-length': String(slice.length) });
     void send(response, slice, options, mayDrop, counted, heldOn(link));
   });
 

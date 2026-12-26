@@ -266,6 +266,7 @@ export class HlsTask {
     mostBytes: number | null,
     counted = false,
   ): Promise<Buffer> {
+    const asked = range === null ? null : range.end - range.start;
     for (let attempt = 1; ; attempt += 1) {
       const allowance = this.#options.allowance?.(null);
       const chunks: Buffer[] = [];
@@ -288,10 +289,21 @@ export class HlsTask {
             this.#options.onBytes(chunk.byteLength);
           }
           allowance?.took(chunk.byteLength);
+          // A host that sends past the range: leaving the loop closes the connection.
+          if (asked !== null && size > asked) break;
           await allowance?.next().over(signal);
         }
+        if (range !== null && size < range.end - range.start) {
+          // Less than the range is a whole piece only where the file ends before the range does.
+          const file = await this.#options.source
+            .probe(url, this.#options.headers, signal)
+            .catch(() => null);
+          if (range.start + size !== file?.totalBytes) {
+            throw new RemoteError(DownloadFailure.Incomplete, true, 'The piece came short.');
+          }
+        }
         if (counted) this.#inFlight -= size;
-        return Buffer.concat(chunks);
+        return Buffer.concat(chunks).subarray(0, asked ?? size);
       } catch (error) {
         if (counted) this.#inFlight -= size;
         const heals = error instanceof RemoteError && error.retryable;

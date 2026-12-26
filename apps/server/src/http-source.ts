@@ -77,6 +77,11 @@ function byteCount(value: string | undefined): number | null {
   return Number.isSafeInteger(count) && count >= 0 ? count : null;
 }
 
+// Its start alone, however the rest is written: some hosts leave the size out.
+function startOfContentRange(value: string | undefined): number | null {
+  return byteCount(/^bytes[\s=]+(\d+)-/i.exec(value?.trim() ?? '')?.[1]);
+}
+
 function totalOfContentRange(value: string | undefined): number | null {
   return byteCount(/^bytes\s+\d+-\d+\/(\d+)$/i.exec(value?.trim() ?? '')?.[1]);
 }
@@ -166,6 +171,15 @@ export class HttpSource implements RemoteSource {
             status,
           })
         : refusal(status);
+    }
+    // Another range's bytes would be written where the ones asked go, the file damaged with nothing
+    // said (#573). One that starts there and ends elsewhere is for its reader to count.
+    if (
+      range !== null &&
+      startOfContentRange(headerOf(response, 'content-range')) !== range.start
+    ) {
+      response.destroy();
+      throw new RemoteError(DownloadFailure.Incomplete, true, 'The host answered another range.');
     }
     return whileAnswering(response, this.#idleTimeoutMs);
   }

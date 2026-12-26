@@ -1,11 +1,12 @@
 import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
 import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { IntegrationId } from '@scia/contracts';
 import { AlbumFailure, DownloadFailure, DownloadStatus, PageFailure } from '@scia/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { Bunkr } from './bunkr.ts';
+import { type Album, Bunkr } from './bunkr.ts';
 import { DownloadManager, type ManagerDeps } from './download-manager.ts';
 import { HttpSource } from './http-source.ts';
 import type { LinkResolver } from './link-resolver.ts';
@@ -483,6 +484,41 @@ describe('a Bunkr album', () => {
     expect(downloads.snapshot().downloads).toEqual([]);
     expect(existsSync(inDownloads('Holiday 2026'))).toBe(false);
   });
+
+  // A reader that answers the album only once its read was stopped: its last bytes may arrive as
+  // the stop does.
+  class AnswersAfterItsStop extends Bunkr {
+    reading = false;
+
+    override async readAlbum(url: string, signal: AbortSignal): Promise<Album> {
+      const album = await super.readAlbum(url, new AbortController().signal);
+      const stopped = once(signal, 'abort');
+      this.reading = true;
+      await stopped;
+      return album;
+    }
+  }
+
+  it.each(['pause', 'remove'] as const)(
+    'adds nothing of an album whose page was read as a %s came, and leaves the rest of the list',
+    async (stop) => {
+      const on = await bunkr();
+      const reader = new AnswersAfterItsStop({ userAgent: 'Scia/spec', site: on.url });
+      const downloads = await open(on, { bunkr: reader });
+      const [album] = downloads.add({ urls: [`${on.url}/a/AbCd12`] });
+      const [other] = downloads.add({ urls: [await host(notes)] });
+      await until(
+        () => reader.reading && downloads.find(other!.id).status === DownloadStatus.Completed,
+      );
+
+      await downloads[stop](album!.id);
+
+      expect(downloads.snapshot().downloads.map(({ id }) => id)).toEqual(
+        stop === 'pause' ? [album!.id, other!.id] : [other!.id],
+      );
+      expect(downloads.snapshot().groups).toEqual([]);
+    },
+  );
 
   it('names a file page pasted by itself after its page, and fetches it the same way', async () => {
     const on = await bunkr();

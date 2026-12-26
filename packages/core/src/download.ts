@@ -22,7 +22,7 @@ export const DownloadFailure = {
   HttpStatus: 'HTTP_STATUS',
   // The file could not be written: disk full, folder gone, no permission.
   Disk: 'DISK',
-  // The host closed the transfer before the announced size.
+  // The host closed the transfer before the announced size, or sent other bytes than those asked.
   Incomplete: 'INCOMPLETE',
   // The link goes through a service, and the service refused or did not answer (service.ts).
   ...ServiceFailure,
