@@ -150,8 +150,12 @@
   [role='dialog']:has(.room-under-notices) {
     background: var(--background);
   }
-  /* A card is a ground, which the system drops: a heading would be read as one more setting. */
+  /* The sheet and its cards are grounds, which the system drops: the sheet, with ViraUI's edge at its
+     top alone, would run into the page, and a heading would be read as one more setting. */
   @media (forced-colors: active) {
+    [role='dialog']:has(.room-under-notices) {
+      border-width: 1px;
+    }
     .room-under-notices section > :last-child {
       outline: 1px solid;
     }
