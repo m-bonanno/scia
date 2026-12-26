@@ -10,7 +10,7 @@ In the tables, **Proven by** names the strongest proof: _Specs_ (unit, integrati
 
 ## The gate of v1.0.0
 
-The first stable release, `v1.0.0`, ships for Windows and Linux, from a public repository (the owner, 30 November 2026: "Sì, anche Linux"). It is tagged when the three lists below are ticked, and not before #412 is done ("Aspetta #412").
+The first stable release, `v1.0.0`, ships for Windows and Linux, from a public repository (the owner, 30 November 2026: "Sì, anche Linux"). It is tagged when the three lists below are ticked, and not before #412 is done ("Aspetta #412"). **It was released on 26 December 2026** (#623).
 
 ### Build
 
@@ -64,7 +64,7 @@ One sitting, from one checklist — #334, where each line names the issue it com
 - [x] Several rows selected by hand, with the mouse and the keys, and acted on in one press; the list walked with the arrows (#411, #442; #334, "Hands on the controls"). Seen on Windows in [the trial machine](./evidence.md#seen-on-windows-in-a-trial-machine), and on Linux in [a desktop of its own](./evidence.md#seen-on-linux-in-a-desktop-of-its-own).
 - [x] Linux beyond the hand run of #412: the notification of the first hide and of a download ended while hidden, and a click on each; the AppImage started from its launcher after an update (review of #425). Seen in [a desktop of its own](./evidence.md#seen-on-linux-in-a-desktop-of-its-own).
 
-Checked after the tag, so not part of the gate: a beta updated to the stable (#82); a large download on a USB hard disk (#265); a default Ubuntu desktop as installed, without libfuse2, where the AppImage is refused its sandbox and the box names the `.deb`, and GNOME, where no tray is drawn and a close quits (the owner, 30 November 2026, #426: "Dopo il tag") — until then the sandbox refused by the system and the close with no tray are held in CI alone, which is how far "Qui e in CI" reaches (#412).
+Checked after the tag, so not part of the gate. Seen the same day: a beta updated to the stable, on Windows and with the AppImage on Linux (#82; [evidence](./evidence.md#automatic-updates)). Still to be seen: a large download on a USB hard disk (#265); a default Ubuntu desktop as installed, without libfuse2, where the AppImage is refused its sandbox and the box names the `.deb`, and GNOME, where no tray is drawn and a close quits (the owner, 30 November 2026, #426: "Dopo il tag") — until then the sandbox refused by the system and the close with no tray are held in CI alone, which is how far "Qui e in CI" reaches (#412).
 
 ### The owner's decisions
 
