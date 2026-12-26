@@ -25,6 +25,8 @@ describe('SupportScia', () => {
       showUpdateFile: vi.fn(async (): Promise<unknown> => false),
       openCodePage: vi.fn(async () => undefined),
       openSupportPage,
+      takeOpenedTorrent: vi.fn(async () => null),
+      onTorrentsOpened: vi.fn(() => () => undefined),
     };
   });
   afterEach(() => {

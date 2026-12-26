@@ -1,6 +1,7 @@
 ; Included by electron-builder in the installer it packs (electron-builder.yml, `nsis.include`).
 ; The installer refuses to install a Scia older than the one installed (docs/adr/0018), and tells
-; a Scia that runs that its session ends before it ends it (#13).
+; a Scia that runs that its session ends before it ends it (#13). It has Windows offer Scia for
+; .torrent files, and never makes it their program (docs/adr/0033).
 !ifndef BUILD_UNINSTALLER
 
 !include LogicLib.nsh
@@ -451,3 +452,34 @@ FunctionEnd
 !endif
 
 !endif
+
+; Scia among the programs of "Open with" for a .torrent file (docs/adr/0033): a type of its own,
+; named beside those of other programs. The value of `.torrent` itself, which says whose the files
+; are, is another program's or the person's: it is never written. electron-builder's own
+; `fileAssociations` writes it.
+!define SCIA_TORRENT_TYPE "${PRODUCT_NAME}.torrent"
+!define SCIA_TORRENT_KEY "Software\Classes\${SCIA_TORRENT_TYPE}"
+!define SCIA_TORRENT_PROGRAMS "Software\Classes\.torrent\OpenWithProgids"
+
+; Explorer reads the programs again: SHCNE_ASSOCCHANGED.
+!macro sciaProgramsChanged
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+!macroend
+
+!macro customInstall
+  WriteRegStr SHELL_CONTEXT "${SCIA_TORRENT_KEY}" "" "Torrent file"
+  WriteRegStr SHELL_CONTEXT "${SCIA_TORRENT_KEY}\DefaultIcon" "" "$INSTDIR\${APP_EXECUTABLE_FILENAME},0"
+  WriteRegStr SHELL_CONTEXT "${SCIA_TORRENT_KEY}\shell\open\command" "" '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" "%1"'
+  WriteRegStr SHELL_CONTEXT "${SCIA_TORRENT_PROGRAMS}" "${SCIA_TORRENT_TYPE}" ""
+  !insertmacro sciaProgramsChanged
+!macroend
+
+; Not by the uninstaller an update runs before it installs: one that then fails leaves Scia
+; installed, and a person who chose Scia for these files keeps it.
+!macro customUnInstall
+  ${IfNot} ${isUpdated}
+    DeleteRegKey SHELL_CONTEXT "${SCIA_TORRENT_KEY}"
+    DeleteRegValue SHELL_CONTEXT "${SCIA_TORRENT_PROGRAMS}" "${SCIA_TORRENT_TYPE}"
+    !insertmacro sciaProgramsChanged
+  ${EndIf}
+!macroend

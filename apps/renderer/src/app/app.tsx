@@ -55,7 +55,7 @@ import {
 } from '@/features/downloads/selection-status.ts';
 import { shownName } from '@/features/downloads/shown-name.ts';
 import { isPressAround } from '@/features/downloads/use-row-grid.ts';
-import { sendTorrents, useFilesDropped } from '@/features/downloads/torrents.ts';
+import { sendTorrents, useFilesDropped, useFilesOpened } from '@/features/downloads/torrents.ts';
 import { useSelection } from '@/features/downloads/use-selection.ts';
 import { removing, useListStatus } from '@/features/downloads/use-list-status.ts';
 import { SAY_LATER_MS, useStatus } from '@/features/downloads/use-status.ts';
@@ -328,6 +328,7 @@ export function App(): ReactNode {
     [report, tell, showAdded],
   );
   useFilesDropped(addTorrents);
+  useFilesOpened(reached, addTorrents);
 
   // A link on the clipboard is a download one keystroke away: Ctrl+V anywhere but in a field.
   useEffect(() => {

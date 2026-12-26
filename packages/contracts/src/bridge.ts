@@ -19,6 +19,11 @@ export const BridgeChannel = {
   UpdateShowFile: 'updates.showFile',
   OpenCodePage: 'integrations.openCodePage',
   OpenSupportPage: 'support.openPage',
+  // The bytes of the next .torrent file a person opened with Scia from the system (#598), or null
+  // when none waits. The page names nothing.
+  TakeOpenedTorrent: 'torrents.takeOpened',
+  // Sent by main to the page, with nothing in it: files were opened; the page asks.
+  TorrentsOpened: 'torrents.opened',
 } as const;
 export type BridgeChannel = (typeof BridgeChannel)[keyof typeof BridgeChannel];
 

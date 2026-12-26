@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { access, readdir, readFile, stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, win32 } from 'node:path';
 import { promisify } from 'node:util';
 import { DownloadStatus } from '@scia/core';
 import { type RangeServer, startRangeServer } from '@scia/server/testing/range-server.ts';
@@ -72,6 +72,20 @@ const footprint = async (key: string) => {
   };
 };
 
+// What Windows opens a .torrent file with, for the person who installs: the program the files
+// belong to, and those "Open with" offers (docs/adr/0033).
+const CLASSES = win32.join('HKCU', 'Software', 'Classes');
+const TORRENT = win32.join(CLASSES, '.torrent');
+const PROGRAMS = win32.join(TORRENT, 'OpenWithProgids');
+const OWN_TYPE = win32.join(CLASSES, 'Scia.torrent');
+const ANOTHER = 'Another.torrent';
+const torrentPrograms = async () => ({
+  ownedBy: /REG_SZ\s+(\S+)/.exec(await reg('query', TORRENT, '/ve'))?.[1],
+  offered: [...(await reg('query', PROGRAMS)).matchAll(/^\s+(\S+)\s+REG_SZ/gm)]
+    .map(([, program]) => program)
+    .sort(),
+});
+
 const exitCodeOf = (attempt: Promise<unknown>) =>
   attempt.then(
     () => 0,
@@ -124,6 +138,10 @@ describe('the installer, installed and started', () => {
   });
 
   it('installs silently, into a folder of its own', async () => {
+    // A program that .torrent files belong to, there before Scia.
+    await reg('add', TORRENT, '/ve', '/d', ANOTHER, '/f');
+    await reg('add', PROGRAMS, '/v', ANOTHER, '/t', 'REG_SZ', '/d', '', '/f');
+
     await run(INSTALLER!, ['/S'], { timeout: INSTALL_LIMIT_MS });
 
     expect(await exists(EXE)).toBe(true);
@@ -153,6 +171,16 @@ describe('the installer, installed and started', () => {
 
     expect(await exists(EXE)).toBe(true);
     expect(await displayVersion(await uninstallKey())).toBe(VERSION);
+  });
+
+  // Installed twice by now, the second time over the first.
+  it('is offered for .torrent files, which stay of the program they belong to', async () => {
+    expect(await torrentPrograms()).toEqual({
+      ownedBy: ANOTHER,
+      offered: [ANOTHER, 'Scia.torrent'],
+    });
+    const command = await reg('query', win32.join(OWN_TYPE, 'shell', 'open', 'command'), '/ve');
+    expect(command).toContain(`"${EXE}" "%1"`);
   });
 
   it('ships yt-dlp at the version it fixes, and yt-dlp answers', async () => {
@@ -297,5 +325,8 @@ describe('the installer, installed and started', () => {
 
     // The uninstaller removes the program, then itself, then its folder: the folder is the end.
     await until(async () => !(await exists(INSTALL_DIR)), INSTALL_LIMIT_MS);
+    // Nor its name among the programs of a .torrent file.
+    expect(await torrentPrograms()).toEqual({ ownedBy: ANOTHER, offered: [ANOTHER] });
+    expect(await exitCodeOf(reg('query', OWN_TYPE))).not.toBe(0);
   });
 });

@@ -9,6 +9,17 @@ function argument(name: string): string {
   return process.argv.find((arg) => arg.startsWith(prefix))?.slice(prefix.length) ?? '';
 }
 
+// Main says only that something changed: the listener is called with nothing.
+const heardOn = (channel: string) => (listener: () => void) => {
+  const heard = () => {
+    listener();
+  };
+  ipcRenderer.on(channel, heard);
+  return () => {
+    ipcRenderer.off(channel, heard);
+  };
+};
+
 contextBridge.exposeInMainWorld(
   'scia',
   Object.freeze({
@@ -32,16 +43,7 @@ contextBridge.exposeInMainWorld(
     // The version of an update a quit would install and the one a quit before could not install,
     // each or null (`UpdateState`); main decides.
     updateOffered: () => ipcRenderer.invoke(BridgeChannel.UpdateOffered) as Promise<unknown>,
-    // Main says only that what it offers changed; the listener is called with nothing.
-    onUpdateChanged: (listener: () => void) => {
-      const heard = () => {
-        listener();
-      };
-      ipcRenderer.on(BridgeChannel.UpdateChanged, heard);
-      return () => {
-        ipcRenderer.off(BridgeChannel.UpdateChanged, heard);
-      };
-    },
+    onUpdateChanged: heardOn(BridgeChannel.UpdateChanged),
     restartToUpdate: () => ipcRenderer.invoke(BridgeChannel.RestartToUpdate) as Promise<unknown>,
     // The page asks and names nothing: main shows the downloaded update in the file manager.
     showUpdateFile: () => ipcRenderer.invoke(BridgeChannel.UpdateShowFile) as Promise<unknown>,
@@ -54,5 +56,10 @@ contextBridge.exposeInMainWorld(
       ipcRenderer.invoke(BridgeChannel.TrashDownloads, ids) as Promise<unknown>,
     // The page asks and names nothing: main opens Scia's support page.
     openSupportPage: () => ipcRenderer.invoke(BridgeChannel.OpenSupportPage) as Promise<unknown>,
+    // The page asks and names nothing: main gives the bytes of the next .torrent file the system
+    // asked Scia to open, or null.
+    takeOpenedTorrent: () =>
+      ipcRenderer.invoke(BridgeChannel.TakeOpenedTorrent) as Promise<unknown>,
+    onTorrentsOpened: heardOn(BridgeChannel.TorrentsOpened),
   }),
 );

@@ -16,14 +16,14 @@ What it adds:
 - That link unlocked again when it expires on the way.
 - A file host's folder, or a protector's or a shortener's link, opened into its files through AllDebrid's redirector: a row with every file ticked, and the files left ticked downloaded into a folder named after the link (#181).
 - A pasted magnet fetched by the service, its files downloaded in their folders — a magnet of one file straight into the download folder (#150). The field names magnets while the service is connected.
-- A `.torrent` file dropped on the window, or chosen from the page below, fetched as a magnet is (#597).
+- A `.torrent` file dropped on the window, chosen from the page below (#597), or opened with Scia from the system (#598), fetched as a magnet is.
 - The account's magnets on a page of their own, in three groups: ready, being fetched, failed. A ready one is downloaded from there (#592), a failed one started again, and any that is not in Scia's list deleted from the account, at a second press (#594); several rows of the page at once, the saved links too (#596). "Remove" in the list leaves the account as it is.
 - Until when the account is premium, and what is left today at each file host AllDebrid limits by the day, in traffic or in downloads: said at the top of that page, asked when it opens, when Settings closes, and every five minutes while it is shown (#593).
 - The links saved on the account, on that page: downloaded as if pasted, deleted at a second press, and saved from a field of its own, which downloads nothing (#595). They are asked for when the page opens, when Settings closes, and after a change made there. A link saved there stays when it is downloaded.
 - A magnet copied to the clipboard sent at once.
 - With no service connected, its public list of file hosts says which links need one.
 
-ADRs: [0005](../adr/0005-a-service-resolves-a-link.md), [0006](../adr/0006-a-file-host-without-a-service.md), [0013](../adr/0013-a-key-that-arrives-by-a-code.md), [0014](../adr/0014-magnets-through-a-service.md), [0016](../adr/0016-the-magnets-of-the-account.md), [0017](../adr/0017-a-magnet-taken-from-the-clipboard.md), [0022](../adr/0022-a-direct-link-that-expires.md), [0025](../adr/0025-a-link-that-opens-into-several-files.md), [0032](../adr/0032-the-alldebrid-page.md).
+ADRs: [0005](../adr/0005-a-service-resolves-a-link.md), [0006](../adr/0006-a-file-host-without-a-service.md), [0013](../adr/0013-a-key-that-arrives-by-a-code.md), [0014](../adr/0014-magnets-through-a-service.md), [0016](../adr/0016-the-magnets-of-the-account.md), [0017](../adr/0017-a-magnet-taken-from-the-clipboard.md), [0022](../adr/0022-a-direct-link-that-expires.md), [0025](../adr/0025-a-link-that-opens-into-several-files.md), [0032](../adr/0032-the-alldebrid-page.md), [0033](../adr/0033-torrent-files-opened-from-the-system.md).
 
 **State:** written and held by specs. The owner's try with a real key is a line of the roadmap's gate, its checklist #334. How each piece was seen, by piece ([evidence.md](./evidence.md), M3):
 

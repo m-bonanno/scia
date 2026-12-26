@@ -111,7 +111,8 @@ describe('the .deb updater', () => {
     const asked = debOf('pkexec', () => '');
     expect(asked.doInstall({ isSilent: true, isForceRunAfter: true })).toBe(true);
     expect(asked.commands).toEqual([['apt-get', 'install', '-y', '--no-remove', deb]]);
-    expect(asked.relaunched).toEqual(['app']);
+    // By Scia's own start, which a file opened with this one is no part of (#598).
+    expect(asked.relaunched).toEqual(['scia']);
 
     const atQuit = debOf('pkexec', () => '');
     expect(atQuit.doInstall({ isSilent: true, isForceRunAfter: false })).toBe(true);

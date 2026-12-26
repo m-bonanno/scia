@@ -138,6 +138,8 @@ describe('App', () => {
       showUpdateFile: vi.fn(async (): Promise<unknown> => false),
       openCodePage: vi.fn(async () => undefined),
       openSupportPage: vi.fn(async () => undefined),
+      takeOpenedTorrent: vi.fn(async () => null),
+      onTorrentsOpened: vi.fn(() => () => undefined),
     };
     render(<App />);
 
@@ -750,6 +752,8 @@ describe('App', () => {
       showUpdateFile: vi.fn(async (): Promise<unknown> => false),
       openCodePage: vi.fn(async () => undefined),
       openSupportPage: vi.fn(async () => undefined),
+      takeOpenedTorrent: vi.fn(async () => null),
+      onTorrentsOpened: vi.fn(() => () => undefined),
     };
     const add = vi.spyOn(api, 'addDownloads').mockResolvedValue([]);
     render(<App />);
@@ -1473,6 +1477,8 @@ describe('App', () => {
         showUpdateFile: vi.fn(async (): Promise<unknown> => false),
         openCodePage: vi.fn(async () => undefined),
         openSupportPage: vi.fn(async () => undefined),
+        takeOpenedTorrent: vi.fn(async () => null),
+        onTorrentsOpened: vi.fn(() => () => undefined),
       };
     }
 
@@ -1929,6 +1935,8 @@ describe('App', () => {
         showUpdateFile: vi.fn(async (): Promise<unknown> => false),
         openCodePage: vi.fn(async () => undefined),
         openSupportPage: vi.fn(async () => undefined),
+        takeOpenedTorrent: vi.fn(async () => null),
+        onTorrentsOpened: vi.fn(() => () => undefined),
       };
       return themeChanged;
     }
@@ -4020,6 +4028,8 @@ describe('App, its version and an update', () => {
       showUpdateFile: vi.fn(async (): Promise<unknown> => false),
       openCodePage: vi.fn(async () => undefined),
       openSupportPage: vi.fn(async () => undefined),
+      takeOpenedTorrent: vi.fn(async () => null),
+      onTorrentsOpened: vi.fn(() => () => undefined),
       ...overrides,
     };
     window.scia = shell;
@@ -4030,6 +4040,79 @@ describe('App, its version and an update', () => {
       },
     };
   }
+
+  it('sends the .torrent files opened from the system before it started, and those opened since (#598)', async () => {
+    const add = vi.spyOn(api, 'addTorrent').mockResolvedValue(aMagnet);
+    const waiting = ['one', 'two'].map((text) => new TextEncoder().encode(text));
+    let tell: () => void = () => undefined;
+    aShell({
+      takeOpenedTorrent: async () => waiting.shift() ?? null,
+      onTorrentsOpened: (listener) => {
+        tell = listener;
+        return () => undefined;
+      },
+    });
+    render(<App />);
+    const sent = () => Promise.all(add.mock.calls.map(([file]) => file.text()));
+    await vi.waitFor(async () => {
+      expect(await sent()).toEqual(['one', 'two']);
+    });
+    await userEvent.click(screen.getByRole('button', { name: /^Completed/ }));
+
+    waiting.push(new TextEncoder().encode('three'));
+    tell();
+
+    await vi.waitFor(async () => {
+      expect(await sent()).toEqual(['one', 'two', 'three']);
+    });
+    // What was added is in sight.
+    await vi.waitFor(() => {
+      expect(screen.getByRole('button', { name: /^All/ })).toHaveAttribute('aria-pressed', 'true');
+    });
+  });
+
+  // Main gives each file once: one taken with no engine to send it to would be lost.
+  it('leaves the files opened while the engine is away to main until it is back (#598)', async () => {
+    const add = vi.spyOn(api, 'addTorrent').mockResolvedValue(aMagnet);
+    const takeOpenedTorrent = vi.fn(async () => null as Uint8Array | null);
+    const tellings = new Set<() => void>();
+    aShell({
+      takeOpenedTorrent,
+      onTorrentsOpened: (listener) => {
+        tellings.add(listener);
+        return () => tellings.delete(listener);
+      },
+    });
+    live.connection = 'offline';
+    const { rerender } = render(<App />);
+    for (const tell of tellings) tell();
+    await Promise.resolve();
+    expect(takeOpenedTorrent).not.toHaveBeenCalled();
+
+    takeOpenedTorrent.mockResolvedValueOnce(new TextEncoder().encode('one'));
+    live.connection = 'live';
+    rerender(<App />);
+
+    await vi.waitFor(() => {
+      expect(add).toHaveBeenCalledOnce();
+    });
+  });
+
+  it('says of an opened file too large, or that main could not read, what it says of a dropped one (#598)', async () => {
+    const add = vi
+      .spyOn(api, 'addTorrent')
+      .mockRejectedValue(new ApiError(422, ApiErrorCode.NotATorrent, 'no'));
+    const waiting = [new Uint8Array(TORRENT_MOST_BYTES + 1), new Uint8Array()];
+    aShell({ takeOpenedTorrent: async () => waiting.shift() ?? null });
+    render(<App />);
+
+    const notices = await screen.findByRole('list', { name: 'Notices' });
+    await vi.waitFor(() => {
+      expect(notices).toHaveTextContent('1 of the 2 files is not a .torrent file.');
+    });
+    expect(notices).toHaveTextContent('1 of the 2 files is larger than');
+    expect(add).toHaveBeenCalledTimes(1);
+  });
 
   it('says beside the name the version Scia is', () => {
     aShell();

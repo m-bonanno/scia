@@ -69,6 +69,10 @@ async function expectShippedYtDlp(resources: string): Promise<void> {
   expect(stdout.trim()).toBe(YT_DLP_VERSION);
 }
 
+// What GLib says opens a .torrent file: the program a desktop takes, and every one that names the
+// type (docs/adr/0033).
+const torrentPrograms = async () => (await run('gio', ['mime', 'application/x-bittorrent'])).stdout;
+
 // The command of a .desktop entry's `Exec=` line, without the field codes a launcher fills in.
 function execOf(desktopEntry: string): string[] {
   const exec = /^Exec=(.*)$/m.exec(desktopEntry)?.[1];
@@ -221,6 +225,7 @@ describe.skipIf(process.platform !== 'linux')('the Linux packages, run and insta
       expect(desktopFile).toBeDefined();
       const entry = await readFile(join(root, desktopFile!), 'utf8');
       expect(execOf(entry)).not.toContain('--no-sandbox');
+      expect(entry).toMatch(/^MimeType=application\/x-scia;$/m);
     } finally {
       await rm(into, { recursive: true, force: true });
     }
@@ -360,12 +365,22 @@ describe.skipIf(process.platform !== 'linux')('the Linux packages, run and insta
   });
 
   it('installs the .deb as a person installs it, its dependencies resolved', async () => {
+    await run('sudo', ['apt-get', 'install', '-y', 'desktop-file-utils', 'libglib2.0-bin'], {
+      timeout: APT_LIMIT_MS,
+    });
+    const programs = await torrentPrograms();
+
     await run('sudo', ['apt-get', 'install', '-y', resolve(DEB!)], { timeout: APT_LIMIT_MS });
 
     expect(await debInstalled()).toBe(true);
     exe = execOf(await readFile(DEB_DESKTOP_FILE, 'utf8'));
     expect(exe).toEqual([join(DEB_DIR, 'scia')]);
     await expectShippedYtDlp(join(DEB_DIR, 'resources'));
+    // A program a person may choose for a .torrent file, and that no desktop takes by itself.
+    const entry = await readFile(DEB_DESKTOP_FILE, 'utf8');
+    expect(entry).toMatch(/^Exec=.* %U$/m);
+    expect(entry).toMatch(/^MimeType=application\/x-scia;$/m);
+    expect(await torrentPrograms()).toBe(programs);
   });
 
   it('gives a software centre the name, the words and the section of Scia', async () => {

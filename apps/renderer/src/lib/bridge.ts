@@ -35,6 +35,10 @@ export interface SciaBridge {
   // Main opens Scia's support page, at its fixed address, in the person's browser: the page
   // names nothing.
   openSupportPage(): Promise<unknown>;
+  // The bytes of the next .torrent file opened with Scia from the system, or null when none waits:
+  // main reads it, and the page is told no path.
+  takeOpenedTorrent(): Promise<unknown>;
+  onTorrentsOpened(listener: () => void): () => void;
 }
 
 declare global {

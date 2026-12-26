@@ -1,6 +1,7 @@
 import { ApiErrorCode, TORRENT_MOST_BYTES } from '@scia/contracts';
 import { useEffect } from 'react';
 import { api, ApiError } from '@/lib/api.ts';
+import { bridge } from '@/lib/bridge.ts';
 
 const EXTENSION = '.torrent';
 
@@ -81,6 +82,31 @@ export function useFilesDropped(onFiles: (files: readonly File[]) => Promise<voi
       window.removeEventListener('drop', onDrop);
     };
   }, [onFiles]);
+}
+
+// Files opened with Scia from the system (#598): main reads them, one an ask until none waits —
+// whenever the engine is reached, as main gives each once, and each time main says that some were
+// opened. They are given on as files, which the page then treats as dropped ones: main read no more
+// of a file than tells it is too large, and nothing of one it could not read.
+export function useFilesOpened(
+  reached: boolean,
+  onFiles: (files: readonly File[]) => Promise<void>,
+): void {
+  useEffect(() => {
+    const shell = bridge();
+    if (shell === undefined || !reached) return undefined;
+    const take = async () => {
+      const files: File[] = [];
+      for (;;) {
+        const bytes = await shell.takeOpenedTorrent().catch(() => null);
+        if (!ArrayBuffer.isView(bytes)) break;
+        files.push(new File([bytes as Uint8Array<ArrayBuffer>], `opened${EXTENSION}`));
+      }
+      if (files.length > 0) await onFiles(files);
+    };
+    void take();
+    return shell.onTorrentsOpened(() => void take());
+  }, [reached, onFiles]);
 }
 
 // Held while their window is open: nothing else refers to them, and one collected is never answered.

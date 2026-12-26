@@ -66,6 +66,13 @@ describe('what a software centre shows for Scia on Linux', () => {
     );
   });
 
+  // A desktop where the person chose no program for a type takes one of those that name it, each by
+  // an order of its own (docs/adr/0033): Scia names none that a file has.
+  it('names no type of file but one of its own, which no file has', () => {
+    expect(field(linux, 'mimeTypes')).toBe('[application/x-scia]');
+    expect(builderConfig).not.toMatch(/bittorrent|^\s*fileAssociations:/m);
+  });
+
   it('says in the metainfo what the control file says', () => {
     expect(element('id')).toBe(APP_ID);
     expect(element('name')).toBe('Scia');

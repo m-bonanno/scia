@@ -100,7 +100,7 @@ The field names magnets only while a service is connected (the owner, #150): its
 
 ## Amendment — a `.torrent` file is another way in (2026-12-26, #597)
 
-The owner, 26 December 2026 (#591): a `.torrent` file dropped anywhere on the window, or chosen from a button of the AllDebrid page ([ADR 0032](./0032-the-alldebrid-page.md)), goes to AllDebrid as a pasted magnet does. Opening one from the system is #598's.
+The owner, 26 December 2026 (#591): a `.torrent` file dropped anywhere on the window, or chosen from a button of the AllDebrid page ([ADR 0032](./0032-the-alldebrid-page.md)), goes to AllDebrid as a pasted magnet does. One opened from the system takes the same road ([ADR 0033](./0033-torrent-files-opened-from-the-system.md)).
 
 Scia is still not a torrent client: of the file it reads the name and the hash of its `info`, and nothing in it is contacted.
 
