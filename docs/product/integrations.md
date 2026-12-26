@@ -17,6 +17,7 @@ What it adds:
 - A file host's folder, or a protector's or a shortener's link, opened into its files through AllDebrid's redirector: a row with every file ticked, and the files left ticked downloaded into a folder named after the link (#181).
 - A pasted magnet fetched by the service, its files downloaded in their folders — a magnet of one file straight into the download folder (#150). The field names magnets while the service is connected.
 - The account's magnets on a page of their own, in three groups: ready, being fetched, failed. A ready one is downloaded from there (#592).
+- Until when the account is premium, and what is left today at each file host AllDebrid limits by the day, in traffic or in downloads: said at the top of that page, asked when it opens and when Settings closes (#593).
 - A magnet copied to the clipboard sent at once.
 - With no service connected, its public list of file hosts says which links need one.
 
