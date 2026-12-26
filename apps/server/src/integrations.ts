@@ -25,7 +25,7 @@ import {
 import type { AllDebrid } from './alldebrid.ts';
 import type { KeyVault } from './key-vault.ts';
 import type { LinkResolver, OpenedLink, UnlockedLink } from './link-resolver.ts';
-import type { MagnetFile, MagnetService, MagnetState, SentMagnet } from './magnet-service.ts';
+import type { MagnetFile, MagnetService, MagnetState, Sent, SentMagnet } from './magnet-service.ts';
 import { describeFailure, type Logger } from './logger.ts';
 import { CodeExpiredError, ServiceError } from './service-error.ts';
 
@@ -490,6 +490,14 @@ export class Integrations implements LinkResolver, MagnetService {
 
   async send(magnets: readonly string[], signal?: AbortSignal): Promise<SentMagnet[]> {
     return this.#deps.alldebrid.uploadMagnets(this.#connectedKey(), magnets, signal);
+  }
+
+  async sendTorrent(
+    hash: string,
+    bytes: Uint8Array<ArrayBuffer>,
+    signal?: AbortSignal,
+  ): Promise<Sent> {
+    return this.#deps.alldebrid.uploadTorrent(this.#connectedKey(), hash, bytes, signal);
   }
 
   async states(signal?: AbortSignal): Promise<MagnetState[]> {

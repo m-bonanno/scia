@@ -264,6 +264,32 @@ describe('JsonStateStore against a real folder', () => {
     expect(existsSync(`${path}.unreadable`)).toBe(false);
   });
 
+  it('reads a magnet written before .torrent files, and takes nothing but a hash for one (#597)', async () => {
+    const path = join(folder.path, 'state.json');
+    const magnet = {
+      id: 'm1',
+      magnet: 'magnet:?xt=urn:btih:1',
+      name: 'Holiday films',
+      serviceId: null,
+      status: 'sending',
+      totalBytes: null,
+      downloadedBytes: 0,
+      failure: null,
+      directory: folder.path,
+      createdAt: '2026-12-01T00:00:00.000Z',
+    };
+    const hash = 'a'.repeat(40);
+    const magnets = [magnet, ...['../state', hash].map((torrent) => ({ ...magnet, torrent }))];
+    await writeFile(
+      path,
+      JSON.stringify({ version: 1, settings: settingsOf(), downloads: [], magnets }),
+    );
+
+    const state = await new JsonStateStore(path).load();
+
+    expect(state?.magnets.map(({ torrent }) => torrent)).toEqual([null, null, hash]);
+  });
+
   describe('the size each request of a page’s video asks (#421)', () => {
     const MIB = 1024 * 1024;
     // A page's video kept as a state of its time: its source, and for a pair its sound.

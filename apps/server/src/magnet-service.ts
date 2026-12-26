@@ -1,8 +1,8 @@
 import type { AccountMagnetRefusal } from '@scia/contracts';
 import type { MagnetFailure } from '@scia/core';
-import type { MagnetFile, MagnetState, SentMagnet } from './alldebrid.ts';
+import type { MagnetFile, MagnetState, Sent, SentMagnet } from './alldebrid.ts';
 
-export type { MagnetFile, MagnetState, SentMagnet };
+export type { MagnetFile, MagnetState, Sent, SentMagnet };
 
 // The port a debrid service fetches magnets through (#137; docs/adr/0014). `Integrations` is its
 // adapter, with the key of the service connected. Each rejects with a ServiceError —
@@ -12,6 +12,8 @@ export interface MagnetService {
   hasService(): boolean;
   // The magnets for the service to fetch, each answered on its own.
   send(magnets: readonly string[], signal?: AbortSignal): Promise<SentMagnet[]>;
+  // A .torrent file for the service to fetch, by its hash (#597): from there it is a magnet.
+  sendTorrent(hash: string, bytes: Uint8Array<ArrayBuffer>, signal?: AbortSignal): Promise<Sent>;
   // Where every magnet of the account is, in one question.
   states(signal?: AbortSignal): Promise<MagnetState[]>;
   // The files of ready magnets, with their folders, in one question: each answered one is in the

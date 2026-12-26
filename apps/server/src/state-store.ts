@@ -115,6 +115,14 @@ export const magnetRecordSchema = z.object({
   // None for a magnet taken from the service's account (#138): the service has it, Scia never
   // sends it.
   magnet: z.string().nullable(),
+  // The hash of the .torrent file it was added by (#597), whose bytes `TorrentFiles` keeps by it:
+  // it names a file on the disk, so nothing but a hash is taken. None in a state written before.
+  torrent: z
+    .string()
+    .regex(/^[0-9a-f]{40}$/)
+    .nullable()
+    .catch(null)
+    .default(null),
   name: z.string(),
   // The service's id of it, once the service took it.
   serviceId: z.number().int().positive().nullable(),

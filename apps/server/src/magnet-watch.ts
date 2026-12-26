@@ -7,7 +7,7 @@ import {
   UnlockFailure,
 } from '@scia/core';
 import { describeFailure, type Logger } from './logger.ts';
-import type { MagnetFile, MagnetService } from './magnet-service.ts';
+import type { MagnetFile, MagnetService, Sent } from './magnet-service.ts';
 import { ServiceError } from './service-error.ts';
 import type { MagnetRecord } from './state-store.ts';
 
@@ -27,6 +27,8 @@ export interface MagnetWatchDeps {
   readonly ready: (record: MagnetRecord, files: readonly MagnetFile[]) => void;
   // A magnet the service gave the id of another of the list: the same torrent, let go.
   readonly same: (record: MagnetRecord) => void;
+  // The bytes of a .torrent file of the list, by its hash (#597).
+  readonly torrentOf: (hash: string) => Promise<Uint8Array<ArrayBuffer>>;
 }
 
 // What a failure of the service means for a magnet: a failure of its own, or undefined for a
@@ -133,6 +135,7 @@ export class MagnetWatch {
     }
     await this.#send(service);
     this.#deps.changed();
+    await this.#sendTorrents(service);
     await this.#ask(service);
     this.#deps.changed();
   }
@@ -152,30 +155,64 @@ export class MagnetWatch {
       );
       sending.forEach((record, index) => {
         const said = sent[index];
-        if (said === undefined) return;
-        if ('failure' in said) {
-          this.#fail(record, said.failure);
-          return;
-        }
-        // Pasted twice, or taken from the account too: one row of the list for one magnet of the
-        // service, whichever came first.
-        if (this.#deps.records().some((other) => other.serviceId === said.taken.id)) {
-          this.#deps.same(record);
-          return;
-        }
-        record.serviceId = said.taken.id;
-        // 0 before the service has read the torrent: no size yet.
-        record.totalBytes = said.taken.size > 0 ? said.taken.size : null;
-        record.status = MagnetStatus.Fetching;
-        record.failure = null;
+        if (said !== undefined) this.#sent(record, said);
       });
     } catch (error) {
-      this.#stop.signal.throwIfAborted();
-      const failure = failureOf(error);
-      for (const record of sending) {
-        if (failure === undefined) record.failure = MagnetFailure.Unavailable;
-        else this.#fail(record, failure);
+      this.#notSent(sending, error);
+    }
+  }
+
+  // The .torrent files, one a request (#597): one that cannot be read fails alone, and a service
+  // that cannot be asked is not asked for the rest.
+  async #sendTorrents(service: MagnetService): Promise<void> {
+    const sending = this.#deps
+      .records()
+      .filter((record) => record.status === MagnetStatus.Sending && record.torrent !== null);
+    for (const [index, record] of sending.entries()) {
+      const hash = record.torrent ?? '';
+      // Removed while the ones before it were sent.
+      if (!this.#mine(record)) continue;
+      const bytes = await this.#deps.torrentOf(hash).catch((error: unknown) => {
+        this.#deps.logger.warn('torrent_not_read', { error: describeFailure(error) });
+      });
+      if (bytes === undefined) {
+        this.#fail(record, MagnetFailure.TorrentLost);
+        continue;
       }
+      try {
+        this.#sent(record, await service.sendTorrent(hash, bytes, this.#stop.signal));
+      } catch (error) {
+        this.#notSent(sending.slice(index), error);
+        return;
+      }
+      this.#deps.changed();
+    }
+  }
+
+  #sent(record: MagnetRecord, said: Sent): void {
+    if ('failure' in said) {
+      this.#fail(record, said.failure);
+      return;
+    }
+    // Pasted twice, or taken from the account too: one row of the list for one magnet of the
+    // service, whichever came first.
+    if (this.#deps.records().some((other) => other.serviceId === said.taken.id)) {
+      this.#deps.same(record);
+      return;
+    }
+    record.serviceId = said.taken.id;
+    // 0 before the service has read the torrent: no size yet.
+    record.totalBytes = said.taken.size > 0 ? said.taken.size : null;
+    record.status = MagnetStatus.Fetching;
+    record.failure = null;
+  }
+
+  #notSent(records: readonly MagnetRecord[], error: unknown): void {
+    this.#stop.signal.throwIfAborted();
+    const failure = failureOf(error);
+    for (const record of records) {
+      if (failure === undefined) record.failure = MagnetFailure.Unavailable;
+      else this.#fail(record, failure);
     }
   }
 
@@ -250,6 +287,11 @@ export class MagnetWatch {
       this.#deps.ready(record, files);
     }
   }
+}
+
+// The torrent a row of the list is of, by its hash; undefined for one taken from the account.
+export function torrentNamedBy({ magnet, torrent }: MagnetRecord): string | undefined {
+  return torrent ?? (magnet === null ? undefined : hashOfMagnet(magnet));
 }
 
 // What a magnet is called before the service says: the name it carries, or its hash.

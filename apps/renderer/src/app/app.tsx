@@ -55,6 +55,7 @@ import {
 } from '@/features/downloads/selection-status.ts';
 import { shownName } from '@/features/downloads/shown-name.ts';
 import { isPressAround } from '@/features/downloads/use-row-grid.ts';
+import { sendTorrents, useFilesDropped } from '@/features/downloads/torrents.ts';
 import { useSelection } from '@/features/downloads/use-selection.ts';
 import { removing, useListStatus } from '@/features/downloads/use-list-status.ts';
 import { SAY_LATER_MS, useStatus } from '@/features/downloads/use-status.ts';
@@ -77,6 +78,7 @@ import {
   trashRefusedMessage,
   magnetActionMessage,
   pastedNotTakenMessage,
+  torrentsNotTakenMessage,
   updateNotInstalledNotice,
 } from '@/lib/messages.ts';
 import { tellMainTheTheme, wearTheme } from '@/lib/theme.ts';
@@ -259,6 +261,16 @@ export function App(): ReactNode {
     if (reached) learnConnected();
   }, [reached, services, learnConnected]);
 
+  // What was added is seen: a search or a kind could hide it, and its name is not known yet.
+  const showAdded = useCallback(() => {
+    showList();
+    setFilter((current) => (current === Filter.Completed ? Filter.All : current));
+    setSearchText('');
+    setKind(null);
+    // Nor would it be seen in a list shown again where it was left: it is the first row (#544).
+    trail.current = trail.current.slice(-1);
+  }, [showList]);
+
   // Links and magnets are sent apart, each in batches of the most the engine takes in one request,
   // one after the other (#142): what is refused, the field keeps, and the rest is taken. From the
   // field, a refusal of what was sent is the field's to say, once, whatever batches were refused;
@@ -297,19 +309,31 @@ export function App(): ReactNode {
         else tell(pastedNotTakenMessage(sent, notTaken[sent], pasted.length));
       }
       const all = links.length + magnets.length;
-      // What was added is seen: a search or a kind could hide it, and its name is not known yet.
-      if (refused.length < all) {
-        showList();
-        setFilter((current) => (current === Filter.Completed ? Filter.All : current));
-        setSearchText('');
-        setKind(null);
-        // Nor would it be seen in a list shown again where it was left: it is the first row (#544).
-        trail.current = trail.current.slice(-1);
-      }
+      if (refused.length < all) showAdded();
       if (refused.length === 0) return { taken: true };
       return { taken: false, refusal, left: refused.length < all ? refused.join(' ') : null };
     },
-    [report, tell, showList],
+    [report, tell, showAdded],
+  );
+
+  const addTorrents = useCallback(
+    async (files: readonly File[]) => {
+      const { taken, refused, error } = await sendTorrents(files);
+      for (const why of [ApiErrorCode.NotATorrent, ApiErrorCode.TorrentTooLarge] as const) {
+        if (refused[why] > 0) tell(torrentsNotTakenMessage(why, refused[why], files.length));
+      }
+      if (error !== null) report(error);
+      if (taken > 0) showAdded();
+    },
+    [report, tell, showAdded],
+  );
+  useFilesDropped(
+    useCallback(
+      (files) => {
+        void addTorrents(files);
+      },
+      [addTorrents],
+    ),
   );
 
   // A link on the clipboard is a download one keystroke away: Ctrl+V anywhere but in a field.

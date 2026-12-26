@@ -61,7 +61,7 @@ import { HlsTask, piecesOf, type Timeline } from './hls-task.ts';
 import type { LinkResolver } from './link-resolver.ts';
 import { describeFailure, type Logger } from './logger.ts';
 import type { MagnetFile, MagnetService } from './magnet-service.ts';
-import { MagnetWatch, nameOfMagnet } from './magnet-watch.ts';
+import { MagnetWatch, nameOfMagnet, torrentNamedBy } from './magnet-watch.ts';
 import { makeFolder } from './make-folder.ts';
 import {
   type ChosenMedia,
@@ -93,6 +93,8 @@ import type {
   StateStore,
 } from './state-store.ts';
 import { Throttle } from './throttle.ts';
+import { readTorrent } from './torrent-file.ts';
+import type { TorrentFiles } from './torrent-files.ts';
 
 export const PART_SUFFIX = '.scia';
 // What a download keeps beside its name while it runs: its part file, a stream's pieces, and a
@@ -142,6 +144,7 @@ export const ManagerRefusal = {
   NotFound: 'NOT_FOUND',
   Conflict: 'CONFLICT',
   Invalid: 'INVALID_REQUEST',
+  NotATorrent: 'NOT_A_TORRENT',
 } as const;
 export type ManagerRefusal = (typeof ManagerRefusal)[keyof typeof ManagerRefusal];
 
@@ -166,6 +169,8 @@ export interface ManagerDeps {
   // What fetches a pasted magnet, through a connected service (#137). Without it every magnet
   // says that it needs one.
   readonly magnets?: MagnetService;
+  // Where the .torrent files of the list are kept (#597). Without it none is taken.
+  readonly torrents?: TorrentFiles;
   readonly magnetPollMs?: number;
   // What finds the video a page plays, when a link is a page. Without it every page is fetched
   // as it stands.
@@ -514,8 +519,9 @@ export class DownloadManager {
         this.#magnetReady(record, files);
       },
       same: (record) => {
-        this.#magnets = this.#magnets.filter((other) => other !== record);
+        this.#letGoMagnets([record]);
       },
+      torrentOf: (hash) => this.#torrents().read(hash),
     });
     this.#settings = settings;
     this.#throttle = new Throttle(settings.speedLimitBytesPerSecond);
@@ -550,6 +556,10 @@ export class DownloadManager {
       groups,
     );
     manager.#schedule();
+    // Nothing waits on it: a file added meanwhile is taken after it.
+    void deps.torrents?.sweep(
+      new Set((state?.magnets ?? []).flatMap(({ torrent }) => (torrent === null ? [] : [torrent]))),
+    );
     // A magnet waited for when the engine stopped is waited for again, never sent again.
     manager.#magnetWatch.wake();
     // A link that was being opened is asked about again; one whose files wait for a choice waits.
@@ -739,28 +749,13 @@ export class DownloadManager {
   // Magnets pasted into the page, for the service to fetch (#137): one already in the list —
   // the same torrent, however it was written — is not added again.
   addMagnets(magnets: readonly string[]): Magnet[] {
-    const known = new Set(
-      this.#magnets.flatMap((record) =>
-        record.magnet === null ? [] : [hashOfMagnet(record.magnet)],
-      ),
-    );
+    const known = new Set(this.#magnets.map(torrentNamedBy));
     const added: MagnetRecord[] = [];
     for (const magnet of magnets) {
       const hash = hashOfMagnet(magnet);
       if (known.has(hash)) continue;
       known.add(hash);
-      added.push({
-        id: (this.#deps.newId ?? randomUUID)(),
-        magnet,
-        name: nameOfMagnet(magnet),
-        serviceId: null,
-        status: MagnetStatus.Sending,
-        totalBytes: null,
-        downloadedBytes: 0,
-        failure: null,
-        directory: this.#settings.downloadDirectory,
-        createdAt: new Date(this.#now()).toISOString(),
-      });
+      added.push(this.#newMagnet({ magnet, torrent: null, name: nameOfMagnet(magnet) }));
     }
     // How many, never which: a magnet names a person's torrent.
     this.#deps.logger.info('magnets_added', { magnets: magnets.length, added: added.length });
@@ -772,22 +767,76 @@ export class DownloadManager {
     return added.map((record) => this.#magnetView(record));
   }
 
+  // A .torrent file, for the service to fetch (#597): from here it is what a pasted magnet is. One
+  // of a torrent already in the list, however it came there, is the row that is there.
+  async addTorrent(
+    bytes: Uint8Array,
+  ): Promise<{ readonly magnet: Magnet; readonly added: boolean }> {
+    const torrent = readTorrent(bytes);
+    if (torrent === null) {
+      throw new ManagerError(ManagerRefusal.NotATorrent, 'The file is not a torrent.');
+    }
+    const { hash, name } = torrent;
+    const listed = () => this.#magnets.find((record) => torrentNamedBy(record) === hash);
+    // Asked again once the file is kept: two of one torrent at once are one row.
+    if (listed() === undefined) await this.#torrents().keep(hash, bytes);
+    const there = listed();
+    if (there !== undefined) return { magnet: this.#magnetView(there), added: false };
+    const record = this.#newMagnet({ magnet: null, torrent: hash, name: name ?? hash });
+    this.#magnets.push(record);
+    // Never its name nor its hash: they say what the person's torrent is.
+    this.#deps.logger.info('torrent_added', { bytes: bytes.length });
+    this.#changed();
+    this.#magnetWatch.wake();
+    return { magnet: this.#magnetView(record), added: true };
+  }
+
+  #torrents(): TorrentFiles {
+    if (this.#deps.torrents === undefined) throw new Error('No folder keeps .torrent files.');
+    return this.#deps.torrents;
+  }
+
+  #newMagnet(from: Pick<MagnetRecord, 'magnet' | 'torrent' | 'name'>): MagnetRecord {
+    return {
+      ...from,
+      id: (this.#deps.newId ?? randomUUID)(),
+      serviceId: null,
+      status: MagnetStatus.Sending,
+      totalBytes: null,
+      downloadedBytes: 0,
+      failure: null,
+      directory: this.#settings.downloadDirectory,
+      createdAt: new Date(this.#now()).toISOString(),
+    };
+  }
+
+  // Off the list, with what was kept to send them again.
+  #letGoMagnets(leaving: readonly MagnetRecord[]): void {
+    const gone = new Set(leaving);
+    this.#magnets = this.#magnets.filter((record) => !gone.has(record));
+    for (const record of leaving) this.#magnetWatch.forget(record.id);
+    // Not one a row added again since needs.
+    const torrents = leaving.flatMap(({ torrent }) =>
+      torrent === null || this.#magnets.some((record) => record.torrent === torrent)
+        ? []
+        : [torrent],
+    );
+    if (torrents.length > 0) void this.#deps.torrents?.remove(torrents);
+  }
+
   // Scia stops waiting for it; the service keeps it, as anything the account added elsewhere.
   removeMagnet(id: string): void {
-    const record = this.#magnetRecord(id);
-    this.#magnets = this.#magnets.filter((other) => other !== record);
-    this.#magnetWatch.forget(id);
+    this.#letGoMagnets([this.#magnetRecord(id)]);
     this.#changed();
   }
 
   // The listed magnets, in one change (#411): an id the engine does not know is passed over.
   removeMagnets(ids: readonly string[]): number {
-    const leaving = new Set(this.#listedMagnets(ids));
-    if (leaving.size === 0) return 0;
-    this.#magnets = this.#magnets.filter((record) => !leaving.has(record));
-    for (const record of leaving) this.#magnetWatch.forget(record.id);
+    const leaving = this.#listedMagnets(ids);
+    if (leaving.length === 0) return 0;
+    this.#letGoMagnets(leaving);
     this.#changed();
-    return leaving.size;
+    return leaving.length;
   }
 
   // The magnets main read on the clipboard (#139; docs/adr/0017): sent at once, as pasted ones
@@ -826,7 +875,7 @@ export class DownloadManager {
 
   #retryMagnetRecord(record: MagnetRecord): void {
     // One taken from the account has nothing to send: the service is asked about it again.
-    if (record.magnet === null) {
+    if (record.magnet === null && record.torrent === null) {
       record.status = MagnetStatus.Fetching;
     } else {
       record.status = MagnetStatus.Sending;
@@ -1326,16 +1375,11 @@ export class DownloadManager {
       // Checked after the service answered: two asks at once take it once.
       if (this.#hasAccountMagnet(id)) return { id, refusal: AccountMagnetRefusal.InList };
       this.#magnets.push({
-        id: (this.#deps.newId ?? randomUUID)(),
-        magnet: null,
-        name: state.name,
+        ...this.#newMagnet({ magnet: null, torrent: null, name: state.name }),
         serviceId: id,
         status: MagnetStatus.Fetching,
         totalBytes: state.size > 0 ? state.size : null,
         downloadedBytes: state.downloaded,
-        failure: null,
-        directory: this.#settings.downloadDirectory,
-        createdAt: new Date(this.#now()).toISOString(),
       });
       return { id, refusal: null };
     });
@@ -1428,7 +1472,7 @@ export class DownloadManager {
   // Its files become downloads through the service — each in the magnet's folder and the folders
   // the magnet puts it in, under the name the magnet gives it — and the magnet leaves the list.
   #magnetReady(record: MagnetRecord, files: readonly MagnetFile[]): void {
-    this.#magnets = this.#magnets.filter((other) => other !== record);
+    this.#letGoMagnets([record]);
     // A magnet of one file is that file, straight into the download folder (the owner, #150).
     const alone = files.length === 1;
     // Its folder, or the first free one beside it when a file of its name stands there: a folder of
@@ -1642,6 +1686,7 @@ export class DownloadManager {
     while (this.#removals.size > 0) await Promise.allSettled(this.#removals);
     this.#lastSaveBegun = true;
     await this.#save();
+    await this.#deps.torrents?.close();
     for (const wake of this.#waiters.splice(0)) wake();
   }
 

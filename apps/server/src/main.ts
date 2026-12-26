@@ -16,6 +16,7 @@ import { signingKeyOf } from './openpgp.ts';
 import type { PageReader } from './page-reader.ts';
 import { parentPort } from './parent-port.ts';
 import { JsonStateStore } from './state-store.ts';
+import { TorrentFiles } from './torrent-files.ts';
 import { runPrefixOf, YtDlp } from './yt-dlp.ts';
 import { YtDlpReleases } from './yt-dlp-releases.ts';
 import { YT_DLP_SIGNING_KEY } from './yt-dlp-signing-key.ts';
@@ -116,6 +117,7 @@ export async function main(
     resolver: integrations,
     magnets: integrations,
     services: integrations,
+    torrents: new TorrentFiles(join(config.dataDir, 'torrents'), logger),
     ...(pageReader === undefined ? {} : { pageReader }),
   });
 

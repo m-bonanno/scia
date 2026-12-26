@@ -6,8 +6,11 @@ import {
   ApiErrorCode,
   DEFAULT_API_PORT,
   IntegrationId,
+  type Magnet,
+  magnetSchema,
   MAX_URLS_PER_REQUEST,
   SETTINGS_LIMITS,
+  TORRENT_MOST_BYTES,
 } from '@scia/contracts';
 import { BundleFailure, UnlockFailure } from '@scia/core';
 import { DEFAULT_THEME } from '@scia/contracts/theme';
@@ -24,6 +27,8 @@ import { ServiceError } from './service-error.ts';
 import { JsonStateStore } from './state-store.ts';
 import { scratchFolder, silentLogger, until } from './testing/scratch.ts';
 import { silentSource } from './testing/silent-source.ts';
+import { hashOfTorrent, torrentOf } from './testing/torrent.ts';
+import { TorrentFiles } from './torrent-files.ts';
 
 const APP_TOKEN = 'app-token-0000000000000000';
 const EXTENSION_TOKEN = 'extension-token-00000000000';
@@ -41,6 +46,7 @@ describe('the engine API', () => {
       source: silentSource,
       store: new JsonStateStore(join(folder.path, 'state.json')),
       defaultDirectory: join(folder.path, 'downloads'),
+      torrents: new TorrentFiles(join(folder.path, 'torrents'), silentLogger),
       logger: silentLogger,
     });
     // No service is connected here, so none is ever asked (integrations.feature.test.ts).
@@ -797,6 +803,45 @@ describe('the engine API', () => {
       expect(manager.snapshot().magnets).toHaveLength(MAX_URLS_PER_REQUEST);
     });
 
+    it('takes a .torrent file from the app alone, its bytes the body, and is one row for one torrent (#597)', async () => {
+      const send = (token: string | undefined, body: Uint8Array<ArrayBuffer>) =>
+        call('/magnets/torrents', {
+          method: 'POST',
+          body,
+          ...(token === undefined ? {} : { token }),
+        });
+      const file = new Uint8Array(torrentOf('Holiday films'));
+      expect((await send(undefined, file)).status).toBe(401);
+      expect((await send(EXTENSION_TOKEN, file)).status).toBe(403);
+      expect(manager.snapshot().magnets).toEqual([]);
+
+      const taken = await send(APP_TOKEN, file);
+
+      expect(taken.status).toBe(201);
+      const { data } = (await taken.json()) as { data: Magnet };
+      expect(magnetSchema.parse(data)).toMatchObject({ name: 'Holiday films' });
+      expect(JSON.stringify(data)).not.toContain(hashOfTorrent(torrentOf('Holiday films')));
+      const again = await send(APP_TOKEN, file);
+      expect(again.status).toBe(200);
+      expect(await again.json()).toMatchObject({ data: { id: data.id } });
+      expect(manager.snapshot().magnets).toHaveLength(1);
+    });
+
+    it('refuses a file that is not a torrent, and one past the most bytes of one, each with its code (#597)', async () => {
+      const send = (body: string | Uint8Array<ArrayBuffer>) =>
+        call('/magnets/torrents', { method: 'POST', token: APP_TOKEN, body });
+
+      for (const body of ['', 'not a torrent']) {
+        const refused = await send(body);
+        expect(refused.status).toBe(422);
+        expect(await refused.json()).toMatchObject({ error: { code: 'NOT_A_TORRENT' } });
+      }
+      const refused = await send(new Uint8Array(TORRENT_MOST_BYTES + 1));
+      expect(refused.status).toBe(413);
+      expect(await refused.json()).toMatchObject({ error: { code: 'TORRENT_TOO_LARGE' } });
+      expect(manager.snapshot().magnets).toEqual([]);
+    });
+
     it('lets the app alone stop waiting for a magnet, and try again one that failed', async () => {
       const [added] = await dataOf<{ id: string }[]>(await add([MAGNET]));
       const id = added?.id ?? '';
@@ -927,6 +972,7 @@ describe('the engine API', () => {
           magnets: {
             hasService: () => true,
             send: () => Promise.resolve([]),
+            sendTorrent: () => Promise.reject(new Error('Not asked here.')),
             states: read,
             files: () => Promise.resolve(new Map()),
             deleteMagnet: (id) => Promise.resolve(id === 7 ? null : AccountMagnetRefusal.Gone),

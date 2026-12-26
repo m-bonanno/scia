@@ -38,7 +38,7 @@ describe('magnetLine', () => {
       'Scia could not ask AllDebrid just now. It asks again soon.',
     );
     expect(magnetLine({ ...fetching, status: 'failed', failure: 'SERVICE_NEEDED' })).toBe(
-      'This is a magnet: Scia downloads magnets through AllDebrid. Connect AllDebrid in Settings, then try again.',
+      'Scia downloads magnets and torrents through AllDebrid. Connect AllDebrid in Settings, then try again.',
     );
     expect(magnetLine({ ...fetching, status: 'failed', failure: 'MAGNET_FAILED' })).toBe(
       'AllDebrid gave no files for this magnet. Try again later.',

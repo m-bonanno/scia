@@ -1,0 +1,92 @@
+import { ApiErrorCode, TORRENT_MOST_BYTES } from '@scia/contracts';
+import { useEffect } from 'react';
+import { api, ApiError } from '@/lib/api.ts';
+
+const EXTENSION = '.torrent';
+
+type Refused = typeof ApiErrorCode.NotATorrent | typeof ApiErrorCode.TorrentTooLarge;
+
+export interface TorrentsSent {
+  readonly taken: number;
+  readonly refused: Readonly<Record<Refused, number>>;
+  // What stopped the rest from being sent: nothing about a file.
+  readonly error: unknown;
+}
+
+// The engine reads what is in a file; what is not named as one, a folder too, is not read at all.
+function refusalOf(file: File): Refused | undefined {
+  if (!file.name.toLowerCase().endsWith(EXTENSION)) return ApiErrorCode.NotATorrent;
+  return file.size > TORRENT_MOST_BYTES ? ApiErrorCode.TorrentTooLarge : undefined;
+}
+
+// One a request (#597): a file Scia does not take stops none of the others.
+export async function sendTorrents(files: readonly File[]): Promise<TorrentsSent> {
+  let taken = 0;
+  const refused = { [ApiErrorCode.NotATorrent]: 0, [ApiErrorCode.TorrentTooLarge]: 0 };
+  for (const file of files) {
+    const refusal = refusalOf(file);
+    if (refusal !== undefined) {
+      refused[refusal] += 1;
+      continue;
+    }
+    // Read here: a file that went meanwhile is the file's fault, never the engine's.
+    const bytes = await file.arrayBuffer().catch(() => undefined);
+    try {
+      if (bytes === undefined) refused[ApiErrorCode.NotATorrent] += 1;
+      else {
+        await api.addTorrent(new Blob([bytes]));
+        taken += 1;
+      }
+    } catch (error) {
+      const code = error instanceof ApiError ? error.code : undefined;
+      if (code !== ApiErrorCode.NotATorrent && code !== ApiErrorCode.TorrentTooLarge) {
+        return { taken, refused, error };
+      }
+      refused[code] += 1;
+    }
+  }
+  return { taken, refused, error: null };
+}
+
+// Files dropped anywhere on the window. Whatever they are the page keeps them from the browser,
+// which would leave the page to open one.
+export function useFilesDropped(onFiles: (files: readonly File[]) => void): void {
+  useEffect(() => {
+    const holdsFiles = (event: DragEvent) => event.dataTransfer?.types.includes('Files') === true;
+    const onDragOver = (event: DragEvent) => {
+      if (!holdsFiles(event)) return;
+      event.preventDefault();
+      if (event.dataTransfer !== null) event.dataTransfer.dropEffect = 'copy';
+    };
+    const onDrop = (event: DragEvent) => {
+      if (!holdsFiles(event)) return;
+      event.preventDefault();
+      const files = [...(event.dataTransfer?.files ?? [])];
+      if (files.length > 0) onFiles(files);
+    };
+    window.addEventListener('dragover', onDragOver);
+    window.addEventListener('drop', onDrop);
+    return () => {
+      window.removeEventListener('dragover', onDragOver);
+      window.removeEventListener('drop', onDrop);
+    };
+  }, [onFiles]);
+}
+
+// The system's own window to choose .torrent files in; none when it is closed without one. The
+// input is on no page: it is only what opens that window.
+export function chooseTorrents(): Promise<readonly File[]> {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = EXTENSION;
+  input.multiple = true;
+  return new Promise((resolve) => {
+    input.addEventListener('change', () => {
+      resolve([...(input.files ?? [])]);
+    });
+    input.addEventListener('cancel', () => {
+      resolve([]);
+    });
+    input.click();
+  });
+}

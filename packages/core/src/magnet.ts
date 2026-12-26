@@ -28,6 +28,8 @@ export const MagnetFailure = {
   // The service listed its files in a way Scia does not take: too many, too deep, or not links.
   // Asking again would bring the same list.
   Unreadable: 'MAGNET_UNREADABLE',
+  // The .torrent file it was added by is no longer where Scia kept it (#597).
+  TorrentLost: 'TORRENT_LOST',
   // A key it refuses, a network it does not serve, an account that is not premium, no service
   // connected, a service that cannot be asked.
   ...ServiceFailure,

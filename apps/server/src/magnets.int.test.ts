@@ -26,6 +26,8 @@ import {
 } from './testing/alldebrid-server.ts';
 import { type RangeServer, startRangeServer } from './testing/range-server.ts';
 import { scratchFolder, until } from './testing/scratch.ts';
+import { hashOfTorrent, torrentOf } from './testing/torrent.ts';
+import { TorrentFiles } from './torrent-files.ts';
 
 // Made up: no account anywhere has this key, and no torrent has these hashes.
 const KEY = 'spec-key-0000000000000000';
@@ -123,6 +125,7 @@ describe('a magnet that goes through a service', () => {
 
   const statePath = () => join(folder.path, 'data', 'state.json');
   const downloads = () => join(folder.path, 'downloads');
+  const torrents = () => join(folder.path, 'data', 'torrents');
   async function open(
     integrations: Integrations | undefined,
     store: StateStore = new JsonStateStore(statePath()),
@@ -134,6 +137,7 @@ describe('a magnet that goes through a service', () => {
       logger,
       retryDelayMs: () => 1,
       magnetPollMs: 5,
+      torrents: new TorrentFiles(torrents(), logger),
       ...(integrations === undefined ? {} : { resolver: integrations, magnets: integrations }),
     });
     return manager;
@@ -256,6 +260,189 @@ describe('a magnet that goes through a service', () => {
     free.addMagnets([MAGNET]);
     await until(() => free.snapshot().magnets[0]?.status === MagnetStatus.Failed);
     expect(free.snapshot().magnets[0]?.failure).toBe(MagnetFailure.NotPremium);
+  });
+
+  describe('added by its .torrent file (#597)', () => {
+    const TORRENT = torrentOf('Holiday films');
+    const TORRENT_HASH = hashOfTorrent(TORRENT) ?? '';
+    const kept = async () => (await readdir(torrents()).catch(() => [])).sort();
+    const sentFiles = (to: AllDebridServer) =>
+      to.requests.filter(({ url }) => url === '/v4/magnet/upload/file');
+    const only = (scia: DownloadManager) => scia.snapshot().magnets[0];
+
+    it('sends the file to the service, named by its hash alone, and downloads what is in it', async () => {
+      const alldebrid = await serviceWith({ magnets: { [TORRENT_HASH]: holiday() } });
+      const scia = await open(await connected(alldebrid));
+
+      const { magnet, added } = await scia.addTorrent(TORRENT);
+
+      expect(added).toBe(true);
+      expect(magnet).toMatchObject({ name: 'Holiday films', status: MagnetStatus.Sending });
+      expect(await kept()).toEqual([`${TORRENT_HASH}.torrent`]);
+      await until(() => allDone(scia));
+      expect(await readFile(join(downloads(), 'Holiday films', 'Day 1', 'beach.mkv'))).toEqual(
+        film,
+      );
+      const [sent, ...others] = sentFiles(alldebrid);
+      expect(others).toEqual([]);
+      expect(sent?.files).toEqual([
+        {
+          field: 'files[]',
+          name: `${TORRENT_HASH}.torrent`,
+          type: 'application/x-bittorrent',
+          bytes: TORRENT,
+        },
+      ]);
+      // The row is gone, and what was kept to send it again with it.
+      await until(async () => (await kept()).length === 0);
+      expect(alldebrid.requests.some(({ url }) => url === '/v4/magnet/upload')).toBe(false);
+      const said = `${logged.join('\n')}${JSON.stringify(scia.snapshot().magnets)}`;
+      expect(said).not.toContain(TORRENT_HASH);
+      expect(said).not.toContain('Holiday');
+    });
+
+    it('is one row with a magnet of the same torrent, whichever came first, and with itself', async () => {
+      const magnetOfIt = `magnet:?xt=urn:btih:${TORRENT_HASH.toUpperCase()}`;
+      const scia = await open(undefined);
+
+      const [first, second] = await Promise.all([
+        scia.addTorrent(TORRENT),
+        scia.addTorrent(TORRENT),
+      ]);
+      expect([first.added, second.added]).toEqual([true, false]);
+      expect(second.magnet.id).toBe(first.magnet.id);
+      expect(scia.addMagnets([magnetOfIt])).toEqual([]);
+      expect(scia.snapshot().magnets).toHaveLength(1);
+
+      scia.removeMagnet(first.magnet.id);
+      expect(scia.addMagnets([magnetOfIt])).toHaveLength(1);
+      expect((await scia.addTorrent(TORRENT)).added).toBe(false);
+      expect(scia.snapshot().magnets).toHaveLength(1);
+      await until(async () => (await kept()).length === 0);
+    });
+
+    it('is one row with the magnet of the account it turns out to be', async () => {
+      const alldebrid = await serviceWith({
+        magnets: { [TORRENT_HASH]: holiday({ fetchingPolls: 0 }) },
+        onTheAccount: [TORRENT_HASH],
+      });
+      // Slow to take the file: the magnet of the account is in the list when it gives the same id.
+      alldebrid.misbehave({ slowMs: 300, times: 1, route: 'POST /v4/magnet/upload/file' });
+      const scia = await open(await connected(alldebrid));
+      const [listed] = await scia.accountMagnets();
+      await scia.addTorrent(TORRENT);
+      await until(() => sentFiles(alldebrid).length === 1);
+      await scia.takeAccountMagnets([listed?.id ?? 0]);
+      expect(scia.snapshot().magnets).toHaveLength(2);
+
+      await until(() => scia.snapshot().magnets.length === 0);
+      await until(() => allDone(scia));
+      expect(await kept()).toEqual([]);
+    });
+
+    it('says to connect a service where none is, and is sent once one is, at Retry after a restart', async () => {
+      const scia = await open(undefined);
+      await scia.addTorrent(TORRENT);
+      await until(() => only(scia)?.failure === MagnetFailure.NeedsService);
+      await scia.close();
+
+      const alldebrid = await serviceWith({ magnets: { [TORRENT_HASH]: holiday() } });
+      const again = await open(await connected(alldebrid));
+      expect(only(again)).toMatchObject({ status: MagnetStatus.Failed });
+      again.retryMagnet(only(again)?.id ?? '');
+
+      await until(() => allDone(again));
+      expect(sentFiles(alldebrid)).toHaveLength(1);
+    });
+
+    it('is not sent again by a restart once the service took it', async () => {
+      const alldebrid = await serviceWith({
+        magnets: { [TORRENT_HASH]: holiday({ fetchingPolls: 1000 }) },
+      });
+      const scia = await open(await connected(alldebrid));
+      await scia.addTorrent(TORRENT);
+      await until(() => only(scia)?.status === MagnetStatus.Fetching);
+      await scia.close();
+      const asked = alldebrid.requests.length;
+
+      const again = await open(await connected(alldebrid));
+      await until(() => alldebrid.requests.length > asked + 1);
+
+      expect(only(again)).toMatchObject({ status: MagnetStatus.Fetching });
+      expect(sentFiles(alldebrid)).toHaveLength(1);
+      expect(await kept()).toEqual([`${TORRENT_HASH}.torrent`]);
+    });
+
+    it('fails alone when the service refuses it, and the others added with it go on', async () => {
+      const bad = torrentOf('Bad');
+      const alldebrid = await serviceWith({
+        magnets: {
+          [hashOfTorrent(bad) ?? '']: holiday({ error: 'MAGNET_INVALID_FILE' }),
+          [TORRENT_HASH]: holiday(),
+        },
+      });
+      const scia = await open(await connected(alldebrid));
+
+      await scia.addTorrent(bad);
+      await scia.addTorrent(TORRENT);
+
+      await until(() => allDone(scia));
+      expect(scia.snapshot().magnets).toMatchObject([
+        { name: 'Bad', status: MagnetStatus.Failed, failure: MagnetFailure.Invalid },
+      ]);
+    });
+
+    it('is sent at a later turn when the service could not be asked', async () => {
+      const alldebrid = await serviceWith({ magnets: { [TORRENT_HASH]: holiday() } });
+      alldebrid.misbehave({ status: 503, times: 1, route: 'POST /v4/magnet/upload/file' });
+      const scia = await open(await connected(alldebrid));
+      await scia.addTorrent(TORRENT);
+
+      await until(() => allDone(scia));
+      expect(sentFiles(alldebrid)).toHaveLength(2);
+    });
+
+    it('says that its file is gone when it is, and leaves the others be', async () => {
+      const scia = await open(undefined);
+      await scia.addTorrent(TORRENT);
+      await until(() => only(scia)?.status === MagnetStatus.Failed);
+      await scia.close();
+      await rm(join(torrents(), `${TORRENT_HASH}.torrent`));
+
+      const alldebrid = await serviceWith({ magnets: { [HASH]: holiday() } });
+      const again = await open(await connected(alldebrid));
+      again.retryMagnet(only(again)?.id ?? '');
+      again.addMagnets([MAGNET]);
+
+      await until(() => allDone(again));
+      expect(again.snapshot().magnets).toMatchObject([{ failure: MagnetFailure.TorrentLost }]);
+      expect(sentFiles(alldebrid)).toEqual([]);
+      expect(logged.join('\n')).not.toContain(TORRENT_HASH);
+    });
+
+    it('leaves the files of no row on the disk only until the next start', async () => {
+      const scia = await open(undefined);
+      await scia.addTorrent(TORRENT);
+      await scia.close();
+      await writeFile(join(torrents(), `${HASH}.torrent`), 'left behind');
+      await writeFile(join(torrents(), 'notes.txt'), 'not one of Scia’s');
+
+      await open(undefined);
+
+      await until(async () => (await kept()).length === 2);
+      expect(await kept()).toEqual([`${TORRENT_HASH}.torrent`, 'notes.txt'].sort());
+    });
+
+    it('is refused when it is not a torrent, with nothing added and nothing kept', async () => {
+      const scia = await open(undefined);
+
+      await expect(scia.addTorrent(Buffer.from('<!doctype html>'))).rejects.toMatchObject({
+        refusal: 'NOT_A_TORRENT',
+      });
+
+      expect(scia.snapshot().magnets).toEqual([]);
+      expect(await kept()).toEqual([]);
+    });
   });
 
   it('goes on waiting for a magnet after a restart, without sending it again', async () => {

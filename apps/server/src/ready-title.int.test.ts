@@ -711,6 +711,7 @@ describe('the title of a video’s page added ready (#285)', () => {
     // A magnet the service takes its time to receive: the stop waits for that turn.
     const magnets: MagnetService = {
       hasService: () => true,
+      sendTorrent: () => Promise.reject(new Error('Not asked here.')),
       send: () =>
         new Promise((answer) => {
           sendAsked = true;

@@ -5,6 +5,7 @@ import {
   type IntegrationId,
   SERVICE_NAME,
   type SettingsPatch,
+  TORRENT_MOST_BYTES,
 } from '@scia/contracts';
 import { RELEASES_PAGE, SUPPORT_PAGE } from '@scia/contracts/bridge';
 import {
@@ -16,7 +17,7 @@ import {
 } from '@scia/core';
 import { ZodError } from 'zod';
 import { ApiError } from './api.ts';
-import { formatCount, formatDuration } from './format.ts';
+import { formatBytes, formatCount, formatDuration } from './format.ts';
 
 // Errors: the fact, then the remedy. No blame, no "Oops". INVALID_REQUEST has no sentence here: it
 // answers links, a choice of files, a setting and a folder alike. An add and a change of a setting
@@ -81,6 +82,22 @@ export function pastedNotTakenMessage(
   if (notTaken < pasted) return `Scia’s engine did not take some of the ${sent} you pasted.`;
   if (pasted === 1) return `Scia’s engine did not take the ${ONE_OF[sent]} you pasted.`;
   return `Scia’s engine did not take the ${sent} you pasted.`;
+}
+
+// Said of files dropped or chosen that Scia took nothing of (#597): how many, never which, as a
+// name can be longer than the notice.
+export function torrentsNotTakenMessage(
+  why: typeof ApiErrorCode.NotATorrent | typeof ApiErrorCode.TorrentTooLarge,
+  notTaken: number,
+  given: number,
+): string {
+  const most = `larger than ${formatBytes(TORRENT_MOST_BYTES)}, the most Scia takes`;
+  const [one, many] =
+    why === ApiErrorCode.NotATorrent
+      ? ['is not a .torrent file', 'are not .torrent files']
+      : [`is ${most}`, `are ${most}`];
+  if (given === 1) return `This file ${one}.`;
+  return `${formatCount(notTaken)} of the ${formatCount(given)} files ${notTaken === 1 ? one : many}.`;
 }
 
 // What each setting the page changes is called in a sentence: the change lost is named (#142).
@@ -177,7 +194,7 @@ export function codeFailedMessage(failure: IntegrationCodeFailure, id: Integrati
 // Said on the row of a magnet the service gave no files for (#137). Every sentence of the
 // service's refusal begins with who said so.
 const MAGNET_FAILED: Readonly<Record<MagnetFailure, (service: string) => string>> = {
-  [MagnetFailure.Invalid]: (service) => `${service} does not take this as a magnet.`,
+  [MagnetFailure.Invalid]: (service) => `${service} does not take this as a magnet or a torrent.`,
   [MagnetFailure.Limit]: (service) =>
     `${service} already has as many magnets for this account as it allows. Remove some on ${service}, then try again.`,
   [MagnetFailure.TooLarge]: (service) => `${service} says this magnet is too large to fetch.`,
@@ -186,6 +203,8 @@ const MAGNET_FAILED: Readonly<Record<MagnetFailure, (service: string) => string>
   [MagnetFailure.Failed]: (service) => `${service} gave no files for this magnet. Try again later.`,
   [MagnetFailure.Unreadable]: (service) =>
     `Scia cannot take the list of files ${service} gave for this magnet: too many, too deep, or not links.`,
+  [MagnetFailure.TorrentLost]: () =>
+    'Scia no longer has the .torrent file of this row. Remove the row, then add the file again.',
   // The same sentence as a link's: a refused key is one fact, whatever it was for. "Connect
   // again", not "a new key": a code is the main way to connect (#136).
   [MagnetFailure.KeyRefused]: (service) =>
@@ -200,7 +219,7 @@ const MAGNET_FAILED: Readonly<Record<MagnetFailure, (service: string) => string>
   [MagnetFailure.NotPremium]: (service) => `${service} fetches magnets for premium accounts only.`,
   // Said with no service connected, so it names the one there is to connect.
   [MagnetFailure.NeedsService]: () =>
-    `This is a magnet: Scia downloads magnets through ${SERVICE_NAME.alldebrid}. Connect ${SERVICE_NAME.alldebrid} in Settings, then try again.`,
+    `Scia downloads magnets and torrents through ${SERVICE_NAME.alldebrid}. Connect ${SERVICE_NAME.alldebrid} in Settings, then try again.`,
 };
 
 export function magnetFailureMessage(failure: MagnetFailure): string {
