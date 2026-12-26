@@ -336,3 +336,17 @@ The roadmap gave these without a date; the issue holds it.
   - for the look and the words (#569): where the page has no room for both, the panel of the account's magnets takes the whole width, which changes "beside the list at every width" (#158); dark Corallo's failure is lighter than its coral, `#ffb0c0` for `#ff7a9c`; "Download" answers the pointer; the window's own buttons stand on the page, dimmed with it; a count has its comma and a sentence its small letter; the icon's tooltip on Windows is a person's sentence, for who installs Scia from here on: an update keeps the shortcuts it finds.
   - left as they are: with 500 downloads the last row is drawn in 0.44 s, past the 0.1 s allowed above, while the rows in sight are there in 0.15 s, sooner than before; a number typed over its limit in Settings becomes the limit; 9999 rows take 3.3 s; three long notices are taller than the smallest window at 200 %.
 - Light Corallo's selected row, or the one under the pointer, was darker than the page, asked whether to lighten it: "schiarisci la riga nel Corallo chiaro" — `#f6f6f6` for `#efefef`, between the page and a card as in every other light theme (#569).
+- What `v1.0.0` still waited for, asked one by one with a recommendation, after `v1.0.0-beta.99`:
+  - Electron, at 44.10.1 since the first commit: "Sì, alla 44.13.3 (Recommended)", over 45 and over shipping it as it was (#572).
+  - the engine's two known faults, a `206` that is not the range asked and an album added after its row was stopped (#486): "Tutti e due (Recommended)", before the tag (#573).
+  - AllDebrid's lines of the gate: "Sì, basta Linux (Recommended)" — seen there by the owner with their key; no key is typed in the trial machine.
+  - what a script on the owner's Linux computer ticks: "Sì, valgono (Recommended)" — a line of Linux that neither the system draws nor a hand does. The roadmap's key says so.
+  - a refused join falling back (#241): "Sì, bastano (Recommended)", the specs are enough.
+  - the large file on a USB hard disk (#265), and an E2E spec of a download taken up again after Scia is killed (#108): after `v1.0.0`.
+  - the tray's list of #13: the roadmap's line stands, and what is left of the list does not hold the tag.
+  - the beta report's form asks for the log's lines also when a beta becomes the stable (#484).
+- Seen by the owner on Linux, on the installed `v1.0.0-beta.98`, and said to work well: the themes' menu and several themes (#52), links copied that came as "Ready" (#128), a video's page copied, its title, the file downloaded, seen and heard (#285, #99), a magnet of the account downloaded to its end (#138).
+
+## 26 December 2026
+
+- Three faults the runs for `v1.0.0` met go in before the tag, "Sì, tutte e tre (Recommended)": a video's page read again when its address is refused (#577), a host that takes few connections, as Bunkr's file servers do (#579), and "Open" on a file that is gone, which said nothing on Linux (#581).

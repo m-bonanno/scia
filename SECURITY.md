@@ -10,7 +10,7 @@ The owner reads every report, answers on it, and fixes what it shows in a releas
 
 ## Versions
 
-Scia has no stable release yet: only the latest `v1.0.0-beta.N` gets fixes. Once there is a stable release, the latest stable does.
+Only the latest stable release gets fixes. A beta gets them in the next one.
 
 ## What counts
 
