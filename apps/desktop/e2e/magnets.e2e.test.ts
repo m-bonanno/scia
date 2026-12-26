@@ -45,7 +45,11 @@ async function dropOnto(target: Locator, files: string[], address?: string): Pro
   const protocol = await target.page().context().newCDPSession(target.page());
   const data = {
     files,
-    items: address === undefined ? [] : [{ mimeType: 'text/uri-list', data: address }],
+    // An address is dragged as a link, and as the text a field takes.
+    items:
+      address === undefined
+        ? []
+        : ['text/uri-list', 'text/plain'].map((mimeType) => ({ mimeType, data: address })),
     dragOperationsMask: 1,
   };
   const at = { x: box.x + box.width / 2, y: box.y + box.height / 2, data };
@@ -549,7 +553,8 @@ describe('the real app, with a magnet', () => {
       await page.keyboard.press('Escape');
 
       await list.waitFor();
-      expect(await topOf(row)).toBe(before);
+      // Close to, not toBe, which tells the -0 of a page enlarged from 0.
+      expect(await topOf(row)).toBeCloseTo(before);
       expect(await row.getAttribute('aria-selected')).toBe('true');
       expect(await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))).toBe(
         'AllDebrid',
