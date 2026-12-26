@@ -242,15 +242,16 @@ export function createApp(deps: AppDeps): Hono {
     c.json({ data: await ofTheAccount(() => manager.accountMagnets()) }),
   );
 
-  // Magnets taken off the account, or started again there (#594): each named one's answer. Before
-  // the route of one magnet, whose `:id` would take these words.
-  const changesAccount: Readonly<
+  // Magnets of the account taken into the list (#138), taken off the account or started again there
+  // (#594): each named one's answer.
+  const ofAccountMagnets: Readonly<
     Record<string, (ids: readonly number[]) => Promise<AccountMagnetActed[]>>
   > = {
     delete: (ids) => manager.deleteAccountMagnets(ids),
     restart: (ids) => manager.restartAccountMagnets(ids),
+    take: (ids) => manager.takeAccountMagnets(ids),
   };
-  for (const [change, act] of Object.entries(changesAccount)) {
+  for (const [change, act] of Object.entries(ofAccountMagnets)) {
     app.post(`${API_PREFIX}/magnets/account/${change}`, async (c) => {
       const parsed = accountMagnetIdsSchema.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) {
@@ -263,19 +264,6 @@ export function createApp(deps: AppDeps): Hono {
       return c.json({ data: await ofTheAccount(() => act(parsed.data.ids)) });
     });
   }
-
-  app.post(`${API_PREFIX}/magnets/account/:id`, async (c) => {
-    const given = c.req.param('id');
-    const id = Number(given);
-    if (!/^\d+$/.test(given) || !Number.isSafeInteger(id) || id <= 0) {
-      return fail(
-        400,
-        ApiErrorCode.InvalidRequest,
-        'A magnet of the account is named by its number.',
-      );
-    }
-    return c.json({ data: await ofTheAccount(() => manager.addAccountMagnet(id)) }, 201);
-  });
 
   // The magnets main read on the clipboard (#139; docs/adr/0017): the app's token only.
   app.post(`${API_PREFIX}/magnets/offered`, async (c) => {

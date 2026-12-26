@@ -28,7 +28,7 @@ interface Shown {
   readonly filter: Filter;
 }
 
-const ownRow = (kind: RowKind, id: string, parent: string | null = null): ShownRow => {
+export const ownRow = (kind: RowKind, id: string, parent: string | null = null): ShownRow => {
   const key = rowKeyOf(kind, id);
   return {
     key,

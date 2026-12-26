@@ -15,7 +15,8 @@ export interface RowPlace {
   readonly rowRef: (node: HTMLElement | null) => (() => void) | undefined;
 }
 
-export type RowKind = 'download' | 'group' | 'magnet' | 'bundle';
+// A link is one saved on the account, and a magnet one of the account's too, on its page (#596).
+export type RowKind = 'download' | 'group' | 'magnet' | 'bundle' | 'link';
 
 export function rowKeyOf(kind: RowKind, id: string): string {
   return `${kind}:${id}`;

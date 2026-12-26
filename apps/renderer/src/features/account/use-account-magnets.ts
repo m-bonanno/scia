@@ -7,6 +7,7 @@ import {
   accountRefusalMessage,
   accountTrouble,
 } from '@/lib/messages.ts';
+import { type ActOn, NOT_ASKED } from './account-actions.ts';
 
 // How often the page asks the service while it is shown: far below AllDebrid's limits.
 export const ACCOUNT_POLL_MS = 5000;
@@ -26,15 +27,15 @@ interface AccountMagnets {
   readonly read: AccountRead;
   readonly busy: Busy;
   // Into Scia's list, off the account, and fetched by the service again.
-  readonly take: (id: number) => void;
-  readonly remove: (id: number) => void;
-  readonly restart: (id: number) => void;
+  readonly take: ActOn<number>;
+  readonly remove: ActOn<number>;
+  readonly restart: ActOn<number>;
 }
 
 // The magnets of the connected AllDebrid account (#138), asked of the service only while the page
 // that calls it is drawn and the window is visible. `again` changes when it should ask at once,
 // also after a refusal: Settings closed.
-export function useAccountMagnets(again: number, tell: (text: string) => void): AccountMagnets {
+export function useAccountMagnets(again: number): AccountMagnets {
   const [read, setRead] = useState<AccountRead>({ magnets: null, trouble: null });
   const [busy, setBusy] = useState<Busy>(new Map());
   const asks = useRef(0);
@@ -118,55 +119,54 @@ export function useAccountMagnets(again: number, tell: (text: string) => void): 
     };
   }, [again]);
 
-  // What was asked of a magnet of the account: refused, it says why and the magnet is free again.
+  // What was asked of magnets of the account: one refused is free again at once.
   const ask = useCallback(
-    async (id: number, request: Promise<string | null>) => {
-      setBusy((before) => new Map(before).set(id, null));
-      const refusal = await request.catch((error: unknown) => accountMagnetMessage(error));
+    async (
+      ids: readonly number[],
+      request: (ids: readonly number[]) => Promise<AccountMagnetActed[]>,
+    ) => {
+      if (ids.length === 0) return NOT_ASKED;
+      setBusy((before) => new Map([...before, ...ids.map((id) => [id, null] as const)]));
+      const answer = await request(ids).catch((error: unknown) => accountMagnetMessage(error));
+      const acted = typeof answer === 'string' ? [] : answer;
+      const done = new Set(acted.filter(({ refusal }) => refusal === null).map(({ id }) => id));
       const settledAt = asks.current;
       setBusy((before) => {
         const now = new Map(before);
-        if (refusal === null) now.set(id, settledAt);
-        else now.delete(id);
+        for (const id of ids) {
+          if (done.has(id)) now.set(id, settledAt);
+          else now.delete(id);
+        }
         return now;
       });
-      if (refusal !== null) tell(refusal);
+      const refusal = ids.length === 1 ? (acted[0]?.refusal ?? null) : null;
+      return {
+        done: done.size,
+        refused: ids.length - done.size,
+        why: typeof answer === 'string' ? answer : refusal && accountRefusalMessage(refusal),
+      };
     },
-    [tell],
+    [],
   );
-  const take = useCallback(
-    (id: number) => {
-      void ask(
-        id,
-        api.addAccountMagnet(id).then(() => null),
-      );
-    },
+  const take = useCallback<ActOn<number>>(
+    (ids) => ask(ids, (named) => api.takeAccountMagnets(named)),
     [ask],
   );
   // The account may be another whatever the answer, and also with none: it is read again at once.
-  const change = useCallback(
-    async (id: number, changed: Promise<AccountMagnetActed[]>) => {
-      await ask(
-        id,
-        changed.then(([acted]) => {
-          const refusal = acted?.refusal ?? null;
-          return refusal === null ? null : accountRefusalMessage(refusal);
-        }),
-      );
-      askNow.current();
+  const change = useCallback<typeof ask>(
+    async (ids, request) => {
+      const outcome = await ask(ids, request);
+      if (ids.length > 0) askNow.current();
+      return outcome;
     },
     [ask],
   );
-  const remove = useCallback(
-    (id: number) => {
-      void change(id, api.deleteAccountMagnets([id]));
-    },
+  const remove = useCallback<ActOn<number>>(
+    (ids) => change(ids, (named) => api.deleteAccountMagnets(named)),
     [change],
   );
-  const restart = useCallback(
-    (id: number) => {
-      void change(id, api.restartAccountMagnets([id]));
-    },
+  const restart = useCallback<ActOn<number>>(
+    (ids) => change(ids, (named) => api.restartAccountMagnets(named)),
     [change],
   );
 

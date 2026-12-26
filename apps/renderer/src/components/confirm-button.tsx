@@ -148,5 +148,10 @@ export function ConfirmButton(props: ConfirmButtonProps): ReactNode {
           : undefined}
     </Button>
   );
-  return props.inToolbar === true ? <Toolbar.Button render={button} /> : button;
+  // The toolbar's own attributes win over the button's.
+  return props.inToolbar === true ? (
+    <Toolbar.Button disabled={props.busy === true} render={button} />
+  ) : (
+    button
+  );
 }
