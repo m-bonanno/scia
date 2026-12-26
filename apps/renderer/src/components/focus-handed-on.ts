@@ -13,6 +13,8 @@ export function useFocusHandedOn(
   });
   return useCallback((node: HTMLElement | null) => {
     if (node === null) return undefined;
+    // React's StrictMode, in development, takes the ref off and puts it back: nothing left.
+    leftFocused.current = false;
     return () => {
       if (node.contains(document.activeElement)) leftFocused.current = true;
     };

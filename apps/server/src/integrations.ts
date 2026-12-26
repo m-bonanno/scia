@@ -12,6 +12,7 @@ import {
   IntegrationCodeStatus,
   IntegrationId,
   type IntegrationLeft,
+  type SavedLink,
 } from '@scia/contracts';
 import {
   type BundleFailure,
@@ -457,10 +458,7 @@ export class Integrations implements LinkResolver, MagnetService {
   // What the connected account has left: until when it is premium, and the hosts' daily limits,
   // which do not answer for it. Asked of the service at each call: the page asks when it opens.
   async left(id: IntegrationId): Promise<IntegrationLeft> {
-    const key = this.#key;
-    if (key === undefined) {
-      throw new ServiceError(id, UnlockFailure.NeedsService, 'No service is connected.');
-    }
+    const key = this.#connectedKey();
     const [account, limits] = await Promise.all([
       this.#deps.alldebrid.account(key),
       this.#deps.alldebrid.limits(key).catch((error: unknown) => {
@@ -474,41 +472,54 @@ export class Integrations implements LinkResolver, MagnetService {
     return { account, limits };
   }
 
+  async savedLinks(): Promise<SavedLink[]> {
+    return this.#deps.alldebrid.savedLinks(this.#connectedKey());
+  }
+
+  async saveLink(link: string): Promise<void> {
+    return this.#deps.alldebrid.saveLink(this.#connectedKey(), link);
+  }
+
+  async deleteSavedLinks(links: readonly string[]): Promise<void> {
+    return this.#deps.alldebrid.deleteSavedLinks(this.#connectedKey(), links);
+  }
+
   hasService(): boolean {
     return this.#key !== undefined;
   }
 
   async send(magnets: readonly string[], signal?: AbortSignal): Promise<SentMagnet[]> {
-    return this.#deps.alldebrid.uploadMagnets(this.#keyForMagnets(), magnets, signal);
+    return this.#deps.alldebrid.uploadMagnets(this.#connectedKey(), magnets, signal);
   }
 
   async states(signal?: AbortSignal): Promise<MagnetState[]> {
-    return this.#deps.alldebrid.magnetStates(this.#keyForMagnets(), signal);
+    return this.#deps.alldebrid.magnetStates(this.#connectedKey(), signal);
   }
 
   async files(
     ids: readonly number[],
     signal?: AbortSignal,
   ): Promise<Map<number, MagnetFile[] | MagnetFailure>> {
-    return this.#deps.alldebrid.magnetFiles(this.#keyForMagnets(), ids, signal);
+    return this.#deps.alldebrid.magnetFiles(this.#connectedKey(), ids, signal);
   }
 
   async deleteMagnet(id: number): Promise<AccountMagnetRefusal | null> {
-    return this.#deps.alldebrid.changeMagnet(this.#keyForMagnets(), 'delete', id);
+    return this.#deps.alldebrid.changeMagnet(this.#connectedKey(), 'delete', id);
   }
 
   async restartMagnet(id: number): Promise<AccountMagnetRefusal | null> {
-    return this.#deps.alldebrid.changeMagnet(this.#keyForMagnets(), 'restart', id);
+    return this.#deps.alldebrid.changeMagnet(this.#connectedKey(), 'restart', id);
   }
 
-  // A magnet goes through a service or nowhere: Scia is not a torrent client.
-  #keyForMagnets(): string {
+  // What is on the account is asked with its key, and a magnet goes through a service or nowhere:
+  // Scia is not a torrent client.
+  #connectedKey(): string {
     const key = this.#key;
     if (key === undefined) {
       throw new ServiceError(
         IntegrationId.AllDebrid,
         UnlockFailure.NeedsService,
-        'A magnet, and no service is connected.',
+        'No service is connected.',
       );
     }
     return key;

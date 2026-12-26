@@ -9,6 +9,7 @@ import {
   API_PREFIX,
   ApiErrorCode,
   connectIntegrationSchema,
+  deleteLinksSchema,
   downloadFolderSchema,
   type DownloadsRemoved,
   type StartedNow,
@@ -20,6 +21,7 @@ import {
   type Pairing,
   rowIdsSchema,
   type RowsActed,
+  saveLinkSchema,
   settingsPatchSchema,
   SNAPSHOT_EVENT,
   startBundleSchema,
@@ -93,14 +95,24 @@ function fail(status: number, code: ApiErrorCode, message: string): Response {
   return Response.json({ error: { code, message } }, { status });
 }
 
-// An account that is not premium, said of the account's magnets alone: about a key, the same word
-// of the service is no answer, and stays SERVICE_UNAVAILABLE.
-class NotPremiumError extends Error {}
+// What the service has against the account's magnets, or a link to save on it, said of those alone:
+// about a key, the same word of the service is no answer, and stays SERVICE_UNAVAILABLE.
+class AccountRefusedError extends Error {
+  readonly code: ApiErrorCode;
+  constructor(code: ApiErrorCode, cause: ServiceError) {
+    super(cause.message, { cause });
+    this.code = code;
+  }
+}
+const SAID_OF_THE_ACCOUNT: ReadonlySet<string> = new Set([
+  ApiErrorCode.NotPremium,
+  ApiErrorCode.LinkRefused,
+]);
 
 async function ofTheAccount<T>(ask: () => Promise<T>): Promise<T> {
   return ask().catch((error: unknown) => {
-    if (error instanceof ServiceError && error.failure === UnlockFailure.NotPremium) {
-      throw new NotPremiumError(error.message, { cause: error });
+    if (error instanceof ServiceError && SAID_OF_THE_ACCOUNT.has(error.failure)) {
+      throw new AccountRefusedError(error.failure as ApiErrorCode, error);
     }
     throw error;
   });
@@ -393,6 +405,35 @@ export function createApp(deps: AppDeps): Hono {
     return c.json({ data: await integrations.left(id) });
   });
 
+  // The links saved on the account (#595). A link travels in the body, never in the address, which
+  // is what a failed request leaves in the log.
+  app.get(`${API_PREFIX}/integrations/:id/links`, async (c) => {
+    if (!isIntegrationId(c.req.param('id'))) {
+      return fail(404, ApiErrorCode.NotFound, 'No such service.');
+    }
+    return c.json({ data: await ofTheAccount(() => integrations.savedLinks()) });
+  });
+
+  app.post(`${API_PREFIX}/integrations/:id/links`, async (c) => {
+    if (!isIntegrationId(c.req.param('id'))) {
+      return fail(404, ApiErrorCode.NotFound, 'No such service.');
+    }
+    const parsed = saveLinkSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return fail(400, ApiErrorCode.InvalidRequest, 'Give a link.');
+    await ofTheAccount(() => integrations.saveLink(parsed.data.link));
+    return c.body(null, 204);
+  });
+
+  app.post(`${API_PREFIX}/integrations/:id/links/delete`, async (c) => {
+    if (!isIntegrationId(c.req.param('id'))) {
+      return fail(404, ApiErrorCode.NotFound, 'No such service.');
+    }
+    const parsed = deleteLinksSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return fail(400, ApiErrorCode.InvalidRequest, 'Give one or more links.');
+    await ofTheAccount(() => integrations.deleteSavedLinks(parsed.data.links));
+    return c.body(null, 204);
+  });
+
   // The key comes in and never goes back out: no route answers it.
   app.put(`${API_PREFIX}/integrations/:id`, async (c) => {
     const id = c.req.param('id');
@@ -486,8 +527,8 @@ export function createApp(deps: AppDeps): Hono {
       const status = failure === ServiceFailure.Unavailable ? 502 : 422;
       return fail(status, failure, error.message);
     }
-    if (error instanceof NotPremiumError) {
-      return fail(422, ApiErrorCode.NotPremium, error.message);
+    if (error instanceof AccountRefusedError) {
+      return fail(422, error.code, error.message);
     }
     if (error instanceof CodeConflictError) {
       return fail(409, ApiErrorCode.Conflict, error.message);

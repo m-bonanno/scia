@@ -11,6 +11,7 @@ import {
 import { DownloadFailure, DownloadStatus, FileKind } from '@scia/core';
 import { act, createEvent, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './app.tsx';
 import { api, ApiError } from '@/lib/api.ts';
@@ -2450,6 +2451,19 @@ describe('App', () => {
       await userEvent.click(button);
       expect(page()).not.toBeInTheDocument();
       expect(button).toHaveFocus();
+    });
+
+    it('leaves the focus where it is in the page when the app is drawn again, in StrictMode too', async () => {
+      vi.spyOn(api, 'integrations').mockResolvedValue([alldebrid(true)]);
+      const { rerender } = render(<App />, { wrapper: StrictMode });
+      await userEvent.click(await screen.findByRole('button', { name: 'AllDebrid' }));
+      const heading = screen.getByRole('heading', { level: 1, name: 'AllDebrid' });
+      expect(heading).toHaveFocus();
+
+      live.downloads = [aDownload({ id: 'd1' })];
+      rerender(<App />);
+
+      expect(heading).toHaveFocus();
     });
 
     // A code confirmed once Settings closed connects AllDebrid with nobody in Settings (#146): the

@@ -1,5 +1,6 @@
 import { CodeFailure, ServiceFailure } from '@scia/core';
 import { z } from 'zod';
+import { httpUrl } from './links.ts';
 
 // The services Scia can be connected to.
 export const IntegrationId = { AllDebrid: 'alldebrid' } as const;
@@ -56,6 +57,20 @@ export const integrationLeftSchema = z.object({
   limits: z.array(hostLimitSchema).nullable(),
 });
 export type IntegrationLeft = z.infer<typeof integrationLeftSchema>;
+
+// A link the person saved on the service's account (#595). A video's page is saved with no name and
+// no size: the service does not know them.
+export const savedLinkSchema = z.object({
+  link: httpUrl,
+  name: z.string().nullable(),
+  size: z.number().int().positive().nullable(),
+  savedAt: z.iso.datetime().nullable(),
+});
+export type SavedLink = z.infer<typeof savedLinkSchema>;
+
+// One a request: a link the service does not save is told from the others.
+export const saveLinkSchema = z.object({ link: httpUrl });
+export const deleteLinksSchema = z.object({ links: z.array(httpUrl).min(1) });
 
 // How long main waits, once it wrote a key, for what opens it to be on disk before it says the key
 // is kept (docs/adr/0023). The engine waits that long for main's answer to a write, beside its

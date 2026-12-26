@@ -1,10 +1,16 @@
-import { type AccountMagnet, ApiErrorCode, type IntegrationLeft } from '@scia/contracts';
+import {
+  type AccountMagnet,
+  ApiErrorCode,
+  type IntegrationLeft,
+  type SavedLink,
+} from '@scia/contracts';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZodError } from 'zod';
 import { AccountPage } from './account-page.tsx';
-import { LEFT_RETRY_MS, LEFT_STANDS_MS } from './use-account-left.ts';
+import { LEFT_STANDS_MS } from './use-account-left.ts';
+import { RETRY_MS } from './use-asked.ts';
 import { ACCOUNT_POLL_MS } from './use-account-magnets.ts';
 import { api, ApiError } from '@/lib/api.ts';
 import { NBSP } from '@/lib/format.ts';
@@ -48,18 +54,26 @@ const premium: IntegrationLeft = {
   limits: [],
 };
 
-function page(inList = nowhere) {
-  const spies = { tell: vi.fn(), onBack: vi.fn(), onShow: vi.fn() };
-  const { rerender, unmount } = render(<AccountPage again={0} inList={inList} {...spies} />);
+const noLinks: ReadonlyMap<string, string> = new Map();
+
+function page(inList = nowhere, linksInList = noLinks) {
+  const spies = { tell: vi.fn(), onBack: vi.fn(), onShow: vi.fn(), say: vi.fn() };
+  const drawn = (again: number, magnets = inList, links = linksInList) => (
+    <AccountPage again={again} inList={magnets} linksInList={links} {...spies} />
+  );
+  const { rerender, unmount } = render(drawn(0));
   return {
     ...spies,
     unmount,
     region: () => screen.getByRole('region', { name: 'AllDebrid' }),
     settingsClosed: () => {
-      rerender(<AccountPage again={1} inList={inList} {...spies} />);
+      rerender(drawn(1));
     },
     listed: (now: ReadonlyMap<number, string>) => {
-      rerender(<AccountPage again={0} inList={now} {...spies} />);
+      rerender(drawn(0, now));
+    },
+    linksListed: (now: ReadonlyMap<string, string>) => {
+      rerender(drawn(0, inList, now));
     },
   };
 }
@@ -71,6 +85,7 @@ function visibility(state: DocumentVisibilityState) {
 
 beforeEach(() => {
   vi.spyOn(api, 'integrationLeft').mockResolvedValue(premium);
+  vi.spyOn(api, 'savedLinks').mockResolvedValue([]);
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -883,7 +898,7 @@ describe('AccountPage', () => {
         expect(within(region()).getByText('Holiday films')).toBeVisible();
         expect(within(region()).getByText(NOT_SAID)).toBeVisible();
 
-        await pass(LEFT_RETRY_MS - ACCOUNT_POLL_MS);
+        await pass(RETRY_MS - ACCOUNT_POLL_MS);
         expect(left).toHaveBeenCalledTimes(1);
         await pass(6 * ACCOUNT_POLL_MS);
 
@@ -911,7 +926,7 @@ describe('AccountPage', () => {
         expect(left).toHaveBeenCalledTimes(2);
         expect(within(region()).getByText('Premium')).toBeVisible();
         expect(within(region()).getByText('used up')).toBeVisible();
-        await pass(LEFT_RETRY_MS + ACCOUNT_POLL_MS);
+        await pass(RETRY_MS + ACCOUNT_POLL_MS);
         expect(left).toHaveBeenCalledTimes(3);
         expect(within(region()).getByText('used up')).toBeVisible();
       });
@@ -1019,7 +1034,8 @@ describe('AccountPage', () => {
 
       expect(
         within(region())
-          .getAllByRole('button')
+          .getAllByRole('listitem')
+          .flatMap((row) => within(row).getAllByRole('button'))
           .map((each) => each.textContent),
       ).toEqual(['Show', 'Show']);
     });
@@ -1216,6 +1232,294 @@ describe('AccountPage', () => {
       await act(() => vi.advanceTimersByTimeAsync(ACCOUNT_POLL_MS + 100));
 
       expect(listed.mock.calls.length).toBeGreaterThan(asked);
+    });
+  });
+
+  describe('the links saved on the account (#595)', () => {
+    const archive: SavedLink = {
+      link: 'https://www.onefile.example/archive',
+      name: 'archive.zip',
+      size: 2 * MIB,
+      savedAt: '2026-11-20T12:00:00.000Z',
+    };
+    const video: SavedLink = {
+      link: 'https://www.videos.example/watch?v=1',
+      name: null,
+      size: null,
+      savedAt: '2026-11-21T12:00:00.000Z',
+    };
+    const saved = (...links: SavedLink[]) => vi.spyOn(api, 'savedLinks').mockResolvedValue(links);
+    const rows = async (region: HTMLElement) =>
+      within(await within(region).findByRole('list', { name: /^Saved links/ })).getAllByRole(
+        'listitem',
+      );
+    const openField = async (region: HTMLElement) => {
+      await userEvent.click(within(region).getByRole('button', { name: 'Save links' }));
+      return within(region).getByRole('textbox', { name: 'Links to save on AllDebrid' });
+    };
+    beforeEach(() => {
+      vi.spyOn(api, 'accountMagnets').mockResolvedValue([]);
+    });
+
+    it('are drawn newest first, a video’s page by its address and with no size', async () => {
+      saved(archive, video);
+      const { region } = page();
+
+      expect((await rows(region())).map((row) => row.textContent)).toEqual([
+        expect.stringMatching(
+          /^videos\.example\/watch\?v=1videos\.example · Saved Nov 21, 2026/,
+        ) as string,
+        expect.stringMatching(
+          new RegExp(`^archive\\.zip2\\.0${NBSP}MB · onefile\\.example · Saved Nov 20, 2026`),
+        ) as string,
+      ]);
+      expect(within(region()).getByRole('list', { name: 'Saved links 2' })).toBeVisible();
+    });
+
+    it('are read when the page opens and Settings closes, not at every turn of the magnets', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const read = saved(archive);
+      const { region, settingsClosed } = page();
+      await rows(region());
+
+      await act(() => vi.advanceTimersByTimeAsync(ACCOUNT_POLL_MS * 3));
+      expect(read).toHaveBeenCalledOnce();
+      settingsClosed();
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(read).toHaveBeenCalledTimes(2);
+    });
+
+    it('are asked for again a minute after no answer, which is said', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const read = saved(archive);
+      read.mockRejectedValueOnce(unavailable());
+      const { region } = page();
+      expect(await within(region()).findByText(/did not say which links are saved/)).toBeVisible();
+
+      await act(() => vi.advanceTimersByTimeAsync(RETRY_MS - ACCOUNT_POLL_MS));
+      expect(read).toHaveBeenCalledOnce();
+      for (let turns = 0; turns < 3; turns += 1) {
+        await act(() => vi.advanceTimersByTimeAsync(ACCOUNT_POLL_MS));
+      }
+
+      expect(await rows(region())).toHaveLength(1);
+      expect(within(region()).queryByText(/did not say which links/)).not.toBeInTheDocument();
+    });
+
+    it('become downloads as if pasted, stay on the page and stay saved', async () => {
+      saved(archive);
+      const add = vi.spyOn(api, 'addDownloads').mockResolvedValue([]);
+      const { region, linksListed, onShow, onBack } = page();
+      const button = await within(region()).findByRole('button', { name: 'Download archive.zip' });
+
+      await userEvent.click(button);
+
+      expect(add).toHaveBeenCalledExactlyOnceWith([archive.link]);
+      // It opened into several files, or its row has not come yet: the list is where it is.
+      await vi.waitFor(() => {
+        expect(button).toHaveAccessibleName('Show archive.zip');
+      });
+      expect((await rows(region()))[0]).toHaveTextContent('In Scia’s list');
+      await userEvent.click(button);
+      expect(onBack).toHaveBeenCalledOnce();
+
+      linksListed(new Map([[archive.link, 'download:d1']]));
+      await userEvent.click(button);
+      expect(onShow).toHaveBeenCalledExactlyOnceWith('download:d1');
+    });
+
+    it('are deleted at the second press, also while in Scia’s list, and read again', async () => {
+      const read = saved(archive, video);
+      const remove = vi.spyOn(api, 'deleteSavedLinks').mockResolvedValue(undefined);
+      const { region } = page(nowhere, new Map([[archive.link, 'download:d1']]));
+      (await within(region()).findByRole('button', { name: 'Delete archive.zip' })).focus();
+
+      await userEvent.keyboard('{Enter}');
+      expect(remove).not.toHaveBeenCalled();
+      read.mockResolvedValue([video]);
+      await userEvent.keyboard('{Enter}');
+
+      expect(remove).toHaveBeenCalledExactlyOnceWith([archive.link]);
+      await vi.waitFor(() => {
+        expect(within(region()).queryByText('archive.zip')).not.toBeInTheDocument();
+      });
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(
+        within(region()).getByRole('button', { name: 'Delete videos.example/watch?v=1' }),
+      ).toHaveFocus();
+    });
+
+    it('say why one was not deleted, and keep it while AllDebrid has it', async () => {
+      const read = saved(archive);
+      vi.spyOn(api, 'deleteSavedLinks').mockRejectedValue(unavailable());
+      const { region, tell } = page();
+      const button = await within(region()).findByRole('button', { name: 'Delete archive.zip' });
+      await userEvent.click(button);
+      await userEvent.click(button);
+
+      await vi.waitFor(() => {
+        expect(tell).toHaveBeenCalledExactlyOnceWith(
+          'AllDebrid could not be asked just now. Try again in a moment.',
+        );
+      });
+      expect(await rows(region())).toHaveLength(1);
+
+      // Deleted there, and only the answer lost.
+      read.mockResolvedValue([]);
+      const again = within(region()).getByRole('button', { name: 'Delete archive.zip' });
+      await userEvent.click(again);
+      await userEvent.click(again);
+
+      await vi.waitFor(() => {
+        expect(within(region()).queryByText('archive.zip')).not.toBeInTheDocument();
+      });
+    });
+
+    it('are saved from a field of their own, one a request and none downloaded', async () => {
+      const read = saved();
+      const save = vi.spyOn(api, 'saveLink').mockResolvedValue(undefined);
+      const add = vi.spyOn(api, 'addDownloads');
+      const { region, say } = page();
+      const field = await openField(region());
+      expect(field).toHaveFocus();
+      await userEvent.click(field);
+      await userEvent.paste('https://a.example/1 https://a.example/2');
+      read.mockResolvedValue([archive]);
+
+      await userEvent.click(within(region()).getByRole('button', { name: 'Save 2 links' }));
+
+      expect(await rows(region())).toHaveLength(1);
+      expect(save.mock.calls).toEqual([['https://a.example/1'], ['https://a.example/2']]);
+      expect(add).not.toHaveBeenCalled();
+      expect(field).not.toBeInTheDocument();
+      expect(within(region()).getByRole('button', { name: 'Save links' })).toHaveFocus();
+      expect(say).toHaveBeenCalledExactlyOnceWith('Saved 2 links on AllDebrid.');
+    });
+
+    it('that AllDebrid does not save stay in the field, which says so', async () => {
+      saved();
+      vi.spyOn(api, 'saveLink').mockImplementation((link) =>
+        link.endsWith('2')
+          ? Promise.reject(new ApiError(422, ApiErrorCode.LinkRefused, 'no'))
+          : Promise.resolve(),
+      );
+      const { region, say } = page();
+      const field = await openField(region());
+      await userEvent.click(field);
+      await userEvent.paste('https://a.example/1 https://a.example/2 https://a.example/3');
+      await userEvent.keyboard('{Enter}');
+
+      expect(await within(region()).findByText('AllDebrid did not save the link.')).toBeVisible();
+      expect(field).toHaveValue('https://a.example/2');
+      expect(say).toHaveBeenCalledExactlyOnceWith('Saved 2 links on AllDebrid.');
+    });
+
+    it('not asked for once AllDebrid stopped answering stay in the field with the one it did not answer', async () => {
+      const read = saved();
+      const save = vi.spyOn(api, 'saveLink').mockRejectedValue(unavailable());
+      const { region } = page();
+      const field = await openField(region());
+      await userEvent.click(field);
+      await userEvent.paste('https://a.example/1 https://a.example/2 https://a.example/3');
+      await userEvent.keyboard('{Enter}');
+
+      expect(
+        await within(region()).findByText(
+          '3 links were not saved. AllDebrid could not be asked just now. Try again in a moment.',
+        ),
+      ).toBeVisible();
+      expect(field).toHaveValue('https://a.example/1 https://a.example/2 https://a.example/3');
+      expect(save).toHaveBeenCalledOnce();
+      // It may be there all the same, its answer lost.
+      expect(read).toHaveBeenCalledTimes(2);
+    });
+
+    it('leave in the field what was typed while the others were on their way', async () => {
+      saved();
+      const { promise, resolve } = Promise.withResolvers<undefined>();
+      vi.spyOn(api, 'saveLink').mockReturnValue(promise);
+      const { region, say } = page();
+      const field = await openField(region());
+      await userEvent.type(field, 'https://a.example/1{Enter}');
+      await userEvent.type(field, ' https://a.example/2');
+
+      resolve(undefined);
+
+      await vi.waitFor(() => {
+        expect(say).toHaveBeenCalledExactlyOnceWith('Saved 1 link on AllDebrid.');
+      });
+      expect(field).toHaveValue('https://a.example/2');
+      expect(field).toHaveFocus();
+    });
+
+    it('leave alone a field opened again meanwhile', async () => {
+      saved();
+      const { promise, resolve } = Promise.withResolvers<undefined>();
+      vi.spyOn(api, 'saveLink').mockReturnValue(promise);
+      const { region, say } = page();
+      await userEvent.type(await openField(region()), 'https://a.example/1{Enter}');
+      await userEvent.keyboard('{Escape}');
+      const field = await openField(region());
+      await userEvent.type(field, 'https://a.example/2');
+
+      resolve(undefined);
+
+      await vi.waitFor(() => {
+        expect(say).toHaveBeenCalledOnce();
+      });
+      // The first field closes in the turn after.
+      await act(() => new Promise((done) => setTimeout(done, 0)));
+      expect(within(region()).getByRole('textbox')).toHaveValue('https://a.example/2');
+    });
+
+    it('not saved once their field is closed are said in a notice', async () => {
+      saved();
+      const { promise, reject } = Promise.withResolvers<undefined>();
+      vi.spyOn(api, 'saveLink').mockReturnValue(promise);
+      const { region, tell } = page();
+      await userEvent.type(await openField(region()), 'https://a.example/1{Enter}');
+      await userEvent.keyboard('{Escape}');
+
+      reject(new ApiError(422, ApiErrorCode.LinkRefused, 'no'));
+
+      await vi.waitFor(() => {
+        expect(tell).toHaveBeenCalledExactlyOnceWith('AllDebrid did not save the link.');
+      });
+    });
+
+    it('have a field that Escape closes alone, the page still there', async () => {
+      saved();
+      const { region, onBack } = page();
+      await openField(region());
+
+      await userEvent.keyboard('{Escape}');
+
+      expect(within(region()).queryByRole('textbox')).not.toBeInTheDocument();
+      expect(onBack).not.toHaveBeenCalled();
+      expect(within(region()).getByRole('button', { name: 'Save links' })).toHaveFocus();
+      await userEvent.keyboard('{Escape}');
+      expect(onBack).toHaveBeenCalledOnce();
+    });
+
+    it('leave a magnet in the field, which says where it goes', async () => {
+      saved();
+      vi.spyOn(api, 'saveLink').mockResolvedValue(undefined);
+      const { region } = page();
+      const field = await openField(region());
+      const magnet = `magnet:?xt=urn:btih:${'a'.repeat(40)}`;
+      await userEvent.click(field);
+      await userEvent.paste(`https://a.example/1 ${magnet}`);
+      await userEvent.keyboard('{Enter}');
+
+      expect(await within(region()).findByText(/^Magnets are not saved/)).toBeVisible();
+      expect(field).toHaveValue(magnet);
+
+      await userEvent.clear(field);
+      await userEvent.paste(magnet);
+      expect(within(region()).queryByText(/^Magnets are not saved/)).not.toBeInTheDocument();
+      await userEvent.keyboard('{Enter}');
+
+      expect(await within(region()).findByText(/^Magnets are not saved/)).toBeVisible();
     });
   });
 });

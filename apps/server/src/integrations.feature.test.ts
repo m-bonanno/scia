@@ -5,12 +5,14 @@ import {
   DEFAULT_API_PORT,
   IntegrationId,
   integrationLeftSchema,
+  savedLinkSchema,
 } from '@scia/contracts';
 import type { Hono } from 'hono';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AllDebrid } from './alldebrid.ts';
 import { createApp } from './app.ts';
 import { DownloadManager } from './download-manager.ts';
+import { createJsonLogger, type Logger } from './logger.ts';
 import { Integrations } from './integrations.ts';
 import { type KeyVault, MemoryVault } from './key-vault.ts';
 import { JsonStateStore } from './state-store.ts';
@@ -33,20 +35,20 @@ describe('the engine API, for the services Scia connects to', () => {
   let vault: MemoryVault;
   let app: Hono;
 
-  async function appWith(keys: KeyVault): Promise<Hono> {
+  async function appWith(keys: KeyVault, logger: Logger = silentLogger): Promise<Hono> {
     return createApp({
       manager,
       integrations: await Integrations.open({
         vault: keys,
         alldebrid: new AllDebrid({ api: service.api, userAgent: 'Scia/spec' }),
-        logger: silentLogger,
+        logger,
       }),
       apiToken: APP_TOKEN,
       extensionToken: EXTENSION_TOKEN,
       version: '1.2.3',
       port: () => DEFAULT_API_PORT,
       staticDir: undefined,
-      logger: silentLogger,
+      logger,
     });
   }
 
@@ -302,6 +304,94 @@ describe('the engine API, for the services Scia connects to', () => {
       expect(none.status).toBe(409);
       expect(await codeOf(none)).toBe(ApiErrorCode.ServiceNeeded);
       expect((await call('/integrations/realdebrid/left', { token: APP_TOKEN })).status).toBe(404);
+    });
+  });
+
+  describe('the links saved on the account (#595)', () => {
+    const links = '/integrations/alldebrid/links';
+    const SAVED = 'https://onefile.example/saved?token=private';
+
+    it('are read, saved and deleted by the app alone', async () => {
+      await connect(KEY);
+      const save = (link: unknown, token = APP_TOKEN) =>
+        call(links, { method: 'POST', token, body: JSON.stringify({ link }) });
+
+      expect((await save(SAVED)).status).toBe(204);
+      const { data } = (await (await call(links, { token: APP_TOKEN })).json()) as {
+        data: unknown[];
+      };
+      expect(data.map((each) => savedLinkSchema.parse(each).link)).toEqual([SAVED]);
+      const remove = await call(`${links}/delete`, {
+        method: 'POST',
+        token: APP_TOKEN,
+        body: JSON.stringify({ links: [SAVED] }),
+      });
+      expect(remove.status).toBe(204);
+      expect(await (await call(links, { token: APP_TOKEN })).json()).toEqual({ data: [] });
+
+      expect((await call(links)).status).toBe(401);
+      expect((await call(links, { token: EXTENSION_TOKEN })).status).toBe(403);
+      expect((await save(SAVED, EXTENSION_TOKEN)).status).toBe(403);
+      expect(
+        (
+          await call(`${links}/delete`, {
+            method: 'POST',
+            token: EXTENSION_TOKEN,
+            body: JSON.stringify({ links: [SAVED] }),
+          })
+        ).status,
+      ).toBe(403);
+    });
+
+    it('answers 422 for one the service does not save, and 502 for a service that cannot be asked', async () => {
+      await connect(KEY);
+      const save = () =>
+        call(links, { method: 'POST', token: APP_TOKEN, body: JSON.stringify({ link: SAVED }) });
+      service.misbehave({ error: 'USER_LINK_INVALID', times: 1 });
+
+      const refused = await save();
+      expect(refused.status).toBe(422);
+      expect(await codeOf(refused)).toBe(ApiErrorCode.LinkRefused);
+      service.misbehave({ status: 503 });
+      expect((await save()).status).toBe(502);
+    });
+
+    it('answers 400 for what is no link, and 409 with no service connected', async () => {
+      const post = (path: string, body: unknown) =>
+        call(path, { method: 'POST', token: APP_TOKEN, body: JSON.stringify(body) });
+
+      expect((await post(links, { link: SAVED })).status).toBe(409);
+      expect((await call(links, { token: APP_TOKEN })).status).toBe(409);
+      await connect(KEY);
+      expect((await post(links, { link: 'magnet:?xt=1' })).status).toBe(400);
+      expect((await post(links, {})).status).toBe(400);
+      expect((await post(`${links}/delete`, { links: [] })).status).toBe(400);
+      expect((await post('/integrations/realdebrid/links', { link: SAVED })).status).toBe(404);
+    });
+
+    it('never writes one in the log', async () => {
+      const lines: string[] = [];
+      const loud = await appWith(
+        vault,
+        createJsonLogger((line) => lines.push(line)),
+      );
+      await connect(KEY, APP_TOKEN, loud);
+      for (const how of [
+        { error: 'USER_LINK_INVALID' },
+        { status: 503 },
+        { nonsense: true },
+      ] as const) {
+        service.misbehave({ ...how, times: 1 });
+        await call(links, {
+          method: 'POST',
+          token: APP_TOKEN,
+          body: JSON.stringify({ link: SAVED }),
+          on: loud,
+        });
+      }
+
+      expect(lines.join('')).toContain('service_connected');
+      expect(lines.join('')).not.toContain('onefile.example');
     });
   });
 

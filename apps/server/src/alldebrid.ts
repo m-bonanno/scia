@@ -8,10 +8,13 @@ import {
   integrationCodeSchema,
   IntegrationId,
   isServiceSite,
+  type SavedLink,
 } from '@scia/contracts';
+import { httpUrl } from '@scia/contracts/links';
 import {
   BundleFailure,
   hashOfMagnet,
+  isServiceFailure,
   MagnetFailure,
   PREPARE_LIMIT_SECONDS,
   ServiceFailure,
@@ -37,6 +40,9 @@ const DELAYED_POLL_MS = 5000;
 // A link the service is still preparing after this long is given up on, and the place it held
 // in the queue given back. Retry starts again.
 export const DELAYED_LIMIT_MS = PREPARE_LIMIT_SECONDS * 1000;
+// The service takes 12 requests a second and 600 a minute from an account: what is asked one by
+// one, for as many as a person chose, starts this often at most.
+const CHANGE_EVERY_MS = 110;
 // How many times in a row a link's request is made while the service cannot be asked.
 const ATTEMPTS = 3;
 
@@ -67,6 +73,8 @@ const FAILURE_OF: ReadonlyMap<string, ServiceFailure | UnlockFailure> = new Map<
   ['LINK_TOO_MANY_DOWNLOADS', UnlockFailure.HostLimit],
   ['LINK_IS_MISSING', UnlockFailure.LinkRefused],
   ['BAD_LINK', UnlockFailure.LinkRefused],
+  ['USER_LINK_MISSING', UnlockFailure.LinkRefused],
+  ['USER_LINK_INVALID', UnlockFailure.LinkRefused],
   ['LINK_HOST_NOT_SUPPORTED', UnlockFailure.LinkRefused],
   ['LINK_NOT_SUPPORTED', UnlockFailure.LinkRefused],
   ['LINK_ERROR', UnlockFailure.LinkRefused],
@@ -275,6 +283,19 @@ const fileNodeSchema = z.object({
 });
 const folderNodeSchema = z.object({ n: z.string(), e: z.array(z.unknown()) });
 
+// The links saved on the account (https://docs.alldebrid.com, "Saved links"), each read on its own.
+// One of a video's page has an empty name and a size of 0: neither is known.
+const savedLinksSchema = z.object({
+  links: z.union([z.array(z.unknown()), z.record(z.string(), z.unknown())]),
+});
+const savedLinkSchema = z.object({
+  link: z.string(),
+  filename: z.string().nullish().catch(null),
+  size: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER).nullish().catch(null),
+  // Seconds since 1970. One no calendar holds is no date.
+  date: z.coerce.number().int().positive().max(LAST_SECOND).nullish().catch(null),
+});
+
 const codeSchema = z.object({
   pin: z.string(),
   check: z.string().min(1),
@@ -382,6 +403,7 @@ export interface AllDebridOptions {
   readonly delayedPollMs?: number;
   readonly delayedLimitMs?: number;
   readonly retryDelayMs?: (attempt: number) => number;
+  readonly changeEveryMs?: number;
 }
 
 function refused(failure: ServiceFailure | UnlockFailure, message: string, code?: string) {
@@ -423,6 +445,7 @@ async function wait(ms: number, signal: AbortSignal | undefined): Promise<void> 
 // reason of `signal` when whoever asked has stopped.
 export class AllDebrid {
   readonly #options: AllDebridOptions;
+  #nextChangeAt = 0;
 
   constructor(options: AllDebridOptions) {
     this.#options = options;
@@ -622,6 +645,7 @@ export class AllDebrid {
     id: number,
   ): Promise<AccountMagnetRefusal | null> {
     try {
+      await this.#inItsTurn();
       await this.#ask(
         `/v4/magnet/${change}`,
         apiKey,
@@ -636,6 +660,55 @@ export class AllDebrid {
       if (refusal === undefined) throw error;
       return refusal;
     }
+  }
+
+  async savedLinks(apiKey: string): Promise<SavedLink[]> {
+    const { links } = await this.#insist(
+      () => this.#ask('/v4/user/links', apiKey, savedLinksSchema, undefined, undefined),
+      undefined,
+    );
+    const saved = new Map<string, SavedLink>();
+    for (const entry of Object.values(links)) {
+      const read = savedLinkSchema.safeParse(entry);
+      if (!read.success) continue;
+      const { link, filename, size, date } = read.data;
+      // As the page takes it, to the letter: one it refuses would hide all the others.
+      if (httpUrl.safeParse(link).data !== link) continue;
+      saved.set(link, {
+        link,
+        name: filename === undefined || filename === '' ? null : filename,
+        size: size ?? null,
+        savedAt: typeof date === 'number' ? new Date(date * 1000).toISOString() : null,
+      });
+    }
+    return [...saved.values()];
+  }
+
+  // Asked once, as every change of the account. Whatever the service has against the link itself, it
+  // does not save it.
+  async saveLink(apiKey: string, link: string): Promise<void> {
+    await this.#inItsTurn();
+    await this.#ask(
+      '/v4/user/links/save',
+      apiKey,
+      z.unknown(),
+      { 'links[]': [link] },
+      undefined,
+    ).catch((error: unknown) => {
+      if (
+        !(error instanceof ServiceError) ||
+        isServiceFailure(error.failure) ||
+        error.failure === UnlockFailure.NotPremium
+      ) {
+        throw error;
+      }
+      throw refused(UnlockFailure.LinkRefused, error.message, error.code ?? undefined);
+    });
+  }
+
+  async deleteSavedLinks(apiKey: string, links: readonly string[]): Promise<void> {
+    await this.#inItsTurn();
+    await this.#ask('/v4/user/links/delete', apiKey, z.unknown(), { 'links[]': links }, undefined);
   }
 
   // The files of ready magnets, with their folders (https://docs.alldebrid.com, "Get Files and
@@ -755,6 +828,13 @@ export class AllDebrid {
         throw refused(UnlockFailure.LinkRefused, 'AllDebrid could not prepare the link.');
       }
     }
+  }
+
+  async #inItsTurn(): Promise<void> {
+    const now = performance.now();
+    const at = Math.max(now, this.#nextChangeAt);
+    this.#nextChangeAt = at + (this.#options.changeEveryMs ?? CHANGE_EVERY_MS);
+    if (at > now) await sleep(at - now);
   }
 
   // A service that cannot be asked right now is asked again, a few times: what it refuses, it

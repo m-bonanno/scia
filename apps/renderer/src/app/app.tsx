@@ -17,6 +17,7 @@ import { Play } from 'lucide-react';
 import { useFocusHandedOn } from '@/components/focus-handed-on.ts';
 import { ScrollRoom } from '@/components/scroll-room.tsx';
 import { AccountPage } from '@/features/account/account-page.tsx';
+import { rowsByLink } from '@/features/account/rows-by-link.ts';
 import { rowsByMagnet } from '@/features/account/rows-by-magnet.ts';
 import { type Added, AddBar } from '@/features/downloads/add-bar.tsx';
 import { type Pasted, pastedIn } from '@/features/downloads/pasted.ts';
@@ -684,6 +685,7 @@ export function App(): ReactNode {
     () => rowsByMagnet(live.downloads, live.magnets),
     [live.downloads, live.magnets],
   );
+  const linksInList = useMemo(() => rowsByLink(live.downloads), [live.downloads]);
   // The list is on the page under it: a row not there is one the filter, the search or the kind
   // leaves out.
   const showRow = useCallback((key: string) => {
@@ -968,9 +970,11 @@ export function App(): ReactNode {
                   <AccountPage
                     again={settingsClosed}
                     inList={inList}
+                    linksInList={linksInList}
                     onShow={showRow}
                     onBack={showList}
                     tell={tell}
+                    say={status.follow}
                   />
                 </Grid.Item>
               )}
