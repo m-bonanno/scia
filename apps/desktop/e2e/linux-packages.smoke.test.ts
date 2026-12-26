@@ -381,6 +381,12 @@ describe.skipIf(process.platform !== 'linux')('the Linux packages, run and insta
     expect(Buffer.compare(await readFile(DEB_METAINFO), committed)).toBe(0);
   });
 
+  it('brings the program that reads the clipboard on Wayland, where the system lets it', async () => {
+    const { stdout } = await run('dpkg-query', ['-W', '-f=${Recommends}', 'scia']);
+
+    expect(stdout.split(', ')).toEqual(['libappindicator3-1', 'wl-clipboard']);
+  });
+
   it('starts the .deb on a new scratch profile, packaged and sandboxed', async () => {
     const [command, ...args] = exe;
     scia = await launchInstalled(await newProfile(), command!, args);

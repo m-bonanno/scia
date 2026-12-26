@@ -350,3 +350,4 @@ The roadmap gave these without a date; the issue holds it.
 ## 26 December 2026
 
 - Three faults the runs for `v1.0.0` met go in before the tag, "Sì, tutte e tre (Recommended)": a video's page read again when its address is refused (#577), a host that takes few connections, as Bunkr's file servers do (#579), and "Open" on a file that is gone, which said nothing on Linux (#581).
+- On Linux a link copied while Scia is not in use came only once Scia's window was back, with no notification (seen by the owner on `v1.0.0-beta.101`, COSMIC), asked whether it is changed before or after `v1.0.0`: "Prima della 1.0.0" (#583).

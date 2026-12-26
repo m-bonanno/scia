@@ -76,3 +76,11 @@ ADR: [0024](../adr/0024-a-bunkr-album-read-by-scia.md), and its amendment. Issue
 | yt-dlp's releases (`github.com/yt-dlp/yt-dlp`), their signed sums | The shipped yt-dlp is brought up to date, while nothing downloads | [0011](../adr/0011-yt-dlp-kept-up-to-date.md)                                                                                                        |
 
 How often each is asked, and with what: [vision.md](./vision.md), "It collects nothing".
+
+## The program that reads the clipboard on Wayland
+
+| What                                                                     | Why                                                                                                                 | ADR                                                   |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| `wl-paste` (the package `wl-clipboard`), on Linux with a Wayland desktop | "Take links from the clipboard" sees a link copied while another window is in use, where the desktop lets it (#583) | [0012](../adr/0012-links-taken-from-the-clipboard.md) |
+
+It runs only while that setting is on, reaches no network, and ends with Scia. The other programs of the system Scia runs, for its sandbox, its tray and its updates on Linux, are in ADRs [0027](../adr/0027-scia-on-linux-its-packages-and-their-sandbox.md), [0028](../adr/0028-the-tray-asked-of-the-session-bus.md) and [0029](../adr/0029-scia-updates-itself-on-linux.md).
