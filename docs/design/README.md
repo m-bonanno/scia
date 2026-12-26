@@ -104,6 +104,8 @@ From #545 "Start all" and "Clear completed" are their icons, at every width, whi
 
 From #569 a failure is paler in dark Corallo and a selected row lighter in light Corallo. The eleven captures CI's E2E suite takes that show either were retaken with it, from its runs on the branch's head `dfca48d` (runs 51847534910, 51847538169 and 51847541424), and read before they were committed: `a-failure-in-full.png`, `a-notice-over-settings.png`, `a-notice-over-settings-720.png`, `connect-a-service.png`, `downloads-paused.png`, `selected-rows-light.png`, `selected-rows-remove.png` and its light twin, `the-account-magnets.png`, `the-account-magnets-narrow.png` and `via-a-service.png`.
 
+From #206 Settings is in three sections, on cards. The eleven captures that show it were retaken with it by CI's E2E suite, from its run on the branch's head `0d50cbf` (run 51956516552), and read before they were committed: `settings.png`, `connect-with-a-code.png`, `a-notice-over-settings.png` and `an-api-key.png`, each with its light twin, `two-ways-to-connect.png`, `connect-a-service.png` and `a-notice-over-settings-720.png`. The key's form, which a script took before, is taken by `settings.e2e.test.ts` with the others.
+
 From #133 the title bar names the version beside "Scia" (or offers an update there): the captures CI takes say `0.0.0` there, their build being no release.
 
 **The captures CI does not take** were all retaken for #156 on 26 December 2026, from released betas, and looked at one by one. Until then each waited there for `v1.0.0` (the owner, 24 November 2026).
