@@ -14,8 +14,11 @@ export function limitLine({ unit, left, most }: HostLimit): string {
   return `${said} ${(most ?? left) === 1 ? 'download' : 'downloads'}`;
 }
 
+// Of a day's limit; one whose day's the service does not say may be near its end, and is not left
+// for last.
 function shareLeft({ left, most }: HostLimit): number {
-  return left === 0 ? 0 : left / (most ?? left);
+  if (left === 0) return -1;
+  return most === null ? 0 : left / most;
 }
 
 // The nearest its end first: of a service's many hosts, those a person uses.

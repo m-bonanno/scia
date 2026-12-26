@@ -16,6 +16,8 @@ const SERVICE = SERVICE_NAME.alldebrid;
 
 // Longer than most first answers: a sentence that comes and goes at once would only flicker.
 const SLOW_MS = 1000;
+// How long the magnets, answered, wait for what is drawn over them.
+const LEFT_WAIT_MS = 1000;
 
 // The hosts with a daily limit drawn before the rest is asked for: two lines of them, or three.
 const LIMITS_DRAWN = 8;
@@ -50,7 +52,7 @@ function newestFirst(magnets: readonly AccountMagnet[]): AccountMagnet[] {
 // what Scia is doing, the page what the account holds.
 export function AccountPage({ again, inList, onShow, onBack, tell }: AccountPageProps): ReactNode {
   const { read, taken, take } = useAccountMagnets(again, tell);
-  const { left, settled } = useAccountLeft(again, read);
+  const { left, asking } = useAccountLeft(again, read);
   const heading = useRef<HTMLHeadingElement>(null);
   // What held the focus in the page, as long as the focus has gone nowhere else since.
   const held = useRef<Element | null>(null);
@@ -61,15 +63,11 @@ export function AccountPage({ again, inList, onShow, onBack, tell }: AccountPage
   }, []);
 
   const unanswered = read.magnets === null && read.trouble === null;
-  const [slow, setSlow] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setSlow(true);
-    }, SLOW_MS);
-    return () => {
-      clearTimeout(timer);
-    };
-  }, []);
+  const slow = useAfter(SLOW_MS, unanswered);
+  // What the account has left is drawn over the magnets, and would push them from under a pointer:
+  // they are first drawn with it, or without once it takes too long.
+  const waited = useAfter(LEFT_WAIT_MS, read.magnets !== null);
+  const drawn = left !== null || !asking || waited;
 
   // A row that left the page under the focus — the magnet gone from the account — hands the
   // focus to the heading; a focus that went elsewhere meanwhile has let go of the row already.
@@ -77,10 +75,8 @@ export function AccountPage({ again, inList, onShow, onBack, tell }: AccountPage
     if (held.current !== null && !held.current.isConnected) heading.current?.focus();
   });
 
-  // What the account has left is drawn over the magnets: they wait for it, or it would push them
-  // from under a pointer.
-  const magnets = settled || slow ? newestFirst(read.magnets ?? []) : [];
-  const limits = nearestItsEndFirst(left?.limits ?? []);
+  const magnets = drawn ? newestFirst(read.magnets ?? []) : [];
+  const limits = left?.limits ?? null;
   return (
     <Stack
       fullWidth
@@ -116,9 +112,14 @@ export function AccountPage({ again, inList, onShow, onBack, tell }: AccountPage
                 {unanswered && slow ? `Asking ${SERVICE}…` : stateOf(read)}
               </Text>
             </Stack>
-            {limits.length > 0 && (
+            {limits === null && !asking && read.trouble === null && (
+              <Text size="s" tone="muted" hPadding="m" trim={false} render={<p />}>
+                {SERVICE} did not say what the account has left today. Scia asks again soon.
+              </Text>
+            )}
+            {limits !== null && limits.length > 0 && (
               <Group title="Left today" count={limits.length} first={LIMITS_DRAWN} inLines>
-                {limits.map((limit) => (
+                {nearestItsEndFirst(limits).map((limit) => (
                   <Stack key={limit.host} render={<li />}>
                     <Text size="s" trim={false}>
                       {limit.host}{' '}
@@ -157,6 +158,21 @@ export function AccountPage({ again, inList, onShow, onBack, tell }: AccountPage
       </ScrollRoom>
     </Stack>
   );
+}
+
+// Whether something has gone on for this long, once: it stays true after.
+function useAfter(ms: number, goesOn: boolean): boolean {
+  const [after, setAfter] = useState(false);
+  useEffect(() => {
+    if (!goesOn) return undefined;
+    const timer = setTimeout(() => {
+      setAfter(true);
+    }, ms);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [ms, goesOn]);
+  return after;
 }
 
 // The sentence of the page's state, said in its status region: empty while it connects, and

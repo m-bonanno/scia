@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZodError } from 'zod';
 import { AccountPage } from './account-page.tsx';
+import { LEFT_RETRY_MS, LEFT_STANDS_MS } from './use-account-left.ts';
 import { ACCOUNT_POLL_MS } from './use-account-magnets.ts';
 import { api, ApiError } from '@/lib/api.ts';
 import { NBSP } from '@/lib/format.ts';
@@ -802,10 +803,10 @@ describe('AccountPage', () => {
           .map((item) => item.textContent),
       ).toEqual([
         'spent used up',
+        'nomost 1 download',
         'megafile 3 of 10 downloads',
         `onefile 12.0${NBSP}GB of 20.0${NBSP}GB`,
         `bighost 20.0${NBSP}GB of 20.0${NBSP}GB`,
-        'nomost 1 download',
       ]);
     });
 
@@ -828,51 +829,120 @@ describe('AccountPage', () => {
       expect(within(limits).getAllByRole('listitem')[8]).toHaveFocus();
     });
 
-    it('waits for them a second at most before it draws the magnets, which would move', async () => {
-      vi.useFakeTimers({ shouldAdvanceTime: true });
-      vi.spyOn(api, 'accountMagnets').mockResolvedValue([holiday]);
-      vi.spyOn(api, 'integrationLeft').mockReturnValue(new Promise(() => undefined));
-      const { region } = page();
-      await act(() => vi.advanceTimersByTimeAsync(900));
-      expect(within(region()).queryByText('Holiday films')).not.toBeInTheDocument();
-
-      await act(() => vi.advanceTimersByTimeAsync(100));
-
-      expect(within(region()).getByText('Holiday films')).toBeVisible();
-    });
-
-    it('draws the magnets without them when the service does not say, and asks again until it does', async () => {
-      vi.useFakeTimers({ shouldAdvanceTime: true });
-      vi.spyOn(api, 'accountMagnets').mockImplementation(() => Promise.resolve([holiday]));
-      const left = vi.spyOn(api, 'integrationLeft').mockRejectedValue(unavailable());
-      const { region } = page();
-      expect(await within(region()).findByText('Holiday films')).toBeVisible();
-      expect(within(region()).queryByText(/Premium/)).not.toBeInTheDocument();
-
-      left.mockResolvedValue(premium);
-      await act(() => vi.advanceTimersByTimeAsync(ACCOUNT_POLL_MS));
-      expect(within(region()).getByText('Premium until Jun 30, 2027')).toBeVisible();
-      const asked = left.mock.calls.length;
-      await act(() => vi.advanceTimersByTimeAsync(3 * ACCOUNT_POLL_MS));
-
-      expect(left).toHaveBeenCalledTimes(asked);
-    });
-
-    it('asks again when Settings closes, and keeps what it said while that is not answered', async () => {
-      vi.spyOn(api, 'accountMagnets').mockResolvedValue([holiday]);
-      const left = vi
-        .spyOn(api, 'integrationLeft')
-        .mockResolvedValueOnce(premium)
-        .mockRejectedValue(unavailable());
-      const { region, settingsClosed } = page();
-      await within(region()).findByText('Premium until Jun 30, 2027');
-
-      settingsClosed();
-
-      await vi.waitFor(() => {
-        expect(left).toHaveBeenCalledTimes(2);
+    describe('and when it is asked', () => {
+      const used: IntegrationLeft = {
+        ...premium,
+        limits: [{ host: 'spent', unit: 'bytes', left: 0, most: 20 * GIB }],
+      };
+      const STEP_MS = 100;
+      const NOT_SAID = /did not say what the account has left today/;
+      const later = <T,>(ms: number, value: T) =>
+        // eslint-disable-next-line scia/no-fixed-sleep -- the answer's own delay, on a clock the spec moves
+        new Promise<T>((resolve) => {
+          setTimeout(() => {
+            resolve(value);
+          }, ms);
+        });
+      // A step at a time: what one draws, such as a wait it begins, is there for the next.
+      const pass = async (ms: number) => {
+        for (let passed = 0; passed <= ms; passed += STEP_MS) {
+          await act(() => vi.advanceTimersByTimeAsync(Math.min(STEP_MS, ms - passed)));
+        }
+      };
+      beforeEach(() => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        vi.spyOn(api, 'accountMagnets').mockImplementation(() => Promise.resolve([holiday]));
       });
-      expect(within(region()).getByText('Premium until Jun 30, 2027')).toBeVisible();
+
+      it('draws the magnets with them, waiting a second from the magnets’ own answer at most', async () => {
+        vi.spyOn(api, 'accountMagnets').mockImplementation(() => later(1200, [holiday]));
+        vi.spyOn(api, 'integrationLeft').mockReturnValueOnce(later(1500, used));
+        const slow = page();
+        const magnet = () => within(slow.region()).queryByText('Holiday films');
+        await pass(1400);
+        expect(magnet()).not.toBeInTheDocument();
+        await pass(200);
+        expect(magnet()).toBeVisible();
+        expect(within(slow.region()).getByText('used up')).toBeVisible();
+        slow.unmount();
+
+        vi.spyOn(api, 'integrationLeft').mockReturnValue(new Promise(() => undefined));
+        const { region } = page();
+        await pass(2100);
+        expect(within(region()).queryByText('Holiday films')).not.toBeInTheDocument();
+        await pass(200);
+        expect(within(region()).getByText('Holiday films')).toBeVisible();
+      });
+
+      it('says so when the service does not say, and asks again a minute after, one at a time', async () => {
+        const left = vi.spyOn(api, 'integrationLeft').mockRejectedValueOnce(unavailable());
+        // Slower than the magnets are asked: none replaces the one on its way.
+        left.mockImplementation(() => later(3 * ACCOUNT_POLL_MS, used));
+        const { region } = page();
+        await pass(0);
+        expect(within(region()).getByText('Holiday films')).toBeVisible();
+        expect(within(region()).getByText(NOT_SAID)).toBeVisible();
+
+        await pass(LEFT_RETRY_MS - ACCOUNT_POLL_MS);
+        expect(left).toHaveBeenCalledTimes(1);
+        await pass(6 * ACCOUNT_POLL_MS);
+
+        expect(left).toHaveBeenCalledTimes(2);
+        expect(within(region()).getByText('Premium until Jun 30, 2027')).toBeVisible();
+        expect(within(region()).getByText('used up')).toBeVisible();
+        expect(within(region()).queryByText(NOT_SAID)).not.toBeInTheDocument();
+      });
+
+      it('asks again when Settings closes, and keeps the limits an answer leaves out', async () => {
+        const left = vi
+          .spyOn(api, 'integrationLeft')
+          .mockResolvedValueOnce(used)
+          .mockResolvedValueOnce({
+            account: { name: 'ada', premium: true, premiumUntil: null },
+            limits: null,
+          })
+          .mockRejectedValue(unavailable());
+        const { region, settingsClosed } = page();
+        await pass(0);
+
+        settingsClosed();
+        await pass(0);
+
+        expect(left).toHaveBeenCalledTimes(2);
+        expect(within(region()).getByText('Premium')).toBeVisible();
+        expect(within(region()).getByText('used up')).toBeVisible();
+        await pass(LEFT_RETRY_MS + ACCOUNT_POLL_MS);
+        expect(left).toHaveBeenCalledTimes(3);
+        expect(within(region()).getByText('used up')).toBeVisible();
+      });
+
+      it('says no limit is known when only they are not said', async () => {
+        vi.spyOn(api, 'integrationLeft').mockResolvedValue({ ...premium, limits: null });
+        const { region } = page();
+        await pass(0);
+
+        expect(within(region()).getByText('Premium until Jun 30, 2027')).toBeVisible();
+        expect(within(region()).getByText(NOT_SAID)).toBeVisible();
+      });
+
+      it('asks nothing while the window is hidden, and says the day’s when it is shown the next', async () => {
+        const left = vi
+          .spyOn(api, 'integrationLeft')
+          .mockResolvedValueOnce(used)
+          .mockResolvedValue(premium);
+        const { region } = page();
+        await pass(LEFT_STANDS_MS - ACCOUNT_POLL_MS);
+        expect(left).toHaveBeenCalledTimes(1);
+        visibility('hidden');
+        await act(() => vi.advanceTimersByTimeAsync(12 * 60 * 60_000));
+        expect(left).toHaveBeenCalledTimes(1);
+
+        visibility('visible');
+        await pass(ACCOUNT_POLL_MS);
+
+        expect(left).toHaveBeenCalledTimes(2);
+        expect(within(region()).queryByText('used up')).not.toBeInTheDocument();
+      });
     });
   });
 });
