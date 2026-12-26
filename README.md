@@ -38,7 +38,7 @@
 - 🔎 **Search** the list by name, and see one kind of file alone.
 - 🧹 **Clear completed**: every completed download off the list at once, its file left on the disk; a link's files only once all of them are completed.
 - 🗑️ **Move to trash**: a finished download's file goes to the system's trash, and its row leaves the list.
-- ☑️ **Several rows at once**: select them with a click, Ctrl or Shift, a drag, or the keys — Space, Shift+↑ / ↓, Ctrl+A, Escape — then start, pause, resume, retry or remove them in one press; Ctrl+C copies their names. The list is one Tab stop, walked with the arrow keys.
+- ☑️ **Several rows at once**: select them with a click, Ctrl or Shift, a drag, or the keys — Space, Shift+↑ / ↓, Ctrl+A, Escape — then start, pause, resume or retry them in one press, or remove them in two; Ctrl+C copies their names. The list is one Tab stop, walked with the arrow keys.
 
 ### Videos, services and albums
 
@@ -53,11 +53,11 @@
 - 🖥️ **The system tray**: close the window, and the downloads go on. Where the desktop draws no tray, as GNOME as installed, closing the window quits Scia, and the downloads go on at its next start.
 - 🔔 **Notifications** when a download completes or fails while you are in another window.
 - 🎨 **Ten colour themes**, each light and dark, following the system.
-- 🛡️ **Downloads marked as from the network**, and a second press to run a program (Windows).
+- 🛡️ **Downloads marked as from the network** (Windows), and a second press to run a program.
 - 🔄 **Updates itself** from this repository's releases, without stopping a download.
 
 > [!NOTE]
-> All of it is held by tests, and was seen in the running app on Windows 11 and on Linux (Pop!_OS, COSMIC). Other Linux desktops have not been seen: there, the AppImage and the `.deb` are tried by CI alone, on Ubuntu. The browser extension that hands Scia links is neither tried in a browser nor published. What was seen of each feature, how, and what was not: [`docs/product/evidence.md`](docs/product/evidence.md). What comes next: [`docs/product/roadmap.md`](docs/product/roadmap.md).
+> All of it is held by tests, and most of it was seen in the running app, on Windows 11, on Linux (Pop!_OS, COSMIC) or on both. Other Linux desktops have not been seen: there, the AppImage and the `.deb` are tried by CI alone, on Ubuntu. The browser extension that hands Scia links is neither tried in a browser nor published. What was seen of each feature, how, and what was not: [`docs/product/evidence.md`](docs/product/evidence.md). What comes next: [`docs/product/roadmap.md`](docs/product/roadmap.md).
 
 ## Get it
 
@@ -68,7 +68,7 @@ Take the package for your system from the [latest release](https://github.com/m-
 
 - **Betas.** "Beta versions" in Settings, off by default, also takes the versions that come before a stable one; each is on the [Releases page](https://github.com/m-bonanno/scia/releases). With it off, a beta you installed updates to the next stable release.
 - **Windows and Linux; macOS later.** On Linux (x64), on Ubuntu or Debian install the `.deb` with `sudo apt install ./Scia-<version>.deb`; elsewhere make the AppImage executable, `chmod +x Scia.AppImage`, and run it. Both update themselves, the `.deb` asking your password at each update. Where the system does not let the AppImage use Chromium's sandbox — Ubuntu 24.04 and later, by default — it does not start, says why and points to the `.deb`.
-- **Going back.** On Windows, from `v1.0.0-beta.26` on, an installer older than the Scia installed refuses to run over it; one released before has no such check. Uninstall Scia first: your downloads and settings stay. On Linux, apt names an older `.deb` a downgrade and asks before installing it, and an older AppImage simply replaces the file; going back on Linux has not been tried.
+- **Going back.** On Windows, from `v1.0.0-beta.26` on, an installer older than the Scia installed refuses to run over it; one released before has no such check. Uninstall Scia first: your downloads and settings stay. On Linux, apt names an older `.deb` a downgrade and asks before installing it, and an older AppImage simply replaces the file; going back on Linux has not been tried. An older Scia updates itself again when you quit it, and no setting turns that off.
 
 ### Build from source
 

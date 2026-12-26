@@ -55,7 +55,7 @@ body:
       options:
         - Yes, as I expected
         - Partly
-        - No
+        - 'No'
     validations:
       required: true
   - type: textarea
