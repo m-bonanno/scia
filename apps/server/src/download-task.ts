@@ -1,3 +1,4 @@
+import { EventEmitter, once } from 'node:events';
 import { type FileHandle, open, statfs } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -113,6 +114,8 @@ export class DownloadTask {
   #segments: Segment[];
   #wholeBytes = 0;
   readonly #claimed = new Set<number>();
+  // Says `released` when a range is nobody's again. Every connection may wait for it.
+  readonly #ranges = new EventEmitter().setMaxListeners(0);
   #file: FileHandle | undefined;
   #covered: TaskProgress;
   #syncsBegun = 0;
@@ -287,12 +290,20 @@ export class DownloadTask {
 
   async #connection(file: FileHandle, signal: AbortSignal): Promise<void> {
     let refusals = 0;
+    let served = false;
     for (;;) {
       const index = this.#claim();
-      if (index === undefined) return;
+      if (index === undefined) {
+        // The last ranges are others': one the host refuses may still be given back, to a
+        // connection it serves. One it never served would only ask a busy host once more.
+        if (!served || isComplete(this.#segments)) return;
+        await once(this.#ranges, 'released', { signal });
+        continue;
+      }
       const before = this.#segment(index).downloaded;
       try {
         await this.#fetchSegment(index, file, signal);
+        served = true;
         refusals = 0;
         continue;
       } catch (error) {
@@ -302,6 +313,7 @@ export class DownloadTask {
         if (refusals >= MAX_ATTEMPTS) throw error;
       } finally {
         this.#claimed.delete(index);
+        this.#ranges.emit('released');
       }
       // Its range is nobody's while it waits: a connection the host serves takes it (#579).
       await sleep(this.#retryDelayMs(refusals), undefined, { signal });

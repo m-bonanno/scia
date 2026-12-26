@@ -10,12 +10,13 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { DownloadFailure, isComplete, planSegments, type Segment } from '@scia/core';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { DownloadTask, type TaskOptions } from './download-task.ts';
 import { PairTask } from './pair-task.ts';
 import { HttpSource } from './http-source.ts';
-import { DiskError, RemoteError } from './remote-source.ts';
+import { DiskError, RemoteError, type RemoteSource } from './remote-source.ts';
 import { sparseMarkerFor } from './sparse-file.ts';
 import {
   type RangeServer,
@@ -96,6 +97,46 @@ describe('DownloadTask against a real HTTP host', () => {
     expect(Buffer.compare(await readFile(partPath), body)).toBe(0);
   });
 
+  // The other connection had nothing to take when it ended its own range: the last one of the file
+  // was in the hands of the refused connection, asking for it for the last time (#579).
+  it('brings a range left by a connection out of its attempts once its own are done', async () => {
+    const { url } = await host();
+    const own = 5 * MIB;
+    let brought = 0;
+    let asks = 0;
+    const lastAsk = Promise.withResolvers<undefined>();
+    const crowded: RemoteSource = {
+      probe: (...asked) => source.probe(...asked),
+      open: async (...asked) => {
+        if (asked[2]!.start < own) await lastAsk.promise;
+        else if ((asks += 1) <= 5) {
+          if (asks === 5) {
+            lastAsk.resolve(undefined);
+            await until(() => brought === own);
+            // eslint-disable-next-line scia/no-fixed-sleep -- nothing says a connection found no range: too short a wait only lets the fault by
+            await sleep(20);
+          }
+          throw new RemoteError(DownloadFailure.HttpStatus, true, 'busy', { status: 503 });
+        }
+        return source.open(...asked);
+      },
+    };
+
+    await task(url, {
+      source: crowded,
+      connections: 2,
+      segments: [
+        { start: 0, end: own, downloaded: 0 },
+        { start: own, end: body.length, downloaded: 0 },
+      ],
+      onBytes: (count) => {
+        brought += count;
+      },
+    }).run(new AbortController().signal);
+
+    expect(Buffer.compare(await readFile(partPath), body)).toBe(0);
+  });
+
   it('fails with what the host answered when it refuses every connection', async () => {
     const { url, ranges } = await host({ status: 503 });
 
@@ -105,6 +146,17 @@ describe('DownloadTask against a real HTTP host', () => {
     });
     // Five attempts of each of the four connections, at most.
     expect(ranges.length).toBeLessThanOrEqual(20);
+  });
+
+  it('asks a host that serves nobody no more for the connections that had no range', async () => {
+    const { url, ranges } = await host({ status: 503 });
+    const last = [{ start: body.length - MIB, end: body.length, downloaded: 0 }];
+
+    await expect(
+      task(url, { segments: last }).run(new AbortController().signal),
+    ).rejects.toMatchObject({ failure: DownloadFailure.HttpStatus, status: 503 });
+
+    expect(ranges).toHaveLength(5);
   });
 
   it('fetches the file over several connections, byte for byte', async () => {

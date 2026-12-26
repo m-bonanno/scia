@@ -1912,6 +1912,11 @@ export class DownloadManager {
         this.#deps.logger.info('page_read_again', { id: record.id });
         await this.#download(record, running);
       });
+      // A stream asks for a refused piece again by itself, and says nothing of it.
+      const refused = !(running.task instanceof HlsTask) && running.task?.refused === true;
+      if (record.status === DownloadStatus.Completed && !refused) {
+        this.#crowded.delete(hostOf(record));
+      }
     } catch (error) {
       if (running.task !== undefined) this.#keepProgress(record, running.task);
       this.#settle(record, running, error);
@@ -2000,9 +2005,6 @@ export class DownloadManager {
       },
     );
     await this.#finish(record);
-    if (running.task instanceof DownloadTask && !running.task.refused) {
-      this.#crowded.delete(hostOf(record));
-    }
   }
 
   // An album read (docs/adr/0024): it leaves the list, and its files take its place, each a

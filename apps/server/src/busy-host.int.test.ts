@@ -69,6 +69,12 @@ describe('downloads of a host that takes few connections at once (#579)', () => 
       const { directory, fileName } = downloads.find(id);
       expect(Buffer.compare(await readFile(join(directory, fileName)), body)).toBe(0);
     }
+    // The last of them, alone, had connections refused too: the next ones wait for each other.
+    const next = downloads.add({ urls: [5, 6].map((n) => `${server.url}?file=${String(n)}`) });
+    expect(next.map(({ id }) => statusOf(downloads, id)).sort()).toEqual([
+      DownloadStatus.Downloading,
+      DownloadStatus.Queued,
+    ]);
   });
 
   it('holds back no download of another host', async () => {
