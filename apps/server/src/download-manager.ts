@@ -36,6 +36,7 @@ import {
   MagnetStage,
   MagnetStatus,
   nextToStart,
+  oneAtATime,
   queueOrder,
   sendBackFor,
   PageFailure,
@@ -53,7 +54,7 @@ import {
 import { BundleKind, bundleKindOf, bundleName } from './bundle-links.ts';
 import type { Bunkr } from './bunkr.ts';
 import { isMaintenance } from './bunkr-pages.ts';
-import { defaultRetryDelayMs, DownloadTask } from './download-task.ts';
+import { defaultRetryDelayMs, DownloadTask, MAX_ATTEMPTS } from './download-task.ts';
 import { HlsTask, piecesOf, type Timeline } from './hls-task.ts';
 import type { LinkResolver } from './link-resolver.ts';
 import { describeFailure, type Logger } from './logger.ts';
@@ -74,6 +75,7 @@ import { type MarkSparse, sparseMarkerFor } from './sparse-file.ts';
 import { isPagePost, type PageMedia, type PagePost, type PageReader } from './page-reader.ts';
 import {
   DiskError,
+  isBusy,
   RemoteError,
   type RemoteFile,
   type RemoteSource,
@@ -117,6 +119,9 @@ const UNTITLED = 'video';
 // How long a link copied to the clipboard waits for the service to say whether it is a file
 // host's. One it has not said of by then is not taken: no link is offered on a guess.
 const OFFER_HOST_LIMIT_MS = 5000;
+// The host of the link that was added: a site's, whatever server of its sends the file.
+const hostOf = ({ url }: DownloadRecord) => new URL(url).host;
+
 // What the host of a direct link a service gave answers once the link has expired (#180).
 // AllDebrid's documentation does not say how long a link lasts, nor how it answers after, and
 // names no code of its own for it.
@@ -468,6 +473,8 @@ export class DownloadManager {
   // The downloads sent back to make room for one started now, the last sent back first: the head
   // of the queue, before the list's order (#492). In memory only: a restart queues in list order.
   #ahead: string[] = [];
+  // The hosts whose downloads start one at a time, until the engine stops (#579).
+  readonly #crowded = new Set<string>();
   // The starts asked now, one at a time.
   #startingNow: Promise<unknown> = Promise.resolve();
   // Stops listening to the services once closed.
@@ -1732,7 +1739,14 @@ export class DownloadManager {
     );
     this.#ahead = this.#ahead.filter((id) => queued.has(id));
     const order = queueOrder(this.#records, this.#ahead);
-    for (const id of nextToStart(order, this.#settings.maxConcurrentDownloads)) {
+    const waiting =
+      this.#crowded.size === 0
+        ? order
+        : oneAtATime(
+            order.map(({ id, status }) => ({ id, status, host: hostOf(this.#record(id)) })),
+            this.#crowded,
+          );
+    for (const id of nextToStart(waiting, this.#settings.maxConcurrentDownloads)) {
       this.#start(this.#record(id));
     }
     this.#keepCheckpointing();
@@ -2055,7 +2069,7 @@ export class DownloadManager {
     headers: RequestHeaders,
     signal: AbortSignal,
   ): Promise<RemoteFile> {
-    const remote = await this.#deps.source.probe(url, headers, signal);
+    const remote = await this.#askHost(url, headers, signal);
     if (
       record.via !== null &&
       remote.isPage &&
@@ -2245,6 +2259,9 @@ export class DownloadManager {
     } else if (running.intent === StopIntent.SendBack) {
       record.status = DownloadStatus.Queued;
       this.#ahead.unshift(record.id);
+    } else if (this.#crowdedOut(record, error)) {
+      record.status = DownloadStatus.Queued;
+      this.#deps.logger.info('host_busy', { id: record.id });
     } else {
       record.status = DownloadStatus.Failed;
       record.failure =
@@ -2260,6 +2277,32 @@ export class DownloadManager {
         error: describeFailure(error),
       });
     }
+  }
+
+  // What a host says of a file, asked again when it is busy as a range is: its place may have been
+  // another download's until a moment ago.
+  async #askHost(url: string, headers: RequestHeaders, signal: AbortSignal): Promise<RemoteFile> {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        return await this.#deps.source.probe(url, headers, signal);
+      } catch (error) {
+        if (signal.aborted || !isBusy(error) || attempt >= MAX_ATTEMPTS) throw error;
+      }
+      await sleep((this.#deps.retryDelayMs ?? defaultRetryDelayMs)(attempt), undefined, { signal });
+    }
+  }
+
+  // Refused by a busy host while another download of that host is under way: it waits for it, and
+  // from now on the host's downloads start one at a time (#579). Alone and refused, it fails.
+  #crowdedOut(record: DownloadRecord, error: unknown): boolean {
+    if (!isBusy(error)) return false;
+    const host = hostOf(record);
+    const another = this.#records.some(
+      (other) =>
+        other !== record && other.status === DownloadStatus.Downloading && hostOf(other) === host,
+    );
+    if (another) this.#crowded.add(host);
+    return another;
   }
 
   // Where the bytes are, and how they are asked for. A link whose host answers a web page, of a
@@ -2306,11 +2349,9 @@ export class DownloadManager {
       record.fileName = named;
       record.nameKept = true;
     }
-    const remote = await this.#deps.source
-      .probe(found.url, found.headers, signal)
-      .catch((error: unknown) => {
-        throw ofTheSitesLink(error);
-      });
+    const remote = await this.#askHost(found.url, found.headers, signal).catch((error: unknown) => {
+      throw ofTheSitesLink(error);
+    });
     if (isMaintenance(remote.fileName)) {
       throw new RemoteError(PageFailure.SiteBusy, false, 'The file server is in maintenance.');
     }
@@ -2339,7 +2380,7 @@ export class DownloadManager {
         requestBytes: null,
       };
     }
-    const remote = await this.#deps.source.probe(chosen.url, chosen.headers, signal);
+    const remote = await this.#askHost(chosen.url, chosen.headers, signal);
     if (chosen.kind === 'pair' && chosen.sound !== null) {
       const { sound } = chosen;
       return {
@@ -2350,7 +2391,7 @@ export class DownloadManager {
         requestBytes: chosen.requestBytes,
         sound: {
           ...sound,
-          remote: await this.#deps.source.probe(sound.url, sound.headers, signal),
+          remote: await this.#askHost(sound.url, sound.headers, signal),
         },
       };
     }

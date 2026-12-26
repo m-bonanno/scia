@@ -72,6 +72,28 @@ describe('DownloadTask against a real HTTP host', () => {
     });
   }
 
+  it.each([1, 2])(
+    'brings the whole file over the %i connections its host takes, the others refused (#579)',
+    async (atOnce) => {
+      const { url } = await host({ atOnce, chunkDelayMs: 2 });
+
+      await task(url).run(new AbortController().signal);
+
+      expect(Buffer.compare(await readFile(partPath), body)).toBe(0);
+    },
+  );
+
+  it('fails with what the host answered when it refuses every connection', async () => {
+    const { url, ranges } = await host({ status: 503 });
+
+    await expect(task(url).run(new AbortController().signal)).rejects.toMatchObject({
+      failure: DownloadFailure.HttpStatus,
+      status: 503,
+    });
+    // Five attempts of each of the four connections, at most.
+    expect(ranges.length).toBeLessThanOrEqual(20);
+  });
+
   it('fetches the file over several connections, byte for byte', async () => {
     const { url, ranges } = await host();
     let counted = 0;

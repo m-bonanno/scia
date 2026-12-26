@@ -24,6 +24,9 @@ export interface RangeServerOptions {
   readonly dropAfterBytes?: number;
   // Answers every request with this status and no body.
   readonly status?: number;
+  // Sends this many bodies at once, and answers any other request with a 503, as Bunkr's file
+  // servers do (#579).
+  readonly atOnce?: number;
   // Answers 403 and no body to a link — a path and query — this does not accept: as Bunkr's file
   // servers answer one their signing service did not sign (#398).
   readonly accepts?: (link: string) => boolean;
@@ -155,6 +158,7 @@ export async function startRangeServer(options: RangeServerOptions): Promise<Ran
       options.status ??
       refused ??
       expired.get(link) ??
+      (answering.size >= (options.atOnce ?? Infinity) ? 503 : undefined) ??
       (firstByte ? undefined : options.refusesRanges);
     if (status === 'page') {
       const page = Buffer.from('<!doctype html><title>This link has expired</title>');

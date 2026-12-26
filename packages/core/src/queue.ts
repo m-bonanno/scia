@@ -23,6 +23,23 @@ export function queueOrder(queue: readonly QueueEntry[], ahead: readonly string[
   return [...first, ...queue.filter((entry) => !placed.has(entry))];
 }
 
+// A host that takes few connections at once has its downloads one at a time: of the waiting ones the
+// first, and none while one of them runs.
+export function oneAtATime<Entry extends QueueEntry & { readonly host: string }>(
+  queue: readonly Entry[],
+  crowded: ReadonlySet<string>,
+): Entry[] {
+  const taken = new Set(
+    queue.flatMap(({ host, status }) => (status === DownloadStatus.Downloading ? [host] : [])),
+  );
+  return queue.filter(({ host, status }) => {
+    if (status !== DownloadStatus.Queued || !crowded.has(host)) return true;
+    if (taken.has(host)) return false;
+    taken.add(host);
+    return true;
+  });
+}
+
 export interface StartNowAsk {
   // The list, in its order.
   readonly queue: readonly QueueEntry[];

@@ -11,7 +11,13 @@ import {
   type Segment,
   splitLargest,
 } from '@scia/core';
-import { DiskError, RemoteError, type RemoteSource, type RequestHeaders } from './remote-source.ts';
+import {
+  DiskError,
+  isBusy,
+  RemoteError,
+  type RemoteSource,
+  type RequestHeaders,
+} from './remote-source.ts';
 import type { MarkSparse } from './sparse-file.ts';
 import type { Allowance } from './throttle.ts';
 
@@ -24,7 +30,7 @@ const FLUSH_BYTES = 256 * 1024;
 // On a slow line a batch never fills: it is written anyway, so the progress keeps moving.
 const FLUSH_INTERVAL_MS = 200;
 // Failures in a row without a byte in between, per connection.
-const MAX_ATTEMPTS = 5;
+export const MAX_ATTEMPTS = 5;
 
 export function defaultRetryDelayMs(attempt: number): number {
   return Math.min(8000, 500 * 2 ** (attempt - 1));
@@ -249,14 +255,18 @@ export class DownloadTask {
     const failure = new AbortController();
     const stop = AbortSignal.any([signal, failure.signal]);
     let cause: Error | undefined;
-    const connections = Array.from({ length: Math.max(1, this.#options.connections) }, async () => {
+    let going = Math.max(1, this.#options.connections);
+    const connections = Array.from({ length: going }, async () => {
       try {
         await this.#connection(file, stop);
       } catch (error) {
-        if (stop.aborted) return;
+        // A host that takes fewer connections refuses this one: its range is left to the others.
+        if (stop.aborted || (going > 1 && isBusy(error))) return;
         // The first connection out of attempts ends the others: the download failed as one.
         cause = toError(error);
         failure.abort();
+      } finally {
+        going -= 1;
       }
     });
     await Promise.all(connections);

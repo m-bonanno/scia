@@ -1,0 +1,103 @@
+import { randomBytes } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { DownloadFailure, DownloadStatus } from '@scia/core';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { DownloadManager } from './download-manager.ts';
+import { HttpSource } from './http-source.ts';
+import { JsonStateStore } from './state-store.ts';
+import {
+  type RangeServer,
+  type RangeServerOptions,
+  startRangeServer,
+} from './testing/range-server.ts';
+import { scratchFolder, silentLogger, until } from './testing/scratch.ts';
+
+const MIB = 1024 * 1024;
+
+// As a server of Bunkr's files is: it sends two bodies at once, whatever the files, and answers a
+// 503 to any other request.
+describe('downloads of a host that takes few connections at once (#579)', () => {
+  const source = new HttpSource('scia-test');
+  let folder: Awaited<ReturnType<typeof scratchFolder>>;
+  let servers: RangeServer[];
+  let manager: DownloadManager | undefined;
+  let failed: string[];
+
+  beforeEach(async () => {
+    folder = await scratchFolder();
+    servers = [];
+    failed = [];
+  });
+  afterEach(async () => {
+    await manager?.close();
+    manager = undefined;
+    await Promise.all(servers.map((server) => server.close()));
+    await folder.remove();
+  });
+
+  async function host(options: Partial<RangeServerOptions> & { body: Buffer }) {
+    const server = await startRangeServer(options);
+    servers.push(server);
+    return server;
+  }
+  async function open() {
+    manager = await DownloadManager.open({
+      source,
+      store: new JsonStateStore(join(folder.path, 'data', 'state.json')),
+      defaultDirectory: join(folder.path, 'downloads'),
+      logger: { ...silentLogger, warn: (event) => failed.push(event) },
+      retryDelayMs: () => 1,
+    });
+    return manager;
+  }
+  const statusOf = (downloads: DownloadManager, id: string) => downloads.find(id).status;
+
+  it('downloads them all, the ones refused after the one under way', async () => {
+    const body = randomBytes(6 * MIB + 7);
+    const server = await host({ body, fileName: 'Film.mkv', atOnce: 2, chunkDelayMs: 2 });
+    const downloads = await open();
+    const added = downloads.add({
+      urls: [1, 2, 3, 4].map((n) => `${server.url}?file=${String(n)}`),
+    });
+    await until(() =>
+      added.every(({ id }) => statusOf(downloads, id) === DownloadStatus.Completed),
+    );
+
+    expect(failed).toEqual([]);
+    for (const { id } of added) {
+      const { directory, fileName } = downloads.find(id);
+      expect(Buffer.compare(await readFile(join(directory, fileName)), body)).toBe(0);
+    }
+  });
+
+  it('holds back no download of another host', async () => {
+    const full = await host({ body: randomBytes(4 * MIB), atOnce: 1, holdAfterBytes: 64 * 1024 });
+    const other = await host({ body: randomBytes(MIB), fileName: 'other.bin' });
+    const downloads = await open();
+    const both = downloads.add({ urls: [`${full.url}?a`, `${full.url}?b`] });
+    await until(() => both.some(({ id }) => statusOf(downloads, id) === DownloadStatus.Queued));
+
+    const [third] = downloads.add({ urls: [other.url] });
+    await until(() => statusOf(downloads, third!.id) === DownloadStatus.Completed);
+
+    expect(both.map(({ id }) => statusOf(downloads, id)).sort()).toEqual([
+      DownloadStatus.Downloading,
+      DownloadStatus.Queued,
+    ]);
+    full.release();
+  });
+
+  it('fails a download refused with none other of its host under way', async () => {
+    const full = await host({ body: randomBytes(MIB), status: 503 });
+    const downloads = await open();
+
+    const [added] = downloads.add({ urls: [full.url] });
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Failed);
+
+    expect(downloads.find(added!.id)).toMatchObject({
+      failure: DownloadFailure.HttpStatus,
+      failureStatus: 503,
+    });
+  });
+});
