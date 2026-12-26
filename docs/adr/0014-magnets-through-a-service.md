@@ -84,6 +84,7 @@ AllDebrid's help page on magnet folders (https://faq.alldebrid.com/en/tools/magn
 - A magnet's files are as many downloads as it has files, queued like any others under the limit of downloads at once.
 - A magnet pasted again while it is in the list is not added twice. One whose files are already downloads is sent again: the service has it, and its files arrive again under free names beside the ones already there.
 - The real service is the owner's to try: the simulated one (`apps/server/src/testing/alldebrid-server.ts`) answers as the documentation says. Two things are unproven against AllDebrid itself: that its `alldebrid.com/f/…` links unlock as the documentation's integrations say they do, and that a file it packed into an archive is listed as that archive.
+  - _Seen on 26 December 2026, on `v1.0.0-beta.111` and `v1.0.0-beta.112` (#617):_ these links unlock and download, with the owner's account. An archive was not met.
 
 ## Amendment — a magnet of one file goes straight into the download folder (2026-11-23, #150, #283)
 

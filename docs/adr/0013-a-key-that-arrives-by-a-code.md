@@ -51,6 +51,7 @@ AllDebrid's tools page also offers an OpenAPI specification (https://docs.alldeb
 - A code is in the engine's memory only. An engine started again has none, and the page says the code is no longer valid.
 - AllDebrid's documentation does not say whether a key made through a code also brings AllDebrid's email about a new sign-in, as a pasted key's first use usually does (AllDebrid's help, "API keys"). If it does, the service refuses the key as blocked, and the code says to confirm that email and get a new code.
 - The flow is proven against the simulated service only. AllDebrid's real page, and a real account, are the owner's to try.
+  - _Seen on 26 December 2026, on `v1.0.0-beta.111` (#617):_ a code confirmed by the owner on AllDebrid's page connected their account.
 
 ## Amendment — a code confirmed after Settings closed (2026-11-23, #146, #286)
 
