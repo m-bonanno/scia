@@ -12,7 +12,7 @@ import {
 } from '@scia/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AllDebrid } from './alldebrid.ts';
-import { DownloadManager, ManagerRefusal } from './download-manager.ts';
+import { DownloadManager } from './download-manager.ts';
 import { HttpSource } from './http-source.ts';
 import { Integrations } from './integrations.ts';
 import { MemoryVault } from './key-vault.ts';
@@ -647,7 +647,7 @@ describe('a magnet that goes through a service', () => {
       const scia = await open(await connected(alldebrid));
       const [listed] = await scia.accountMagnets();
 
-      await scia.addAccountMagnet(listed?.id ?? 0);
+      await scia.takeAccountMagnets([listed?.id ?? 0]);
 
       await until(() => scia.snapshot().downloads[0]?.status === DownloadStatus.Completed);
       expect(await readdir(downloads())).toEqual(['beach.mkv']);
@@ -742,9 +742,13 @@ describe('a magnet that goes through a service', () => {
       const scia = await open(await connected(alldebrid));
       const [listed] = await scia.accountMagnets();
 
-      const added = await scia.addAccountMagnet(listed?.id ?? 0);
+      expect(await scia.takeAccountMagnets([listed?.id ?? 0])).toEqual([
+        { id: listed?.id, refusal: null },
+      ]);
 
-      expect(added).toMatchObject({ name: 'Holiday films', status: MagnetStatus.Fetching });
+      expect(scia.snapshot().magnets).toMatchObject([
+        { name: 'Holiday films', status: MagnetStatus.Fetching },
+      ]);
       await until(() => allDone(scia));
       const root = join(downloads(), 'Holiday films');
       expect(Buffer.compare(await readFile(join(root, 'Day 1', 'beach.mkv')), film)).toBe(0);
@@ -766,7 +770,7 @@ describe('a magnet that goes through a service', () => {
       const cameFrom = (scia: DownloadManager) =>
         scia.snapshot().downloads.map((download) => download.accountMagnet);
       const [taken] = await first.accountMagnets();
-      await first.addAccountMagnet(taken?.id ?? 0);
+      await first.takeAccountMagnets([taken?.id ?? 0]);
       await until(() => allDone(first));
       expect(cameFrom(first)).toEqual(three(taken?.id));
 
@@ -788,12 +792,10 @@ describe('a magnet that goes through a service', () => {
       const scia = await open(await connected(alldebrid));
       const [fetching] = await scia.accountMagnets();
 
-      await expect(scia.addAccountMagnet(424_242)).rejects.toMatchObject({
-        refusal: ManagerRefusal.NotFound,
-      });
-      await expect(scia.addAccountMagnet(fetching?.id ?? 0)).rejects.toMatchObject({
-        refusal: ManagerRefusal.Conflict,
-      });
+      expect(await scia.takeAccountMagnets([424_242, fetching?.id ?? 0])).toEqual([
+        { id: 424_242, refusal: AccountMagnetRefusal.Gone },
+        { id: fetching?.id, refusal: AccountMagnetRefusal.NotReady },
+      ]);
       expect(scia.snapshot().magnets).toEqual([]);
     });
 
@@ -805,12 +807,15 @@ describe('a magnet that goes through a service', () => {
       const scia = await open(await connected(alldebrid));
       const [listed] = await scia.accountMagnets();
 
-      const both = await Promise.allSettled([
-        scia.addAccountMagnet(listed?.id ?? 0),
-        scia.addAccountMagnet(listed?.id ?? 0),
+      const both = await Promise.all([
+        scia.takeAccountMagnets([listed?.id ?? 0]),
+        scia.takeAccountMagnets([listed?.id ?? 0]),
       ]);
 
-      expect(both.map((each) => each.status).sort()).toEqual(['fulfilled', 'rejected']);
+      expect(both.flat().map(({ refusal }) => refusal)).toEqual([
+        null,
+        AccountMagnetRefusal.InList,
+      ]);
       await until(() => allDone(scia));
       expect(scia.snapshot().downloads).toHaveLength(3);
     });
@@ -830,7 +835,7 @@ describe('a magnet that goes through a service', () => {
       const [first = 0, second = 0, fetching = 0] = ['Holiday films', 'Concert', 'Slow'].map(
         (name) => idOf.get(name),
       );
-      await scia.addAccountMagnet(first);
+      await scia.takeAccountMagnets([first]);
       const asked = () =>
         alldebrid.requests.filter((request) => request.url.includes('/magnet/status')).length;
       const before = asked();
@@ -858,10 +863,10 @@ describe('a magnet that goes through a service', () => {
       });
       const scia = await open(await connected(alldebrid));
       const [listed] = await scia.accountMagnets();
-      const added = await scia.addAccountMagnet(listed?.id ?? 0);
+      await scia.takeAccountMagnets([listed?.id ?? 0]);
       await until(() => scia.snapshot().magnets[0]?.status === MagnetStatus.Failed);
 
-      scia.retryMagnet(added.id);
+      scia.retryMagnet(scia.snapshot().magnets[0]?.id ?? '');
 
       const filesAsked = () =>
         alldebrid.requests.filter((request) => request.url === '/v4/magnet/files').length;
@@ -887,7 +892,7 @@ describe('a magnet that goes through a service', () => {
       const scia = await open(await connected(alldebrid));
       const [listed] = await scia.accountMagnets();
 
-      await scia.addAccountMagnet(listed?.id ?? 0);
+      await scia.takeAccountMagnets([listed?.id ?? 0]);
       scia.addMagnets([MAGNET]);
 
       await until(() => allSettled(scia));
@@ -904,7 +909,7 @@ describe('a magnet that goes through a service', () => {
       const [listed] = await scia.accountMagnets();
 
       scia.addMagnets([MAGNET]);
-      await scia.addAccountMagnet(listed?.id ?? 0);
+      await scia.takeAccountMagnets([listed?.id ?? 0]);
 
       await until(() => allSettled(scia));
       expect(scia.snapshot().downloads).toHaveLength(3);
@@ -945,9 +950,10 @@ describe('a magnet that goes through a service', () => {
       const listed = await scia.accountMagnets();
 
       expect(listed.map((each) => each.name)).toEqual(['Concert']);
-      await expect(scia.addAccountMagnet((listed[0]?.id ?? 0) - 1)).rejects.toMatchObject({
-        refusal: ManagerRefusal.NotFound,
-      });
+      const unread = (listed[0]?.id ?? 0) - 1;
+      expect(await scia.takeAccountMagnets([unread])).toEqual([
+        { id: unread, refusal: AccountMagnetRefusal.Gone },
+      ]);
     });
 
     it('keeps a magnet taken from the account as soon as it is taken, and across a restart', async () => {
@@ -968,7 +974,7 @@ describe('a magnet that goes through a service', () => {
       });
       const [listed] = await first.accountMagnets();
 
-      await first.addAccountMagnet(listed?.id ?? 0);
+      await first.takeAccountMagnets([listed?.id ?? 0]);
       // Kept by the take itself: the take saves before it answers, and the watch's turn it wakes
       // starts on a timer, after this line. A turn of the watch begun earlier may save meanwhile
       // — with no magnet, while the take waits on the service — so the order is read, not the
@@ -1048,7 +1054,7 @@ describe('a magnet that goes through a service', () => {
         const scia = await open(await connected(alldebrid));
         const [ready] = await idsOf(scia);
         alldebrid.misbehave({ silent: true, route: 'POST /v4/magnet/files' });
-        await scia.addAccountMagnet(ready);
+        await scia.takeAccountMagnets([ready]);
         const inList = [{ id: ready, refusal: AccountMagnetRefusal.InList }];
 
         expect(await scia.deleteAccountMagnets([ready])).toEqual(inList);
@@ -1131,7 +1137,7 @@ describe('a magnet that goes through a service', () => {
       await expect(scia.accountMagnets()).rejects.toMatchObject({
         failure: UnlockFailure.NeedsService,
       });
-      await expect(scia.addAccountMagnet(1001)).rejects.toMatchObject({
+      await expect(scia.takeAccountMagnets([1001])).rejects.toMatchObject({
         failure: UnlockFailure.NeedsService,
       });
       expect(alldebrid.requests).toEqual([]);
@@ -1463,10 +1469,10 @@ describe('a magnet that goes through a service', () => {
     const scia = await open(await connected(alldebrid));
     const [listed] = await scia.accountMagnets();
 
-    await scia.addAccountMagnet(listed?.id ?? 0);
+    await scia.takeAccountMagnets([listed?.id ?? 0]);
 
-    expect(logged.filter((line) => line.includes('account_magnet_added'))).toEqual([
-      JSON.stringify({ event: 'account_magnet_added' }),
+    expect(logged.filter((line) => line.includes('account_magnets_added'))).toEqual([
+      JSON.stringify({ event: 'account_magnets_added', count: 1, of: 1 }),
     ]);
     await until(() => allDone(scia));
     expect(logged.join('\n')).not.toContain('Holiday');

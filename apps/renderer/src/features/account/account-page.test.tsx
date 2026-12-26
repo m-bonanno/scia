@@ -34,17 +34,7 @@ const concert: AccountMagnet = {
   bytesPerSecond: MIB,
   addedAt: '2026-11-21T12:00:00.000Z',
 };
-const taken = {
-  id: 'm1',
-  accountMagnet: 7,
-  name: 'Holiday films',
-  status: 'fetching' as const,
-  totalBytes: null,
-  downloadedBytes: 0,
-  bytesPerSecond: 0,
-  failure: null,
-  createdAt: '2026-11-21T12:00:00.000Z',
-};
+const taken = [{ id: 7, refusal: null }];
 const unavailable = () => new ApiError(502, ApiErrorCode.Unavailable, 'not answering');
 
 const nowhere: ReadonlyMap<number, string> = new Map();
@@ -57,7 +47,14 @@ const premium: IntegrationLeft = {
 const noLinks: ReadonlyMap<string, string> = new Map();
 
 function page(inList = nowhere, linksInList = noLinks) {
-  const spies = { tell: vi.fn(), onBack: vi.fn(), onShow: vi.fn(), say: vi.fn() };
+  const spies = {
+    tell: vi.fn(),
+    onBack: vi.fn(),
+    onShow: vi.fn(),
+    say: vi.fn(),
+    onGesture: vi.fn(),
+    onCopied: vi.fn(),
+  };
   const drawn = (again: number, magnets = inList, links = linksInList) => (
     <AccountPage again={again} inList={magnets} linksInList={links} {...spies} />
   );
@@ -104,7 +101,7 @@ describe('AccountPage', () => {
     const { region } = page();
     const status = within(region()).getByRole('status');
 
-    expect(within(region()).queryByRole('list')).not.toBeInTheDocument();
+    expect(within(region()).queryByRole('treegrid')).not.toBeInTheDocument();
     expect(status).toHaveTextContent(/^$/);
     await act(() => vi.advanceTimersByTimeAsync(1000));
     expect(status).toHaveTextContent('Asking AllDebrid…');
@@ -127,13 +124,13 @@ describe('AccountPage', () => {
     await within(region()).findByText('Holiday films');
     const groups = () =>
       within(region())
-        .getAllByRole('list')
+        .getAllByRole('treegrid')
         .map((list) => [
           within(region()).getAllByRole('heading', { level: 2 })[
-            within(region()).getAllByRole('list').indexOf(list)
+            within(region()).getAllByRole('treegrid').indexOf(list)
           ]?.textContent,
           ...within(list)
-            .getAllByRole('listitem')
+            .getAllByRole('row')
             .map((row) => row.querySelector('[dir="auto"]')?.textContent),
         ]);
 
@@ -142,7 +139,7 @@ describe('AccountPage', () => {
       ['Magnets being fetched 1', 'Concert'],
       ['Failed magnets 1', 'Lost'],
     ]);
-    expect(within(region()).getByRole('list', { name: 'Ready magnets 2' })).toBeVisible();
+    expect(within(region()).getByRole('treegrid', { name: 'Ready magnets 2' })).toBeVisible();
 
     await act(() => vi.advanceTimersByTimeAsync(ACCOUNT_POLL_MS));
     expect(groups()).toEqual([['Magnets being fetched 1', 'Concert']]);
@@ -158,11 +155,11 @@ describe('AccountPage', () => {
     vi.spyOn(api, 'accountMagnets').mockResolvedValue(many);
     const { region } = page();
     const all = await within(region()).findByRole('button', { name: 'Show all 1,000' });
-    expect(within(region()).getAllByRole('listitem')).toHaveLength(20);
+    expect(within(region()).getAllByRole('row')).toHaveLength(20);
 
     await userEvent.click(all);
 
-    const rows = within(region()).getAllByRole('listitem');
+    const rows = within(region()).getAllByRole('row');
     expect(rows).toHaveLength(1000);
     expect(rows[20]).toHaveFocus();
     expect(all).not.toBeInTheDocument();
@@ -272,7 +269,7 @@ describe('AccountPage', () => {
 
   it('takes a ready magnet into the list at its Download, once however often it is pressed', async () => {
     vi.spyOn(api, 'accountMagnets').mockResolvedValue([holiday, concert]);
-    const take = vi.spyOn(api, 'addAccountMagnet').mockReturnValue(new Promise(() => undefined));
+    const take = vi.spyOn(api, 'takeAccountMagnets').mockReturnValue(new Promise(() => undefined));
     const { region } = page();
     const download = await within(region()).findByRole('button', {
       name: 'Download Holiday films',
@@ -282,7 +279,7 @@ describe('AccountPage', () => {
     download.focus();
     await userEvent.keyboard('{Enter>3/}');
 
-    expect(take).toHaveBeenCalledExactlyOnceWith(7);
+    expect(take).toHaveBeenCalledExactlyOnceWith([7]);
     expect(download).toHaveAttribute('aria-disabled', 'true');
     expect(download).toHaveFocus();
     // Only a ready one is offered.
@@ -292,7 +289,7 @@ describe('AccountPage', () => {
   it('offers Download again once a read made after the press finds the magnet nowhere in the list', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const asked = vi.spyOn(api, 'accountMagnets').mockResolvedValue([holiday]);
-    vi.spyOn(api, 'addAccountMagnet').mockResolvedValue(taken);
+    vi.spyOn(api, 'takeAccountMagnets').mockResolvedValue(taken);
     const { region } = page();
     const download = await within(region()).findByRole('button', {
       name: 'Download Holiday films',
@@ -416,7 +413,7 @@ describe('AccountPage', () => {
 
     it.each(refusals)('says %s when Download meets it', async (code, sentence) => {
       vi.spyOn(api, 'accountMagnets').mockResolvedValue([holiday]);
-      vi.spyOn(api, 'addAccountMagnet').mockRejectedValue(new ApiError(422, code, 'refused'));
+      vi.spyOn(api, 'takeAccountMagnets').mockRejectedValue(new ApiError(422, code, 'refused'));
       const { region, tell } = page();
 
       await userEvent.click(
@@ -503,7 +500,7 @@ describe('AccountPage', () => {
         });
         // The older answer is not drawn: neither its list nor its refusal.
         expect(screen.getByRole('status')).toHaveTextContent(/^$/);
-        expect(screen.queryAllByRole('listitem')).toEqual([]);
+        expect(screen.queryAllByRole('row')).toEqual([]);
         await act(async () => {
           second.answer(newer instanceof Error ? newer : [...newer]);
           await Promise.resolve();
@@ -512,7 +509,7 @@ describe('AccountPage', () => {
         await vi.waitFor(() => {
           expect(screen.getByRole('status')).toHaveTextContent(status);
         });
-        expect(screen.queryAllByRole('listitem')).toHaveLength(newer instanceof Error ? 0 : 1);
+        expect(screen.queryAllByRole('row')).toHaveLength(newer instanceof Error ? 0 : 1);
       },
     );
   });
@@ -546,7 +543,7 @@ describe('AccountPage', () => {
     vi.spyOn(api, 'accountMagnets')
       .mockResolvedValueOnce([holiday])
       .mockRejectedValue(new ZodError([]));
-    vi.spyOn(api, 'addAccountMagnet').mockRejectedValue(unavailable());
+    vi.spyOn(api, 'takeAccountMagnets').mockRejectedValue(unavailable());
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { region, tell } = page();
 
@@ -589,13 +586,13 @@ describe('AccountPage', () => {
   it('leaves the focus where a click sent it, out of the page, when a read comes', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.spyOn(api, 'accountMagnets').mockResolvedValue([holiday]);
-    vi.spyOn(api, 'addAccountMagnet').mockReturnValue(new Promise(() => undefined));
+    vi.spyOn(api, 'takeAccountMagnets').mockReturnValue(new Promise(() => undefined));
     const { region } = page();
     await userEvent.click(
       await within(region()).findByRole('button', { name: 'Download Holiday films' }),
     );
 
-    await userEvent.click(within(region()).getByText('Holiday films'));
+    await userEvent.click(within(region()).getByText(/^Premium until/));
     expect(document.body).toHaveFocus();
     await act(() => vi.advanceTimersByTimeAsync(ACCOUNT_POLL_MS));
 
@@ -613,7 +610,7 @@ describe('AccountPage', () => {
         }),
       )
       .mockResolvedValue([holiday]);
-    const take = vi.spyOn(api, 'addAccountMagnet').mockReturnValue(new Promise(() => undefined));
+    const take = vi.spyOn(api, 'takeAccountMagnets').mockReturnValue(new Promise(() => undefined));
     const { region } = page();
     const download = await within(region()).findByRole('button', {
       name: 'Download Holiday films',
@@ -680,7 +677,7 @@ describe('AccountPage', () => {
       )
       .mockResolvedValue([holiday]);
     let settle: () => void = () => undefined;
-    vi.spyOn(api, 'addAccountMagnet').mockReturnValue(
+    vi.spyOn(api, 'takeAccountMagnets').mockReturnValue(
       new Promise((resolve) => {
         settle = () => {
           resolve(taken);
@@ -713,7 +710,7 @@ describe('AccountPage', () => {
     const { region } = page();
     (await within(region()).findByRole('button', { name: 'Download Holiday films' })).focus();
 
-    await userEvent.click(within(region()).getByText('Holiday films'));
+    await userEvent.click(within(region()).getByText(/^Premium until/));
     await act(() => vi.advanceTimersByTimeAsync(ACCOUNT_POLL_MS));
 
     await within(region()).findByText(/No magnets on the AllDebrid account/);
@@ -729,7 +726,7 @@ describe('AccountPage', () => {
       ]),
     );
     const show = await within(region()).findByRole('button', { name: 'Show Holiday films' });
-    const rows = within(region()).getAllByRole('listitem');
+    const rows = within(region()).getAllByRole('row');
 
     expect(rows.map((row) => row.textContent)).toEqual([
       'Holiday filmsIn Scia’s listShow',
@@ -742,7 +739,7 @@ describe('AccountPage', () => {
 
   it('turns Download into Show once the list has the magnet, the focus kept, and presses it once', async () => {
     vi.spyOn(api, 'accountMagnets').mockResolvedValue([holiday]);
-    const take = vi.spyOn(api, 'addAccountMagnet').mockResolvedValue(taken);
+    const take = vi.spyOn(api, 'takeAccountMagnets').mockResolvedValue(taken);
     const { region, listed, onShow } = page();
     const download = await within(region()).findByRole('button', {
       name: 'Download Holiday films',
@@ -764,9 +761,7 @@ describe('AccountPage', () => {
 
   it('says why a magnet was not taken, and offers it again', async () => {
     vi.spyOn(api, 'accountMagnets').mockResolvedValue([holiday]);
-    vi.spyOn(api, 'addAccountMagnet').mockRejectedValue(
-      new ApiError(404, ApiErrorCode.NotFound, 'gone'),
-    );
+    vi.spyOn(api, 'takeAccountMagnets').mockResolvedValue([{ id: 7, refusal: 'GONE' }]);
     const { region, tell } = page();
     const download = await within(region()).findByRole('button', {
       name: 'Download Holiday films',
@@ -1034,7 +1029,7 @@ describe('AccountPage', () => {
 
       expect(
         within(region())
-          .getAllByRole('listitem')
+          .getAllByRole('row')
           .flatMap((row) => within(row).getAllByRole('button'))
           .map((each) => each.textContent),
       ).toEqual(['Show', 'Show']);
@@ -1043,7 +1038,7 @@ describe('AccountPage', () => {
     it.each([
       ['GONE', 'This magnet is no longer on the AllDebrid account.'],
       ['NOT_FAILED', 'AllDebrid is already fetching this magnet, or has it ready.'],
-      ['IN_LIST', 'This magnet is in Scia’s list. Remove it there first.'],
+      ['IN_LIST', 'This magnet is already in Scia’s list.'],
       ['NOT_DONE', 'AllDebrid could not be asked just now. Try again in a moment.'],
     ] as const)(
       'says why the account did not change (%s), and offers it again',
@@ -1069,7 +1064,7 @@ describe('AccountPage', () => {
           refuse = reject;
         }),
       );
-      const take = vi.spyOn(api, 'addAccountMagnet');
+      const take = vi.spyOn(api, 'takeAccountMagnets');
       const { region, tell } = page();
       const deleting = await button(region(), 'Delete Holiday films');
       await userEvent.click(deleting);
@@ -1195,7 +1190,7 @@ describe('AccountPage', () => {
       await userEvent.keyboard('{Enter}');
 
       await within(region()).findByText('Magnets being fetched 1');
-      expect(within(region()).getByRole('listitem')).toHaveFocus();
+      expect(within(region()).getByRole('row')).toHaveFocus();
       // Free with the read that showed it, not a turn later.
       expect(await button(region(), 'Delete Lost')).not.toHaveAttribute('aria-disabled', 'true');
     });
@@ -1250,8 +1245,8 @@ describe('AccountPage', () => {
     };
     const saved = (...links: SavedLink[]) => vi.spyOn(api, 'savedLinks').mockResolvedValue(links);
     const rows = async (region: HTMLElement) =>
-      within(await within(region).findByRole('list', { name: /^Saved links/ })).getAllByRole(
-        'listitem',
+      within(await within(region).findByRole('treegrid', { name: /^Saved links/ })).getAllByRole(
+        'row',
       );
     const openField = async (region: HTMLElement) => {
       await userEvent.click(within(region).getByRole('button', { name: 'Save links' }));
@@ -1273,7 +1268,7 @@ describe('AccountPage', () => {
           new RegExp(`^archive\\.zip2\\.0${NBSP}MB · onefile\\.example · Saved Nov 20, 2026`),
         ) as string,
       ]);
-      expect(within(region()).getByRole('list', { name: 'Saved links 2' })).toBeVisible();
+      expect(within(region()).getByRole('treegrid', { name: 'Saved links 2' })).toBeVisible();
     });
 
     it('are read when the page opens and Settings closes, not at every turn of the magnets', async () => {
@@ -1520,6 +1515,237 @@ describe('AccountPage', () => {
       await userEvent.keyboard('{Enter}');
 
       expect(await within(region()).findByText(/^Magnets are not saved/)).toBeVisible();
+    });
+  });
+
+  describe('several rows at once (#596)', () => {
+    const lost: AccountMagnet = { ...holiday, id: 10, name: 'Lost', stage: 'failed' };
+    const course: AccountMagnet = { ...holiday, id: 9, name: 'Course', addedAt: null };
+    const archive: SavedLink = {
+      link: 'https://www.onefile.example/archive',
+      name: 'archive.zip',
+      size: 2 * MIB,
+      savedAt: '2026-11-20T12:00:00.000Z',
+    };
+    // As drawn: Holiday films and Course ready, Concert fetched, Lost failed, then the link.
+    const all = [holiday, course, concert, lost];
+    let onAccount: AccountMagnet[] = [];
+    const open = async (magnets = all, inList = nowhere) => {
+      onAccount = [...magnets];
+      vi.spyOn(api, 'accountMagnets').mockImplementation(() => Promise.resolve(onAccount));
+      vi.spyOn(api, 'savedLinks').mockResolvedValue([archive]);
+      const drawn = page(inList);
+      await within(drawn.region()).findByText('archive.zip');
+      return drawn;
+    };
+    const row = (name: string) => screen.getByRole('row', { name: new RegExp(`^${name}`) });
+    const selected = () =>
+      screen
+        .getAllByRole('row')
+        .filter((each) => each.getAttribute('aria-selected') === 'true')
+        .map((each) => /^(Holiday films|Course|Concert|Lost|archive)/.exec(each.textContent)?.[0]);
+    const bar = () => screen.queryByRole('toolbar', { name: 'Selected on AllDebrid' });
+    const press = (name: string) =>
+      userEvent.click(within(bar() ?? document.body).getByRole('button', { name }));
+
+    it('are selected as in the list by the pointer, across the groups', async () => {
+      const { onGesture } = await open();
+      const user = userEvent.setup();
+
+      await user.click(within(row('Course')).getByText('Course'));
+      expect(selected()).toEqual(['Course']);
+      await user.keyboard('{Shift>}');
+      await user.click(within(row('Lost')).getByText('Lost'));
+      await user.keyboard('{/Shift}');
+      expect(selected()).toEqual(['Course', 'Concert', 'Lost']);
+      await user.keyboard('{Control>}');
+      await user.click(within(row('Concert')).getByText('Concert'));
+      await user.keyboard('{/Control}');
+      expect(selected()).toEqual(['Course', 'Lost']);
+
+      expect(onGesture.mock.calls).toEqual([[1], [3], [2]]);
+      expect(within(bar() ?? document.body).getByText('2 selected')).toBeVisible();
+    });
+
+    it('are one Tab stop, walked and selected with the keys from a group to the next', async () => {
+      const { onBack, region } = await open();
+      expect(screen.getAllByRole('row').filter((each) => each.tabIndex === 0)).toEqual([
+        row('Holiday films'),
+      ]);
+      row('Holiday films').focus();
+
+      await userEvent.keyboard('{ArrowDown}{ArrowDown}');
+      expect(row('Concert')).toHaveFocus();
+      await userEvent.keyboard(' ');
+      expect(selected()).toEqual(['Concert']);
+      await userEvent.keyboard('{Shift>}{ArrowDown}{/Shift}');
+      expect(selected()).toEqual(['Concert', 'Lost']);
+      await userEvent.keyboard('{Control>}a{/Control}');
+      expect(selected()).toEqual(['Holiday films', 'Course', 'Concert', 'Lost', 'archive']);
+      await userEvent.keyboard('{Escape}');
+      expect(selected()).toEqual([]);
+      expect(onBack).not.toHaveBeenCalled();
+      expect(row('Lost')).toHaveFocus();
+      await userEvent.keyboard('{Escape}');
+      expect(onBack).toHaveBeenCalledOnce();
+      expect(region()).toBeVisible();
+    });
+
+    it('have their bar in the place of the page’s heading, which a screen reader still finds', async () => {
+      const { region } = await open();
+      await userEvent.click(within(row('Lost')).getByText('Lost'));
+
+      expect(bar()).toBeVisible();
+      expect(within(region()).getByRole('heading', { level: 1, name: 'AllDebrid' })).toBeVisible();
+      expect(within(region()).queryByRole('button', { name: 'Save links' })).toBeNull();
+      await press('Select none');
+
+      expect(bar()).toBeNull();
+      expect(within(region()).getByRole('heading', { level: 1 })).toHaveFocus();
+    });
+
+    it('are let go by a press on the empty area', async () => {
+      await open();
+      await userEvent.click(within(row('Lost')).getByText('Lost'));
+
+      fireEvent.pointerDown(screen.getByRole('heading', { name: 'Failed magnets 1' }), {
+        button: 0,
+      });
+
+      expect(selected()).toEqual([]);
+    });
+
+    it('are deleted in one request for each kind, but for those in Scia’s list, which the question says', async () => {
+      const { say, tell } = await open(all, new Map([[7, 'magnet:m1']]));
+      const remove = vi.spyOn(api, 'deleteAccountMagnets').mockImplementation((ids) => {
+        onAccount = onAccount.filter(({ id }) => !ids.includes(id));
+        return Promise.resolve(ids.map((id) => ({ id, refusal: null })));
+      });
+      const removeLinks = vi.spyOn(api, 'deleteSavedLinks').mockImplementation(() => {
+        vi.spyOn(api, 'savedLinks').mockResolvedValue([]);
+        return Promise.resolve();
+      });
+      row('Holiday films').focus();
+      await userEvent.keyboard('{Control>}a{/Control}{Delete}');
+
+      const question = within(bar() ?? document.body).getByRole('button', {
+        name: 'Delete 4, not the 1 in Scia’s list',
+      });
+      expect(question).toHaveFocus();
+      expect(remove).not.toHaveBeenCalled();
+      await userEvent.keyboard('{Enter}');
+
+      await vi.waitFor(() => {
+        expect(say).toHaveBeenCalledExactlyOnceWith('Deleted 4 from AllDebrid.');
+      });
+      expect(remove).toHaveBeenCalledExactlyOnceWith([9, 8, 10]);
+      expect(removeLinks).toHaveBeenCalledExactlyOnceWith([archive.link]);
+      await vi.waitFor(() => {
+        expect(screen.getAllByRole('row')).toEqual([row('Holiday films')]);
+      });
+      expect(selected()).toEqual(['Holiday films']);
+      expect(tell).not.toHaveBeenCalled();
+    });
+
+    it('that AllDebrid did not delete stay selected, counted in a notice', async () => {
+      const { say, tell } = await open();
+      vi.spyOn(api, 'deleteAccountMagnets').mockImplementation((ids) => {
+        onAccount = onAccount.filter(({ id }) => id === 10);
+        return Promise.resolve(ids.map((id) => ({ id, refusal: id === 10 ? 'NOT_DONE' : null })));
+      });
+      vi.spyOn(api, 'deleteSavedLinks').mockRejectedValue(unavailable());
+      row('Lost').focus();
+      await userEvent.keyboard('{Control>}a{/Control}');
+      await press('Delete');
+      await press('Delete 5 from AllDebrid');
+
+      await vi.waitFor(() => {
+        expect(tell).toHaveBeenCalledExactlyOnceWith(
+          '2 of 5 were not deleted from AllDebrid, and stay selected. AllDebrid could not be asked just now. Try again in a moment.',
+        );
+      });
+      expect(say).toHaveBeenCalledExactlyOnceWith('Deleted 3 from AllDebrid.');
+      await vi.waitFor(() => {
+        expect(screen.getAllByRole('row')).toHaveLength(2);
+      });
+      expect(selected()).toEqual(['Lost', 'archive']);
+    });
+
+    it('are downloaded and started again, each action on those it can act on', async () => {
+      const { say } = await open();
+      const take = vi
+        .spyOn(api, 'takeAccountMagnets')
+        .mockImplementation((ids) => Promise.resolve(ids.map((id) => ({ id, refusal: null }))));
+      const add = vi.spyOn(api, 'addDownloads').mockResolvedValue([]);
+      const restart = vi
+        .spyOn(api, 'restartAccountMagnets')
+        .mockResolvedValue([{ id: 10, refusal: null }]);
+      row('Lost').focus();
+      await userEvent.keyboard('{Control>}a{/Control}');
+
+      await press('Start again 1 of 5');
+      await vi.waitFor(() => {
+        expect(say).toHaveBeenCalledWith('Started 1 again on AllDebrid.');
+      });
+      await press('Download 3 of 5');
+      await vi.waitFor(() => {
+        expect(say).toHaveBeenCalledWith('Added 3 to Scia’s list.');
+      });
+
+      expect(restart).toHaveBeenCalledExactlyOnceWith([10]);
+      expect(take).toHaveBeenCalledExactlyOnceWith([7, 9]);
+      expect(add).toHaveBeenCalledExactlyOnceWith([archive.link]);
+    });
+
+    it('are asked for once, however often the bar is pressed while they are on their way', async () => {
+      await open([lost]);
+      const restart = vi
+        .spyOn(api, 'restartAccountMagnets')
+        .mockReturnValue(new Promise(() => undefined));
+      await userEvent.click(within(row('Lost')).getByText('Lost'));
+
+      await press('Start again');
+      await press('Start again');
+
+      expect(restart).toHaveBeenCalledOnce();
+    });
+
+    it('are a hundred in as many presses as two, and never one that is not drawn', async () => {
+      const many = Array.from({ length: 100 }, (_, index) => ({
+        ...holiday,
+        id: index + 100,
+        name: `Magnet ${String(index)}`,
+      }));
+      const { region } = await open(many);
+      const remove = vi
+        .spyOn(api, 'deleteAccountMagnets')
+        .mockImplementation((ids) => Promise.resolve(ids.map((id) => ({ id, refusal: null }))));
+      row('Magnet 0').focus();
+      await userEvent.keyboard('{Control>}a{/Control}');
+      expect(within(bar() ?? document.body).getByText('21 selected')).toBeVisible();
+
+      await userEvent.click(within(region()).getByRole('button', { name: 'Show all 100' }));
+      expect(row('Magnet 20')).toHaveFocus();
+      await userEvent.keyboard('{Control>}a{/Control}{Delete}{Enter}');
+
+      await vi.waitFor(() => {
+        expect(remove).toHaveBeenCalledExactlyOnceWith(many.map(({ id }) => id));
+      });
+    });
+
+    it('are copied by their names, one a line', async () => {
+      const { onCopied } = await open();
+      row('Lost').focus();
+      await userEvent.keyboard('{Control>}a{/Control}');
+      const setData = vi.fn();
+
+      fireEvent.copy(row('Lost'), { clipboardData: { setData } });
+
+      expect(setData).toHaveBeenCalledExactlyOnceWith(
+        'text/plain',
+        'Holiday films\nCourse\nConcert\nLost\narchive.zip',
+      );
+      expect(onCopied).toHaveBeenCalledExactlyOnceWith(5);
     });
   });
 });

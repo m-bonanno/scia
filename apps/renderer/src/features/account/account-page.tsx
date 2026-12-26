@@ -1,17 +1,42 @@
+import type { HostLimit } from '@scia/contracts';
 import { MagnetStage } from '@scia/core';
-import { Button, Stack, Text, Title } from '@viraui/react';
-import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react';
+import { Button, SROnly, Stack, Text, Title } from '@viraui/react';
+import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
+import { type Trail, useStillRows, type View } from '@/app/still-rows.ts';
+import { useFocusHandedOn } from '@/components/focus-handed-on.ts';
+import { InGrid } from '@/components/in-grid.ts';
 import { ScrollRoom } from '@/components/scroll-room.tsx';
+import { ActionBar, type SelectionBarHandle } from '@/features/downloads/action-bar.tsx';
+import { actionLabel } from '@/features/downloads/bar-actions.ts';
+import { copyNames } from '@/features/downloads/copied-names.ts';
+import { isPressAround, useRowGrid } from '@/features/downloads/use-row-grid.ts';
+import { useSelection } from '@/features/downloads/use-selection.ts';
 import { formatCount } from '@/lib/format.ts';
 import { SERVICE_NAME } from '@/lib/messages.ts';
+import {
+  type AccountAction,
+  accountActions,
+  type AccountItem,
+  accountRow,
+  countOn,
+  deleteQuestion,
+  doneSentence,
+  linkKey,
+  magnetKey,
+  NOT_ASKED,
+  type OnAccount,
+  refusedSentence,
+  together,
+} from './account-actions.ts';
 import { limitLine, nearestItsEndFirst, premiumLine } from './account-left.ts';
 import { AccountMagnetRow } from './account-magnet-row.tsx';
 import { SaveLinks } from './save-links.tsx';
+import { nameOf } from './saved-link-line.ts';
 import { SavedLinkRow } from './saved-link-row.tsx';
 import { useAccountLeft } from './use-account-left.ts';
 import { type AccountRead, useAccountMagnets } from './use-account-magnets.ts';
-import { itemOf, useHeldFocus } from './use-held-focus.ts';
+import { useHeldFocus } from './use-held-focus.ts';
 import { useSavedLinks } from './use-saved-links.ts';
 
 const SERVICE = SERVICE_NAME.alldebrid;
@@ -27,6 +52,9 @@ const LIMITS_DRAWN = 8;
 // An account holds up to 1,000 magnets: past these, a group's rest is drawn when it is asked for,
 // so that the groups under it stay in reach.
 const FIRST_DRAWN = 20;
+
+// Nothing narrows the page.
+const VIEW: View = [];
 
 const GROUPS = [
   { stage: MagnetStage.Ready, title: 'Ready magnets' },
@@ -47,6 +75,9 @@ interface AccountPageProps {
   readonly tell: (text: string) => void;
   // Said by the region that says what happens in the list, for what the page draws nothing of.
   readonly say: (text: string) => void;
+  // Told how many rows are selected, after each gesture that selects or lets go.
+  readonly onGesture: (count: number) => void;
+  readonly onCopied: (lines: number) => void;
 }
 
 // Newest first, as the downloads are; one the service gives no date for, last.
@@ -64,10 +95,13 @@ export function AccountPage({
   onBack,
   tell,
   say,
+  onGesture,
+  onCopied,
 }: AccountPageProps): ReactNode {
-  const { read, busy, take, remove, restart } = useAccountMagnets(again, tell);
+  const { read, busy, take, remove, restart } = useAccountMagnets(again);
   const { left, asking } = useAccountLeft(again, read);
-  const saved = useSavedLinks(again, read, tell, say);
+  const saved = useSavedLinks(again, read, say);
+  const { take: takeLinks, remove: removeLinks } = saved;
   const [saving, setSaving] = useState(false);
   const saveButton = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -85,20 +119,149 @@ export function AccountPage({
   const waited = useAfter(LEFT_WAIT_MS, read.magnets !== null);
   const drawn = left !== null || !asking || waited;
 
+  // The groups whose rows past the first are drawn too.
+  const [whole, setWhole] = useState<ReadonlySet<string>>(new Set());
+  const { magnets } = read;
+  const { links, taken } = saved;
+  const groups = useMemo(() => {
+    if (!drawn) return [];
+    const byDate = newestFirst(magnets ?? [], ({ addedAt }) => addedAt).map(
+      (magnet): AccountItem => ({
+        key: magnetKey(magnet.id),
+        listed: inList.has(magnet.id),
+        magnet,
+      }),
+    );
+    return [
+      ...GROUPS.map(({ stage, title }) => ({
+        title,
+        items: byDate.filter(({ magnet }) => magnet?.stage === stage),
+      })),
+      {
+        title: 'Saved links',
+        items: newestFirst(links ?? [], ({ savedAt }) => savedAt).map((each): AccountItem => ({
+          key: linkKey(each.link),
+          listed: linksInList.has(each.link) || taken.has(each.link),
+          saved: each,
+        })),
+      },
+    ]
+      .filter(({ items }) => items.length > 0)
+      .map(({ title, items }) => ({
+        title,
+        count: items.length,
+        items: whole.has(title) ? items : items.slice(0, FIRST_DRAWN),
+      }));
+  }, [drawn, magnets, inList, links, linksInList, taken, whole]);
+
+  // Only what is drawn is selected: nothing unseen is acted on.
+  const rows = useMemo(() => groups.flatMap(({ items }) => items.map(accountRow)), [groups]);
+  const selection = useSelection(rows, onGesture);
+  const { selected } = selection;
+  const selecting = selected.size > 0;
+  const chosen = groups.flatMap(({ items }) => items.filter(({ key }) => selected.has(key)));
+  const actions = accountActions(chosen);
+  const [acting, setActing] = useState(false);
+  const bar = useRef<SelectionBarHandle>(null);
+  const barHolder = useFocusHandedOn(() => {
+    heading.current?.focus();
+  });
+  const scroller = useRef<HTMLElement>(null);
+  const trail = useRef<Trail>([]);
+  const lineAbove = useStillRows(selecting, VIEW, trail, scroller);
+  const {
+    grid,
+    isTabStop,
+    handlers: gestures,
+  } = useRowGrid({
+    rows: rows.map(({ key }) => key),
+    selection,
+    onAskRemove: () => {
+      bar.current?.askRemove();
+    },
+    scroller,
+  });
+
+  const ask = useCallback(
+    async (action: AccountAction, { magnets, links }: OnAccount) => {
+      if (action === 'remove') deleting([...magnets.map(magnetKey), ...links.map(linkKey)]);
+      const [ofMagnets, ofLinks] = {
+        take: [take, takeLinks] as const,
+        restart: [restart, null] as const,
+        remove: [remove, removeLinks] as const,
+      }[action];
+      return together(...(await Promise.all([ofMagnets(magnets), ofLinks?.(links) ?? NOT_ASKED])));
+    },
+    [take, takeLinks, restart, remove, removeLinks, deleting],
+  );
+  // A press on a row: what it did is seen there, and why it did not is a notice.
+  const askOne = useCallback(
+    (action: AccountAction, one: Partial<OnAccount>) => {
+      void ask(action, { magnets: [], links: [], ...one }).then(({ why }) => {
+        if (why !== null) tell(why);
+      });
+    },
+    [ask, tell],
+  );
+  // A press on the bar, but for the rows a press of their own is on its way for.
+  const askSelected = (action: AccountAction, named: OnAccount) => {
+    setActing(true);
+    void ask(action, {
+      magnets: named.magnets.filter((id) => !busy.has(id)),
+      links: named.links.filter((link) => !saved.busy.has(link)),
+    }).then((outcome) => {
+      setActing(false);
+      const done = doneSentence(action, outcome.done);
+      const refused = refusedSentence(action, outcome);
+      if (done !== null) say(done);
+      if (refused !== null) tell(refused);
+    });
+  };
+  const act = (action: AccountAction, word: string) => {
+    const count = countOn(actions[action]);
+    return {
+      name: action,
+      label: actionLabel(word, count, selected.size),
+      count,
+      press: () => {
+        askSelected(action, actions[action]);
+      },
+    };
+  };
+  const names = () =>
+    chosen.map(
+      ({ magnet, saved: link }) => magnet?.name ?? (link === undefined ? '' : nameOf(link)),
+    );
+
+  const onTake = useCallback(
+    (id: number) => {
+      askOne('take', { magnets: [id] });
+    },
+    [askOne],
+  );
+  const onRestart = useCallback(
+    (id: number) => {
+      askOne('restart', { magnets: [id] });
+    },
+    [askOne],
+  );
   const onDelete = useCallback(
     (id: number) => {
-      deleting(itemOf('magnet', id));
-      remove(id);
+      askOne('remove', { magnets: [id] });
     },
-    [deleting, remove],
+    [askOne],
   );
-  const { remove: removeLink } = saved;
+  const onTakeLink = useCallback(
+    (link: string) => {
+      askOne('take', { links: [link] });
+    },
+    [askOne],
+  );
   const onDeleteLink = useCallback(
     (link: string) => {
-      deleting(itemOf('link', link));
-      removeLink(link);
+      askOne('remove', { links: [link] });
     },
-    [deleting, removeLink],
+    [askOne],
   );
   const onShowLink = useCallback(
     (rowKey: string | undefined) => {
@@ -108,125 +271,171 @@ export function AccountPage({
     [onBack, onShow],
   );
 
-  const magnets = drawn ? newestFirst(read.magnets ?? [], ({ addedAt }) => addedAt) : [];
-  const links = drawn ? newestFirst(saved.links ?? [], ({ savedAt }) => savedAt) : [];
   const limits = left?.limits ?? null;
   return (
     <Stack
       fullWidth
       fullHeight
+      hAlign="center"
       render={<section aria-labelledby={headingId} />}
       {...focus}
       onKeyDown={(event) => {
-        if (event.key === 'Escape') onBack();
+        if (event.key !== 'Escape') return;
+        if (selecting) selection.none();
+        else onBack();
       }}
     >
-      <ScrollRoom className="list-room room-under-notices">
-        <Stack hAlign="center">
-          <Stack fullWidth maxWidth="48rem" hPadding="l" vPadding={['xs', 'xl']} rowGap="l">
-            <Stack rowGap="xs">
-              <Stack direction="row" wrap vAlign="baseline" columnGap="m">
-                <Title ref={heading} size="4" render={<h1 id={headingId} tabIndex={-1} />}>
-                  {SERVICE}
-                </Title>
-                {left !== null && (
-                  <Text size="s" tone="muted" trim={false} render={<p />}>
-                    {premiumLine(left.account)}
-                  </Text>
-                )}
-                <Button
-                  ref={saveButton}
-                  className="at-end"
-                  size="s"
-                  variant="secondary"
-                  aria-expanded={saving}
-                  onClick={() => {
-                    setSaving(!saving);
-                  }}
-                >
-                  Save links
-                </Button>
-              </Stack>
-              <Text size="s" tone="muted" trim={false} render={<p role="status" />}>
-                {unanswered && slow ? `Asking ${SERVICE}…` : stateOf(read)}
-              </Text>
-            </Stack>
-            {saving && (
-              <SaveLinks
-                onSave={saved.save}
-                tell={tell}
-                opener={saveButton}
-                onClose={() => {
-                  setSaving(false);
+      {/* Over what scrolls, as the list's filters are: a selection is acted on from any row. */}
+      <Stack
+        enableContainer
+        fullWidth
+        maxWidth="48rem"
+        hPadding="l"
+        vPadding={[0, 'm']}
+        rowGap="xs"
+      >
+        <Stack
+          ref={lineAbove}
+          className="filters-line"
+          direction="row"
+          wrap
+          vAlign="center"
+          columnGap="m"
+          rowGap="s"
+        >
+          {selecting ? (
+            <div ref={barHolder} className="contents">
+              <SROnly render={<h1 ref={heading} id={headingId} tabIndex={-1} />}>{SERVICE}</SROnly>
+              <ActionBar
+                ref={bar}
+                label={`Selected on ${SERVICE}`}
+                total={selected.size}
+                acts={[act('take', 'Download'), act('restart', 'Start again')]}
+                last={{
+                  ...act('remove', 'Delete'),
+                  question: deleteQuestion(countOn(actions.remove), actions.kept),
+                  destructive: true,
                 }}
+                busy={acting}
+                onSelectNone={selection.none}
+                names={names}
+                onCopied={onCopied}
               />
-            )}
+            </div>
+          ) : (
+            <>
+              <Title ref={heading} size="4" render={<h1 id={headingId} tabIndex={-1} />}>
+                {SERVICE}
+              </Title>
+              {left !== null && (
+                <Text size="s" tone="muted" trim={false} render={<p />}>
+                  {premiumLine(left.account)}
+                </Text>
+              )}
+              <Button
+                ref={saveButton}
+                className="at-end"
+                size="s"
+                variant="secondary"
+                aria-expanded={saving}
+                onClick={() => {
+                  setSaving(!saving);
+                }}
+              >
+                Save links
+              </Button>
+            </>
+          )}
+        </Stack>
+        <Text size="s" tone="muted" trim={false} render={<p role="status" />}>
+          {unanswered && slow ? `Asking ${SERVICE}…` : stateOf(read)}
+        </Text>
+        {saving && (
+          <SaveLinks
+            onSave={saved.save}
+            tell={tell}
+            opener={saveButton}
+            onClose={() => {
+              setSaving(false);
+            }}
+          />
+        )}
+      </Stack>
+      <ScrollRoom
+        areaRef={scroller}
+        className="list-room room-under-notices"
+        onPointerDown={(event) => {
+          if (isPressAround(event, scroller.current)) selection.none();
+        }}
+      >
+        <Stack hAlign="center">
+          <Stack
+            ref={grid}
+            fullWidth
+            maxWidth="48rem"
+            hPadding="l"
+            vPadding={['xs', 'xl']}
+            rowGap="l"
+            {...gestures}
+            onCopy={(event) => {
+              copyNames(event, names(), onCopied);
+            }}
+          >
             {limits === null && !asking && read.trouble === null && (
               <Text size="s" tone="muted" hPadding="m" trim={false} render={<p />}>
                 {SERVICE} did not say what the account has left today. Scia asks again soon.
               </Text>
             )}
-            {limits !== null && limits.length > 0 && (
-              <Group title="Left today" count={limits.length} first={LIMITS_DRAWN} inLines>
-                {nearestItsEndFirst(limits).map((limit) => (
-                  <Stack key={limit.host} render={<li />}>
-                    <Text size="s" trim={false}>
-                      {limit.host}{' '}
-                      <Text tone={limit.left === 0 ? 'danger' : 'muted'}>{limitLine(limit)}</Text>
-                    </Text>
-                  </Stack>
-                ))}
-              </Group>
-            )}
-            {GROUPS.map(({ stage, title }) => {
-              const group = magnets.filter((magnet) => magnet.stage === stage);
-              return (
-                group.length > 0 && (
-                  <Group
-                    key={stage}
-                    title={`${title} ${formatCount(group.length)}`}
-                    count={group.length}
-                    first={FIRST_DRAWN}
-                  >
-                    {group.map((magnet) => (
-                      <AccountMagnetRow
-                        key={magnet.id}
-                        magnet={magnet}
-                        listedAt={inList.get(magnet.id)}
-                        busy={busy.has(magnet.id)}
-                        onTake={take}
-                        onRestart={restart}
-                        onDelete={onDelete}
-                        onShow={onShow}
-                      />
-                    ))}
-                  </Group>
-                )
-              );
-            })}
-            {links.length > 0 && (
+            {limits !== null && limits.length > 0 && <LeftToday limits={limits} />}
+            {groups.map(({ title, count, items }) => (
               <Group
-                title={`Saved links ${formatCount(links.length)}`}
-                count={links.length}
-                first={FIRST_DRAWN}
+                key={title}
+                title={title}
+                count={count}
+                drawn={items.length}
+                onShowAll={() => {
+                  flushSync(() => {
+                    setWhole((before) => new Set(before).add(title));
+                  });
+                }}
               >
-                {links.map((each) => {
-                  const listedAt = linksInList.get(each.link);
-                  return (
+                {items.map((item, index) => {
+                  const place = {
+                    rowKey: item.key,
+                    position: index + 1,
+                    of: count,
+                    tabStop: isTabStop(item.key),
+                    selected: selected.has(item.key),
+                    anySelected: selecting,
+                  };
+                  return item.magnet === undefined ? (
                     <SavedLinkRow
-                      key={each.link}
-                      saved={each}
-                      listed={listedAt !== undefined || saved.taken.has(each.link)}
-                      listedAt={listedAt}
-                      busy={saved.busy.has(each.link)}
-                      onTake={saved.take}
+                      key={item.key}
+                      {...place}
+                      saved={item.saved}
+                      listed={item.listed}
+                      listedAt={linksInList.get(item.saved.link)}
+                      busy={saved.busy.has(item.saved.link)}
+                      onTake={onTakeLink}
                       onDelete={onDeleteLink}
                       onShow={onShowLink}
+                    />
+                  ) : (
+                    <AccountMagnetRow
+                      key={item.key}
+                      {...place}
+                      magnet={item.magnet}
+                      listedAt={inList.get(item.magnet.id)}
+                      busy={busy.has(item.magnet.id)}
+                      onTake={onTake}
+                      onRestart={onRestart}
+                      onDelete={onDelete}
+                      onShow={onShow}
                     />
                   );
                 })}
               </Group>
-            )}
+            ))}
             {saved.failed && read.trouble === null && (
               <Text size="s" tone="muted" hPadding="m" trim={false} render={<p />}>
                 {SERVICE} did not say which links are saved there. Scia asks again soon.
@@ -267,60 +476,105 @@ function stateOf({ magnets, trouble }: AccountRead): string {
   return '';
 }
 
-interface GroupProps {
-  readonly title: string;
-  readonly count: number;
-  // How many are drawn before the rest is asked for.
-  readonly first: number;
-  // Short facts, one after the other on a line, rather than rows.
-  readonly inLines?: boolean;
-  readonly children: readonly ReactNode[];
+function GroupTitle({ id, children }: { readonly id: string; readonly children: string }) {
+  return (
+    <Text size="s" weight="semibold" tone="muted" hPadding="m" trim={false} render={<h2 id={id} />}>
+      {children}
+    </Text>
+  );
 }
 
-function Group({ title, count, first, inLines = false, children }: GroupProps): ReactNode {
+function ShowAll({ count, onPress }: { readonly count: number; readonly onPress: () => void }) {
+  return (
+    <Stack hAlign="center">
+      <Button size="s" variant="flat" onClick={onPress}>
+        {`Show all ${formatCount(count)}`}
+      </Button>
+    </Stack>
+  );
+}
+
+// What is left today at the hosts with a daily limit: short facts, one after the other on a line.
+function LeftToday({ limits }: { readonly limits: readonly HostLimit[] }): ReactNode {
   const [all, setAll] = useState(false);
   const list = useRef<HTMLUListElement>(null);
   const titleId = useId();
+  const sorted = nearestItsEndFirst(limits);
   return (
     <Stack rowGap="s">
-      <Text
-        size="s"
-        weight="semibold"
-        tone="muted"
-        hPadding="m"
-        trim={false}
-        render={<h2 id={titleId} />}
-      >
-        {title}
-      </Text>
+      <GroupTitle id={titleId}>Left today</GroupTitle>
       <Stack
         ref={list}
-        rowGap={inLines ? 'xs' : 's'}
-        {...(inLines && { direction: 'row', wrap: true, columnGap: 'l' })}
-        hPadding={inLines ? 'm' : [0, 0]}
+        direction="row"
+        wrap
+        columnGap="l"
+        rowGap="xs"
+        hPadding="m"
         render={<ul aria-labelledby={titleId} />}
       >
-        {all ? children : children.slice(0, first)}
+        {(all ? sorted : sorted.slice(0, LIMITS_DRAWN)).map((limit) => (
+          <Stack key={limit.host} render={<li />}>
+            <Text size="s" trim={false}>
+              {limit.host}{' '}
+              <Text tone={limit.left === 0 ? 'danger' : 'muted'}>{limitLine(limit)}</Text>
+            </Text>
+          </Stack>
+        ))}
       </Stack>
-      {!all && count > first && (
-        <Stack hAlign="center">
-          <Button
-            size="s"
-            variant="flat"
-            onClick={() => {
-              flushSync(() => {
-                setAll(true);
-              });
-              // The button leaves under its own press: the focus goes on where it stood.
-              const next = list.current?.children[first];
-              if (!(next instanceof HTMLElement)) return;
-              next.setAttribute('tabindex', '-1');
-              next.focus();
-            }}
-          >
-            {`Show all ${formatCount(count)}`}
-          </Button>
+      {!all && limits.length > LIMITS_DRAWN && (
+        <ShowAll
+          count={limits.length}
+          onPress={() => {
+            flushSync(() => {
+              setAll(true);
+            });
+            // The button leaves under its own press: the focus goes on where it stood.
+            const next = list.current?.children[LIMITS_DRAWN];
+            if (!(next instanceof HTMLElement)) return;
+            next.setAttribute('tabindex', '-1');
+            next.focus();
+          }}
+        />
+      )}
+    </Stack>
+  );
+}
+
+interface GroupProps {
+  readonly title: string;
+  readonly count: number;
+  readonly drawn: number;
+  // Draws the rest before it returns.
+  readonly onShowAll: () => void;
+  readonly children: readonly ReactNode[];
+}
+
+function Group({ title, count, drawn, onShowAll, children }: GroupProps): ReactNode {
+  const list = useRef<HTMLElement>(null);
+  const titleId = useId();
+  return (
+    <Stack rowGap="s">
+      <GroupTitle id={titleId}>{`${title} ${formatCount(count)}`}</GroupTitle>
+      <InGrid value={true}>
+        <Stack
+          ref={list}
+          role="treegrid"
+          aria-labelledby={titleId}
+          aria-multiselectable="true"
+          rowGap="s"
+        >
+          {children}
         </Stack>
+      </InGrid>
+      {drawn < count && (
+        <ShowAll
+          count={count}
+          onPress={() => {
+            onShowAll();
+            // As above: the first of the rows it drew.
+            list.current?.querySelectorAll<HTMLElement>('[role="row"]')[drawn]?.focus();
+          }}
+        />
       )}
     </Stack>
   );

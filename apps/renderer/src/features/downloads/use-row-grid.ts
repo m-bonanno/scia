@@ -75,6 +75,17 @@ interface Drag {
   frame: number | null;
 }
 
+// A press on the empty area around the rows, which selects none; one on the scroll bar, which lies
+// outside what scrolls, scrolls only. The rows say themselves what a press inside them does.
+export function isPressAround(event: ReactPointerEvent, scroller: HTMLElement | null): boolean {
+  return (
+    event.button === 0 &&
+    event.target instanceof Element &&
+    event.target.closest('[role="treegrid"], button') === null &&
+    scroller?.contains(event.target) === true
+  );
+}
+
 const NOTHING: ReadonlySet<string> = new Set();
 
 const PAGES = new Set(['PageUp', 'PageDown']);
@@ -243,6 +254,8 @@ export function useRowGrid({ rows, selection, onAskRemove, scroller }: RowGridOp
     }
     const extending = event.shiftKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown');
     if (event.altKey || event.ctrlKey || event.metaKey || (event.shiftKey && !extending)) return;
+    const from = event.target.closest<HTMLElement>(ROW)?.dataset.row;
+    if (from === undefined) return;
     const drawn = [...event.currentTarget.querySelectorAll<HTMLElement>(ROW)];
     const to = moveFrom(event.target, event.key, drawn);
     // Nothing scrolls by the key itself, at either end too.
@@ -251,9 +264,8 @@ export function useRowGrid({ rows, selection, onAskRemove, scroller }: RowGridOp
     const paging = PAGES.has(event.key);
     to?.focus({ preventScroll: paging });
     if (paging) to?.scrollIntoView({ block: 'nearest' });
-    const from = event.target.closest<HTMLElement>(ROW)?.dataset.row;
     const reached = to?.dataset.row;
-    if (extending && from !== undefined && reached !== undefined) selection.extend(from, reached);
+    if (extending && reached !== undefined) selection.extend(from, reached);
   };
   return {
     grid,

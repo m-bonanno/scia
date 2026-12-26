@@ -123,12 +123,11 @@ export function ActionBar({
           <Word label={act.label} busy={busy} onPress={press} />
         ) : (
           <ConfirmButton
-            ref={name === last.name ? lastButton : undefined}
             inToolbar
             shape="word"
-            shortcut={name === last.name ? 'Delete' : undefined}
+            {...(name === last.name && { ref: lastButton, shortcut: 'Delete' })}
             confirmLabel={question}
-            destructive={destructive}
+            destructive={destructive === true}
             busy={busy}
             onConfirm={press}
           >

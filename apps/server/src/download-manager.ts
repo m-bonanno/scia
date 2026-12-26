@@ -1311,32 +1311,8 @@ export class DownloadManager {
     );
   }
 
-  // A ready magnet of the account, made a magnet of Scia's list: its files become downloads in
-  // its folder, as a pasted one's do. The service has it: nothing is sent.
-  async addAccountMagnet(serviceId: number): Promise<Magnet> {
-    const state = (await this.#magnetService().states()).find((each) => each.id === serviceId);
-    if (state === undefined || state.stage === 'unreadable') {
-      throw new ManagerError(ManagerRefusal.NotFound, 'The account has no such magnet.');
-    }
-    if (state.stage !== MagnetStage.Ready) {
-      throw new ManagerError(
-        ManagerRefusal.Conflict,
-        'Only a ready magnet of the account is taken.',
-      );
-    }
-    // Checked after the service answered: two asks at once take it once.
-    if (this.#magnets.some((record) => record.serviceId === serviceId)) {
-      throw new ManagerError(ManagerRefusal.Conflict, 'This magnet is already in the list.');
-    }
-    const record = this.#takenFromAccount(state);
-    this.#magnets.push(record);
-    this.#deps.logger.info('account_magnet_added');
-    this.#changed();
-    this.#magnetWatch.wake();
-    return this.#magnetView(record);
-  }
-
-  // Several, out of one answer of the service and as one change of the list (#596).
+  // Ready magnets of the account, made magnets of Scia's list as one change: their files become
+  // downloads in their folders, as a pasted one's do. The service has them: nothing is sent.
   async takeAccountMagnets(ids: readonly number[]): Promise<AccountMagnetActed[]> {
     const states = new Map(
       (await this.#magnetService().states()).map((state) => [state.id, state]),
@@ -1349,7 +1325,18 @@ export class DownloadManager {
       if (state.stage !== MagnetStage.Ready) return { id, refusal: AccountMagnetRefusal.NotReady };
       // Checked after the service answered: two asks at once take it once.
       if (this.#hasAccountMagnet(id)) return { id, refusal: AccountMagnetRefusal.InList };
-      this.#magnets.push(this.#takenFromAccount(state));
+      this.#magnets.push({
+        id: (this.#deps.newId ?? randomUUID)(),
+        magnet: null,
+        name: state.name,
+        serviceId: id,
+        status: MagnetStatus.Fetching,
+        totalBytes: state.size > 0 ? state.size : null,
+        downloadedBytes: state.downloaded,
+        failure: null,
+        directory: this.#settings.downloadDirectory,
+        createdAt: new Date(this.#now()).toISOString(),
+      });
       return { id, refusal: null };
     });
     const count = acted.filter(({ refusal }) => refusal === null).length;
@@ -1359,21 +1346,6 @@ export class DownloadManager {
       this.#magnetWatch.wake();
     }
     return acted;
-  }
-
-  #takenFromAccount(state: MagnetState): MagnetRecord {
-    return {
-      id: (this.#deps.newId ?? randomUUID)(),
-      magnet: null,
-      name: state.name,
-      serviceId: state.id,
-      status: MagnetStatus.Fetching,
-      totalBytes: state.size > 0 ? state.size : null,
-      downloadedBytes: state.downloaded,
-      failure: null,
-      directory: this.#settings.downloadDirectory,
-      createdAt: new Date(this.#now()).toISOString(),
-    };
   }
 
   deleteAccountMagnets(ids: readonly number[]): Promise<AccountMagnetActed[]> {

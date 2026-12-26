@@ -1,9 +1,8 @@
 import type { SavedLink } from '@scia/contracts';
 import { Link } from 'lucide-react';
 import { memo, type ReactNode } from 'react';
-import { addressOf } from '@/features/downloads/shown-name.ts';
 import { type AccountPlace, AccountRow } from './account-row.tsx';
-import { savedLinkLine } from './saved-link-line.ts';
+import { nameOf, savedLinkLine } from './saved-link-line.ts';
 
 interface SavedLinkRowProps extends AccountPlace {
   readonly saved: SavedLink;
@@ -34,7 +33,7 @@ export const SavedLinkRow = memo(function SavedLinkRow({
     <AccountRow
       icon={Link}
       place={place}
-      name={saved.name ?? addressOf(link)}
+      name={nameOf(saved)}
       line={savedLinkLine(saved, listed)}
       busy={busy}
       onDelete={() => {

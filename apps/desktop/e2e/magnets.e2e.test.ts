@@ -139,7 +139,7 @@ describe('the real app, with a magnet', () => {
 
     await toggle.click();
     const account = page.getByRole('region', { name: 'AllDebrid' });
-    await account.getByRole('list', { name: 'Ready magnets 1' }).getByText('Concert').waitFor();
+    await account.getByRole('treegrid', { name: 'Ready magnets 1' }).getByText('Concert').waitFor();
     // Its status region says nothing now, and stays in the accessibility tree for what it says next.
     const status = account.getByRole('status');
     expect(await status.textContent()).toBe('');
@@ -149,7 +149,7 @@ describe('the real app, with a magnet', () => {
     // The page stays, to take others; the magnet is in the list, and its numbers are there alone.
     const show = account.getByRole('button', { name: 'Show Concert' });
     await show.waitFor();
-    expect(await account.getByRole('listitem').textContent()).toBe('ConcertIn Scia’s listShow');
+    expect(await account.getByRole('row').textContent()).toBe('ConcertIn Scia’s listShow');
     await until(() => allCompleted(page), 60_000);
     // A magnet of one file: straight into the download folder, with no folder of its own (#150).
     expect(await readdir(profile.downloads)).toEqual(['film.mkv']);
@@ -197,7 +197,7 @@ describe('the real app, with a magnet', () => {
 
     await account.getByRole('button', { name: 'Start again Lost' }).click();
     await account
-      .getByRole('list', { name: 'Magnets being fetched 1' })
+      .getByRole('treegrid', { name: 'Magnets being fetched 1' })
       .getByText('Lost')
       .waitFor();
     expect(changed()).toEqual(['/v4/magnet/restart']);
@@ -216,7 +216,7 @@ describe('the real app, with a magnet', () => {
     for (const factor of [1, 1.5, 2]) {
       if (factor !== 1) await enlarged(scia, factor);
       for (const name of ['Concert', 'Lost']) {
-        const row = account.getByRole('listitem').filter({ hasText: name });
+        const row = account.getByRole('row').filter({ hasText: name });
         const heightOf = () => row.evaluate((each) => each.getBoundingClientRect().height);
         const asking = row.getByRole('button', { name: `Delete ${name}`, exact: true });
         await asking.scrollIntoViewIfNeeded();
@@ -246,7 +246,7 @@ describe('the real app, with a magnet', () => {
     await account.getByText('Concert').waitFor({ state: 'detached' });
 
     expect(changed()).toEqual(['/v4/magnet/restart', '/v4/magnet/delete']);
-    expect(await account.getByRole('listitem').count()).toBe(1);
+    expect(await account.getByRole('row').count()).toBe(1);
   });
 
   it('downloads a link saved on the account, saves others without downloading them, and deletes one (#595)', async () => {
@@ -283,7 +283,7 @@ describe('the real app, with a magnet', () => {
     await account.getByText('AllDebrid did not save the link.').waitFor();
     expect(await field.inputValue()).toBe(refused);
     await field.fill('');
-    await account.getByRole('list', { name: 'Saved links 2' }).waitFor();
+    await account.getByRole('treegrid', { name: 'Saved links 2' }).waitFor();
 
     await account.getByRole('button', { name: 'Download saved.zip' }).click();
     await account.getByRole('button', { name: 'Show saved.zip' }).click();
@@ -293,12 +293,91 @@ describe('the real app, with a magnet', () => {
     expect(host.asked.some(({ link }) => link === '/other.zip')).toBe(false);
 
     await page.getByRole('button', { name: 'AllDebrid', exact: true }).click();
-    const row = account.getByRole('listitem').filter({ hasText: 'saved.zip' });
+    const row = account.getByRole('row').filter({ hasText: 'saved.zip' });
     await row.getByText('In Scia’s list').waitFor();
     await row.getByRole('button', { name: 'Delete saved.zip' }).click();
     await row.getByRole('button', { name: 'Delete from AllDebrid saved.zip' }).click();
-    await account.getByRole('list', { name: 'Saved links 1' }).waitFor();
+    await account.getByRole('treegrid', { name: 'Saved links 1' }).waitFor();
     await row.waitFor({ state: 'detached' });
+  });
+
+  it('deletes several rows of the account at once, but for one in the list, and downloads the rest (#596)', async () => {
+    const profile = await run.profile();
+    // Made up, as every hash of a spec: more than the first the page draws.
+    const hashes = Array.from({ length: 24 }, (_, n) => String(n).padStart(40, '0'));
+    const host = run.keep(await startRangeServer({ body: randomBytes(KIB) }));
+    const saved = host.url.replace(/sample\.bin$/, 'saved.zip');
+    const service = run.keep(
+      await startAllDebridServer({
+        accounts: { [KEY]: { username: 'ada', premiumUntil: PREMIUM_UNTIL } },
+        magnets: Object.fromEntries(
+          hashes.map((hash, n) => [
+            hash,
+            {
+              name: `Album ${String(n + 1)}`,
+              size: KIB,
+              files: [
+                { n: `track-${String(n + 1)}.flac`, s: KIB, l: `https://alldebrid.com/f/${hash}` },
+              ],
+              uploadDate: 1_700_000_000 - n,
+            },
+          ]),
+        ),
+        onTheAccount: hashes,
+        links: Object.fromEntries(
+          hashes.map((hash) => [
+            `https://alldebrid.com/f/${hash}`,
+            { direct: host.url, filename: 'track.flac' },
+          ]),
+        ),
+        saved: [{ link: saved, filename: 'saved.zip', size: KIB, date: 1_700_000_000 }],
+      }),
+    );
+    const scia = await run.launch(profile, { args: [`--alldebrid-api=${service.api}`] });
+    const { page } = scia;
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await page.getByRole('button', { name: 'Use an API key' }).click();
+    await page.getByLabel('AllDebrid API key').fill(KEY);
+    await page.getByRole('button', { name: 'Connect', exact: true }).click();
+    await page.getByRole('button', { name: 'Disconnect' }).waitFor();
+    await page.getByRole('button', { name: 'Close' }).click();
+    await page.getByRole('button', { name: 'AllDebrid', exact: true }).click();
+    const account = page.getByRole('region', { name: 'AllDebrid' });
+    const bar = account.getByRole('toolbar', { name: 'Selected on AllDebrid' });
+    const rowNamed = (name: string) =>
+      account.getByRole('row').filter({ has: page.getByText(name, { exact: true }) });
+    const topOf = (part: Locator) => part.evaluate((each) => each.getBoundingClientRect().top);
+
+    // By the pointer, a row then another with Shift: the rows stay where they were.
+    await rowNamed('Album 1').getByText('Album 1', { exact: true }).click();
+    const before = await topOf(rowNamed('Album 3'));
+    await rowNamed('Album 3')
+      .getByText('Album 3')
+      .click({ modifiers: ['Shift'] });
+    await bar.getByText('3 selected').waitFor();
+    expect(await topOf(rowNamed('Album 3'))).toBe(before);
+    await bar.getByRole('button', { name: 'Download' }).click();
+    await account.getByRole('button', { name: 'Show Album 2' }).waitFor();
+    await page.keyboard.press('Escape');
+    await bar.waitFor({ state: 'detached' });
+
+    // By the keyboard, all of them, those the page draws at its button too.
+    await account.getByRole('button', { name: 'Show all 24' }).click();
+    await page.keyboard.press('Control+A');
+    await bar.getByText('25 selected').waitFor();
+    await page.keyboard.press('Delete');
+    await bar.getByRole('button', { name: 'Delete 22, not the 3 in Scia’s list' }).waitFor();
+    await page.keyboard.press('Enter');
+
+    // One a request to AllDebrid, a tenth of a second apart, and nothing pressed meanwhile.
+    await until(async () => (await account.getByRole('row').count()) === 3, 60_000);
+    const deleted = service.requests.filter(({ url }) => url === '/v4/magnet/delete');
+    expect(deleted).toHaveLength(21);
+    expect(service.requests.filter(({ url }) => url === '/v4/user/links/delete')).toHaveLength(1);
+    for (const name of ['Album 1', 'Album 2', 'Album 3']) await rowNamed(name).waitFor();
+    await page.getByRole('button', { name: 'Back to downloads' }).click();
+    await until(() => allCompleted(page), 60_000);
+    expect(await drawnCompleted(page)).toBe(3);
   });
 
   it('takes the place of the list, also enlarged twice, and gives it back as it was', async () => {
@@ -405,7 +484,7 @@ describe('the real app, with a magnet', () => {
     await page.getByRole('button', { name: 'Close' }).click();
     await page.getByRole('button', { name: 'AllDebrid', exact: true }).click();
     const account = page.getByRole('region', { name: 'AllDebrid' });
-    const rows = account.getByRole('listitem');
+    const rows = account.getByRole('row');
     await until(async () => (await rows.count()) === hashes.length);
     const lastRow = rows.last();
     expect(await scrollsAround(lastRow)).toBe(true);
@@ -656,7 +735,7 @@ describe('the real app, with a magnet', () => {
       await heading.scrollIntoViewIfNeeded();
       await capture(scia, 'dark', 'the-alldebrid-page.png', true);
       await capture(scia, 'light', 'the-alldebrid-page-light.png', true);
-      await account.getByRole('list', { name: 'Saved links 2' }).scrollIntoViewIfNeeded();
+      await account.getByRole('treegrid', { name: 'Saved links 2' }).scrollIntoViewIfNeeded();
       await capture(scia, 'dark', 'the-alldebrid-page-saved-links.png', true);
       await capture(scia, 'light', 'the-alldebrid-page-saved-links-light.png', true);
       await windowOf(scia, 640, 420);

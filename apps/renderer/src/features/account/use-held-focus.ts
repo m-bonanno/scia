@@ -2,14 +2,13 @@ import { type FocusEvent, type RefObject, useCallback, useLayoutEffect, useRef }
 import { isWindowBlur } from '@/components/window-blur.ts';
 
 interface HeldFocus {
-  // Told when a row is deleted by the person, by what its `data-item` says.
-  readonly deleting: (item: string) => void;
+  // Told when rows are deleted by the person, by their keys.
+  readonly deleting: (rows: readonly string[]) => void;
   readonly onFocus: (event: FocusEvent) => void;
   readonly onBlur: (event: FocusEvent) => void;
 }
 
-// What names a row in the page, whichever group it is in.
-export const itemOf = (kind: 'magnet' | 'link', id: number | string) => `${kind}-${String(id)}`;
+const ROW = '[data-row]';
 
 // A row's main button; the other is its Delete.
 const MAIN = 'data-main';
@@ -22,7 +21,7 @@ interface Place {
 }
 
 function placeOf(element: Element): Place | null {
-  const row = element.closest('li');
+  const row = element.closest(ROW);
   const list = row?.parentElement;
   return row && list ? { list, row: [...list.children].indexOf(row) } : null;
 }
@@ -33,27 +32,27 @@ function heirOf(
   place: Place | null,
   deleted: ReadonlySet<string>,
 ): HTMLElement | null | undefined {
-  const item = from.closest('li')?.dataset.item;
-  if (item === undefined) return null;
-  const row = document.querySelector<HTMLElement>(`li[data-item="${CSS.escape(item)}"]`);
+  const key = from.closest<HTMLElement>(ROW)?.dataset.row;
+  if (key === undefined) return null;
+  const row = document.querySelector<HTMLElement>(`[data-row="${CSS.escape(key)}"]`);
+  const onRow = from.matches(ROW);
   if (row !== null) {
-    const same = row.querySelector<HTMLElement>(from.hasAttribute(MAIN) ? `[${MAIN}]` : DELETE);
-    if (same !== null) return same;
-    // It has no such button any more: the row itself, where a press does nothing.
-    row.setAttribute('tabindex', '-1');
-    return row;
+    const same = onRow ? null : from.hasAttribute(MAIN) ? `[${MAIN}]` : DELETE;
+    // The row itself when it has no such button any more: a press there does nothing.
+    return (same === null ? null : row.querySelector<HTMLElement>(same)) ?? row;
   }
-  if (!deleted.has(item) || !place?.list.isConnected) return null;
-  const rows = [...place.list.children];
+  if (!deleted.has(key) || !place?.list.isConnected) return null;
+  const rows = [...place.list.querySelectorAll<HTMLElement>(ROW)];
   return [...rows.slice(place.row), ...rows.slice(0, place.row).reverse()]
-    .map((each) => each.querySelector<HTMLElement>(DELETE))
-    .find((button) => button !== null);
+    .map((each) => (onRow ? each : each.querySelector<HTMLElement>(DELETE)))
+    .find((each) => each !== null);
 }
 
 // The focus of a page of rows, kept when what holds it leaves. A row that changed group has it
 // where it went, on the same button. One the person deleted hands it to the next Delete of its
-// group, so that several are deleted in a row. Any other hands it to the heading: a press on its
-// way must not land on another row. A focus that went elsewhere has let go already.
+// group, or to the next row when it held it itself, so that several are deleted one after the
+// other. Any other hands it to the heading: a press on its way must not land on another row. A
+// focus that went elsewhere has let go already.
 export function useHeldFocus(heading: RefObject<HTMLElement | null>): HeldFocus {
   const held = useRef<Element | null>(null);
   const place = useRef<Place | null>(null);
@@ -66,8 +65,8 @@ export function useHeldFocus(heading: RefObject<HTMLElement | null>): HeldFocus 
   });
 
   return {
-    deleting: useCallback((item) => {
-      deleted.current.add(item);
+    deleting: useCallback((rows) => {
+      for (const row of rows) deleted.current.add(row);
     }, []),
     onFocus: (event) => {
       held.current = event.target;

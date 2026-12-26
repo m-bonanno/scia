@@ -1,6 +1,7 @@
 import type { AccountMagnet, SavedLink } from '@scia/contracts';
 import { MagnetStage } from '@scia/core';
 import { rowKeyOf } from '@/features/downloads/row-place.ts';
+import { ownRow, type ShownRow } from '@/features/downloads/selection.ts';
 import { formatCount } from '@/lib/format.ts';
 import { SERVICE_NAME } from '@/lib/messages.ts';
 
@@ -12,6 +13,9 @@ export type AccountItem = { readonly key: string; readonly listed: boolean } & (
 
 export const magnetKey = (id: number) => rowKeyOf('magnet', String(id));
 export const linkKey = (link: string) => rowKeyOf('link', link);
+
+export const accountRow = ({ magnet, saved }: AccountItem): ShownRow =>
+  magnet === undefined ? ownRow('link', saved.link) : ownRow('magnet', String(magnet.id));
 
 // Magnets by the service's ids, and links by themselves: each kind is a request of its own.
 export interface OnAccount {
@@ -63,6 +67,17 @@ export interface Outcome {
   readonly why: string | null;
 }
 
+// One press on some rows of a kind, by what names them.
+export type ActOn<T> = (named: readonly T[]) => Promise<Outcome>;
+
+export const NOT_ASKED: Outcome = { done: 0, refused: 0, why: null };
+
+export const together = (a: Outcome, b: Outcome): Outcome => ({
+  done: a.done + b.done,
+  refused: a.refused + b.refused,
+  why: a.why ?? b.why,
+});
+
 const DONE: Readonly<Record<AccountAction, (n: string) => string>> = {
   take: (n) => `Added ${n} to Scia’s list.`,
   restart: (n) => `Started ${n} again on ${SERVICE_NAME.alldebrid}.`,
@@ -83,6 +98,7 @@ export function refusedSentence(
   { done, refused, why }: Outcome,
 ): string | null {
   if (refused === 0) return null;
+  if (done + refused === 1 && why !== null) return why;
   const few = `${formatCount(refused)} of ${formatCount(done + refused)}`;
   return [
     `${few} ${refused === 1 ? 'was' : 'were'} not ${NOT_DONE[action]}, and ${refused === 1 ? 'stays' : 'stay'} selected.`,

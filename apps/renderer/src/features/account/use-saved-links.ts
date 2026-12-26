@@ -1,6 +1,7 @@
 import { ApiErrorCode, type SavedLink } from '@scia/contracts';
 import { useCallback, useState } from 'react';
 import type { Added } from '@/features/downloads/add-bar.tsx';
+import { inBatches } from '@/features/downloads/in-batches.ts';
 import type { Pasted } from '@/features/downloads/pasted.ts';
 import { countOf } from '@/features/downloads/selection-status.ts';
 import { api, ApiError } from '@/lib/api.ts';
@@ -10,6 +11,7 @@ import {
   savedLinksMessage,
   SERVICE_NAME,
 } from '@/lib/messages.ts';
+import type { ActOn } from './account-actions.ts';
 import type { AccountRead } from './use-account-magnets.ts';
 import { useAsked } from './use-asked.ts';
 
@@ -21,8 +23,8 @@ interface SavedLinks {
   readonly busy: ReadonlySet<string>;
   // Those added to Scia's list from the page since it opened.
   readonly taken: ReadonlySet<string>;
-  readonly take: (link: string) => void;
-  readonly remove: (link: string) => void;
+  readonly take: ActOn<string>;
+  readonly remove: ActOn<string>;
   readonly save: (pasted: Pasted) => Promise<Added>;
 }
 
@@ -37,7 +39,6 @@ async function askForTheLinks() {
 export function useSavedLinks(
   again: number,
   read: AccountRead,
-  tell: (text: string) => void,
   say: (text: string) => void,
 ): SavedLinks {
   const { answer, failed, askAgain } = useAsked(askForTheLinks, again, read);
@@ -51,44 +52,58 @@ export function useSavedLinks(
     setGone(NONE);
   }
 
+  // Without an answer about some, the rest are not asked for.
   const ask = useCallback(
-    (link: string, request: Promise<void>, failure: (error: unknown) => string) => {
-      setBusy((before) => new Set(before).add(link));
-      request
-        .catch((error: unknown) => {
-          tell(failure(error));
-        })
-        .finally(() => {
-          setBusy((before) => new Set([...before].filter((each) => each !== link)));
-        });
+    async (
+      links: readonly string[],
+      request: (links: readonly string[]) => Promise<unknown>,
+      onDone: (links: readonly string[]) => void,
+      failure: (error: unknown) => string,
+    ) => {
+      setBusy((before) => new Set([...before, ...links]));
+      let done = 0;
+      let why: string | null = null;
+      for (const batch of inBatches(links)) {
+        try {
+          await request(batch);
+        } catch (error) {
+          why = failure(error);
+          break;
+        }
+        done += batch.length;
+        onDone(batch);
+      }
+      const asked = new Set(links);
+      setBusy((before) => new Set([...before].filter((each) => !asked.has(each))));
+      return { done, refused: links.length - done, why };
     },
-    [tell],
+    [],
   );
-  const take = useCallback(
-    (link: string) => {
+  const take = useCallback<ActOn<string>>(
+    (links) =>
       ask(
-        link,
-        api.addDownloads([link]).then(() => {
-          setTaken((before) => new Set(before).add(link));
-        }),
+        links,
+        (batch) => api.addDownloads(batch),
+        (batch) => {
+          setTaken((before) => new Set([...before, ...batch]));
+        },
         errorMessage,
-      );
-    },
+      ),
     [ask],
   );
-  const remove = useCallback(
-    (link: string) => {
-      ask(
-        link,
-        api
-          .deleteSavedLinks([link])
-          .then(() => {
-            setGone((before) => new Set(before).add(link));
-          })
-          // Also with no answer: it may be deleted all the same.
-          .finally(askAgain),
+  const remove = useCallback<ActOn<string>>(
+    async (links) => {
+      const outcome = await ask(
+        links,
+        (batch) => api.deleteSavedLinks(batch),
+        (batch) => {
+          setGone((before) => new Set([...before, ...batch]));
+        },
         savedLinksMessage,
       );
+      // Also with no answer: they may be deleted all the same.
+      if (links.length > 0) askAgain();
+      return outcome;
     },
     [ask, askAgain],
   );

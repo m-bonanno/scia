@@ -78,7 +78,7 @@ function actOnList(path: string, ids: readonly string[]): Promise<RowsActed> {
 const savedLinksPath = `/integrations/${IntegrationId.AllDebrid}/links`;
 
 function changeAccount(
-  change: 'delete' | 'restart',
+  change: 'take' | 'delete' | 'restart',
   ids: readonly number[],
 ): Promise<AccountMagnetActed[]> {
   return request(`/magnets/account/${change}`, z.array(accountMagnetActedSchema), {
@@ -102,16 +102,14 @@ export const api = {
   // The magnets of the connected service's account (#138).
   accountMagnets: (): Promise<AccountMagnet[]> =>
     request('/magnets/account', z.array(accountMagnetSchema)),
-  addAccountMagnet: (id: number): Promise<Magnet> =>
-    request(`/magnets/account/${String(id)}`, magnetSchema, { method: 'POST' }),
-  // Taken off the account, or started again there (#594): what became of each.
+  // Taken into Scia's list (#138), off the account, or started again there (#594): what became of
+  // each.
+  takeAccountMagnets: (ids: readonly number[]): Promise<AccountMagnetActed[]> =>
+    changeAccount('take', ids),
   deleteAccountMagnets: (ids: readonly number[]): Promise<AccountMagnetActed[]> =>
     changeAccount('delete', ids),
   restartAccountMagnets: (ids: readonly number[]): Promise<AccountMagnetActed[]> =>
     changeAccount('restart', ids),
-  // Several at once into Scia's list (#596).
-  takeAccountMagnets: (ids: readonly number[]): Promise<AccountMagnetActed[]> =>
-    changeAccount('take', ids),
   // The links saved on the account (#595).
   savedLinks: (): Promise<SavedLink[]> => request(savedLinksPath, z.array(savedLinkSchema)),
   saveLink: (link: string): Promise<void> =>

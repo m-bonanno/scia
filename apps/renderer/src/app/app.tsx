@@ -1,4 +1,4 @@
-import { ApiErrorCode, MAX_URLS_PER_REQUEST, type Settings } from '@scia/contracts';
+import { ApiErrorCode, type Settings } from '@scia/contracts';
 import { isTrashAnswer, isUpdateState, type UpdateState } from '@scia/contracts/bridge';
 import { DownloadStatus, type FileKind, isUnderWay } from '@scia/core';
 import {
@@ -27,6 +27,7 @@ import { DownloadList } from '@/features/downloads/download-list.tsx';
 import type { RowActions } from '@/features/downloads/download-row.tsx';
 import type { BundleActions } from '@/features/downloads/bundle-row.tsx';
 import type { MagnetActions } from '@/features/downloads/magnet-row.tsx';
+import { inBatches } from '@/features/downloads/in-batches.ts';
 import { FilterTabs, type FilterTabsHandle } from '@/features/downloads/filter-tabs.tsx';
 import { countByFilter, Filter, matchesEntry } from '@/features/downloads/filters.ts';
 import type { GroupActions } from '@/features/downloads/group-row.tsx';
@@ -53,6 +54,7 @@ import {
   startedNowSentence,
 } from '@/features/downloads/selection-status.ts';
 import { shownName } from '@/features/downloads/shown-name.ts';
+import { isPressAround } from '@/features/downloads/use-row-grid.ts';
 import { useSelection } from '@/features/downloads/use-selection.ts';
 import { removing, useListStatus } from '@/features/downloads/use-list-status.ts';
 import { SAY_LATER_MS, useStatus } from '@/features/downloads/use-status.ts';
@@ -101,14 +103,6 @@ function askByKind(
 
 function isTextField(target: EventTarget | null): boolean {
   return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
-}
-
-function inBatches(items: readonly string[]): string[][] {
-  const batches: string[][] = [];
-  for (let at = 0; at < items.length; at += MAX_URLS_PER_REQUEST) {
-    batches.push(items.slice(at, at + MAX_URLS_PER_REQUEST));
-  }
-  return batches;
 }
 
 // Nothing offered, nothing a quit could not install: before main answers, and for an answer
@@ -922,13 +916,8 @@ export function App(): ReactNode {
                   <ScrollRoom
                     areaRef={scroller}
                     className="list-room room-under-notices"
-                    // A press on the empty area around the list selects none; one on its scroll bar, which
-                    // lies outside what scrolls, scrolls only. The list says itself what a press inside it
-                    // does.
                     onPointerDown={(event) => {
-                      if (event.button !== 0 || !(event.target instanceof Element)) return;
-                      if (event.target.closest('[role="treegrid"]') !== null) return;
-                      if (scroller.current?.contains(event.target) === true) selection.none();
+                      if (isPressAround(event, scroller.current)) selection.none();
                     }}
                   >
                     <Stack hAlign="center">
@@ -976,6 +965,8 @@ export function App(): ReactNode {
                     onBack={showList}
                     tell={tell}
                     say={status.follow}
+                    onGesture={onGesture}
+                    onCopied={copied}
                   />
                 </Grid.Item>
               )}
