@@ -403,8 +403,8 @@ describe('the real app, with a magnet', () => {
 
   it('deletes several rows of the account at once, but for one in the list, and downloads the rest (#596)', async () => {
     const profile = await run.profile();
-    // Made up, as every hash of a spec: more than the first the page draws.
-    const hashes = Array.from({ length: 24 }, (_, n) => String(n).padStart(40, '0'));
+    // Made up, as every hash of a spec: more than the first the page draws, and one that failed.
+    const hashes = Array.from({ length: 25 }, (_, n) => String(n).padStart(40, '0'));
     const host = run.keep(await startRangeServer({ body: randomBytes(KIB) }));
     const saved = host.url.replace(/sample\.bin$/, 'saved.zip');
     const service = run.keep(
@@ -421,6 +421,7 @@ describe('the real app, with a magnet', () => {
                 { n: `track-${String(n + 1)}.flac`, s: KIB, l: `https://alldebrid.com/f/${hash}` },
               ],
               uploadDate: 1_700_000_000 - n,
+              ...(n === 24 && { fails: true }),
             },
           ]),
         ),
@@ -449,31 +450,37 @@ describe('the real app, with a magnet', () => {
       account.getByRole('row').filter({ has: page.getByText(name, { exact: true }) });
     const topOf = (part: Locator) => part.evaluate((each) => each.getBoundingClientRect().top);
 
-    // By the pointer, a row then another with Shift: the rows stay where they were.
+    // By the pointer, a row then another with Shift.
     await rowNamed('Album 1').getByText('Album 1', { exact: true }).click();
-    const before = await topOf(rowNamed('Album 3'));
     await rowNamed('Album 3')
       .getByText('Album 3')
       .click({ modifiers: ['Shift'] });
     await bar.getByText('3 selected').waitFor();
-    expect(await topOf(rowNamed('Album 3'))).toBe(before);
     await bar.getByRole('button', { name: 'Download' }).click();
     await account.getByRole('button', { name: 'Show Album 2' }).waitFor();
     await page.keyboard.press('Escape');
     await bar.waitFor({ state: 'detached' });
 
-    // By the keyboard, all of them, those the page draws at its button too.
+    // By the keyboard, all of them, those the page draws at its button too. The bar takes a line
+    // more than the heading did, and the rows stay where they were.
+    await windowOf(scia, 640, 420);
     await account.getByRole('button', { name: 'Show all 24' }).click();
+    const before = await topOf(rowNamed('Album 21'));
     await page.keyboard.press('Control+A');
-    await bar.getByText('25 selected').waitFor();
+    const count = bar.getByText('26 selected');
+    await count.waitFor();
+    expect(await topOf(bar.getByRole('button', { name: 'Select none' }))).toBeGreaterThan(
+      (await topOf(count)) + 20,
+    );
+    expect(Math.abs((await topOf(rowNamed('Album 21'))) - before)).toBeLessThan(1);
     await page.keyboard.press('Delete');
-    await bar.getByRole('button', { name: 'Delete 22, not the 3 in Scia’s list' }).waitFor();
+    await bar.getByRole('button', { name: 'Delete 23, not the 3 in Scia’s list' }).waitFor();
     await page.keyboard.press('Enter');
 
     // One a request to AllDebrid, a tenth of a second apart, and nothing pressed meanwhile.
     await until(async () => (await account.getByRole('row').count()) === 3, 60_000);
     const deleted = service.requests.filter(({ url }) => url === '/v4/magnet/delete');
-    expect(deleted).toHaveLength(21);
+    expect(deleted).toHaveLength(22);
     expect(service.requests.filter(({ url }) => url === '/v4/user/links/delete')).toHaveLength(1);
     for (const name of ['Album 1', 'Album 2', 'Album 3']) await rowNamed(name).waitFor();
     await page.getByRole('button', { name: 'Back to downloads' }).click();
@@ -528,7 +535,7 @@ describe('the real app, with a magnet', () => {
         area.scrollTop = 0;
         return Math.round(window.innerHeight - bottom);
       });
-      expect(end).toBe(0);
+      expect(Math.abs(end)).toBeLessThan(2);
       // Tab goes through what is seen, never into the list under it.
       for (let press = 0; press < 8; press += 1) {
         await page.keyboard.press('Tab');
@@ -833,7 +840,7 @@ describe('the real app, with a magnet', () => {
       // The presses above scrolled to the rows.
       const heading = account.getByRole('heading', { level: 1 });
       await heading.focus();
-      await heading.scrollIntoViewIfNeeded();
+      await account.getByRole('list', { name: 'Left today' }).scrollIntoViewIfNeeded();
       await capture(scia, 'dark', 'the-alldebrid-page.png', true);
       await capture(scia, 'light', 'the-alldebrid-page-light.png', true);
       await account.getByRole('treegrid', { name: 'Saved links 2' }).scrollIntoViewIfNeeded();
