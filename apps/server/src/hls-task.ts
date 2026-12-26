@@ -290,6 +290,10 @@ export class HlsTask {
           allowance?.took(chunk.byteLength);
           await allowance?.next().over(signal);
         }
+        // A host may answer less of a range than it was asked, or more: that is no piece.
+        if (range !== null && size !== range.end - range.start) {
+          throw new RemoteError(DownloadFailure.Incomplete, true, 'The piece is not its range.');
+        }
         if (counted) this.#inFlight -= size;
         return Buffer.concat(chunks);
       } catch (error) {

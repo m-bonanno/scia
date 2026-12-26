@@ -612,6 +612,45 @@ describe('DownloadTask against a real HTTP host', () => {
     expect(ranges.length).toBeGreaterThanOrEqual(4 + 6);
   });
 
+  it('asks again for a range its host answered with another, and gets the file byte for byte', async () => {
+    // Fewer than a connection's attempts in a row, whichever takes them.
+    let wrong = 4;
+    const { url } = await host({
+      answersRange: ({ start, end }) => {
+        if (start === 0 || wrong === 0) return undefined;
+        wrong -= 1;
+        return { start: start - 1024, end: end - 1024 };
+      },
+    });
+
+    await task(url).run(new AbortController().signal);
+
+    expect(wrong).toBe(0);
+    expect(Buffer.compare(await readFile(partPath), body)).toBe(0);
+  });
+
+  it('fails a file whose host goes on answering another range, and keeps none of its bytes', async () => {
+    const { url } = await host({
+      answersRange: ({ end, start }) => ({ start: 0, end: end - start }),
+    });
+    const download = task(url, {
+      connections: 1,
+      segments: [
+        { start: 0, end: MIB, downloaded: MIB },
+        { start: MIB, end: body.length, downloaded: 0 },
+      ],
+    });
+    // The part file the first segment is of.
+    await writeFile(partPath, body.subarray(0, MIB));
+
+    const failure = await download
+      .run(new AbortController().signal)
+      .catch((error: unknown) => error);
+
+    expect(failure).toMatchObject({ failure: DownloadFailure.Incomplete });
+    expect(download.progress().downloadedBytes).toBe(MIB);
+  });
+
   it('does not retry a refusal', async () => {
     const { url, ranges } = await host({ status: 404 });
 

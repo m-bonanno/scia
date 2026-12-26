@@ -5,7 +5,11 @@ import { DownloadFailure } from '@scia/core';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { HttpSource } from './http-source.ts';
 import { RemoteError } from './remote-source.ts';
-import { type RangeServer, startRangeServer } from './testing/range-server.ts';
+import {
+  type RangeServer,
+  type RangeServerOptions,
+  startRangeServer,
+} from './testing/range-server.ts';
 import { until } from './testing/scratch.ts';
 
 const MIB = 1024 * 1024;
@@ -31,6 +35,54 @@ describe('HttpSource.open and a host that has no content for a range', () => {
       retryable: true,
       failure: DownloadFailure.HttpStatus,
     });
+  });
+});
+
+describe('HttpSource.open and a host that answers another range', () => {
+  const source = new HttpSource('scia-test');
+  const body = randomBytes(MIB);
+  let server: RangeServer | undefined;
+
+  afterEach(async () => {
+    await server?.close();
+    server = undefined;
+  });
+  afterAll(() => {
+    source.close();
+  });
+
+  async function asked(answersRange: RangeServerOptions['answersRange']) {
+    server = await startRangeServer({ body, ...(answersRange && { answersRange }) });
+    const stream = await source.open(
+      server.url,
+      {},
+      { start: 1024, end: 2048 },
+      new AbortController().signal,
+    );
+    const chunks: Uint8Array[] = [];
+    for await (const chunk of stream) chunks.push(chunk);
+    return Buffer.concat(chunks);
+  }
+  const refused = { retryable: true, failure: DownloadFailure.Incomplete };
+
+  it.each([
+    ['one that starts before it', { start: 0, end: 1024 }],
+    ['one that starts after it', { start: 1025, end: 2048 }],
+    ['one it does not say', { start: 1024, end: 2048, unsaid: true }],
+  ])('refuses %s, worth another attempt', async (_name, answered) => {
+    const failure = await asked(() => answered).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(RemoteError);
+    expect(failure).toMatchObject(refused);
+  });
+
+  it.each([
+    ['shorter', { start: 1024, end: 1500 }],
+    ['longer', { start: 1024, end: 4096 }],
+  ])('reads one that starts where it was asked, %s than asked', async (_name, answered) => {
+    const read = await asked(() => answered);
+
+    expect(Buffer.compare(read, body.subarray(answered.start, answered.end))).toBe(0);
   });
 });
 

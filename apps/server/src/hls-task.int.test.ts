@@ -2,7 +2,7 @@ import { createCipheriv } from 'node:crypto';
 import { cp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { timelineSchema } from '@scia/contracts';
-import { PageFailure } from '@scia/core';
+import { DownloadFailure, PageFailure } from '@scia/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { HlsTask, type HlsTaskOptions } from './hls-task.ts';
 import { HttpSource } from './http-source.ts';
@@ -207,7 +207,8 @@ describe('HlsTask against a real HTTP host', () => {
     expect(settled).toBe(4);
   });
 
-  it('fetches pieces and an init segment that are ranges of one file, with and without an offset', async () => {
+  // A stream whose init segment and pieces are ranges of one file, and that file's bytes.
+  async function rangesOfOneFile(): Promise<{ readonly site: string; readonly whole: Buffer }> {
     const parts = await Promise.all(
       ['init.mp4', 'segment0.m4s', 'segment1.m4s', 'segment2.m4s'].map((name) =>
         readFile(join(FIXTURES, 'fmp4', name)),
@@ -235,11 +236,39 @@ describe('HlsTask against a real HTTP host', () => {
         '#EXT-X-ENDLIST',
       ].join('\n'),
     );
+    return { site, whole: Buffer.concat(parts) };
+  }
+
+  it('fetches pieces and an init segment that are ranges of one file, with and without an offset', async () => {
+    const { site, whole } = await rangesOfOneFile();
     server = await startFolderServer({ root: site });
 
     await task(`${server.url}/ranges.m3u8`).run(new AbortController().signal);
 
-    expect(Buffer.compare(await output(), Buffer.concat(parts))).toBe(0);
+    expect(Buffer.compare(await output(), whole)).toBe(0);
+  });
+
+  it.each([
+    ['shorter', 10],
+    ['longer', -10],
+  ])('asks again for a piece that came %s than its range', async (_name, by) => {
+    const { site, whole } = await rangesOfOneFile();
+    server = await startFolderServer({ root: site, missesRange: { by, times: 2 } });
+
+    await task(`${server.url}/ranges.m3u8`).run(new AbortController().signal);
+
+    expect(Buffer.compare(await output(), whole)).toBe(0);
+  });
+
+  it('fails a stream whose host goes on sending less than a range of it', async () => {
+    const { site } = await rangesOfOneFile();
+    server = await startFolderServer({ root: site, missesRange: { by: 10, times: Infinity } });
+
+    const failure = await task(`${server.url}/ranges.m3u8`)
+      .run(new AbortController().signal)
+      .catch((error: unknown) => error);
+
+    expect(failure).toMatchObject({ failure: DownloadFailure.Incomplete });
   });
 
   it('opens encrypted fragmented pieces behind an init segment named before the key, which is clear', async () => {

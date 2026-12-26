@@ -8,6 +8,9 @@ export interface FolderServerOptions {
   readonly root: string;
   // Paths answered 503 the first time each is asked.
   readonly failOnce?: readonly string[];
+  // How many bytes fewer, or more when it is below zero, than the range asked the host sends the
+  // first `times` times one is asked, saying so.
+  readonly missesRange?: { readonly by: number; readonly times: number };
   // A wait before every answer.
   readonly delayMs?: number;
 }
@@ -25,6 +28,7 @@ export async function startFolderServer(options: FolderServerOptions): Promise<F
   const root = resolve(options.root);
   const asked: string[] = [];
   const failing = new Set(options.failOnce ?? []);
+  let missing = options.missesRange?.times ?? 0;
   const server = createServer((request, response) => {
     void (async () => {
       let path: string;
@@ -60,7 +64,9 @@ export async function startFolderServer(options: FolderServerOptions): Promise<F
         return;
       }
       const start = Number(range[1]);
-      const end = Math.min(Number(range[2]), body.length - 1);
+      const by = missing > 0 ? (options.missesRange?.by ?? 0) : 0;
+      missing -= 1;
+      const end = Math.min(Number(range[2]) - by, body.length - 1);
       response
         .writeHead(206, {
           'content-length': end - start + 1,
