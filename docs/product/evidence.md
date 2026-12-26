@@ -498,7 +498,12 @@ A pasted Bunkr album link downloads every file of the album into a folder named 
 
 The same run on `develop`'s reader failed all 65 rows with `ALBUM_LINK_FAILED` and a 403, and wrote nothing. The integration specs now hold the download page's requests: the API asked with the download page's `Referer` and `Origin`; the signing service asked for each file's path; each file fetched at its signed link from a server that refuses one not signed; the signing service's refusals, unreadable answers, retries and bound.
 
-Not seen: the rest of #266 against the real Bunkr — a file pasted by itself, a refusal on a row, a pause and a resume, a download longer than a signature's two hours; a Cloudflare challenge, which Scia's requests did not meet on 27 November 2026; this reader on Windows, in the trial machine or by a beta tester's report, and a hand in the app (the owner's sitting, #266); Linux; the packaged app.
+**Seen against the real Bunkr on Linux and on Windows, in the packaged app** (#266; 26 December 2026, `v1.0.0-beta.102`): a public album the owner chose, four videos of 1.4 GB each, 5.6 GB in all.
+
+- On Linux, driven by a script (COSMIC, X11): the four completed in one folder in 12 minutes and 39 seconds, no row failed and no part file was left. Bunkr's servers take few connections at once from one address: two answers said so (`host_busy`), and Scia went on with fewer (#579). The last file came from a slow server, 0.3 to 6 MB/s. One of the files pasted by itself after the album was downloading, 920 MiB of it, when the script's time ended.
+- On Windows, in [the trial machine](#seen-on-windows-in-a-trial-machine): the four completed in one folder in under nine minutes, the last one paused and resumed on its way, going on from what it held; Windows drew a frame of each video in the folder. One of the files pasted by itself was a row of its own, and was downloaded whole.
+
+Not seen: a refusal on a row against the real Bunkr, a download longer than a signature's two hours; a Cloudflare challenge, which Scia's requests met neither on 27 November nor on 26 December 2026; a hand in the app (the owner's sitting, #334).
 
 Before #398, no request was made to Bunkr to learn its pages. During the fixes of round 1 of #259, though, one mutant ran specs that may have posted made-up ids to the real `apidl.bunkr.ru` from the owner's machine before the run was stopped. The run kept no output that says whether a request left the machine, and nothing the API may have answered was read (#259).
 
