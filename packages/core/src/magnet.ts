@@ -52,6 +52,16 @@ export function hashOfMagnet(magnet: string): string {
   return bits.toString(16).padStart(40, '0');
 }
 
+// AllDebrid's tree starts with the torrent's own folder for some magnets and not for others (#615).
+// With every file under it, that folder is the magnet's, not one more inside it.
+export function isUnderMagnetFolder(
+  magnetName: string,
+  foldersOfFiles: readonly (readonly string[])[],
+): boolean {
+  const own = sanitizeFileName(magnetName);
+  return foldersOfFiles.every(([first]) => first !== undefined && sanitizeFileName(first) === own);
+}
+
 // The folders a magnet's file lands in, under the download folder: the magnet's own, then the
 // ones the magnet puts it in — each a name from a host, made safe for the disk, so that none climbs
 // out of the magnet's folder or names a device.

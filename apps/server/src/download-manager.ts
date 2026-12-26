@@ -34,6 +34,7 @@ import {
   fileNameFromUrl,
   hashOfMagnet,
   isServiceFailure,
+  isUnderMagnetFolder,
   magnetFolders,
   MagnetStage,
   MagnetStatus,
@@ -1478,10 +1479,15 @@ export class DownloadManager {
       ? null
       : uniqueFileName(own, (candidate) => isFileThere(join(record.directory, candidate)));
     const root = folder === null ? record.directory : join(record.directory, folder);
+    const rooted = isUnderMagnetFolder(
+      record.name,
+      files.map((file) => file.folders),
+    );
     const added = files.map((file) => {
       const download = this.#newRecord(file.link, null, DownloadStatus.Queued);
       download.via = IntegrationId.AllDebrid;
-      const [, ...folders] = alone ? [] : magnetFolders(record.name, file.folders);
+      const under = rooted ? file.folders.slice(1) : file.folders;
+      const [, ...folders] = alone ? [] : magnetFolders(record.name, under);
       download.directory = join(root, ...folders);
       download.fileName = fileNameFromHost(file.name) ?? FALLBACK_FILE_NAME;
       download.nameKept = true;

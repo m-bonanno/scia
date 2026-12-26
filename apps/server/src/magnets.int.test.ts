@@ -711,6 +711,18 @@ describe('a magnet that goes through a service', () => {
     );
   });
 
+  it("makes a magnet's folder once when the service's tree starts with it", async () => {
+    const rooted = holiday({ files: [{ n: 'Holiday films', e: holiday().files }] });
+    const scia = await open(await connected(await serviceWith({ magnets: { [HASH]: rooted } })));
+
+    scia.addMagnets([MAGNET]);
+
+    await until(() => allDone(scia));
+    const root = join(downloads(), 'Holiday films');
+    expect((await readdir(root)).sort()).toEqual(['Day 1', 'readme.txt']);
+    expect(Buffer.compare(await readFile(join(root, 'Day 1', 'beach.mkv')), film)).toBe(0);
+  });
+
   it("puts a magnet's files in a folder of their own when a file stands where its folder goes", async () => {
     await mkdir(downloads(), { recursive: true });
     await writeFile(join(downloads(), 'Holiday films'), 'a file of the same name');
