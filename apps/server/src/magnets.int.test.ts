@@ -850,10 +850,11 @@ describe('a magnet that goes through a service', () => {
       ]);
       // One for them all, and at most a turn or two of the watch meanwhile: not one for each.
       expect(asked() - before).toBeLessThan(4);
-      await until(() => allDone(scia));
-      expect(new Set(scia.snapshot().downloads.map((each) => each.accountMagnet))).toEqual(
-        new Set([first, second]),
-      );
+      // The three files of each of the two.
+      const files = () => scia.snapshot().downloads;
+      await until(() => files().length === 6);
+      await until(() => files().every((each) => each.status === DownloadStatus.Completed));
+      expect(new Set(files().map((each) => each.accountMagnet))).toEqual(new Set([first, second]));
     });
 
     it('asks again about a magnet of the account that failed, at Retry, and never sends it', async () => {
