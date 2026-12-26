@@ -354,11 +354,26 @@ describe('the colours the themes give ViraUI', () => {
     const tokens = Object.keys(tokensOf(DEFAULT_THEME, ColourScheme.Dark));
     const foreign = [...given].filter(
       ([name, value]) =>
-        !name.startsWith('effect-') && !tokens.includes(/var\(--([\w-]+)\)/.exec(value)?.[1] ?? ''),
+        !/^(?:effect|radius|corner)-/.test(name) &&
+        !tokens.includes(/var\(--([\w-]+)\)/.exec(value)?.[1] ?? ''),
     );
 
     expect(given.size).toBeGreaterThan(0);
     expect(foreign).toEqual([]);
+  });
+
+  // The owner, #606: a theme changes the colours, never the shape of what is drawn.
+  it('come with the same corners in every theme', () => {
+    const corners = (name: string) => sheet(name).match(/--(?:radius|corner)-[^;]+/g) ?? [];
+
+    expect(corners('vira-theme.css')).toEqual([
+      '--radius-xs: 0.375rem',
+      '--radius-s: 0.75rem',
+      '--radius-m: 1.125rem',
+      '--radius-l: 2.25rem',
+      '--corner-shape: round',
+    ]);
+    expect([...corners('themes.css'), ...corners('vira-corallo.css')]).toEqual([]);
   });
 
   // Each sheet sets the same names as ViraUI's on `:root`: the later one wins, and a name ViraUI no
