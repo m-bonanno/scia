@@ -7,13 +7,20 @@ import { ScrollRoom } from '@/components/scroll-room.tsx';
 import { isWindowBlur } from '@/components/window-blur.ts';
 import { formatCount } from '@/lib/format.ts';
 import { SERVICE_NAME } from '@/lib/messages.ts';
+import { limitLine, nearestItsEndFirst, premiumLine } from './account-left.ts';
 import { AccountMagnetRow } from './account-magnet-row.tsx';
+import { useAccountLeft } from './use-account-left.ts';
 import { type AccountRead, useAccountMagnets } from './use-account-magnets.ts';
 
 const SERVICE = SERVICE_NAME.alldebrid;
 
 // Longer than most first answers: a sentence that comes and goes at once would only flicker.
 const SLOW_MS = 1000;
+// How long the magnets, answered, wait for what is drawn over them.
+const LEFT_WAIT_MS = 1000;
+
+// The hosts with a daily limit drawn before the rest is asked for: two lines of them, or three.
+const LIMITS_DRAWN = 8;
 
 // An account holds up to 1,000 magnets: past these, a group's rest is drawn when it is asked for,
 // so that the groups under it stay in reach.
@@ -45,6 +52,7 @@ function newestFirst(magnets: readonly AccountMagnet[]): AccountMagnet[] {
 // what Scia is doing, the page what the account holds.
 export function AccountPage({ again, inList, onShow, onBack, tell }: AccountPageProps): ReactNode {
   const { read, taken, take } = useAccountMagnets(again, tell);
+  const { left, asking } = useAccountLeft(again, read);
   const heading = useRef<HTMLHeadingElement>(null);
   // What held the focus in the page, as long as the focus has gone nowhere else since.
   const held = useRef<Element | null>(null);
@@ -55,16 +63,11 @@ export function AccountPage({ again, inList, onShow, onBack, tell }: AccountPage
   }, []);
 
   const unanswered = read.magnets === null && read.trouble === null;
-  const [slow, setSlow] = useState(false);
-  useEffect(() => {
-    if (!unanswered) return undefined;
-    const timer = setTimeout(() => {
-      setSlow(true);
-    }, SLOW_MS);
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [unanswered]);
+  const slow = useAfter(SLOW_MS, unanswered);
+  // What the account has left is drawn over the magnets, and would push them from under a pointer:
+  // they are first drawn with it, or without once it takes too long.
+  const waited = useAfter(LEFT_WAIT_MS, read.magnets !== null);
+  const drawn = left !== null || !asking || waited;
 
   // A row that left the page under the focus — the magnet gone from the account — hands the
   // focus to the heading; a focus that went elsewhere meanwhile has let go of the row already.
@@ -72,7 +75,8 @@ export function AccountPage({ again, inList, onShow, onBack, tell }: AccountPage
     if (held.current !== null && !held.current.isConnected) heading.current?.focus();
   });
 
-  const magnets = newestFirst(read.magnets ?? []);
+  const magnets = drawn ? newestFirst(read.magnets ?? []) : [];
+  const limits = left?.limits ?? null;
   return (
     <Stack
       fullWidth
@@ -94,18 +98,47 @@ export function AccountPage({ again, inList, onShow, onBack, tell }: AccountPage
         <Stack hAlign="center">
           <Stack fullWidth maxWidth="48rem" hPadding="l" vPadding={['xs', 'xl']} rowGap="l">
             <Stack rowGap="xs">
-              <Title ref={heading} size="4" render={<h1 id={headingId} tabIndex={-1} />}>
-                {SERVICE}
-              </Title>
+              <Stack direction="row" wrap vAlign="baseline" columnGap="m">
+                <Title ref={heading} size="4" render={<h1 id={headingId} tabIndex={-1} />}>
+                  {SERVICE}
+                </Title>
+                {left !== null && (
+                  <Text size="s" tone="muted" trim={false} render={<p />}>
+                    {premiumLine(left.account)}
+                  </Text>
+                )}
+              </Stack>
               <Text size="s" tone="muted" trim={false} render={<p role="status" />}>
                 {unanswered && slow ? `Asking ${SERVICE}…` : stateOf(read)}
               </Text>
             </Stack>
+            {limits === null && !asking && read.trouble === null && (
+              <Text size="s" tone="muted" hPadding="m" trim={false} render={<p />}>
+                {SERVICE} did not say what the account has left today. Scia asks again soon.
+              </Text>
+            )}
+            {limits !== null && limits.length > 0 && (
+              <Group title="Left today" count={limits.length} first={LIMITS_DRAWN} inLines>
+                {nearestItsEndFirst(limits).map((limit) => (
+                  <Stack key={limit.host} render={<li />}>
+                    <Text size="s" trim={false}>
+                      {limit.host}{' '}
+                      <Text tone={limit.left === 0 ? 'danger' : 'muted'}>{limitLine(limit)}</Text>
+                    </Text>
+                  </Stack>
+                ))}
+              </Group>
+            )}
             {GROUPS.map(({ stage, title }) => {
               const group = magnets.filter((magnet) => magnet.stage === stage);
               return (
                 group.length > 0 && (
-                  <MagnetGroup key={stage} title={title} count={group.length}>
+                  <Group
+                    key={stage}
+                    title={`${title} ${formatCount(group.length)}`}
+                    count={group.length}
+                    first={FIRST_DRAWN}
+                  >
                     {group.map((magnet) => (
                       <AccountMagnetRow
                         key={magnet.id}
@@ -116,7 +149,7 @@ export function AccountPage({ again, inList, onShow, onBack, tell }: AccountPage
                         onShow={onShow}
                       />
                     ))}
-                  </MagnetGroup>
+                  </Group>
                 )
               );
             })}
@@ -125,6 +158,21 @@ export function AccountPage({ again, inList, onShow, onBack, tell }: AccountPage
       </ScrollRoom>
     </Stack>
   );
+}
+
+// Whether something has gone on for this long, once: it stays true after.
+function useAfter(ms: number, goesOn: boolean): boolean {
+  const [after, setAfter] = useState(false);
+  useEffect(() => {
+    if (!goesOn) return undefined;
+    const timer = setTimeout(() => {
+      setAfter(true);
+    }, ms);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [ms, goesOn]);
+  return after;
 }
 
 // The sentence of the page's state, said in its status region: empty while it connects, and
@@ -140,13 +188,17 @@ function stateOf({ magnets, trouble }: AccountRead): string {
   return '';
 }
 
-interface MagnetGroupProps {
+interface GroupProps {
   readonly title: string;
   readonly count: number;
+  // How many are drawn before the rest is asked for.
+  readonly first: number;
+  // Short facts, one after the other on a line, rather than rows.
+  readonly inLines?: boolean;
   readonly children: readonly ReactNode[];
 }
 
-function MagnetGroup({ title, count, children }: MagnetGroupProps): ReactNode {
+function Group({ title, count, first, inLines = false, children }: GroupProps): ReactNode {
   const [all, setAll] = useState(false);
   const list = useRef<HTMLUListElement>(null);
   const titleId = useId();
@@ -160,12 +212,18 @@ function MagnetGroup({ title, count, children }: MagnetGroupProps): ReactNode {
         trim={false}
         render={<h2 id={titleId} />}
       >
-        {title} {formatCount(count)}
+        {title}
       </Text>
-      <Stack ref={list} rowGap="s" hPadding={[0, 0]} render={<ul aria-labelledby={titleId} />}>
-        {all ? children : children.slice(0, FIRST_DRAWN)}
+      <Stack
+        ref={list}
+        rowGap={inLines ? 'xs' : 's'}
+        {...(inLines && { direction: 'row', wrap: true, columnGap: 'l' })}
+        hPadding={inLines ? 'm' : [0, 0]}
+        render={<ul aria-labelledby={titleId} />}
+      >
+        {all ? children : children.slice(0, first)}
       </Stack>
-      {!all && count > FIRST_DRAWN && (
+      {!all && count > first && (
         <Stack hAlign="center">
           <Button
             size="s"
@@ -175,7 +233,7 @@ function MagnetGroup({ title, count, children }: MagnetGroupProps): ReactNode {
                 setAll(true);
               });
               // The button leaves under its own press: the focus goes on where it stood.
-              const next = list.current?.children[FIRST_DRAWN];
+              const next = list.current?.children[first];
               if (!(next instanceof HTMLElement)) return;
               next.setAttribute('tabindex', '-1');
               next.focus();

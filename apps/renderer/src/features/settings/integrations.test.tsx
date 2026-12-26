@@ -110,7 +110,7 @@ describe('IntegrationsSection', () => {
     expect(scrolled.mock.instances).toEqual([form, form]);
   });
 
-  it('connects with the key that was typed, and says whose account it is and until when it is premium', async () => {
+  it('connects with the key that was typed, and says whose account it is, and no more: the rest is the account’s page’s (#593)', async () => {
     listing([notConnected]);
     const connect = vi.spyOn(api, 'connectIntegration').mockResolvedValue(connected);
     render(<Section open onError={ignore} />);
@@ -119,24 +119,11 @@ describe('IntegrationsSection', () => {
     await userEvent.keyboard('{Enter}');
 
     expect(connect).toHaveBeenCalledExactlyOnceWith('alldebrid', KEY);
-    expect(await service.findByRole('status')).toHaveTextContent(
-      /^Connected as ada · premium until Jun 30, 2027$/,
-    );
+    expect(await service.findByRole('status')).toHaveTextContent(/^Connected as ada$/);
     expect(service.queryByLabelText('AllDebrid API key')).not.toBeInTheDocument();
     expect(service.queryByRole('button', { name: 'Use an API key' })).not.toBeInTheDocument();
     // What the focus was on has left the page: it goes to what can be done next.
     expect(service.getByRole('button', { name: 'Disconnect' })).toHaveFocus();
-  });
-
-  it('says so of an account that is not premium, and of one whose date the service does not give', async () => {
-    listing([{ ...connected, account: { name: 'bob', premium: false, premiumUntil: null } }]);
-    const { unmount } = render(<Section open onError={ignore} />);
-    expect(await screen.findByRole('status')).toHaveTextContent(/^Connected as bob · not premium$/);
-    unmount();
-
-    listing([{ ...connected, account: { name: 'eve', premium: true, premiumUntil: null } }]);
-    render(<Section open onError={ignore} />);
-    expect(await screen.findByRole('status')).toHaveTextContent(/^Connected as eve · premium$/);
   });
 
   it('says only that it is connected while the service has not said whose account it is', async () => {

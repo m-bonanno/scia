@@ -10,6 +10,7 @@ import {
   IntegrationCodeFailure,
   IntegrationCodeStatus,
   IntegrationId,
+  type IntegrationLeft,
 } from '@scia/contracts';
 import {
   type BundleFailure,
@@ -450,6 +451,26 @@ export class Integrations implements LinkResolver, MagnetService {
     return domains.some((domain) => host === domain || host.endsWith(`.${domain}`))
       ? IntegrationId.AllDebrid
       : undefined;
+  }
+
+  // What the connected account has left: until when it is premium, and the hosts' daily limits,
+  // which do not answer for it. Asked of the service at each call: the page asks when it opens.
+  async left(id: IntegrationId): Promise<IntegrationLeft> {
+    const key = this.#key;
+    if (key === undefined) {
+      throw new ServiceError(id, UnlockFailure.NeedsService, 'No service is connected.');
+    }
+    const [account, limits] = await Promise.all([
+      this.#deps.alldebrid.account(key),
+      this.#deps.alldebrid.limits(key).catch((error: unknown) => {
+        this.#deps.logger.warn('service_limits_not_read', {
+          service: id,
+          error: describeFailure(error),
+        });
+        return null;
+      }),
+    ]);
+    return { account, limits };
   }
 
   hasService(): boolean {

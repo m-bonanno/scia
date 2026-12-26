@@ -433,7 +433,17 @@ describe('the real app, with a magnet', () => {
       const service = run.keep(
         await startAllDebridServer({
           accounts: { [KEY]: { username: 'ada', premiumUntil: PREMIUM_UNTIL } },
-          hosts: { alldebrid: ['alldebrid.com'] },
+          hosts: {
+            alldebrid: ['alldebrid.com'],
+            onefile: ['onefile.example'],
+            bighost: ['bighost.example'],
+            megafile: ['megafile.example'],
+          },
+          quotas: {
+            onefile: { quota: 3, quotaMax: 10, quotaType: 'nb_download' },
+            bighost: { quota: 12_288, quotaMax: 20_480, quotaType: 'traffic' },
+            megafile: { quota: 0, quotaMax: 5120, quotaType: 'traffic' },
+          },
           links: { 'https://alldebrid.com/f/course': { direct: film.url, filename: 'course.mp4' } },
           magnets: {
             [lecture ?? '']: {
@@ -485,6 +495,11 @@ describe('the real app, with a magnet', () => {
       await account.getByRole('button', { name: 'Download Concert in the park' }).waitFor();
       await account.getByText(/1\.0\sMB\/s/).waitFor();
       await account.getByText('gave no files for it').waitFor();
+      await account.getByText(/^Premium until /).waitFor();
+      const limits = account.getByRole('list', { name: 'Left today' }).getByRole('listitem');
+      expect(
+        (await limits.allTextContents()).map((said) => said.replaceAll('\u00a0', ' ')),
+      ).toEqual(['megafile used up', 'onefile 3 of 10 downloads', 'bighost 12.0 GB of 20.0 GB']);
       expect(await widths()).toEqual({ page: 1040, window: 1040, scrolled: 0 });
       await capture(scia, 'dark', 'the-alldebrid-page.png', true);
       await capture(scia, 'light', 'the-alldebrid-page-light.png', true);
