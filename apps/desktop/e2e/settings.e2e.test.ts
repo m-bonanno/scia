@@ -217,6 +217,10 @@ describe('the real app, with what Settings says', () => {
     await capture('two-ways-to-connect.png', 'dark');
 
     await integrations.getByRole('button', { name: 'Use an API key' }).click();
+    // At rest, drawn by its placeholder alone (#66): the press gave it the focus.
+    await settings.getByLabel('AllDebrid API key').blur();
+    await capture('an-api-key.png', 'dark');
+    await capture('an-api-key-light.png', 'light');
     await settings.getByLabel('AllDebrid API key').fill('e2e-a-key-the-service-does-not-know');
     await settings.getByRole('button', { name: 'Connect', exact: true }).click();
     await settings.getByText(/^AllDebrid does not know this key/).waitFor();
