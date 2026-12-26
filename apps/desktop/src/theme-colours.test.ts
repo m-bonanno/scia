@@ -113,7 +113,7 @@ const PAIRS: readonly (readonly [string, string, number])[] = [
   ['foreground', 'surface-hover', TEXT],
   ['foreground', 'tonal', TEXT],
   ['muted-foreground', 'background', TEXT],
-  // Also a field's placeholder, which alone draws the key's field on the dialog at rest (#66).
+  // Also a field's placeholder, which alone draws the key's field on its card at rest (#66).
   ['muted-foreground', 'surface', TEXT],
   ['muted-foreground', 'surface-hover', TEXT],
   ['muted-foreground', 'tonal', TEXT],
@@ -136,7 +136,8 @@ const PAIRS: readonly (readonly [string, string, number])[] = [
   ['ring', 'surface-hover', NOT_TEXT],
   ['ring', 'tonal', NOT_TEXT],
   // The scrollbar's thumb, at rest and under the pointer, on the grounds of the areas that
-  // scroll: the list on the page, Settings on its surface (#154).
+  // scroll: the list and Settings on the page's, the account's panel and a menu on a surface
+  // (#154, #206).
   ['muted-foreground', 'background', NOT_TEXT],
   ['muted-foreground', 'surface', NOT_TEXT],
   ['foreground', 'background', NOT_TEXT],
@@ -427,7 +428,7 @@ function bodyOf(rule: string): string {
 
 describe('a switch', () => {
   // On, ViraUI draws its thumb black or white, whichever is seen on the track.
-  it('has an edge and a thumb off, and a track on, that every theme holds to 3:1 on the sheet', () => {
+  it('has an edge and a thumb off, and a track on, that every theme holds to 3:1 on a card', () => {
     const rule = '.switch:not([data-checked]) {';
     const edge = /box-shadow: inset 0 0 0 1px var\(--([\w-]+)\)/.exec(bodyOf(rule))?.[1];
 

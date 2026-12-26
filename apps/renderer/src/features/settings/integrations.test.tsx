@@ -59,7 +59,8 @@ describe('IntegrationsSection', () => {
     listing([notConnected]);
     render(<Section open onError={ignore} />);
 
-    expect(await screen.findByRole('heading', { name: 'Integrations' })).toBeInTheDocument();
+    const section = await screen.findByRole('region', { name: 'Integrations' });
+    expect(within(section).getByRole('heading', { level: 3 })).toHaveTextContent('Integrations');
     const service = await theService();
     expect(service.getByText('AllDebrid')).toBeInTheDocument();
     expect(service.getByText('Not connected')).toBeInTheDocument();
@@ -249,7 +250,7 @@ describe('IntegrationsSection', () => {
     await userEvent.keyboard('{Enter}');
 
     await userEvent.click(await service.findByRole('button', { name: 'Disconnect' }));
-    await userEvent.click(service.getByRole('button', { name: 'Disconnect' }));
+    await userEvent.click(service.getByRole('button', { name: 'Disconnect now' }));
     await userEvent.click(await service.findByRole('button', { name: 'Use an API key' }));
 
     expect(service.getByLabelText('AllDebrid API key')).toHaveValue('');
@@ -357,7 +358,7 @@ describe('IntegrationsSection', () => {
     );
     const service = await theService();
     await userEvent.click(service.getByRole('button', { name: 'Disconnect' }));
-    await userEvent.click(service.getByRole('button', { name: 'Disconnect' }));
+    await userEvent.click(service.getByRole('button', { name: 'Disconnect now' }));
     const elsewhere = screen.getByRole('button', { name: 'Elsewhere' });
     elsewhere.focus();
 
@@ -417,9 +418,13 @@ describe('IntegrationsSection', () => {
     render(<Section open onError={ignore} />);
     const service = await theService();
 
-    await userEvent.click(service.getByRole('button', { name: 'Disconnect' }));
+    // A word, which needs no tooltip, and another while it asks, which a screen reader hears.
+    const button = service.getByRole('button', { name: 'Disconnect' });
+    expect(within(button).getByText('Disconnect')).toBeInTheDocument();
+    expect(button).not.toHaveAttribute('data-tip');
+    await userEvent.click(button);
     expect(disconnect).not.toHaveBeenCalled();
-    await userEvent.click(service.getByRole('button', { name: 'Disconnect' }));
+    await userEvent.click(service.getByRole('button', { name: 'Disconnect now' }));
 
     expect(disconnect).toHaveBeenCalledExactlyOnceWith('alldebrid');
     expect(await service.findByText('Not connected')).toBeInTheDocument();
@@ -462,7 +467,7 @@ describe('IntegrationsSection', () => {
 
       await userEvent.click(service.getByRole('button', { name: 'Disconnect' }));
       expect(disconnect).not.toHaveBeenCalled();
-      await userEvent.click(service.getByRole('button', { name: 'Disconnect' }));
+      await userEvent.click(service.getByRole('button', { name: 'Disconnect now' }));
 
       expect(disconnect).toHaveBeenCalledExactlyOnceWith('alldebrid');
       await vi.waitFor(() => {
@@ -500,7 +505,7 @@ describe('IntegrationsSection', () => {
         render(<Section open onError={ignore} />);
         const service = await theService();
         await userEvent.click(service.getByRole('button', { name: 'Disconnect' }));
-        await userEvent.click(service.getByRole('button', { name: 'Disconnect' }));
+        await userEvent.click(service.getByRole('button', { name: 'Disconnect now' }));
         return {
           service,
           refuse: async () => {
@@ -563,7 +568,7 @@ describe('IntegrationsSection', () => {
       const service = await theService();
 
       await userEvent.click(service.getByRole('button', { name: 'Disconnect' }));
-      await userEvent.click(service.getByRole('button', { name: 'Disconnect' }));
+      await userEvent.click(service.getByRole('button', { name: 'Disconnect now' }));
 
       expect(await service.findByText('Not connected')).toBeInTheDocument();
       expect(service.queryByText(NOT_READ)).not.toBeInTheDocument();
@@ -599,7 +604,7 @@ describe('IntegrationsSection', () => {
     const service = await theService();
 
     await userEvent.click(service.getByRole('button', { name: 'Disconnect' }));
-    await userEvent.click(service.getByRole('button', { name: 'Disconnect' }));
+    await userEvent.click(service.getByRole('button', { name: 'Disconnect now' }));
 
     expect(await service.findByRole('alert')).toHaveTextContent(
       'Scia could not complete the operation. Try again.',

@@ -336,7 +336,35 @@ The roadmap gave these without a date; the issue holds it.
   - for the look and the words (#569): where the page has no room for both, the panel of the account's magnets takes the whole width, which changes "beside the list at every width" (#158); dark Corallo's failure is lighter than its coral, `#ffb0c0` for `#ff7a9c`; "Download" answers the pointer; the window's own buttons stand on the page, dimmed with it; a count has its comma and a sentence its small letter; the icon's tooltip on Windows is a person's sentence, for who installs Scia from here on: an update keeps the shortcuts it finds.
   - left as they are: with 500 downloads the last row is drawn in 0.44 s, past the 0.1 s allowed above, while the rows in sight are there in 0.15 s, sooner than before; a number typed over its limit in Settings becomes the limit; 9999 rows take 3.3 s; three long notices are taller than the smallest window at 200 %.
 - Light Corallo's selected row, or the one under the pointer, was darker than the page, asked whether to lighten it: "schiarisci la riga nel Corallo chiaro" — `#f6f6f6` for `#efefef`, between the page and a card as in every other light theme (#569).
+- What `v1.0.0` still waited for, asked one by one with a recommendation, after `v1.0.0-beta.99`:
+  - Electron, at 44.10.1 since the first commit: "Sì, alla 44.13.3 (Recommended)", over 45 and over shipping it as it was (#572).
+  - the engine's two known faults, a `206` that is not the range asked and an album added after its row was stopped (#486): "Tutti e due (Recommended)", before the tag (#573).
+  - AllDebrid's lines of the gate: "Sì, basta Linux (Recommended)" — seen there by the owner with their key; no key is typed in the trial machine.
+  - what a script on the owner's Linux computer ticks: "Sì, valgono (Recommended)" — a line of Linux that neither the system draws nor a hand does. The roadmap's key says so.
+  - a refused join falling back (#241): "Sì, bastano (Recommended)", the specs are enough.
+  - the large file on a USB hard disk (#265), and an E2E spec of a download taken up again after Scia is killed (#108): after `v1.0.0`.
+  - the tray's list of #13: the roadmap's line stands, and what is left of the list does not hold the tag.
+  - the beta report's form asks for the log's lines also when a beta becomes the stable (#484).
+- Seen by the owner on Linux, on the installed `v1.0.0-beta.98`, and said to work well: the themes' menu and several themes (#52), links copied that came as "Ready" (#128), a video's page copied, its title, the file downloaded, seen and heard (#285, #99), a magnet of the account downloaded to its end (#138).
 
 ## 26 December 2026
 
+- Three faults the runs for `v1.0.0` met go in before the tag, "Sì, tutte e tre (Recommended)": a video's page read again when its address is refused (#577), a host that takes few connections, as Bunkr's file servers do (#579), and "Open" on a file that is gone, which said nothing on Linux (#581).
 - On Linux a link copied while Scia is not in use came only once Scia's window was back, with no notification (seen by the owner on `v1.0.0-beta.101`, COSMIC), asked whether it is changed before or after `v1.0.0`: "Prima della 1.0.0" (#583).
+- #206, Settings divided into sections, asked one by one with its pictures:
+  - the structure: "Sì, una colonna" — one column, a card for each section, over tabs and over a wider sheet of two columns.
+  - the sections: "Sì, tre sezioni (Recommended)" — Downloads, with the folder first, Integrations, App; the version and "Support Scia" under them, outside the cards.
+  - when: "Sì, prima della v1.0.0 (Recommended)".
+  - the words: "Sì, accorciali (Recommended)" — the hints of the connections and of the clipboard made shorter, the sentence under Integrations taken away; the others stay.
+  - the rest, listed and confirmed together, "Sì, confermo": the sheet on the page's ground and its cards on `surface`, 512 px wide, and "Disconnect" in words, which still asks. Told before it that at the window's default size the sheet still scrolls, and that the betas, the version and "Support Scia" end under its edge.
+- The checks of the owner's sitting on Linux still to do (#334): "Le fai tu le prove che mancano". A session makes them, in a desktop of its own on the owner's computer, and its captures tick the lines; AllDebrid with the owner's account is asked apart.
+- What comes after `v1.0.0`, asked one by one with a recommendation:
+  - `v1.0.0` is announced nowhere: "Esce senza annunci (Recommended)". It is talked about once the browser extension can be installed by anyone and the owner has used it for two weeks: "Estensione nello store + 2 settimane tue (Recommended)"; the same rule from GitHub if a store refuses it: "Su GitHub + 2 settimane tue (Recommended)".
+  - after the tag, "Una settimana di sole correzioni (Recommended)"; then the order of 21 November 2026 stands, "Sì, prima l'estensione (Recommended)".
+  - the extension's store: "Chrome Web Store, 5 dollari (Recommended)", a registration paid once, by the owner, who opens the account: an exception to "Zero infrastructure cost" they made. Brave and Edge install from it.
+  - on YouTube: "Su YouTube resta spenta (Recommended)", since a store may refuse an extension that downloads from it; a link of YouTube is pasted or copied into Scia, as today.
+  - what its first version does: "Anche i siti con accesso", over what is already written alone, which was recommended. The sites: Instagram, TikTok, Facebook and X, all four before it is published — "Esce solo con tutti e quattro", over Instagram first, which was recommended. They are tried with the owner's own account, "Il mio di sempre", over a second one, which was recommended: a site can block an account that downloads by a program.
+  - how long Scia holds a site's session: "Finché non la tolgo", over one download at a time, which was recommended: kept as a service's key is, with its sites listed in Settings, each forgotten at a press (#210).
+  - the browser's own downloads handed to Scia: "Spenta, con l'offerta di accenderla (Recommended)", offered when the extension is paired (#207).
+  - if the store refuses the extension for the sites' sessions: "Tutta e solo su GitHub", over a version without them in the store, which was recommended.
+  - the Windows installer: "Resta senza firma". The free signing for open source asks for no proprietary part, and ViraUI is one.
