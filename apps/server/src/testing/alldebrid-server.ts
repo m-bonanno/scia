@@ -35,6 +35,8 @@ const MESSAGES: Readonly<Record<string, string>> = {
   MAGNET_INVALID_URI: 'Magnet is not valid',
   MAGNET_INVALID_ID: 'This magnet ID does not exists or is invalid',
   MAGNET_PROCESSING: 'Magnet is processing or completed',
+  USER_LINK_MISSING: 'No link provided',
+  USER_LINK_INVALID: "Can't save those links",
   MAGNET_TOO_MANY_ACTIVE: 'Already have maximum allowed active magnets (30)',
   MAGNET_TOO_LARGE: 'Magnet files are too large (max 1TB)',
   MAGNET_MUST_BE_PREMIUM: 'You must be premium to use this feature',
@@ -58,6 +60,9 @@ const ROUTES: readonly string[] = [
   'POST /v4/magnet/files',
   'POST /v4/magnet/delete',
   'POST /v4/magnet/restart',
+  'GET /v4/user/links',
+  'POST /v4/user/links/save',
+  'POST /v4/user/links/delete',
 ];
 
 // What the links the redirector gives begin with, as its documentation shows them: they work with
@@ -194,6 +199,10 @@ export interface AllDebridServerOptions {
   readonly codePage?: string;
   // The code it gives, when it is not one of its own four letters and digits.
   readonly codePin?: string;
+  // The links saved on the account when the service starts, each as it writes it.
+  readonly saved?: readonly Readonly<Record<string, unknown>>[];
+  // The links it does not save, by address.
+  readonly unsavable?: readonly string[];
   // A port of its own for a run of the real app; a free one otherwise.
   readonly port?: number;
 }
@@ -311,6 +320,7 @@ export async function startAllDebridServer(
   // The magnets sent, by the id the service gave each, with the questions left before it is ready.
   const sent = new Map<number, { readonly hash: string; left: number; restarted?: boolean }>();
   let nextMagnet = 1000;
+  let saved = [...(options.saved ?? [])];
   for (const hash of options.onTheAccount ?? []) {
     nextMagnet += 1;
     sent.set(nextMagnet, { hash, left: options.magnets?.[hash]?.fetchingPolls ?? 0 });
@@ -567,6 +577,24 @@ export async function startAllDebridServer(
     succeed(response, { message: 'Magnet was successfully restarted' });
   }
 
+  function changeLinks(response: ServerResponse, change: string, links: readonly string[]): void {
+    if (links.length === 0) {
+      refuse(response, 200, 'USER_LINK_MISSING');
+      return;
+    }
+    if (change === 'save' && links.some((link) => options.unsavable?.includes(link))) {
+      refuse(response, 200, 'USER_LINK_INVALID');
+      return;
+    }
+    saved = saved.filter(({ link }) => !links.includes(String(link)));
+    if (change === 'save') {
+      for (const link of links) {
+        saved.push({ link, filename: '', size: 0, date: 1_800_000_000, host: 'example' });
+      }
+    }
+    succeed(response, { message: `Link was successfully ${change}d` });
+  }
+
   function magnetStatuses(response: ServerResponse): void {
     const stranger = options.unreadableStranger === true ? [{ id: 'x', statusCode: 'ready' }] : [];
     succeed(response, {
@@ -697,6 +725,10 @@ export async function startAllDebridServer(
         magnetFiles(response, lists['id[]'] ?? []);
       } else if (route === 'POST /v4/magnet/delete' || route === 'POST /v4/magnet/restart') {
         changeMagnet(response, url.pathname.split('/').at(-1) ?? '', form.id);
+      } else if (route === 'GET /v4/user/links') {
+        succeed(response, { links: saved });
+      } else if (route === 'POST /v4/user/links/save' || route === 'POST /v4/user/links/delete') {
+        changeLinks(response, url.pathname.split('/').at(-1) ?? '', lists['links[]'] ?? []);
       } else if (route === 'POST /v4/link/unlock') {
         unlock(response, account, form.link);
       } else if (route === 'POST /v4/link/redirector') {

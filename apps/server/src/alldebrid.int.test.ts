@@ -1123,6 +1123,86 @@ describe('AllDebrid', () => {
     });
   });
 
+  describe('the links saved on the account (#595)', () => {
+    const ONE = 'https://onefile.example/one';
+
+    it('reads them, one with no name, no size or no date as the service leaves it', async () => {
+      const server = await serviceWith({
+        saved: [
+          { link: ONE, filename: 'one.zip', size: 2048, date: 1_800_000_000, host: 'onefile' },
+          { link: 'http://videos.example/watch?v=1', filename: '', size: 0, date: 0 },
+          { link: 'https://bare.example/x' },
+          { link: 'https://odd.example/x', filename: 7, size: 'big', date: 1e300 },
+        ],
+      });
+
+      expect(await clientOf(server).savedLinks(KEY)).toEqual([
+        { link: ONE, name: 'one.zip', size: 2048, savedAt: '2027-01-15T08:00:00.000Z' },
+        { link: 'http://videos.example/watch?v=1', name: null, size: null, savedAt: null },
+        { link: 'https://bare.example/x', name: null, size: null, savedAt: null },
+        { link: 'https://odd.example/x', name: null, size: null, savedAt: null },
+      ]);
+    });
+
+    it('passes over one that is no web address, and says once one saved twice', async () => {
+      const server = await serviceWith({
+        saved: [{ link: ONE }, { link: 'javascript:alert(1)' }, { filename: 'x' }, { link: ONE }],
+      });
+
+      expect((await clientOf(server).savedLinks(KEY)).map(({ link }) => link)).toEqual([ONE]);
+    });
+
+    it('saves one a request, and deletes many in one, each asked once', async () => {
+      const server = await serviceWith();
+      const client = clientOf(server);
+
+      await client.saveLink(KEY, ONE);
+      await client.saveLink(KEY, 'https://onefile.example/two');
+      expect(await client.savedLinks(KEY)).toHaveLength(2);
+      await client.deleteSavedLinks(KEY, [ONE, 'https://onefile.example/two']);
+
+      expect(await client.savedLinks(KEY)).toEqual([]);
+      expect(
+        server.requests.filter(({ method }) => method === 'POST').map(({ url }) => url),
+      ).toEqual(['/v4/user/links/save', '/v4/user/links/save', '/v4/user/links/delete']);
+      server.misbehave({ status: 503 });
+      expect(await failureOf(client.saveLink(KEY, ONE))).toBe(ServiceFailure.Unavailable);
+      expect(server.requests).toHaveLength(6);
+    });
+
+    it.each(['USER_LINK_INVALID', 'LINK_DOWN', 'LINK_HOST_NOT_SUPPORTED'])(
+      'says that a link is not saved, whatever the service’s word for it (%s)',
+      async (error) => {
+        const server = await serviceWith();
+        server.misbehave({ error });
+
+        expect(await failureOf(clientOf(server).saveLink(KEY, ONE))).toBe(
+          UnlockFailure.LinkRefused,
+        );
+      },
+    );
+
+    it('says what the service says of the account, not of the link', async () => {
+      const server = await serviceWith();
+      server.misbehave({ error: 'MUST_BE_PREMIUM' });
+
+      expect(await failureOf(clientOf(server).saveLink(KEY, ONE))).toBe(UnlockFailure.NotPremium);
+    });
+
+    it('starts one change in a tenth of a second at most, under the service’s limit', async () => {
+      const client = new AllDebrid({
+        api: (await serviceWith()).api,
+        userAgent: 'Scia/spec',
+        changeEveryMs: 60,
+      });
+      const started = performance.now();
+
+      await Promise.all([1, 2, 3].map((n) => client.saveLink(KEY, `${ONE}/${String(n)}`)));
+
+      expect(performance.now() - started).toBeGreaterThanOrEqual(119);
+    });
+  });
+
   it('never puts the key in what it says of a failure', async () => {
     const server = await serviceWith();
     server.misbehave({ status: 503 });

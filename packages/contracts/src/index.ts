@@ -36,6 +36,8 @@ export const ApiErrorCode = {
   ServiceNeeded: UnlockFailure.NeedsService,
   // The service fetches magnets for an account that pays only.
   NotPremium: UnlockFailure.NotPremium,
+  // The service does not save this link on the account.
+  LinkRefused: UnlockFailure.LinkRefused,
 } as const;
 export type ApiErrorCode = (typeof ApiErrorCode)[keyof typeof ApiErrorCode];
 
