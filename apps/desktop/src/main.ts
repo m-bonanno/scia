@@ -576,6 +576,7 @@ async function boot(): Promise<void> {
   // keeps the betas switch), and the installer starts once the engine has stopped and written its
   // state: the installer ends whatever still runs of Scia. The end of the session takes the same
   // road, the engine asked at once and nothing installed.
+  let openedAtQuit = false;
   const quit = new Quit({
     settle: () => {
       listening.abort();
@@ -588,11 +589,8 @@ async function boot(): Promise<void> {
     stopEngine: () => supervisor.stop(),
     // A restart the person was granted starts Scia again, by the installer or by itself. So does a
     // file opened while Scia quits: nothing is installed then, or the installer would end that Scia.
-    finish: async (install) => {
-      const waiting = opened.length > 0;
-      if (waiting) log.info('torrents_waiting', { count: opened.length, install });
-      return (await updates?.finish(install && !waiting)) === true || waiting;
-    },
+    finish: async (install) =>
+      (await updates?.finish(install && !openedAtQuit)) === true || openedAtQuit,
     relaunch,
     exit: () => {
       app.exit(0);
@@ -619,6 +617,8 @@ async function boot(): Promise<void> {
   // page asks for the files it was started with, those of this start as it loads.
   app.on('second-instance', () => {
     log.info('second_instance', { torrents: opened.length });
+    // Not one opened before, which no page took: a Scia that cannot start would start for ever.
+    openedAtQuit ||= isQuitting() && opened.length > 0;
     openWindow();
     window.tell(BridgeChannel.TorrentsOpened);
   });

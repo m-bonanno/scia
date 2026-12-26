@@ -78,7 +78,8 @@ nsis:
   # The history and the unfinished downloads must survive an uninstall. The installer's refusal of
   # an older version says so (build/installer.nsh, held by build/installer.int.test.ts).
   deleteAppDataOnUninstall: false
-  # Refuses to install a version older than the one installed (docs/adr/0018).
+  # Refuses to install a version older than the one installed (docs/adr/0018), and has Windows offer
+  # Scia for .torrent files (docs/adr/0033): `fileAssociations` would make Scia their program.
   include: build/installer.nsh
 
 linux:
@@ -116,3 +117,5 @@ deb:
     # space in COSMIC's installer (#434). The last --description fpm is given wins.
     - "--description=A download manager: any link, over several connections, resumable\nPaste a link, and Scia fetches it over several connections, resumes it if it breaks, and asks nothing else of you."
     - build/linux/app.scia.desktop.metainfo.xml=/usr/share/metainfo/app.scia.desktop.metainfo.xml
+    # Scia offered for .torrent files (docs/adr/0033).
+    - build/linux/zz-scia-torrent.desktop=/usr/share/applications/zz-scia-torrent.desktop

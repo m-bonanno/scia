@@ -91,8 +91,8 @@ export function useFilesOpened(onFiles: (files: readonly File[]) => Promise<void
       const files: File[] = [];
       for (;;) {
         const bytes = await shell.takeOpenedTorrent().catch(() => null);
-        if (!ArrayBuffer.isView<ArrayBuffer>(bytes)) break;
-        files.push(new File([bytes], `opened${EXTENSION}`));
+        if (!ArrayBuffer.isView(bytes)) break;
+        files.push(new File([bytes as Uint8Array<ArrayBuffer>], `opened${EXTENSION}`));
       }
       if (files.length > 0) await onFiles(files);
     };

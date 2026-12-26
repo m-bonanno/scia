@@ -15,7 +15,7 @@ import { processesUnder } from './linux-processes.ts';
 
 // The built app: `npm run build` first. main.cjs, the engine's bundle and the page's files are
 // what Electron loads from here, as it does under `npm start`.
-const APP_DIR = resolve(import.meta.dirname, '..');
+export const APP_DIR = resolve(import.meta.dirname, '..');
 
 // A first start on a CI runner is slow, and never tuned against a warm one (apps/desktop/CLAUDE.md).
 export const START_LIMIT_MS = 60_000;
