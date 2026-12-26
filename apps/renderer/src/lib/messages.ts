@@ -1,4 +1,5 @@
 import {
+  AccountMagnetRefusal,
   ApiErrorCode,
   IntegrationCodeFailure,
   type IntegrationId,
@@ -289,6 +290,18 @@ export function accountMagnetMessage(error: unknown): string {
     accountRefused(error.code)?.text ??
     errorMessage(error)
   );
+}
+
+// Said when a magnet of the account was not deleted there, or not started again (#594).
+const ACCOUNT_NOT_CHANGED: Readonly<Record<AccountMagnetRefusal, string>> = {
+  [AccountMagnetRefusal.Gone]: `This magnet is no longer on the ${SERVICE_NAME.alldebrid} account.`,
+  [AccountMagnetRefusal.NotFailed]: `${SERVICE_NAME.alldebrid} is already fetching this magnet, or has it ready.`,
+  [AccountMagnetRefusal.InList]: 'This magnet is in Scia’s list. Remove it there first.',
+  [AccountMagnetRefusal.NotDone]: `${SERVICE_NAME.alldebrid} could not be asked just now. Try again in a moment.`,
+};
+
+export function accountRefusalMessage(refusal: AccountMagnetRefusal): string {
+  return ACCOUNT_NOT_CHANGED[refusal];
 }
 
 // Said of a service that is connected, when it last answered with a refusal or not at all.

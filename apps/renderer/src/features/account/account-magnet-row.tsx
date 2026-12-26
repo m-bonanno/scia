@@ -1,28 +1,34 @@
 import type { AccountMagnet } from '@scia/contracts';
 import { MagnetStage } from '@scia/core';
 import { Button, Stack, Surface } from '@viraui/react';
-import { Magnet } from 'lucide-react';
+import { Magnet, Trash2 } from 'lucide-react';
 import { memo, type ReactNode, useId } from 'react';
+import { ConfirmButton } from '@/components/confirm-button.tsx';
 import { CutText } from '@/components/cut-text.tsx';
 import { useOnePress } from '@/components/one-press.ts';
 import { cardLook } from '@/features/downloads/row-place.ts';
+import { SERVICE_NAME } from '@/lib/messages.ts';
 import { accountMagnetLine } from './account-magnet-line.ts';
 
 interface AccountMagnetRowProps {
   readonly magnet: AccountMagnet;
   // The row of Scia's list it is in: its numbers are there, and nowhere else.
   readonly listedAt: string | undefined;
-  // Pressed for the list, and not known to be there yet.
-  readonly taken: boolean;
+  // Something was asked of it, and what became of it is not known yet.
+  readonly busy: boolean;
   readonly onTake: (id: number) => void;
+  readonly onRestart: (id: number) => void;
+  readonly onDelete: (id: number) => void;
   readonly onShow: (rowKey: string) => void;
 }
 
 export const AccountMagnetRow = memo(function AccountMagnetRow({
   magnet,
   listedAt,
-  taken,
+  busy,
   onTake,
+  onRestart,
+  onDelete,
   onShow,
 }: AccountMagnetRowProps): ReactNode {
   const nameId = useId();
@@ -30,6 +36,11 @@ export const AccountMagnetRow = memo(function AccountMagnetRow({
   const press = useOnePress();
   const listed = listedAt !== undefined;
   const failed = magnet.stage === MagnetStage.Failed && !listed;
+  const act = {
+    [MagnetStage.Ready]: { word: 'Download', press: onTake },
+    [MagnetStage.Failed]: { word: 'Start again', press: onRestart },
+    [MagnetStage.Fetching]: null,
+  }[magnet.stage];
   return (
     <Surface
       {...cardLook(false)}
@@ -46,24 +57,39 @@ export const AccountMagnetRow = memo(function AccountMagnetRow({
           {listed ? 'In Scia’s list' : accountMagnetLine(magnet)}
         </CutText>
       </Stack>
+      {/* What Scia does with a magnet is on its row in the list: here it is only shown the way. */}
+      {!listed && (
+        <ConfirmButton
+          label="Delete"
+          of={nameId}
+          confirmLabel={`Delete from ${SERVICE_NAME.alldebrid}`}
+          destructive
+          busy={busy}
+          onConfirm={() => {
+            onDelete(magnet.id);
+          }}
+        >
+          <Trash2 aria-hidden="true" />
+        </ConfirmButton>
+      )}
       {/* One element whatever the press made of it: the focus stays where it was, and the rest of a
           double click on Download does not press Show. */}
-      {(listed || magnet.stage === MagnetStage.Ready) && (
+      {(listed || act !== null) && (
         <Button
           size="s"
           variant="secondary"
           id={buttonId}
           // By the name drawn beside it, whose tooltip then opens for the button too.
           aria-labelledby={`${buttonId} ${nameId}`}
-          aria-disabled={taken && !listed ? true : undefined}
+          aria-disabled={busy && !listed ? true : undefined}
           onKeyDown={press.onKeyDown}
           onClick={(event) => {
             if (press.sawTheOneBefore(event)) return;
             if (listed) onShow(listedAt);
-            else if (!taken) onTake(magnet.id);
+            else if (!busy) act?.press(magnet.id);
           }}
         >
-          {listed ? 'Show' : 'Download'}
+          {listed ? 'Show' : act?.word}
         </Button>
       )}
     </Surface>

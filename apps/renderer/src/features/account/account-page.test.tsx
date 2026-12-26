@@ -945,4 +945,171 @@ describe('AccountPage', () => {
       });
     });
   });
+
+  describe('a magnet deleted and started again (#594)', () => {
+    const lost: AccountMagnet = { ...holiday, id: 10, name: 'Lost', stage: 'failed' };
+    const onTheAccount = (...magnets: AccountMagnet[]) =>
+      vi.spyOn(api, 'accountMagnets').mockImplementation(() => Promise.resolve(magnets));
+    const button = (region: HTMLElement, name: string) =>
+      within(region).findByRole('button', { name });
+
+    it('deletes a magnet at the second press, and never at one', async () => {
+      const listed = onTheAccount(holiday, concert);
+      const remove = vi.spyOn(api, 'deleteAccountMagnets').mockImplementation(([id]) => {
+        onTheAccount(concert);
+        return Promise.resolve([{ id: id ?? 0, refusal: null }]);
+      });
+      const { region, tell } = page();
+      (await button(region(), 'Delete Holiday films')).focus();
+
+      // Held down, Enter repeats: it asks, and does not answer.
+      await userEvent.keyboard('{Enter>4/}');
+      expect(remove).not.toHaveBeenCalled();
+      expect(await button(region(), 'Delete from AllDebrid Holiday films')).toHaveFocus();
+      const asked = listed.mock.calls.length;
+      await userEvent.keyboard('{Enter}');
+
+      expect(remove).toHaveBeenCalledExactlyOnceWith([7]);
+      await vi.waitFor(() => {
+        expect(within(region()).queryByText('Holiday films')).not.toBeInTheDocument();
+      });
+      // Asked again at once, not at the next turn.
+      expect(vi.mocked(api.accountMagnets).mock.calls.length).toBeGreaterThan(asked);
+      expect(tell).not.toHaveBeenCalled();
+    });
+
+    it('does not delete with the two clicks of a double click', async () => {
+      onTheAccount(holiday);
+      const remove = vi.spyOn(api, 'deleteAccountMagnets');
+      const { region } = page();
+
+      await userEvent.dblClick(await button(region(), 'Delete Holiday films'));
+
+      expect(remove).not.toHaveBeenCalled();
+      expect(await button(region(), 'Delete from AllDebrid Holiday films')).toBeVisible();
+    });
+
+    it('starts a failed magnet again at one press, and offers it on a failed one alone', async () => {
+      onTheAccount(holiday, concert, lost);
+      const restart = vi.spyOn(api, 'restartAccountMagnets').mockImplementation(([id]) => {
+        onTheAccount(holiday, concert, { ...lost, stage: 'fetching' });
+        return Promise.resolve([{ id: id ?? 0, refusal: null }]);
+      });
+      const { region } = page();
+      expect(await within(region()).findAllByRole('button', { name: /^Start again/ })).toHaveLength(
+        1,
+      );
+
+      await userEvent.click(await button(region(), 'Start again Lost'));
+
+      expect(restart).toHaveBeenCalledExactlyOnceWith([10]);
+      expect(await within(region()).findByText('Magnets being fetched 2')).toBeVisible();
+      expect(within(region()).queryByRole('button', { name: /^Start again/ })).toBeNull();
+    });
+
+    it('offers neither for a magnet in Scia’s list, but the way to it', async () => {
+      onTheAccount(holiday, lost);
+      const { region } = page(
+        new Map([
+          [7, 'd1'],
+          [10, 'm1'],
+        ]),
+      );
+      await button(region(), 'Show Holiday films');
+
+      expect(
+        within(region())
+          .getAllByRole('button')
+          .map((each) => each.textContent),
+      ).toEqual(['Show', 'Show']);
+    });
+
+    it.each([
+      ['GONE', 'This magnet is no longer on the AllDebrid account.'],
+      ['NOT_FAILED', 'AllDebrid is already fetching this magnet, or has it ready.'],
+      ['IN_LIST', 'This magnet is in Scia’s list. Remove it there first.'],
+      ['NOT_DONE', 'AllDebrid could not be asked just now. Try again in a moment.'],
+    ] as const)(
+      'says why the account did not change (%s), and offers it again',
+      async (refusal, said) => {
+        onTheAccount(lost);
+        vi.spyOn(api, 'restartAccountMagnets').mockResolvedValue([{ id: 10, refusal }]);
+        const { region, tell } = page();
+
+        await userEvent.click(await button(region(), 'Start again Lost'));
+
+        await vi.waitFor(() => {
+          expect(tell).toHaveBeenCalledExactlyOnceWith(said);
+        });
+        expect(await button(region(), 'Start again Lost')).not.toHaveAttribute('aria-disabled');
+      },
+    );
+
+    it('does nothing more to a magnet while what was asked of it is on its way', async () => {
+      onTheAccount(holiday);
+      let refuse: (error: Error) => void = () => undefined;
+      const remove = vi.spyOn(api, 'deleteAccountMagnets').mockReturnValue(
+        new Promise((_, reject) => {
+          refuse = reject;
+        }),
+      );
+      const take = vi.spyOn(api, 'addAccountMagnet');
+      const { region, tell } = page();
+      const deleting = await button(region(), 'Delete Holiday films');
+      await userEvent.click(deleting);
+      await userEvent.click(deleting);
+
+      expect(deleting).toHaveFocus();
+      expect(deleting).toHaveAttribute('aria-disabled', 'true');
+      await userEvent.click(deleting);
+      await userEvent.click(deleting);
+      await userEvent.click(await button(region(), 'Download Holiday films'));
+      expect(remove).toHaveBeenCalledTimes(1);
+      expect(take).not.toHaveBeenCalled();
+      await act(async () => {
+        refuse(unavailable());
+        await Promise.resolve();
+      });
+
+      expect(tell).toHaveBeenCalledWith(
+        'AllDebrid could not be asked just now. Try again in a moment.',
+      );
+      expect(deleting).not.toHaveAttribute('aria-disabled', 'true');
+    });
+
+    it('hands the focus of a deleted magnet to the next one’s Delete, else the one before', async () => {
+      const three = [
+        holiday,
+        { ...holiday, id: 8, name: 'Second' },
+        { ...holiday, id: 9, name: 'Third' },
+      ];
+      let left: AccountMagnet[] = three;
+      vi.spyOn(api, 'accountMagnets').mockImplementation(() => Promise.resolve(left));
+      vi.spyOn(api, 'deleteAccountMagnets').mockImplementation(([id]) => {
+        left = left.filter((magnet) => magnet.id !== id);
+        return Promise.resolve([{ id: id ?? 0, refusal: null }]);
+      });
+      const { region } = page();
+      (await button(region(), 'Delete Second')).focus();
+
+      await userEvent.keyboard('{Enter}');
+      await userEvent.keyboard('{Enter}');
+      await vi.waitFor(() => {
+        expect(within(region()).getByRole('button', { name: 'Delete Third' })).toHaveFocus();
+      });
+      await userEvent.keyboard('{Enter}');
+      await userEvent.keyboard('{Enter}');
+      await vi.waitFor(() => {
+        expect(
+          within(region()).getByRole('button', { name: 'Delete Holiday films' }),
+        ).toHaveFocus();
+      });
+      await userEvent.keyboard('{Enter}');
+      await userEvent.keyboard('{Enter}');
+
+      await vi.waitFor(() => {
+        expect(within(region()).getByRole('heading', { name: 'AllDebrid' })).toHaveFocus();
+      });
+    });
+  });
 });

@@ -51,11 +51,12 @@ function newestFirst(magnets: readonly AccountMagnet[]): AccountMagnet[] {
 // What is on the connected AllDebrid account (docs/adr/0032-the-alldebrid-page.md): the list says
 // what Scia is doing, the page what the account holds.
 export function AccountPage({ again, inList, onShow, onBack, tell }: AccountPageProps): ReactNode {
-  const { read, taken, take } = useAccountMagnets(again, tell);
+  const { read, busy, take, remove, restart } = useAccountMagnets(again, tell);
   const { left, asking } = useAccountLeft(again, read);
   const heading = useRef<HTMLHeadingElement>(null);
   // What held the focus in the page, as long as the focus has gone nowhere else since.
   const held = useRef<Element | null>(null);
+  const place = useRef<Place | null>(null);
   const headingId = useId();
 
   useEffect(() => {
@@ -69,10 +70,13 @@ export function AccountPage({ again, inList, onShow, onBack, tell }: AccountPage
   const waited = useAfter(LEFT_WAIT_MS, read.magnets !== null);
   const drawn = left !== null || !asking || waited;
 
-  // A row that left the page under the focus — the magnet gone from the account — hands the
-  // focus to the heading; a focus that went elsewhere meanwhile has let go of the row already.
+  // A row that left the page under the focus — the magnet gone from the account — hands it to the
+  // row now in its place, else to the heading; a focus that went elsewhere meanwhile has let go of
+  // the row already.
   useLayoutEffect(() => {
-    if (held.current !== null && !held.current.isConnected) heading.current?.focus();
+    if (held.current === null) return;
+    if (held.current.isConnected) place.current = placeOf(held.current);
+    else (buttonAt(place.current) ?? heading.current)?.focus();
   });
 
   const magnets = drawn ? newestFirst(read.magnets ?? []) : [];
@@ -84,6 +88,7 @@ export function AccountPage({ again, inList, onShow, onBack, tell }: AccountPage
       render={<section aria-labelledby={headingId} />}
       onFocus={(event) => {
         held.current = event.target;
+        place.current = placeOf(event.target);
       }}
       onBlur={(event) => {
         if (isWindowBlur(event)) return;
@@ -144,8 +149,10 @@ export function AccountPage({ again, inList, onShow, onBack, tell }: AccountPage
                         key={magnet.id}
                         magnet={magnet}
                         listedAt={inList.get(magnet.id)}
-                        taken={taken.has(magnet.id)}
+                        busy={busy.has(magnet.id)}
                         onTake={take}
+                        onRestart={restart}
+                        onDelete={remove}
                         onShow={onShow}
                       />
                     ))}
@@ -158,6 +165,33 @@ export function AccountPage({ again, inList, onShow, onBack, tell }: AccountPage
       </ScrollRoom>
     </Stack>
   );
+}
+
+// Where a button of a row is: the list of its group, the row's place there, and its own in the row.
+interface Place {
+  readonly list: Element;
+  readonly row: number;
+  readonly button: number;
+}
+
+function placeOf(element: Element): Place | null {
+  const row = element.closest('li');
+  const list = row?.parentElement;
+  if (row === null || !list) return null;
+  return {
+    list,
+    row: [...list.children].indexOf(row),
+    button: [...row.querySelectorAll('button')].findIndex((each) => each === element),
+  };
+}
+
+// The same button of the row now there, else of the one before; a row with fewer gives its last.
+function buttonAt(place: Place | null): HTMLElement | undefined {
+  // A group's list leaves with its last row.
+  if (!place?.list.isConnected) return undefined;
+  const row = place.list.children[place.row] ?? place.list.lastElementChild;
+  const buttons = [...(row?.querySelectorAll('button') ?? [])];
+  return buttons[place.button] ?? buttons.at(-1);
 }
 
 // Whether something has gone on for this long, once: it stays true after.

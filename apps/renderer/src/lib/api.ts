@@ -1,5 +1,7 @@
 import {
   type AccountMagnet,
+  type AccountMagnetActed,
+  accountMagnetActedSchema,
   accountMagnetSchema,
   API_PREFIX,
   ApiErrorCode,
@@ -71,6 +73,16 @@ function actOnList(path: string, ids: readonly string[]): Promise<RowsActed> {
   return request(path, rowsActedSchema, { method: 'POST', body: JSON.stringify({ ids }) });
 }
 
+function changeAccount(
+  change: 'delete' | 'restart',
+  ids: readonly number[],
+): Promise<AccountMagnetActed[]> {
+  return request(`/magnets/account/${change}`, z.array(accountMagnetActedSchema), {
+    method: 'POST',
+    body: JSON.stringify({ ids }),
+  });
+}
+
 export const api = {
   addDownloads: (urls: readonly string[]): Promise<Download[]> =>
     request('/downloads', z.array(downloadSchema), {
@@ -88,6 +100,11 @@ export const api = {
     request('/magnets/account', z.array(accountMagnetSchema)),
   addAccountMagnet: (id: number): Promise<Magnet> =>
     request(`/magnets/account/${String(id)}`, magnetSchema, { method: 'POST' }),
+  // Taken off the account, or started again there (#594): what became of each.
+  deleteAccountMagnets: (ids: readonly number[]): Promise<AccountMagnetActed[]> =>
+    changeAccount('delete', ids),
+  restartAccountMagnets: (ids: readonly number[]): Promise<AccountMagnetActed[]> =>
+    changeAccount('restart', ids),
   retryMagnet: (id: string): Promise<Magnet> =>
     request(`/magnets/${encodeURIComponent(id)}/retry`, magnetSchema, { method: 'POST' }),
   removeMagnet: (id: string): Promise<void> =>

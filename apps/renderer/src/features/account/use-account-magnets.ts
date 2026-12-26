@@ -1,7 +1,12 @@
-import type { AccountMagnet } from '@scia/contracts';
+import type { AccountMagnet, AccountMagnetActed } from '@scia/contracts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api.ts';
-import { type AccountTrouble, accountMagnetMessage, accountTrouble } from '@/lib/messages.ts';
+import {
+  type AccountTrouble,
+  accountMagnetMessage,
+  accountRefusalMessage,
+  accountTrouble,
+} from '@/lib/messages.ts';
 
 // How often the page asks the service while it is shown: far below AllDebrid's limits.
 export const ACCOUNT_POLL_MS = 5000;
@@ -13,15 +18,17 @@ export interface AccountRead {
   readonly trouble: AccountTrouble | null;
 }
 
-// A press of Download, by the number of the last ask begun when its request settled: null while
-// it is on its way. A read begun after it settled says what became of it.
-type Taken = ReadonlyMap<number, number | null>;
+// The magnets something was asked of, each by the number of the last ask begun when its request
+// settled: null while it is on its way. A read begun after it settled says what became of it.
+type Busy = ReadonlyMap<number, number | null>;
 
 interface AccountMagnets {
   readonly read: AccountRead;
-  // The magnets pressed for the list and not known to be there yet.
-  readonly taken: Taken;
+  readonly busy: Busy;
+  // Into Scia's list, off the account, and fetched by the service again.
   readonly take: (id: number) => void;
+  readonly remove: (id: number) => void;
+  readonly restart: (id: number) => void;
 }
 
 // The magnets of the connected AllDebrid account (#138), asked of the service only while the page
@@ -29,12 +36,13 @@ interface AccountMagnets {
 // also after a refusal: Settings closed.
 export function useAccountMagnets(again: number, tell: (text: string) => void): AccountMagnets {
   const [read, setRead] = useState<AccountRead>({ magnets: null, trouble: null });
-  const [taken, setTaken] = useState<Taken>(new Map());
+  const [busy, setBusy] = useState<Busy>(new Map());
   const asks = useRef(0);
   // An ask on its way, across the asks of a Settings closed meanwhile: one at a time, and the
   // newer one waits for it.
   const asking = useRef(false);
   const waiting = useRef<(() => void) | null>(null);
+  const askNow = useRef<() => void>(() => undefined);
 
   useEffect(() => {
     let stopped = false;
@@ -71,7 +79,7 @@ export function useAccountMagnets(again: number, tell: (text: string) => void): 
         const magnets = await api.accountMagnets();
         if (isStopped()) return;
         setRead({ magnets, trouble: null });
-        setTaken(
+        setBusy(
           (before) =>
             new Map([...before].filter(([, settledAt]) => settledAt === null || settledAt >= ask)),
         );
@@ -97,6 +105,10 @@ export function useAccountMagnets(again: number, tell: (text: string) => void): 
       // Shown again: at once when the last answer is a pace old, else when it will be.
       if (!paused) after(Math.max(0, answeredAt + ACCOUNT_POLL_MS - performance.now()));
     };
+    askNow.current = () => {
+      clearTimeout(timer);
+      void turn(true);
+    };
     void turn(true);
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
@@ -105,25 +117,59 @@ export function useAccountMagnets(again: number, tell: (text: string) => void): 
     };
   }, [again]);
 
-  const take = useCallback(
-    (id: number) => {
-      setTaken((before) => new Map(before).set(id, null));
-      api
-        .addAccountMagnet(id)
-        .then(() => {
-          setTaken((before) => new Map(before).set(id, asks.current));
-        })
-        .catch((error: unknown) => {
-          setTaken((before) => {
-            const left = new Map(before);
-            left.delete(id);
-            return left;
+  // What was asked of a magnet of the account: refused, it says why and the magnet is free again.
+  const ask = useCallback(
+    (id: number, request: Promise<string | null>) => {
+      setBusy((before) => new Map(before).set(id, null));
+      void request
+        .catch((error: unknown) => accountMagnetMessage(error))
+        .then((refusal) => {
+          setBusy((before) => {
+            const now = new Map(before);
+            if (refusal === null) now.set(id, asks.current);
+            else now.delete(id);
+            return now;
           });
-          tell(accountMagnetMessage(error));
+          if (refusal !== null) tell(refusal);
         });
     },
     [tell],
   );
+  const take = useCallback(
+    (id: number) => {
+      ask(
+        id,
+        api.addAccountMagnet(id).then(() => null),
+      );
+    },
+    [ask],
+  );
+  // The account is another after these, also when it had changed already: it is read again at once.
+  const change = useCallback(
+    (id: number, changed: Promise<AccountMagnetActed[]>) => {
+      ask(
+        id,
+        changed.then(([acted]) => {
+          askNow.current();
+          const refusal = acted?.refusal ?? null;
+          return refusal === null ? null : accountRefusalMessage(refusal);
+        }),
+      );
+    },
+    [ask],
+  );
+  const remove = useCallback(
+    (id: number) => {
+      change(id, api.deleteAccountMagnets([id]));
+    },
+    [change],
+  );
+  const restart = useCallback(
+    (id: number) => {
+      change(id, api.restartAccountMagnets([id]));
+    },
+    [change],
+  );
 
-  return { read, taken, take };
+  return { read, busy, take, remove, restart };
 }
