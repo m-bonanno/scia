@@ -16,11 +16,11 @@ What it adds:
 - That link unlocked again when it expires on the way.
 - A file host's folder, or a protector's or a shortener's link, opened into its files through AllDebrid's redirector: a row with every file ticked, and the files left ticked downloaded into a folder named after the link (#181).
 - A pasted magnet fetched by the service, its files downloaded in their folders — a magnet of one file straight into the download folder (#150). The field names magnets while the service is connected.
-- The account's magnets listed beside the list.
+- The account's magnets on a page of their own, in three groups: ready, being fetched, failed. A ready one is downloaded from there (#592).
 - A magnet copied to the clipboard sent at once.
 - With no service connected, its public list of file hosts says which links need one.
 
-ADRs: [0005](../adr/0005-a-service-resolves-a-link.md), [0006](../adr/0006-a-file-host-without-a-service.md), [0013](../adr/0013-a-key-that-arrives-by-a-code.md), [0014](../adr/0014-magnets-through-a-service.md), [0016](../adr/0016-the-magnets-of-the-account.md), [0017](../adr/0017-a-magnet-taken-from-the-clipboard.md), [0022](../adr/0022-a-direct-link-that-expires.md), [0025](../adr/0025-a-link-that-opens-into-several-files.md).
+ADRs: [0005](../adr/0005-a-service-resolves-a-link.md), [0006](../adr/0006-a-file-host-without-a-service.md), [0013](../adr/0013-a-key-that-arrives-by-a-code.md), [0014](../adr/0014-magnets-through-a-service.md), [0016](../adr/0016-the-magnets-of-the-account.md), [0017](../adr/0017-a-magnet-taken-from-the-clipboard.md), [0022](../adr/0022-a-direct-link-that-expires.md), [0025](../adr/0025-a-link-that-opens-into-several-files.md), [0032](../adr/0032-the-alldebrid-page.md).
 
 **State:** written and held by specs. The owner's try with a real key is a line of the roadmap's gate, its checklist #334. How each piece was seen, by piece ([evidence.md](./evidence.md), M3):
 

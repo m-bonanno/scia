@@ -103,7 +103,7 @@ describe('the real app, with a magnet', () => {
     expect(await profile.log()).not.toContain(HASH);
   });
 
-  it("lists the account's magnets in a panel only while it is open, and downloads one added elsewhere (#138)", async () => {
+  it("lists the account's magnets on a page of their own, asks for them only while it is shown, and downloads one added elsewhere (#138, #592)", async () => {
     const profile = await run.profile();
     const film = randomBytes(256 * KIB);
     const filmHost = run.keep(await startRangeServer({ body: film }));
@@ -132,43 +132,48 @@ describe('the real app, with a magnet', () => {
     await page.getByRole('button', { name: 'Connect', exact: true }).click();
     await page.getByRole('button', { name: 'Disconnect' }).waitFor();
     await page.getByRole('button', { name: 'Close' }).click();
-    const toggle = page.getByRole('button', { name: 'AllDebrid magnets' });
-    // Offered once connected, closed: nothing of the account is asked.
+    const toggle = page.getByRole('button', { name: 'AllDebrid', exact: true });
+    // Offered once connected, the list shown: nothing of the account is asked.
     await toggle.waitFor();
     expect(statusAsked()).toBe(0);
 
     await toggle.click();
-    const panel = page.getByRole('complementary', { name: 'AllDebrid magnets' });
-    await panel.getByText('Concert').waitFor();
+    const account = page.getByRole('region', { name: 'AllDebrid' });
+    await account.getByRole('list', { name: 'Ready magnets 1' }).getByText('Concert').waitFor();
     // Its status region says nothing now, and stays in the accessibility tree for what it says next.
-    const status = panel.getByRole('status');
+    const status = account.getByRole('status');
     expect(await status.textContent()).toBe('');
     expect(await status.evaluate((region) => getComputedStyle(region).display)).not.toBe('none');
-    await panel.getByRole('button', { name: 'Download Concert' }).click();
+    await account.getByRole('button', { name: 'Download Concert' }).click();
 
+    // The page stays, to take others; the magnet is in the list, and its numbers are there alone.
+    const show = account.getByRole('button', { name: 'Show Concert' });
+    await show.waitFor();
+    expect(await account.getByRole('listitem').textContent()).toBe('ConcertIn Scia’s listShow');
     await until(() => allCompleted(page), 60_000);
     // A magnet of one file: straight into the download folder, with no folder of its own (#150).
     expect(await readdir(profile.downloads)).toEqual(['film.mkv']);
     expect(Buffer.compare(await readFile(join(profile.downloads, 'film.mkv')), film)).toBe(0);
     expect(service.requests.some((request) => request.url === '/v4/magnet/upload')).toBe(false);
-    await page.keyboard.press('Escape');
-    await panel.waitFor({ state: 'detached' });
-    expect(await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))).toBe(
-      'AllDebrid magnets',
+    await show.press('Enter');
+    await account.waitFor({ state: 'detached' });
+    expect(await rowOf(page, 'film.mkv').evaluate((row) => row === document.activeElement)).toBe(
+      true,
     );
-    // Closed, and no magnet of Scia's waiting: the account is asked no more — open, it was asked
-    // every five seconds.
+    // Shown no more, and no magnet of Scia's waiting: the account is asked no more — on its page, it
+    // was asked every five seconds.
     const asked = statusAsked();
     await expect(until(() => statusAsked() > asked, 7000)).rejects.toThrow();
   });
 
-  // A page enlarged in the smallest window has no room for both (#569).
-  it('gives the panel the whole of a narrow page, and gives the list back as it was', async () => {
+  it('takes the place of the list, also enlarged twice, and gives it back as it was', async () => {
     const profile = await run.profile();
     const host = run.keep(await startRangeServer({ body: randomBytes(KIB) }));
     const service = run.keep(
       await startAllDebridServer({
         accounts: { [KEY]: { username: 'ada', premiumUntil: PREMIUM_UNTIL } },
+        magnets: { [HASH]: { name: 'Concert', size: KIB, files: [] } },
+        onTheAccount: [HASH],
       }),
     );
     const scia = await run.launch(profile, { args: [`--alldebrid-api=${service.api}`] });
@@ -182,52 +187,58 @@ describe('the real app, with a magnet', () => {
     const files = Array.from({ length: 12 }, (_, n) => `file-${String(n)}.zip`);
     await paste(page, ...files.map((name) => host.url.replace(/sample\.bin$/, name)));
     await until(async () => (await drawnCompleted(page)) === files.length, 60_000);
-    const toggle = page.getByRole('button', { name: 'AllDebrid magnets' });
-    const panel = page.getByRole('complementary', { name: 'AllDebrid magnets' });
-    const main = page.getByRole('main');
-    const boxOf = (part: Locator) =>
-      part.evaluate((each) => {
-        const { left, top, width } = each.getBoundingClientRect();
-        return { left, top, width };
+    const list = page.getByRole('treegrid', { name: 'Downloads' });
+    const account = page.getByRole('region', { name: 'AllDebrid' });
+    const row = rowOf(page, 'file-4.zip');
+    const topOf = (part: Locator) => part.evaluate((each) => each.getBoundingClientRect().top);
+
+    for (const factor of [1, 2]) {
+      await (factor === 1 ? windowOf(scia, 640, 420) : enlarged(scia, factor));
+      await row.focus();
+      if ((await row.getAttribute('aria-selected')) !== 'true') await page.keyboard.press('Space');
+      const before = await topOf(row);
+      await page.getByRole('button', { name: 'AllDebrid', exact: true }).press('Enter');
+      const download = account.getByRole('button', { name: 'Download Concert' });
+      await download.waitFor();
+
+      expect(await list.count(), 'Out of a screen reader’s reach').toBe(0);
+      expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('H1');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(640 / factor);
+      // The list under it, taller where the page is enlarged, leaves no room below: scrolled to its
+      // end, the page ends with the window, but for its own margin.
+      const end = await account.evaluate((section) => {
+        const area = section.closest('.page-room > *') ?? section;
+        area.scrollTop = area.scrollHeight;
+        const { bottom } = section.getBoundingClientRect();
+        area.scrollTop = 0;
+        return Math.round(window.innerHeight - bottom);
       });
+      expect(end).toBeLessThan(10);
+      // Tab goes through what is seen, never into the list under it.
+      for (let press = 0; press < 8; press += 1) {
+        await page.keyboard.press('Tab');
+        expect(
+          await page.evaluate(
+            () => document.activeElement?.closest('.views > :first-child')?.tagName ?? null,
+          ),
+        ).toBeNull();
+      }
+      await download.focus();
+      await page.keyboard.press('Escape');
 
-    // The smallest window at 100 %: the two side by side.
-    await windowOf(scia, 640, 420);
-    await toggle.press('Enter');
-    await panel.waitFor();
-    expect(await boxOf(main)).toMatchObject({ left: 0, width: 320 });
-
-    // Enlarged, it covers the row that has the focus, and its button takes it.
-    await rowOf(page, 'file-4.zip').focus();
-    await enlarged(scia, 1.25);
-    await until(() => toggle.evaluate((button) => button === document.activeElement));
-    await toggle.press('Enter');
-    await main.waitFor();
-    await rowOf(page, 'file-4.zip').focus();
-    await page.keyboard.press('Space');
-    const before = await boxOf(rowOf(page, 'file-4.zip'));
-    await toggle.press('Enter');
-    await panel.waitFor();
-    expect(await boxOf(panel)).toMatchObject({ left: 0, width: 512 });
-    expect(await main.count(), 'Out of a screen reader’s reach').toBe(0);
-    await page.locator('main').getByRole('status').getByText('1 selected').waitFor();
-    for (let press = 0; press < 6; press += 1) {
-      await page.keyboard.press('Tab');
-      expect(await page.evaluate(() => document.activeElement?.closest('main') === null)).toBe(
-        true,
+      await list.waitFor();
+      expect(await topOf(row)).toBe(before);
+      expect(await row.getAttribute('aria-selected')).toBe('true');
+      expect(await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))).toBe(
+        'AllDebrid',
       );
     }
-
-    await panel.getByRole('button', { name: 'Close' }).press('Enter');
-    await main.waitFor();
-    expect(await boxOf(rowOf(page, 'file-4.zip'))).toEqual(before);
-    expect(await rowOf(page, 'file-4.zip').getAttribute('aria-selected')).toBe('true');
   });
 
-  // WCAG 2.2, 2.4.11 (#143): the panel scrolls beneath the notices as the list does.
-  it('leaves room under the last magnet of the panel, and keeps a focus clear of the notices', async () => {
+  // WCAG 2.2, 2.4.11 (#143): the page scrolls beneath the notices as the list does.
+  it('leaves room under the last magnet of the account, and keeps a focus clear of the notices', async () => {
     const profile = await run.profile();
-    // Made up, as every hash of a spec: magnets enough for the panel to scroll.
+    // Made up, as every hash of a spec: magnets enough for the page to scroll.
     const hashes = Array.from({ length: 16 }, (_, n) => String(n).padStart(40, '0'));
     const service = run.keep(
       await startAllDebridServer({
@@ -257,9 +268,9 @@ describe('the real app, with a magnet', () => {
     await page.getByRole('button', { name: 'Connect', exact: true }).click();
     await page.getByRole('button', { name: 'Disconnect' }).waitFor();
     await page.getByRole('button', { name: 'Close' }).click();
-    await page.getByRole('button', { name: 'AllDebrid magnets' }).click();
-    const panel = page.getByRole('complementary', { name: 'AllDebrid magnets' });
-    const rows = panel.getByRole('listitem');
+    await page.getByRole('button', { name: 'AllDebrid', exact: true }).click();
+    const account = page.getByRole('region', { name: 'AllDebrid' });
+    const rows = account.getByRole('listitem');
     await until(async () => (await rows.count()) === hashes.length);
     const lastRow = rows.last();
     expect(await scrollsAround(lastRow)).toBe(true);
@@ -273,14 +284,11 @@ describe('the real app, with a magnet', () => {
       });
     });
 
-    // The field's own button: the panel's "Download <name>" buttons share its first word.
+    // The field's own button: the page's "Download <name>" buttons share its first word.
     await page
       .getByRole('textbox', { name: 'Links to download' })
       .fill('https://example.com/a.zip');
-    await page
-      .getByRole('main')
-      .getByRole('button', { name: /^Download/ })
-      .click();
+    await page.getByRole('main').getByRole('button', { name: 'Download', exact: true }).click();
     await page.getByRole('list', { name: 'Notices' }).getByRole('listitem').waitFor();
     await until(async () => (await roomAround(lastRow)) > 0);
     const download = lastRow.getByRole('button', { name: /^Download / });
@@ -308,22 +316,6 @@ describe('the real app, with a magnet', () => {
             .getByRole('textbox', { name: 'Links to download' })
             .getAttribute('placeholder')) === 'Paste links or magnets',
       );
-    }
-
-    // The system's clipboard answered in main, as clipboard.e2e does: empty at first, then what a
-    // spec copies. A spec never takes a person's clipboard.
-    async function answerClipboard({ app }: Scia): Promise<void> {
-      await app.evaluate(({ clipboard }) => {
-        const copied = globalThis as { sciaCopied?: string };
-        clipboard.readText = () => Promise.resolve(copied.sciaCopied ?? '');
-        clipboard.has = (format) =>
-          Promise.resolve(format === 'text/plain' && (copied.sciaCopied ?? '') !== '');
-      });
-    }
-    async function copy({ app }: Scia, text: string): Promise<void> {
-      await app.evaluate((_electron, copied) => {
-        (globalThis as { sciaCopied?: string }).sciaCopied = copied;
-      }, text);
     }
 
     // Nothing under the pointer, and nothing moving but `moving` bars filling, in the variant asked.
@@ -425,23 +417,24 @@ describe('the real app, with a magnet', () => {
     // settings.png and its light twin are settings.e2e's ("takes the captures of Settings"), taken
     // once AllDebrid is connected and Settings closed: they show the field as it is now too.
 
-    it("of the panel of the account's magnets, beside the list and at its narrowest", async () => {
+    it("of the account's page, its magnets in their three groups, one of them in the list", async () => {
       const profile = await run.profile();
-      const video = run.keep(
+      const [lecture, holiday, concert, course] = ['c', 'd', 'e', 'f'].map((digit) =>
+        digit.repeat(40),
+      );
+      const film = run.keep(
         await startRangeServer({
           body: randomBytes(64 * MIB),
-          fileName: 'holiday-video.mp4',
+          fileName: 'course.mp4',
           chunkBytes: 32 * KIB,
           chunkDelayMs: 200,
         }),
       );
-      const setup = run.keep(await startRangeServer({ body: randomBytes(KIB) }));
-      const [lecture, holiday, concert] = ['c', 'd', 'e'].map((digit) => digit.repeat(40));
       const service = run.keep(
         await startAllDebridServer({
           accounts: { [KEY]: { username: 'ada', premiumUntil: PREMIUM_UNTIL } },
           hosts: { alldebrid: ['alldebrid.com'] },
-          links: { 'https://alldebrid.com/f/lecture.zip': { error: 'LINK_PASS_PROTECTED' } },
+          links: { 'https://alldebrid.com/f/course': { direct: film.url, filename: 'course.mp4' } },
           magnets: {
             [lecture ?? '']: {
               name: 'Lecture notes',
@@ -463,23 +456,20 @@ describe('the real app, with a magnet', () => {
               files: [{ n: 'concert.flac', s: 8 * MIB, l: 'https://alldebrid.com/f/concert' }],
               uploadDate: 1_700_000_100,
             },
+            [course ?? '']: {
+              name: 'Drawing course',
+              size: 64 * MIB,
+              files: [{ n: 'course.mp4', s: 64 * MIB, l: 'https://alldebrid.com/f/course' }],
+              uploadDate: 1_700_000_000,
+            },
           },
-          onTheAccount: [lecture ?? '', holiday ?? '', concert ?? ''],
+          onTheAccount: [lecture ?? '', holiday ?? '', concert ?? '', course ?? ''],
         }),
       );
       const scia = await run.launch(profile, { args: [`--alldebrid-api=${service.api}`] });
       const { page } = scia;
-      await answerClipboard(scia);
       await connect(page);
-      const toggle = page.getByRole('button', { name: 'AllDebrid magnets' });
-      const panel = page.getByRole('complementary', { name: 'AllDebrid magnets' });
-      const shown = async () => {
-        await toggle.press('Enter');
-        await panel.getByRole('button', { name: 'Download Concert in the park' }).waitFor();
-        await panel.getByText(/1\.0\sMB\/s/).waitFor();
-        await panel.getByText('gave no files for it').waitFor();
-      };
-
+      const account = page.getByRole('region', { name: 'AllDebrid' });
       // Nothing scrolls sideways: the page is as wide as the window.
       const widths = () =>
         page.evaluate(() => ({
@@ -488,50 +478,20 @@ describe('the real app, with a magnet', () => {
           scrolled: document.scrollingElement?.scrollLeft ?? 0,
         }));
 
-      await windowOf(scia, 1040, 520);
-      await shown();
+      await windowOf(scia, 1040, 720);
+      await page.getByRole('button', { name: 'AllDebrid', exact: true }).press('Enter');
+      await account.getByRole('button', { name: 'Download Drawing course' }).click();
+      await account.getByRole('button', { name: 'Show Drawing course' }).waitFor();
+      await account.getByRole('button', { name: 'Download Concert in the park' }).waitFor();
+      await account.getByText(/1\.0\sMB\/s/).waitFor();
+      await account.getByText('gave no files for it').waitFor();
       expect(await widths()).toEqual({ page: 1040, window: 1040, scrolled: 0 });
-      await capture(scia, 'dark', 'the-account-magnets.png');
-      await capture(scia, 'light', 'the-account-magnets-light.png');
-      await page.keyboard.press('Escape');
-      await panel.waitFor({ state: 'detached' });
-
-      // Beside a list: a running download, a magnet AllDebrid fetches, a ready row and a failure
-      // in full, newest first.
-      await paste(page, video.url);
-      await until(async () =>
-        (await downloadsOf(page)).some(
-          (download) =>
-            download.fileName === 'holiday-video.mp4' &&
-            download.totalBytes !== null &&
-            download.downloadedBytes >= download.totalBytes * 0.15,
-        ),
-      );
-      await paste(page, 'https://alldebrid.com/f/lecture.zip');
-      await rowOf(page, 'lecture.zip').getByText('asks for a password').waitFor();
-      await page.getByRole('button', { name: 'Settings' }).click();
-      const watch = page.getByRole('switch', { name: 'Take links from the clipboard' });
-      await watch.click();
-      await until(() => watch.isChecked());
-      await page.getByRole('button', { name: 'Close' }).click();
-      // Copied once main knows the clipboard held no text when it began reading: a text there
-      // before that is what was there, never taken (ADR 0012).
-      await until(async () => (await profile.log()).includes('clipboard_start_known'));
-      expect(await profile.log()).toContain('clipboard_start_known { text: false }');
-      await copy(scia, setup.url.replace('sample.bin', 'setup.exe'));
-      await rowOf(page, 'setup.exe').getByRole('button', { name: 'Start' }).waitFor();
-      await paste(page, `magnet:?xt=urn:btih:${holiday ?? ''}&dn=Holiday%20films`);
-      await page
-        .getByRole('main')
-        .getByRole('row')
-        .filter({ hasText: 'Holiday films' })
-        .getByText(/1\.0\sMB\/s/)
-        .waitFor();
-      await windowOf(scia, 640, 720);
-      await shown();
+      await capture(scia, 'dark', 'the-alldebrid-page.png', true);
+      await capture(scia, 'light', 'the-alldebrid-page-light.png', true);
+      await windowOf(scia, 640, 420);
       expect(await widths()).toEqual({ page: 640, window: 640, scrolled: 0 });
-      await capture(scia, 'dark', 'the-account-magnets-narrow.png', true);
-      await capture(scia, 'light', 'the-account-magnets-narrow-light.png', true);
+      await capture(scia, 'dark', 'the-alldebrid-page-narrow.png', true);
+      await capture(scia, 'light', 'the-alldebrid-page-narrow-light.png', true);
     });
 
     it('of a failure that says more than a line holds', async () => {

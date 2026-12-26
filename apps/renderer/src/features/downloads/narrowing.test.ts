@@ -39,6 +39,7 @@ const aMagnet = (name: string): Magnet => ({
   downloadedBytes: 0,
   bytesPerSecond: 0,
   failure: null,
+  accountMagnet: null,
   createdAt: '2026-12-08T10:00:00.000Z',
 });
 const aBundle = (name: string, ...files: string[]): Bundle => ({

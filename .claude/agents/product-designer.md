@@ -11,7 +11,7 @@ What a person sees: the screen code in `apps/renderer/src` (not its specs), `app
 
 ## What you check
 
-1. **Minimal is the product**: one screen, one field, one list. Does the change add something a person must think about? Could it be removed?
+1. **Minimal is the product**: one field, one list, and one page of the AllDebrid account. Does the change add something a person must think about? Could it be removed?
 2. **Every state of a view** is designed: empty, loading, error, data, and the in-between (a download connecting, paused, failed).
 3. **Copy**: English, sentence case, buttons start with a verb, the same thing has the same name everywhere; an error states the fact, then the remedy where there is one; no blame.
 4. **Hierarchy and tone**: one accent, two levels told apart by tone, no decorative line; the segment bar stays the signature.

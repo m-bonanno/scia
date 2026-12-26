@@ -254,7 +254,7 @@ function accountRefused(
   }
 }
 
-// Why the panel's last ask of the account gave no list, and whether it goes on asking.
+// Why the page's last ask of the account gave no list, and whether it goes on asking.
 // An engine that did not answer says nothing here: the notice that it is not responding does.
 export interface AccountTrouble {
   readonly text: string | null;
@@ -275,7 +275,7 @@ export function accountTrouble(error: unknown): AccountTrouble {
 }
 
 // Said when a magnet of the account was not taken into the list (#138): the account moved on
-// since the panel last read it, or what the service said of the account.
+// since the page last read it, or what the service said of the account.
 const ACCOUNT_MAGNET_MOVED: Readonly<Record<string, string>> = {
   [ApiErrorCode.NotFound]: `This magnet is no longer on the ${SERVICE_NAME.alldebrid} account.`,
   [ApiErrorCode.Conflict]: 'This magnet is already in Scia’s list, or no longer ready.',

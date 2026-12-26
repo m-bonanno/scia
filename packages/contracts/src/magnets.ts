@@ -8,6 +8,8 @@ const byteCount = z.number().int().nonnegative();
 // answer: it names the person's torrent, and is theirs.
 export const magnetSchema = z.object({
   id: z.string(),
+  // The service's id of it, as its account lists it; none before the service took it.
+  accountMagnet: z.number().int().positive().nullable(),
   // What the service calls it, or the name the magnet carries, or its hash.
   name: z.string(),
   status: z.enum(MagnetStatus),
@@ -32,7 +34,5 @@ export const accountMagnetSchema = z.object({
   bytesPerSecond: byteCount,
   // When it was added to the account, when the service says.
   addedAt: z.iso.datetime().nullable(),
-  // It is in Scia's list: on its way to being downloads.
-  inScia: z.boolean(),
 });
 export type AccountMagnet = z.infer<typeof accountMagnetSchema>;

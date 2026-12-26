@@ -1,6 +1,6 @@
 ---
 name: Scia
-description: A download manager with one window, one field and one list.
+description: A download manager with one window, one field and one list, and a page for the AllDebrid account.
 colors:
   background: '#070707'
   surface: '#161616'
@@ -134,7 +134,7 @@ A record of the interface as it is, for the design skill Impeccable. The rules a
 
 **Creative North Star: "Minimal is the product"**
 
-One screen, one field, one list. The window is often small and in a corner, so a row says its state in one line and one bar, and everything else keeps out of the way.
+One field, one list, and one other page, of the AllDebrid account, for who connected one. The window is often small and in a corner, so a row says its state in one line and one bar, and everything else keeps out of the way.
 
 **Key Characteristics:**
 
@@ -174,20 +174,20 @@ The default theme is Corallo, the owner's own: coral on near-black, or on light 
 
 ### Hierarchy
 
-- **Title** (500, 27px): the heading of Settings, ViraUI's own.
+- **Title** (500, 27px): the heading of Settings and of the AllDebrid page, ViraUI's own.
 - **Row name** (500, 14px): the name of a download.
 - **Body** (400, 14px): a row's line, the text of the add field, hints, notices.
-- **Label** (500, 14px; 600 on the name of a setting and, muted, on the heading of a section): buttons, filters, settings. A menu's value and a number are 14px, 400; the add field's "Download" is 16px, 500.
-- **Small** (400, 12px): the version, the lines of the account's panel.
+- **Label** (500, 14px; 600 on the name of a setting and, muted, on the heading of a section or of a group of the AllDebrid page): buttons, filters, settings. A menu's value and a number are 14px, 400; the add field's "Download" is 16px, 500.
+- **Small** (400, 12px): the version.
 - **Code** (monospace, 600, 22px, tracking 0.1em): the code that connects a service.
 
 **The Tabular Rule.** Digits have one width, everywhere: ViraUI's reset asks it of the page. Numbers go through `apps/renderer/src/lib/format.ts`.
 
 ## Layout
 
-- The window opens at 1040 by 720 and is never smaller than 640 by 420. There is one breakpoint of the window, the account's panel's, below: every other part answers to its own width. A line of controls wraps or keeps its icons alone, a folder's row, and one whose sentence wraps, puts its actions under its words, and the title bar puts the limit under the speed, then cuts the version, then gives up the limit and at last the version, or beside an update the speed.
+- The window opens at 1040 by 720 and is never smaller than 640 by 420. There is no breakpoint of the window: every part answers to its own width. A line of controls wraps or keeps its icons alone, a folder's row, and one whose sentence wraps, puts its actions under its words, and the title bar puts the limit under the speed, then cuts the version, then gives up the limit and at last the version, or beside an update the speed.
 - One column, at most 768px wide and centred, with 24px at its sides. The field and the filters stay; the list scrolls under them, the scroll bar in the margin beside it, so that the rows stay as wide as the field. A press on a scroll bar's track goes to that point, as ViraUI's does. The list keeps 96px clear of the notices: with the page enlarged, or three notices in the smallest window, the field and the filters scroll away.
-- The account's panel stands beside the list, which narrows; in a page narrower than 40rem it takes the whole width, and closing it gives the list back.
+- The AllDebrid page takes the list's place under the field, in the same column, and gives it back as it was.
 - Spacing is ViraUI's scale, 2, 4, 8, 16, 24 and 32px: 8px between cards, and between a tile, its text and the bar; 16px inside a card, between the field and the filters, and between the rows of Settings; 24px between its sections.
 
 ## Elevation & Depth
@@ -215,7 +215,7 @@ ViraUI's `Textfield`, 48px tall: a link icon, the text, the primary action insid
 
 ### Filters
 
-Three text buttons with their counts, 4px apart, the one in use on ViraUI's `secondary`. A count is in `muted-foreground` where its button has no ground, and in the text's colour on one. In forced colours the one in use takes the system's highlight. While rows are selected the selection's bar takes their place. Beside them "Start all" and "Clear completed", when there is what they act on, have an icon and no ground, and are their icons alone where the column is narrower than its full width, and while the search is open or a kind is chosen. At the end of the line, whatever is selected, stand a menu of kinds, an icon at rest and a text button with its word once a kind is chosen, and the search: an icon that opens into ViraUI's `Textfield`, as tall as the buttons beside it and with their corners. The filters wrap when their counts do not fit, as in the smallest window with the account's panel open.
+Three text buttons with their counts, 4px apart, the one in use on ViraUI's `secondary`. A count is in `muted-foreground` where its button has no ground, and in the text's colour on one. In forced colours the one in use takes the system's highlight. While rows are selected the selection's bar takes their place. Beside them "Start all" and "Clear completed", when there is what they act on, have an icon and no ground, and are their icons alone where the column is narrower than its full width, and while the search is open or a kind is chosen. At the end of the line, whatever is selected, stand a menu of kinds, an icon at rest and a text button with its word once a kind is chosen, and the search: an icon that opens into ViraUI's `Textfield`, as tall as the buttons beside it and with their corners. The filters wrap when their counts do not fit, as in the smallest window with the page enlarged.
 
 ### A row
 

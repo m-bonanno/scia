@@ -1,6 +1,6 @@
 # ADR 0016 — The magnets of the account are read while their panel is open
 
-- **Status**: accepted; point 6 amended below, "Amendment — learned also when the engine's events say the services changed" (#146); the panel's place in a narrow page amended below, "Amendment — the panel alone where there is no room for both" (#569)
+- **Status**: accepted; point 6 amended below, "Amendment — learned also when the engine's events say the services changed" (#146); the panel's place in a narrow page amended below, "Amendment — the panel alone where there is no room for both" (#569); the panel, its place (#569) and `inScia` superseded by [ADR 0032](./0032-the-alldebrid-page.md) (#592)
 - **Date**: 2026-11-21
 
 ## Context

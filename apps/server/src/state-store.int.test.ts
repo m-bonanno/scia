@@ -259,6 +259,8 @@ describe('JsonStateStore against a real folder', () => {
 
     expect(state?.downloads.map((record) => record.group)).toEqual([null, null]);
     expect(state?.groups).toEqual([]);
+    // Nor a magnet of the account that any came from (#592).
+    expect(state?.downloads.map((record) => record.accountMagnet)).toEqual([null, null]);
     expect(existsSync(`${path}.unreadable`)).toBe(false);
   });
 

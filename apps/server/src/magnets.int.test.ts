@@ -650,6 +650,7 @@ describe('a magnet that goes through a service', () => {
 
       await until(() => scia.snapshot().downloads[0]?.status === DownloadStatus.Completed);
       expect(await readdir(downloads())).toEqual(['beach.mkv']);
+      expect(scia.snapshot().downloads).toMatchObject([{ accountMagnet: listed?.id, group: null }]);
     });
   });
 
@@ -692,7 +693,7 @@ describe('a magnet that goes through a service', () => {
     const uploads = (of: AllDebridServer) =>
       of.requests.filter((request) => request.url === '/v4/magnet/upload');
 
-    it('lists every magnet of the account, also one added elsewhere, and says which Scia has', async () => {
+    it('lists every magnet of the account, also one added elsewhere, and names the one of its list as the account does', async () => {
       const alldebrid = await serviceWith({
         magnets: {
           [HASH]: holiday({ fetchingPolls: 0 }),
@@ -716,7 +717,6 @@ describe('a magnet that goes through a service', () => {
           downloadedBytes: size,
           bytesPerSecond: 0,
           addedAt: '2023-11-14T22:13:20.000Z',
-          inScia: false,
         },
         {
           id: expect.any(Number) as unknown,
@@ -726,8 +726,10 @@ describe('a magnet that goes through a service', () => {
           downloadedBytes: Math.floor(size / 2),
           bytesPerSecond: 1_048_576,
           addedAt: '2023-11-14T22:13:20.000Z',
-          inScia: true,
         },
+      ]);
+      expect(scia.snapshot().magnets.map((magnet) => magnet.accountMagnet)).toEqual([
+        listed[1]?.id,
       ]);
     });
 
@@ -747,6 +749,34 @@ describe('a magnet that goes through a service', () => {
       expect(Buffer.compare(await readFile(join(root, 'Day 1', 'beach.mkv')), film)).toBe(0);
       expect(scia.snapshot().magnets).toEqual([]);
       expect(uploads(alldebrid)).toEqual([]);
+    });
+
+    it('says of each file which magnet of the account it came from, pasted or taken, and after a restart', async () => {
+      const alldebrid = await serviceWith({
+        magnets: {
+          [HASH]: holiday({ fetchingPolls: 0 }),
+          [CONCERT]: holiday({ fetchingPolls: 0 }),
+        },
+        onTheAccount: [HASH],
+      });
+      const integrations = await connected(alldebrid);
+      const first = await open(integrations);
+      const three = (id: number | undefined) => [id, id, id];
+      const cameFrom = (scia: DownloadManager) =>
+        scia.snapshot().downloads.map((download) => download.accountMagnet);
+      const [taken] = await first.accountMagnets();
+      await first.addAccountMagnet(taken?.id ?? 0);
+      await until(() => allDone(first));
+      expect(cameFrom(first)).toEqual(three(taken?.id));
+
+      first.addMagnets([`magnet:?xt=urn:btih:${CONCERT}`]);
+      await until(() => first.snapshot().downloads.length === 6 && allSettled(first));
+      const pasted = (await first.accountMagnets()).find((magnet) => magnet.id !== taken?.id);
+      const both = [...three(taken?.id), ...three(pasted?.id)];
+      expect(cameFrom(first)).toEqual(both);
+      await first.close();
+
+      expect(cameFrom(await open(integrations))).toEqual(both);
     });
 
     it('refuses a magnet the account does not have, and one the service is still fetching', async () => {

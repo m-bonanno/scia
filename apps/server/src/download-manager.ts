@@ -1292,7 +1292,6 @@ export class DownloadManager {
   // those added on its site or by other applications. Asked only while the page shows them.
   async accountMagnets(): Promise<AccountMagnet[]> {
     const states = await this.#magnetService().states();
-    const inScia = new Set(this.#magnets.map((record) => record.serviceId));
     return states.flatMap((state) =>
       state.stage === 'unreadable'
         ? []
@@ -1305,7 +1304,6 @@ export class DownloadManager {
               downloadedBytes: state.downloaded,
               bytesPerSecond: state.bytesPerSecond,
               addedAt: state.addedAt === null ? null : new Date(state.addedAt * 1000).toISOString(),
-              inScia: inScia.has(state.id),
             },
           ],
     );
@@ -1368,6 +1366,7 @@ export class DownloadManager {
   #magnetView(record: MagnetRecord): Magnet {
     return {
       id: record.id,
+      accountMagnet: record.serviceId,
       name: record.name,
       status: record.status,
       totalBytes: record.totalBytes,
@@ -1399,6 +1398,7 @@ export class DownloadManager {
       download.directory = join(root, ...folders);
       download.fileName = fileNameFromHost(file.name) ?? FALLBACK_FILE_NAME;
       download.nameKept = true;
+      download.accountMagnet = record.serviceId;
       return download;
     });
     this.#place(added, folder, root, record.createdAt);
@@ -1627,6 +1627,7 @@ export class DownloadManager {
       timeline: null,
       nameKept: false,
       group: null,
+      accountMagnet: null,
       postItem: null,
       createdAt: new Date(this.#now()).toISOString(),
       completedAt: null,
@@ -1700,6 +1701,7 @@ export class DownloadManager {
       media: record.video?.media ?? null,
       timeline: progress.timeline,
       group: record.group,
+      accountMagnet: record.accountMagnet,
       createdAt: record.createdAt,
       completedAt: record.completedAt,
     };

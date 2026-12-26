@@ -97,21 +97,11 @@
     min-width: 0;
     min-height: 0;
   }
-  /* Where the account's panel would leave the list less than the 20rem the smallest window does, it
-     lies over the whole of it. The list stays laid out under it, so that it comes back as it was,
-     out of sight and out of reach; never `display: none`, which would silence what it says (#336).
-     By the page's width and not a container's, which the rows inside it would answer to. */
-  @media (width < 40rem) {
-    main + aside {
-      min-width: 100%;
-      margin-inline-start: -100%;
-    }
-    main:has(+ aside) {
-      visibility: hidden;
-    }
-    main:has(+ aside) [role='status'] {
-      visibility: visible;
-    }
+  /* The list while the account's page is in its place: laid out under it, so that it comes back as
+     it was, and cut where it is taller, or the page would scroll on into nothing. */
+  .views > [inert] {
+    visibility: hidden;
+    overflow: clip;
   }
   /* With the page enlarged, what is above the list scrolls away with it. */
   .page-room > :first-child {

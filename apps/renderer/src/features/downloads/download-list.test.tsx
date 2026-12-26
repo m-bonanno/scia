@@ -711,6 +711,7 @@ describe('DownloadList', () => {
         downloadedBytes: 0,
         bytesPerSecond: 0,
         failure: null,
+        accountMagnet: null,
         createdAt: '2026-11-21T12:00:00.000Z',
       });
       const bundle = (id: string): Bundle => ({
@@ -754,6 +755,7 @@ describe('DownloadList', () => {
         downloadedBytes: 0,
         bytesPerSecond: 0,
         failure: null,
+        accountMagnet: null,
         createdAt: '2026-11-21T12:00:00.000Z',
       };
       const shown = (ids: string[], magnets: Magnet[]) =>
@@ -934,6 +936,7 @@ describe('DownloadList', () => {
         downloadedBytes: 100,
         bytesPerSecond: 0,
         failure: null,
+        accountMagnet: null,
         createdAt: '2026-11-21T12:00:00.000Z',
       };
       const bundle: Bundle = {
@@ -1071,6 +1074,7 @@ describe('DownloadList', () => {
         downloadedBytes: 0,
         bytesPerSecond: 0,
         failure: null,
+        accountMagnet: null,
         createdAt: '2026-11-21T12:00:00.000Z',
       };
       const bundle: Bundle = {
@@ -1220,6 +1224,7 @@ describe('DownloadList', () => {
         downloadedBytes: 0,
         bytesPerSecond: 0,
         failure: null,
+        accountMagnet: null,
         createdAt: '2026-11-23T12:00:00.000Z',
       };
       const done = finished('c1');
@@ -1494,7 +1499,7 @@ describe('DownloadList', () => {
 
       press(rowOf('download:p1'), { clientX: 200, clientY: 50 });
       pointerOver('download:p3');
-      // Over the account's panel, beside the list.
+      // Beside the list.
       fireEvent.pointerMove(rowOf('download:p3'), { buttons: 1, clientX: 600, clientY: 150 });
 
       expect(selectedRows()).toEqual(['download:p1', 'download:p2', 'download:p3']);

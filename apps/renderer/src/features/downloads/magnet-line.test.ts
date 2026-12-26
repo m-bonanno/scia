@@ -10,6 +10,7 @@ const fetching: Magnet = {
   downloadedBytes: 1024 * 1024,
   bytesPerSecond: 512 * 1024,
   failure: null,
+  accountMagnet: null,
   createdAt: '2026-11-21T12:00:00.000Z',
 };
 

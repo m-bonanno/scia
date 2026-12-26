@@ -93,6 +93,8 @@ export const recordSchema = z.object({
   nameKept: z.boolean().catch(false),
   // The group of files its link opened into (#214). A state written before groups has none.
   group: z.string().nullable().catch(null),
+  // The service's id of the magnet it is a file of (#592). A state written before has none.
+  accountMagnet: z.number().int().positive().nullable().catch(null).default(null),
   // Which item of a post of several it is (#208): its id and its place in the post, whose link it
   // shares. Read again, the post gives back that item, never another. None in a state written
   // before posts, nor for any other download.
