@@ -8,6 +8,37 @@ export interface SciaBridge {
   // Main asks the engine where the file is: the page never sends a path.
   revealDownload(id: string): Promise<unknown>;
   openDownload(id: string): Promise<unknown>;
+  // Main asks the engine where the group's folder is: the page names the group.
+  openGroupFolder(id: string): Promise<unknown>;
+  // Main shows the system's folder dialog and tells the engine: the page sends no path.
+  chooseDownloadFolder(): Promise<unknown>;
+  // The window's own colours are main's: the page says that the theme changed, and once it has
+  // learned the settings after reaching the engine, and main asks the engine which it is.
+  themeChanged(): Promise<unknown>;
+  // The version of an update the next quit would install, and the one a quit before could not
+  // install, each or null (`UpdateState`, @scia/contracts/bridge): main decides, and says when
+  // that changed — with nothing more, so the page asks again.
+  updateOffered(): Promise<unknown>;
+  onUpdateChanged(listener: () => void): () => void;
+  // Main restarts to install only while nothing is downloading: what it did is an
+  // `UpdateRestart` (@scia/contracts/bridge).
+  restartToUpdate(): Promise<unknown>;
+  // Main shows the downloaded file of the update a quit could not install in the file manager:
+  // the page names nothing. True once main asked the file manager.
+  showUpdateFile(): Promise<unknown>;
+  // Main asks the engine for the page where the code it gave is confirmed, and opens it in the
+  // person's browser: the page names the service, never an address.
+  openCodePage(id: string): Promise<unknown>;
+  // Main asks the engine which finished files of these downloads go to the system's trash, sends
+  // them there, and removes the rows whose file left: the page names downloads by id, never a path.
+  trashDownloads(ids: readonly string[]): Promise<unknown>;
+  // Main opens Scia's support page, at its fixed address, in the person's browser: the page
+  // names nothing.
+  openSupportPage(): Promise<unknown>;
+  // The bytes of the next .torrent file opened with Scia from the system, or null when none waits:
+  // main reads it, and the page is told no path.
+  takeOpenedTorrent(): Promise<unknown>;
+  onTorrentsOpened(listener: () => void): () => void;
 }
 
 declare global {

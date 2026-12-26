@@ -4,23 +4,32 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Scia desktop shell — Electron main/preload supervising the local download engine",
-  "author": "Scia",
+  "description": "A download manager for people who want to paste a link and forget about it.",
+  "author": "Matteo Bonanno",
+  "license": "MIT",
+  "homepage": "https://github.com/m-bonanno/scia",
   "main": "dist/main.cjs",
   "scripts": {
     "build": "node build.mjs",
-    "start": "node build.mjs && electron . --user-data-dir=.dev-profile --port=47822",
+    "start": "node build.mjs && node scripts/fetch-tools.ts && electron . --user-data-dir=.dev-profile --port=47822",
     "dist": "electron-builder --config electron-builder.yml --publish never",
     "dist:dir": "electron-builder --config electron-builder.yml --dir --publish never",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "icons": "node scripts/icons/draw-icons.ts"
   },
   "devDependencies": {
     "@scia/contracts": "*",
     "@scia/core": "*",
     "@scia/server": "*",
-    "electron": "44.10.1",
+    "builder-util-runtime": "9.7.0",
+    "electron": "44.13.3",
     "electron-builder": "^26.18.0",
     "electron-log": "^5.4.4",
+    "electron-updater": "6.8.11",
+    "playwright-core": "^1.65.1",
     "zod": "^4.6.7"
+  },
+  "dependencies": {
+    "koffi": "3.3.8"
   }
 }

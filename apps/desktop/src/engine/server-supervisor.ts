@@ -4,7 +4,7 @@ export interface StartedServer {
   readonly port: number;
   // Resolves with the exit code when the process ends, however it ends.
   readonly exited: Promise<number>;
-  // Asks the engine to stop and resolves once it has.
+  // Asks the engine to stop and resolves once it has, and what it wrote before its exit is read.
   stop(): Promise<void>;
 }
 
@@ -33,7 +33,7 @@ export class ServerSupervisor {
   // The first start: its failure is the caller's to show.
   async start(): Promise<number> {
     const server = await this.#options.start();
-    this.#watch(server);
+    await this.#adopt(server);
     return server.port;
   }
 
@@ -42,15 +42,22 @@ export class ServerSupervisor {
     await this.#current?.stop();
   }
 
-  #watch(server: StartedServer): void {
-    this.#current = server;
-    const startedAt = this.#options.now();
-    void server.exited.then((code) => this.#restartAfter(code, this.#options.now() - startedAt));
-  }
-
   // Read anew after every wait: stop() may have been called meanwhile.
   #isStopping(): boolean {
     return this.#stopping;
+  }
+
+  // An engine that finished starting after stop() was asked is stopped, not watched: stop() had
+  // nothing to stop when it ran, and nobody else would.
+  async #adopt(server: StartedServer): Promise<boolean> {
+    if (this.#isStopping()) {
+      await server.stop();
+      return false;
+    }
+    this.#current = server;
+    const startedAt = this.#options.now();
+    void server.exited.then((code) => this.#restartAfter(code, this.#options.now() - startedAt));
+    return true;
   }
 
   async #restartAfter(code: number, ranForMs: number): Promise<void> {
@@ -68,10 +75,11 @@ export class ServerSupervisor {
       if (this.#isStopping()) return;
       try {
         const server = await this.#options.start();
-        this.#watch(server);
-        this.#options.onRestarted(server.port);
+        if (await this.#adopt(server)) this.#options.onRestarted(server.port);
         return;
       } catch (error) {
+        // A restart cut short by a quit is not a failure to count, or to tell anybody about.
+        if (this.#isStopping()) return;
         this.#options.log.warn('engine_restart_failed', { error: String(error) });
         lastRunMs = 0;
       }

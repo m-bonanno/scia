@@ -1,36 +1,89 @@
-import { ArrowDown, Settings } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { SROnly, Stack, Text } from '@viraui/react';
+import { ArrowDown, ArrowLeft, CloudDownload, Settings } from 'lucide-react';
+import type { ReactNode, Ref } from 'react';
+import { swallowHeldEnter } from '@/components/held-enter.ts';
 import { IconButton } from '@/components/icon-button.tsx';
-import { formatSpeed } from '@/lib/format.ts';
+import { formatSpeed, SEPARATOR } from '@/lib/format.ts';
+import { SERVICE_NAME } from '@/lib/messages.ts';
 import { Logo } from './logo.tsx';
 
 interface TitleBarProps {
   // The sum of every running download; zero hides the reading.
   readonly bytesPerSecond: number;
+  // Shown beside the speed while it is on: why the downloads go no faster.
+  readonly speedLimitBytesPerSecond: number | null;
   readonly onOpenSettings: () => void;
+  // The page of the account, or the list again: offered only while AllDebrid is connected (#592).
+  readonly account?: { readonly open: boolean; readonly onToggle: () => void };
+  readonly accountToggleRef?: Ref<HTMLButtonElement> | undefined;
+  // Beside the name: the version, and an update to restart for (`UpdateOffer`).
+  readonly beside?: ReactNode;
 }
 
 // The window's title bar, drawn by the page beside the window's own buttons. It moves the
 // window; only what can be pressed in it takes the pointer.
-export function TitleBar({ bytesPerSecond, onOpenSettings }: TitleBarProps): ReactNode {
+export function TitleBar({
+  bytesPerSecond,
+  speedLimitBytesPerSecond,
+  onOpenSettings,
+  account,
+  accountToggleRef,
+  beside,
+}: TitleBarProps): ReactNode {
   return (
-    <header className="title-bar flex h-10 shrink-0 items-center gap-2 pr-1 pl-4">
+    <Stack
+      render={<header />}
+      className="title-bar"
+      enableContainer
+      direction="row"
+      vAlign="center"
+      columnGap="s"
+      hPadding={['m', 'xs']}
+    >
       <Logo />
-      <span className="text-sm font-semibold tracking-tight">Scia</span>
-      <div className="ml-auto flex items-center gap-2">
+      <Text size="s" weight="semibold" tracking="-0.025em" whiteSpace="nowrap">
+        Scia
+      </Text>
+      {beside}
+      <Stack className="at-end" direction="row" vAlign="center" columnGap="s">
         {bytesPerSecond > 0 && (
-          <span
-            className="flex items-center gap-1 text-sm text-muted-foreground tabular-nums"
-            aria-label={`Velocità totale: ${formatSpeed(bytesPerSecond)}`}
+          // Under the speed, where the bar has no room for the limit beside it.
+          <Text
+            size="s"
+            tone="muted"
+            whiteSpace="nowrap"
+            className="total-speed"
+            render={
+              <Stack inline direction="row" wrap vAlign="center" columnGap="xs" render={<span />} />
+            }
           >
-            <ArrowDown size={14} aria-hidden="true" className="text-accent" />
-            {formatSpeed(bytesPerSecond)}
-          </span>
+            <Stack inline direction="row" vAlign="center" columnGap="xs" render={<span />}>
+              <ArrowDown size={14} color="var(--accent)" aria-hidden="true" />
+              <SROnly>Total speed: </SROnly>
+              <span>{formatSpeed(bytesPerSecond)}</span>
+            </Stack>
+            {speedLimitBytesPerSecond !== null && (
+              <span>{`${SEPARATOR}limit ${formatSpeed(speedLimitBytesPerSecond)}`}</span>
+            )}
+          </Text>
         )}
-        <IconButton label="Impostazioni" className="no-drag" onClick={onOpenSettings}>
-          <Settings size={16} aria-hidden="true" />
+        {account !== undefined && (
+          <IconButton
+            {...(accountToggleRef === undefined ? {} : { ref: accountToggleRef })}
+            label={account.open ? 'Back to downloads' : SERVICE_NAME.alldebrid}
+            className="no-drag"
+            variant={account.open ? 'secondary' : 'flat'}
+            // Pressed, it moves the focus into the page or back: a held Enter would press on.
+            onKeyDown={swallowHeldEnter}
+            onClick={account.onToggle}
+          >
+            {account.open ? <ArrowLeft aria-hidden="true" /> : <CloudDownload aria-hidden="true" />}
+          </IconButton>
+        )}
+        <IconButton label="Settings" className="no-drag" onClick={onOpenSettings}>
+          <Settings aria-hidden="true" />
         </IconButton>
-      </div>
-    </header>
+      </Stack>
+    </Stack>
   );
 }

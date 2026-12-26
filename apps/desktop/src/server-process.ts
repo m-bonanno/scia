@@ -1,22 +1,26 @@
 import { utilityProcess } from 'electron';
 import type { ReadyMessage, ShutdownMessage } from '@scia/server';
+import { endOfProcess, OUTPUT_END_LIMIT_MS } from './engine/process-end.ts';
+import { EXIT_LIMIT_MS, STOP_LIMIT_MS, stopAndRead } from './engine/process-stop.ts';
 import type { StartedServer } from './engine/server-supervisor.ts';
 
 // Never tuned against a warm start: the first launch after an install is slow (the antivirus
 // scans the new files).
 const READY_LIMIT_MS = 60_000;
-// An engine that does not stop when asked is stopped.
-const STOP_LIMIT_MS = 5000;
 
 export interface ServerLog {
   info(message: string): void;
-  warn(message: string): void;
+  warn(message: string, details?: object): void;
 }
 
 export interface StartServerOptions {
   readonly entry: string;
   readonly env: Record<string, string>;
   readonly log: ServerLog;
+  // What main answers to a message of the engine's that asks something of it — today, the key
+  // of a service (engine/key-vault.ts). Undefined for a message that asks nothing; it never
+  // rejects.
+  readonly answer: (message: unknown) => Promise<unknown>;
 }
 
 function isReadyMessage(message: unknown): message is ReadyMessage {
@@ -40,6 +44,12 @@ export async function startServer(options: StartServerOptions): Promise<StartedS
   child.stderr?.on('data', (chunk: Buffer) => {
     options.log.warn(`[engine] ${chunk.toString().trimEnd()}`);
   });
+  // From its first moment: the engine asks for its keys before it listens.
+  child.on('message', (message: unknown) => {
+    void options.answer(message).then((answer) => {
+      if (answer !== undefined) child.postMessage(answer);
+    });
+  });
   let hasExited = false;
   const exited = new Promise<number>((resolve) => {
     child.once('exit', (code) => {
@@ -47,6 +57,15 @@ export async function startServer(options: StartServerOptions): Promise<StartedS
       resolve(code);
     });
   });
+  // The engine's last lines — `stopped`, `shutdown_failed`, `state_not_saved` — are in main.log
+  // once the stop resolves (#273).
+  const ended = endOfProcess(exited, [child.stdout, child.stderr], OUTPUT_END_LIMIT_MS).then(
+    (outputEnded) => {
+      if (!outputEnded) {
+        options.log.warn('engine_output_open', { limitMs: OUTPUT_END_LIMIT_MS });
+      }
+    },
+  );
 
   const port = await new Promise<number>((resolve, reject) => {
     const limit = setTimeout(() => {
@@ -67,14 +86,21 @@ export async function startServer(options: StartServerOptions): Promise<StartedS
   return {
     port,
     exited,
-    stop: async () => {
-      if (hasExited) return;
-      const limit = setTimeout(() => {
-        child.kill();
-      }, STOP_LIMIT_MS);
-      child.postMessage({ type: 'shutdown' } satisfies ShutdownMessage);
-      await exited;
-      clearTimeout(limit);
-    },
+    stop: () =>
+      stopAndRead(
+        {
+          exited,
+          ended,
+          hasExited: () => hasExited,
+          ask: () => {
+            child.postMessage({ type: 'shutdown' } satisfies ShutdownMessage);
+          },
+          kill: () => {
+            child.kill();
+          },
+        },
+        { askMs: STOP_LIMIT_MS, exitMs: EXIT_LIMIT_MS },
+        options.log,
+      ),
   };
 }

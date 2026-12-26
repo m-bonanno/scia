@@ -3,5 +3,103 @@
 export const BridgeChannel = {
   RevealDownload: 'downloads.reveal',
   OpenDownload: 'downloads.open',
+  OpenGroupFolder: 'groups.openFolder',
+  // Sends the finished files of the rows the page names to the system's trash, and removes the rows
+  // whose file left: `TrashAnswer`. The page names downloads by id, never a path (#491).
+  TrashDownloads: 'downloads.trash',
+  ChooseDownloadFolder: 'settings.chooseDownloadFolder',
+  ThemeChanged: 'settings.themeChanged',
+  // What main says of the update: `UpdateState`.
+  UpdateOffered: 'updates.offered',
+  // Sent by main to the page, with nothing in it: what may be offered changed; the page asks.
+  UpdateChanged: 'updates.changed',
+  RestartToUpdate: 'updates.restart',
+  // Shows the downloaded file of an update that was not installed in the system's file manager;
+  // the page names nothing. Answers true when main asked the file manager to show it.
+  UpdateShowFile: 'updates.showFile',
+  OpenCodePage: 'integrations.openCodePage',
+  OpenSupportPage: 'support.openPage',
+  // The bytes of the next .torrent file a person opened with Scia from the system (#598), or null
+  // when none waits. The page names nothing.
+  TakeOpenedTorrent: 'torrents.takeOpened',
+  // Sent by main to the page, with nothing in it: files were opened; the page asks.
+  TorrentsOpened: 'torrents.opened',
 } as const;
 export type BridgeChannel = (typeof BridgeChannel)[keyof typeof BridgeChannel];
+
+// Where a person can support Scia (#271). The page asks main to open it and names nothing: main
+// opens this address alone, in the person's browser.
+export const SUPPORT_PAGE = 'https://ko-fi.com/notsosnake';
+
+// Where every release of Scia is, its packages with it: an update a quit could not install is
+// downloaded from there by hand when main cannot show its file (#455).
+export const RELEASES_PAGE = 'https://github.com/m-bonanno/scia/releases';
+
+// What main answers to `trashDownloads` (#491): the rows taken off the list, and the files the
+// system's trash refused, whose rows stay.
+export interface TrashAnswer {
+  readonly removed: number;
+  readonly refused: number;
+}
+
+export function isTrashAnswer(value: unknown): value is TrashAnswer {
+  if (typeof value !== 'object' || value === null) return false;
+  const answer = value as Record<string, unknown>;
+  return (
+    Number.isInteger(answer.removed) &&
+    Number.isInteger(answer.refused) &&
+    (answer.removed as number) >= 0 &&
+    (answer.refused as number) >= 0
+  );
+}
+
+// What main answers to `chooseDownloadFolder`: what became of the folder. Anything that is not
+// about the folder — the system's dialog failing, an engine that fails or is silent — is a
+// rejection, not one of these.
+export const FolderChange = {
+  Changed: 'changed',
+  // The person closed the dialog without choosing.
+  Kept: 'kept',
+  // The engine cannot make the folder that was chosen, or cannot write to it.
+  Refused: 'refused',
+} as const;
+export type FolderChange = (typeof FolderChange)[keyof typeof FolderChange];
+
+// What main answers to `restartToUpdate`. Main decides, not the page: an update never installs
+// while a download runs or waits (docs/adr/0007-automatic-updates.md).
+export const UpdateRestart = {
+  // Scia quits, installs and starts again.
+  Restarting: 'restarting',
+  // A download runs or waits, or the engine did not say: the update installs at the next quit.
+  Busy: 'busy',
+  // No update is offered any more.
+  Nothing: 'nothing',
+} as const;
+export type UpdateRestart = (typeof UpdateRestart)[keyof typeof UpdateRestart];
+
+// What main answers to `updateOffered`: the version the next quit would install, and the version
+// whose install failed at the last quit (#455) — each a version, or null.
+export interface UpdateState {
+  readonly offered: string | null;
+  readonly notInstalled: string | null;
+}
+
+function isVersionOrNull(value: unknown): value is string | null {
+  return value === null || (typeof value === 'string' && value !== '');
+}
+
+export function isUpdateState(value: unknown): value is UpdateState {
+  if (typeof value !== 'object' || value === null) return false;
+  const state = value as Record<string, unknown>;
+  return isVersionOrNull(state.offered) && isVersionOrNull(state.notInstalled);
+}
+
+export function isFolderChange(value: unknown): value is FolderChange {
+  return Object.values(FolderChange).some((change) => change === value);
+}
+
+// The systems whose releases carry a package an installed Scia updates itself from — Windows'
+// installer, Linux's AppImage and .deb (docs/adr/0007-automatic-updates.md, 0029): main updates only
+// there, and Settings offers the betas only there. Electron's names, as `window.scia.platform`
+// says them.
+export const SELF_UPDATING_PLATFORMS = ['win32', 'linux'] as const;

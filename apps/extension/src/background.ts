@@ -1,9 +1,9 @@
 import { mediaOf } from './media.ts';
-import { SendOutcome, sendToScia } from './scia-client.ts';
+import { needsPairing, SendOutcome, sendToScia } from './scia-client.ts';
 import { forgetMedia, loadSettings, rememberMedia } from './storage.ts';
 
 const MENU_ID = 'scia-download';
-const BADGE_COLOUR = '#0a7f69';
+const BADGE_COLOUR = '#c94a14';
 const FEEDBACK_MS = 1500;
 
 async function showCount(tabId: number, count: number): Promise<void> {
@@ -27,7 +27,7 @@ async function deliver(
   tabId: number | undefined,
 ): Promise<SendOutcome> {
   const outcome = await sendToScia(await loadSettings(), urls, referrer);
-  if (outcome === SendOutcome.NotPaired) await chrome.runtime.openOptionsPage();
+  if (needsPairing(outcome)) await chrome.runtime.openOptionsPage();
   await showOutcome(tabId, outcome);
   return outcome;
 }
@@ -35,7 +35,7 @@ async function deliver(
 chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus.create({
     id: MENU_ID,
-    title: 'Scarica con Scia',
+    title: 'Download with Scia',
     contexts: ['link', 'video', 'audio', 'image'],
   });
 });

@@ -1,13 +1,26 @@
 import { randomBytes } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { serve } from '@hono/node-server';
+import { AllDebrid } from './alldebrid.ts';
 import { createApp } from './app.ts';
-import { parseConfig } from './config.ts';
+import { Bunkr } from './bunkr.ts';
+import { parseConfig, type ServerConfig } from './config.ts';
 import { DownloadManager } from './download-manager.ts';
 import { HttpSource } from './http-source.ts';
-import { createJsonLogger, describeFailure } from './logger.ts';
+import { Integrations } from './integrations.ts';
+import { MemoryVault, ParentVault } from './key-vault.ts';
+import { createJsonLogger, describeFailure, type Logger } from './logger.ts';
+import { signingKeyOf } from './openpgp.ts';
+import type { PageReader } from './page-reader.ts';
+import { parentPort } from './parent-port.ts';
 import { JsonStateStore } from './state-store.ts';
+import { TorrentFiles } from './torrent-files.ts';
+import { runPrefixOf, YtDlp } from './yt-dlp.ts';
+import { YtDlpReleases } from './yt-dlp-releases.ts';
+import { YT_DLP_SIGNING_KEY } from './yt-dlp-signing-key.ts';
+import { openYtDlpUpdates, type YtDlpUpdates } from './yt-dlp-updates.ts';
 
 // The engine tells main where it listens; main tells it to stop before quitting.
 export interface ReadyMessage {
@@ -16,16 +29,6 @@ export interface ReadyMessage {
 }
 export interface ShutdownMessage {
   readonly type: 'shutdown';
-}
-
-// Electron's channel to the process that forked this one; absent under plain Node.
-interface ParentPort {
-  postMessage(message: unknown): void;
-  on(event: 'message', listener: (event: { readonly data: unknown }) => void): void;
-}
-
-function parentPort(): ParentPort | undefined {
-  return (process as { parentPort?: ParentPort }).parentPort;
 }
 
 async function extensionTokenIn(dataDir: string): Promise<string> {
@@ -41,6 +44,50 @@ async function extensionTokenIn(dataDir: string): Promise<string> {
   return token;
 }
 
+// A read of a page that has not ended in this long is given up, however much yt-dlp said: it
+// waits up to 30 s on a silent site itself (`--socket-timeout`), and may ask a site several times.
+const PAGE_READ_LIMIT_MS = 90_000;
+
+// A yt-dlp that is named and missing reads no page: pages are fetched as they stand, as without
+// one, rather than every page failing for a program that is not there. One that main says the
+// release of is brought up to date (docs/adr/0011), and each read runs the build in use then.
+export async function pageReaderOf(
+  config: Pick<
+    ServerConfig,
+    'ytDlp' | 'ytDlpUpdates' | 'ytDlpReleases' | 'tempDir' | 'dataDir' | 'version'
+  >,
+  logger: Logger,
+): Promise<{ pageReader?: PageReader; updates?: YtDlpUpdates }> {
+  const shipped = config.ytDlp;
+  if (shipped === undefined) return {};
+  if (!existsSync(shipped)) {
+    logger.warn('page_reader_missing', {});
+    return {};
+  }
+  const updates =
+    config.ytDlpUpdates === undefined
+      ? undefined
+      : await openYtDlpUpdates({
+          shipped: { path: shipped, version: config.ytDlpUpdates.version },
+          asset: config.ytDlpUpdates.asset,
+          folder: join(config.dataDir, 'yt-dlp'),
+          releases: new YtDlpReleases({
+            address: config.ytDlpReleases,
+            userAgent: `Scia/${config.version}`,
+          }),
+          signingKey: signingKeyOf(YT_DLP_SIGNING_KEY),
+          logger,
+        });
+  const pageReader = await YtDlp.open({
+    command: () => updates?.command() ?? shipped,
+    timeoutMs: PAGE_READ_LIMIT_MS,
+    tempDir: config.tempDir,
+    runPrefix: runPrefixOf(config.dataDir),
+    logger,
+  });
+  return updates === undefined ? { pageReader } : { pageReader, updates };
+}
+
 export async function main(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): Promise<void> {
@@ -48,17 +95,36 @@ export async function main(
   const config = parseConfig(env);
   await mkdir(config.dataDir, { recursive: true });
 
-  const source = new HttpSource(`Mozilla/5.0 (compatible; Scia/${config.version})`);
+  // Main keeps the keys of the services, where the system protects them. Under plain Node
+  // there is no main: a key lasts as long as this process, and is written nowhere.
+  const keeper = parentPort();
+  const integrations = await Integrations.open({
+    vault: keeper === undefined ? new MemoryVault() : new ParentVault(keeper),
+    alldebrid: new AllDebrid({ api: config.alldebridApi, userAgent: `Scia/${config.version}` }),
+    logger,
+    hostsFile: join(config.dataDir, 'alldebrid-hosts.json'),
+  });
+
+  const { pageReader, updates } = await pageReaderOf(config, logger);
+  const userAgent = `Mozilla/5.0 (compatible; Scia/${config.version})`;
+  const source = new HttpSource(userAgent);
   const manager = await DownloadManager.open({
     source,
+    bunkr: new Bunkr({ userAgent, ...(config.bunkr === undefined ? {} : { site: config.bunkr }) }),
     store: new JsonStateStore(join(config.dataDir, 'state.json')),
     defaultDirectory: config.downloadDir,
     logger,
+    resolver: integrations,
+    magnets: integrations,
+    services: integrations,
+    torrents: new TorrentFiles(join(config.dataDir, 'torrents'), logger),
+    ...(pageReader === undefined ? {} : { pageReader }),
   });
 
   let port = config.port;
   const app = createApp({
     manager,
+    integrations,
     apiToken: config.apiToken,
     extensionToken: await extensionTokenIn(config.dataDir),
     version: config.version,
@@ -71,6 +137,8 @@ export async function main(
     port = info.port;
     logger.info('listening', { port, version: config.version, node: process.versions.node });
     parentPort()?.postMessage({ type: 'ready', port } satisfies ReadyMessage);
+    // Once the engine answers: nothing in its start waits on yt-dlp's releases.
+    updates?.start(manager);
   });
   server.on('error', (error) => {
     logger.error('listen_failed', { port: config.port, error: describeFailure(error) });
@@ -81,15 +149,16 @@ export async function main(
   const shutdown = () => {
     if (stopping) return;
     stopping = true;
-    void manager
-      .close()
+    const asked = performance.now();
+    logger.info('stopping');
+    void Promise.all([manager.close(), updates?.close()])
       .catch((error: unknown) => {
         logger.error('shutdown_failed', { error: describeFailure(error) });
       })
       .finally(() => {
         source.close();
         server.close();
-        logger.info('stopped');
+        logger.info('stopped', { ms: Math.round(performance.now() - asked) });
         process.exit(0);
       });
   };

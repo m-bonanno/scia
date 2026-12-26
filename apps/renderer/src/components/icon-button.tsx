@@ -1,27 +1,31 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
-import { cn } from '@/lib/cn.ts';
+import { IconButton as ViraIconButton, type IconButtonProps as ViraProps } from '@viraui/react';
+import type { ReactNode } from 'react';
+import { useGridTabIndex } from './in-grid.ts';
 
-interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+interface IconButtonProps extends Omit<
+  ViraProps,
+  'aria-label' | 'aria-labelledby' | 'children' | 'icon'
+> {
   // What the button does, for whoever cannot see its icon and as its tooltip.
   readonly label: string;
+  // The keys that do the same, said in the tooltip: "Ctrl+F".
+  readonly shortcut?: string;
   readonly children: ReactNode;
 }
 
-export function IconButton({ label, children, className, ...rest }: IconButtonProps): ReactNode {
+export function IconButton({ label, shortcut, children, ...rest }: IconButtonProps): ReactNode {
+  const gridTabIndex = useGridTabIndex();
   return (
-    <button
-      type="button"
+    <ViraIconButton
+      size="s"
+      variant="flat"
+      icon={children}
       aria-label={label}
-      title={label}
-      className={cn(
-        'inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors',
-        'hover:bg-tonal hover:text-foreground disabled:opacity-40 disabled:hover:bg-transparent',
-        'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-        className,
-      )}
+      // The tooltip is not read aloud: these are, in the attribute's own names of the keys.
+      aria-keyshortcuts={shortcut?.replace('Ctrl', 'Control')}
+      data-tip={shortcut === undefined ? label : `${label} (${shortcut})`}
       {...rest}
-    >
-      {children}
-    </button>
+      tabIndex={rest.tabIndex ?? gridTabIndex}
+    />
   );
 }

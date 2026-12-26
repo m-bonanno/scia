@@ -10,18 +10,74 @@ export interface RangeServerOptions {
   readonly announcesLength?: boolean;
   readonly chunkBytes?: number;
   readonly chunkDelayMs?: number;
+  // Sends this many bytes of each body, then holds the rest until `release()`: a download a spec
+  // keeps unfinished while it acts, however slow the machine (#311). A host that only sends
+  // slowly loses to a slow spec (.claude/gotchas/specs.md).
+  readonly holdAfterBytes?: number;
+  // Holds every body on a link once that link has sent this many bytes in all, until `release()`.
+  // A link given again is a new link and is held anew: a spec expires each link in turn with the
+  // download unfinished (#469). It counts the bytes `sentOn` counts.
+  readonly holdEachLinkAfterBytes?: number;
   readonly fileName?: string;
   // Cuts this many transfers, each after `dropAfterBytes` of its body.
   readonly drops?: number;
   readonly dropAfterBytes?: number;
   // Answers every request with this status and no body.
   readonly status?: number;
+  // Sends this many bodies at once, and answers any other request with a 503, as Bunkr's file
+  // servers do (#579).
+  readonly atOnce?: number;
+  // Answers 403 and no body to a link — a path and query — this does not accept: as Bunkr's file
+  // servers answer one their signing service did not sign (#398).
+  readonly accepts?: (link: string) => boolean;
+  // Answers every request but the first byte's with this status and no body: a link that says
+  // what the file is, and gives none of it.
+  readonly refusesRanges?: number;
+  // Answers this many requests for a range other than the first byte with 204 No Content,
+  // as a direct link of AllDebrid did while the service was, most likely, still fetching the
+  // file from its hoster (#65).
+  readonly noContent?: number;
+  // Answers this many requests for the first byte with a 200 that carries that one byte, as
+  // the same link did once: read as it stands, the file is one byte long (#65).
+  readonly firstByteAs200?: number;
+  // Answers the first byte as a range, then every other range with the whole file and a 200: a
+  // host that stopped serving ranges after it said it did.
+  readonly ignoresRangesAfterProbe?: boolean;
+  // What the host answers a range other than the first byte with, in place of the range asked: its
+  // first byte and the one after its last, and what it says of it, when not what it sends — null for
+  // a host that says nothing. Undefined for a range answered as asked.
+  readonly answersRange?: (wanted: {
+    readonly start: number;
+    readonly end: number;
+  }) => { readonly start: number; readonly end: number; readonly said?: string | null } | undefined;
+  // The Content-Type of every answer with a body: a page is `text/html`.
+  readonly contentType?: string;
+  // The ETag of every answer with a body; `"v1"` if absent.
+  readonly etag?: string;
 }
 
 export interface RangeServer {
   readonly url: string;
   // The Range header of every request received, in order.
   readonly ranges: (string | undefined)[];
+  // The User-Agent, Referer and Accept-Encoding of every request received, in order, with the
+  // path and query it asked for.
+  readonly asked: {
+    readonly link: string | undefined;
+    readonly range: string | undefined;
+    readonly userAgent: string | undefined;
+    readonly referer: string | undefined;
+    readonly acceptEncoding: string | undefined;
+  }[];
+  // Every link asked for so far — a path and query — expires, as a direct link a service gives
+  // does after a while: what it is sending is cut, and it answers from now on with `answer` — a
+  // status and no body, or a web page. A link asked for afterwards is good.
+  expireLinks(answer: number | 'page'): void;
+  // The bytes of bodies sent on a link, by its path and query, but for the answers to a request for
+  // its first byte: a host that serves no ranges answers one with the whole file.
+  sentOn(link: string): number;
+  // Lets every held body go on, and holds none from now on.
+  release(): void;
   close(): Promise<void>;
 }
 
@@ -30,10 +86,18 @@ async function send(
   body: Buffer,
   options: RangeServerOptions,
   mayDrop: () => boolean,
+  onSent: (count: number) => void,
+  held: (sentOnResponse: number) => Promise<void> | undefined,
 ): Promise<void> {
   const chunkBytes = options.chunkBytes ?? 64 * 1024;
   let sent = 0;
+  const closed = new Promise((resolve) => response.once('close', resolve));
   while (sent < body.length && !response.destroyed) {
+    const hold = held(sent);
+    if (hold !== undefined) {
+      if ((await Promise.race([hold.then(() => 'released'), closed])) !== 'released') return;
+      continue;
+    }
     if (sent >= (options.dropAfterBytes ?? 0) && mayDrop()) {
       response.destroy();
       return;
@@ -41,6 +105,7 @@ async function send(
     const chunk = body.subarray(sent, sent + chunkBytes);
     if (!response.write(chunk)) await new Promise((resolve) => response.once('drain', resolve));
     sent += chunk.length;
+    onSent(chunk.length);
     if (options.chunkDelayMs !== undefined) await sleep(options.chunkDelayMs);
   }
   response.end();
@@ -49,6 +114,7 @@ async function send(
 // A real HTTP host on a free local port: the adapters are proven against sockets, not mocks.
 export async function startRangeServer(options: RangeServerOptions): Promise<RangeServer> {
   const ranges: (string | undefined)[] = [];
+  const asked: RangeServer['asked'][number][] = [];
   let drops = options.drops ?? 0;
   const mayDrop = () => {
     if (drops === 0) return false;
@@ -56,37 +122,107 @@ export async function startRangeServer(options: RangeServerOptions): Promise<Ran
     return true;
   };
 
+  let noContent = options.noContent ?? 0;
+  let firstByteAs200 = options.firstByteAs200 ?? 0;
+  const expired = new Map<string, number | 'page'>();
+  const answering = new Map<ServerResponse, string>();
+  const sent = new Map<string, number>();
+  let release: (() => void) | undefined;
+  let holding: Promise<void> | undefined =
+    options.holdAfterBytes === undefined && options.holdEachLinkAfterBytes === undefined
+      ? undefined
+      : new Promise<void>((resolve) => {
+          release = resolve;
+        });
+  const heldOn =
+    (link: string) =>
+    (sentOnResponse: number): Promise<void> | undefined =>
+      sentOnResponse >= (options.holdAfterBytes ?? Infinity) ||
+      (sent.get(link) ?? 0) >= (options.holdEachLinkAfterBytes ?? Infinity)
+        ? holding
+        : undefined;
+
   const server = createServer((request, response) => {
+    const link = request.url ?? '';
     ranges.push(request.headers.range);
-    if (options.status !== undefined) {
-      response.writeHead(options.status).end();
+    asked.push({
+      link: request.url,
+      range: request.headers.range,
+      userAgent: request.headers['user-agent'],
+      referer: request.headers.referer,
+      acceptEncoding: request.headers['accept-encoding'],
+    });
+    const firstByte = request.headers.range === 'bytes=0-0';
+    const refused = options.accepts === undefined || options.accepts(link) ? undefined : 403;
+    const status =
+      options.status ??
+      refused ??
+      expired.get(link) ??
+      (answering.size >= (options.atOnce ?? Infinity) ? 503 : undefined) ??
+      (firstByte ? undefined : options.refusesRanges);
+    if (status === 'page') {
+      const page = Buffer.from('<!doctype html><title>This link has expired</title>');
+      response
+        .writeHead(200, { 'content-type': 'text/html', 'content-length': String(page.length) })
+        .end(page);
       return;
     }
-    const headers: Record<string, string> = { etag: '"v1"' };
+    if (status !== undefined) {
+      response.writeHead(status).end();
+      return;
+    }
+    answering.set(response, link);
+    response.on('close', () => answering.delete(response));
+    const counted = (count: number) => {
+      if (!firstByte) sent.set(link, (sent.get(link) ?? 0) + count);
+    };
+    if (request.headers.range !== undefined && !firstByte && noContent > 0) {
+      noContent -= 1;
+      response.writeHead(204).end();
+      return;
+    }
+    if (firstByte && firstByteAs200 > 0) {
+      firstByteAs200 -= 1;
+      response.writeHead(200, { 'content-length': '1' }).end(options.body.subarray(0, 1));
+      return;
+    }
+    const headers: Record<string, string> = {
+      etag: options.etag ?? '"v1"',
+      ...(options.contentType === undefined ? {} : { 'content-type': options.contentType }),
+    };
     if (options.fileName !== undefined) {
       headers['content-disposition'] = `attachment; filename="${options.fileName}"`;
     }
     const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? '');
-    if (range === null || options.ranges === false) {
+    if (
+      range === null ||
+      options.ranges === false ||
+      (options.ignoresRangesAfterProbe === true && !firstByte)
+    ) {
       if (options.announcesLength !== false)
         headers['content-length'] = String(options.body.length);
       response.writeHead(200, headers);
-      void send(response, options.body, options, mayDrop);
+      void send(response, options.body, options, mayDrop, counted, heldOn(link));
       return;
     }
-    const start = Number(range[1]);
-    const end = range[2] === '' ? options.body.length - 1 : Number(range[2]);
+    const wanted = {
+      start: Number(range[1]),
+      end: range[2] === '' ? options.body.length : Number(range[2]) + 1,
+    };
+    const answered = firstByte ? undefined : options.answersRange?.(wanted);
+    const { start, end } = answered ?? wanted;
     if (start >= options.body.length) {
       response.writeHead(416, { 'content-range': `bytes */${String(options.body.length)}` }).end();
       return;
     }
-    const slice = options.body.subarray(start, end + 1);
-    response.writeHead(206, {
-      ...headers,
-      'content-length': String(slice.length),
-      'content-range': `bytes ${String(start)}-${String(start + slice.length - 1)}/${String(options.body.length)}`,
-    });
-    void send(response, slice, options, mayDrop);
+    const slice = options.body.subarray(start, end);
+    const said =
+      answered?.said === undefined
+        ? `bytes ${String(start)}-${String(start + slice.length - 1)}/${String(options.body.length)}`
+        : answered.said;
+    if (said !== null) headers['content-range'] = said;
+    response.writeHead(206, { ...headers, 'content-length': String(slice.length) });
+    void send(response, slice, options, mayDrop, counted, heldOn(link));
   });
 
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -94,6 +230,18 @@ export async function startRangeServer(options: RangeServerOptions): Promise<Ran
   return {
     url: `http://127.0.0.1:${String(port)}/files/sample.bin`,
     ranges,
+    asked,
+    expireLinks: (answer) => {
+      for (const each of asked) expired.set(each.link ?? '', answer);
+      for (const [response, link] of answering) {
+        if (expired.has(link)) response.destroy();
+      }
+    },
+    sentOn: (link) => sent.get(link) ?? 0,
+    release: () => {
+      holding = undefined;
+      release?.();
+    },
     close: () =>
       new Promise((resolve) => {
         server.closeAllConnections();

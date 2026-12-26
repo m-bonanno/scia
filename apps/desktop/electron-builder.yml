@@ -1,13 +1,20 @@
 # CI injects the version (-c.extraMetadata.version); package.json stays 0.0.0.
+# Kept equal to APP_ID of src/engine/app-identity.ts by its spec — change both together.
 appId: app.scia.desktop
 productName: Scia
-copyright: Copyright © 2026 Scia
+copyright: Copyright © 2026 Matteo Bonanno
+# A one-click install for the user goes to Programs\<this name>; the workspace's own name,
+# @scia/desktop, would make it @sciadesktop. Kept equal to productName, lower-case, by
+# src/engine/app-identity.test.ts. The app's name and its data folder come from productName.
+extraMetadata:
+  name: scia
 
 directories:
   output: release
   buildResources: build
 
-# main and preload are self-contained bundles: no node_modules in the asar.
+# main and preload are self-contained bundles; the one module in the asar is koffi, with its native
+# build unpacked (ADR 0020).
 files:
   - dist/**/*
   - '!dist/**/*.map'
@@ -15,12 +22,24 @@ files:
 npmRebuild: false
 nodeGypRebuild: false
 
+# The AppImage's static runtime needs no libfuse.so.2, which Ubuntu 22.04 and later do not install;
+# and with a toolset other than 0.0.0 its desktop entry adds no --no-sandbox
+# (app-builder-lib 26.18.0, out/targets/appimage/AppImageTarget.js:26-28; docs/adr/0027).
+toolsets:
+  appimage: '1.0.3'
+
 # The installed exe never runs as plain Node (the engine is a utilityProcess), ignores
-# NODE_OPTIONS and loads its code from app.asar only.
+# NODE_OPTIONS and --inspect, and loads its code from app.asar only. The installer's smoke test
+# drives it by Chromium's debugging port instead (apps/desktop/e2e/installed.ts, #115).
 electronFuses:
   runAsNode: false
   enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
   onlyLoadAppFromAsar: true
+
+# Fetches the programs shipped beside the engine for the system being packed, at the version and
+# checksum fixed in it (docs/adr/0009).
+beforePack: scripts/fetch-tools.ts
 
 # Mirrored by src/engine/runtime-layout.ts — change both together.
 extraResources:
@@ -28,12 +47,27 @@ extraResources:
     to: server/server.cjs
   - from: ../renderer/dist
     to: renderer
+  - from: tools/${os}
+    to: tools
+  - from: third-party
+    to: third-party
 
+# Drawn from assets/icon.svg by `npm run icons` (scripts/icons/draw-icons.ts). The installer,
+# the uninstaller and the shortcuts take the exe's.
 win:
+  icon: assets/icon.ico
   target:
     - target: nsis
       arch: [x64]
   artifactName: ${productName}-Setup-${version}.${ext}
+
+# Where an installed Scia looks for its updates (docs/adr/0007-automatic-updates.md). Also what makes
+# electron-builder write latest.yml and the blockmap beside the installer, with --publish never,
+# and app-update.yml inside the app.
+publish:
+  provider: github
+  owner: m-bonanno
+  repo: scia
 
 nsis:
   oneClick: true
@@ -41,8 +75,12 @@ nsis:
   createDesktopShortcut: always
   createStartMenuShortcut: true
   shortcutName: Scia
-  # The history and the unfinished downloads must survive an uninstall.
+  # The history and the unfinished downloads must survive an uninstall. The installer's refusal of
+  # an older version says so (build/installer.nsh, held by build/installer.int.test.ts).
   deleteAppDataOnUninstall: false
+  # Refuses to install a version older than the one installed (docs/adr/0018), and has Windows offer
+  # Scia for .torrent files (docs/adr/0033): `fileAssociations` would make Scia their program.
+  include: build/installer.nsh
 
 linux:
   target:
@@ -50,5 +88,35 @@ linux:
       arch: [x64]
     - target: deb
       arch: [x64]
+  icon: build/icons
   category: Network
+  # The .deb needs one; without it electron-builder asks for an e-mail in package.json.
+  maintainer: Matteo Bonanno
+  # What a software centre shows (#434); the description is also the desktop entries' Comment.
+  # Plain characters only: electron-builder curls quotes, and COSMIC drew an em dash as ??. Held
+  # equal to the metainfo by src/engine/linux-metadata.test.ts.
+  synopsis: 'A download manager: any link, over several connections, resumable'
+  description: Paste a link, and Scia fetches it over several connections, resumes it if it breaks, and asks nothing else of you.
   artifactName: ${productName}-${version}.${ext}
+  # A type no file has, never .torrent's (docs/adr/0033): a desktop takes a program that names a type
+  # as its own where the person chose none. COSMIC offers for any file every program that names one.
+  mimeTypes: [application/x-scia]
+
+# electron-updater replaces an AppImage in place only when its file name holds no version
+# (electron-updater 6.8.11, out/AppImageUpdater.js:86-93): a launcher keeps pointing at it.
+appImage:
+  artifactName: ${productName}.${ext}
+
+deb:
+  packageCategory: net
+  # The first is electron-builder's own, which a list of ours replaces. wl-clipboard reads the
+  # clipboard on Wayland (#583): Scia runs without it, and GNOME has no use for it.
+  recommends: [libappindicator3-1, wl-clipboard]
+  # The AppStream metainfo a software centre reads for the name, icon and developer (#434). The
+  # path is relative to apps/desktop, where every packaging run starts (fpm's own directory).
+  fpm:
+    # electron-builder hands fpm the synopsis and the description joined by a newline and a
+    # space, and fpm indents every line after the first once more: the description began with a
+    # space in COSMIC's installer (#434). The last --description fpm is given wins.
+    - "--description=A download manager: any link, over several connections, resumable\nPaste a link, and Scia fetches it over several connections, resumes it if it breaks, and asks nothing else of you."
+    - build/linux/app.scia.desktop.metainfo.xml=/usr/share/metainfo/app.scia.desktop.metainfo.xml

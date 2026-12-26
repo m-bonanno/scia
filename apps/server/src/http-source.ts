@@ -16,9 +16,15 @@ import {
 
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 const MAX_REDIRECTS = 10;
-// A connection that sends nothing for this long is dead: the segment tries again.
+// A host is dead when it has not answered a request this long after it was made, or when a
+// read has waited this long for more of a body: the segment tries again.
 const IDLE_TIMEOUT_MS = 30_000;
-const BUSY = new Set([408, 425, 429]);
+const SILENT = 'The host stopped answering.';
+// Answers that say "not now" rather than "no". A 204 to a range is one of them: a direct link
+// of AllDebrid answered it for parts of a file the service had, most likely, not fetched from
+// its hoster yet, and answered the same ranges a moment later (#65).
+const BUSY = new Set([204, 408, 425, 429]);
+const PAGE = /^\s*(text\/html|application\/xhtml\+xml)\s*(;|$)/i;
 
 interface Answer {
   readonly response: IncomingMessage;
@@ -35,6 +41,31 @@ function refusal(status: number): RemoteError {
   );
 }
 
+// The body, read with the host's silence timed only while a read is waiting for it. The time
+// its reader stays away between two reads — a speed limit — is not the host's: timed on the
+// socket, a connection held back for longer than the timeout would be cut and asked again.
+async function* whileAnswering(
+  response: IncomingMessage,
+  idleTimeoutMs: number,
+): AsyncGenerator<Uint8Array> {
+  const chunks = response[Symbol.asyncIterator]() as AsyncIterator<Uint8Array>;
+  try {
+    for (;;) {
+      const silence = setTimeout(() => {
+        response.destroy(new Error(SILENT));
+      }, idleTimeoutMs);
+      const next = await chunks.next().finally(() => {
+        clearTimeout(silence);
+      });
+      if (next.done === true) return;
+      yield next.value;
+    }
+  } finally {
+    // A reader that leaves before the end closes the connection.
+    response.destroy();
+  }
+}
+
 function headerOf(response: IncomingMessage, name: string): string | undefined {
   const value = response.headers[name];
   return Array.isArray(value) ? value[0] : value;
@@ -44,6 +75,11 @@ function byteCount(value: string | undefined): number | null {
   if (value === undefined) return null;
   const count = Number(value);
   return Number.isSafeInteger(count) && count >= 0 ? count : null;
+}
+
+// Its start alone, however the rest is written: some hosts leave the size out.
+function startOfContentRange(value: string | undefined): number | null {
+  return byteCount(/^bytes[\s=]+(\d+)-/i.exec(value?.trim() ?? '')?.[1]);
 }
 
 function totalOfContentRange(value: string | undefined): number | null {
@@ -61,7 +97,7 @@ function nameOf(answer: Answer): string | undefined {
   const named =
     disposition === undefined ? undefined : fileNameFromContentDisposition(headerText(disposition));
   if (named !== undefined) return named;
-  // «download.php?id=5» that lands on «…/setup.exe»: the second is the file's name.
+  // "download.php?id=5" that lands on "…/setup.exe": the second is the file's name.
   const landed = answer.redirected ? fileNameFromUrl(answer.url) : FALLBACK_FILE_NAME;
   return landed === FALLBACK_FILE_NAME ? undefined : landed;
 }
@@ -73,8 +109,11 @@ export class HttpSource implements RemoteSource {
     https: new https.Agent({ keepAlive: true }),
   };
 
-  constructor(userAgent: string) {
+  readonly #idleTimeoutMs: number;
+
+  constructor(userAgent: string, options: { readonly idleTimeoutMs?: number } = {}) {
     this.#userAgent = userAgent;
+    this.#idleTimeoutMs = options.idleTimeoutMs ?? IDLE_TIMEOUT_MS;
   }
 
   async probe(url: string, headers: RequestHeaders, signal: AbortSignal): Promise<RemoteFile> {
@@ -82,6 +121,15 @@ export class HttpSource implements RemoteSource {
     let answer = await this.#get(url, { ...headers, range: 'bytes=0-0' }, signal);
     if (answer.response.statusCode === 416) {
       // An empty file has no first byte to give.
+      answer.response.destroy();
+      answer = await this.#get(url, headers, signal);
+    } else if (
+      answer.response.statusCode === 200 &&
+      byteCount(headerOf(answer.response, 'content-length')) === 1
+    ) {
+      // A 200 is the whole file; one that carries only the byte asked is a range answered with
+      // the wrong status, and its length is not the file's: the length is asked without a range
+      // (#65). A file of one byte answers the same twice.
       answer.response.destroy();
       answer = await this.#get(url, headers, signal);
     }
@@ -98,6 +146,7 @@ export class HttpSource implements RemoteSource {
       acceptsRanges: status === 206 && totalBytes !== null,
       fileName: nameOf(answer),
       validator: headerOf(response, 'etag') ?? headerOf(response, 'last-modified') ?? null,
+      isPage: PAGE.test(headerOf(response, 'content-type') ?? ''),
     };
   }
 
@@ -123,7 +172,16 @@ export class HttpSource implements RemoteSource {
           })
         : refusal(status);
     }
-    return response;
+    // Another range's bytes would be written where the ones asked go, the file damaged with nothing
+    // said (#573). One that starts there and ends elsewhere is for its reader to count.
+    if (
+      range !== null &&
+      startOfContentRange(headerOf(response, 'content-range')) !== range.start
+    ) {
+      response.destroy();
+      throw new RemoteError(DownloadFailure.Incomplete, true, 'The host answered another range.');
+    }
+    return whileAnswering(response, this.#idleTimeoutMs);
   }
 
   close(): void {
@@ -148,29 +206,39 @@ export class HttpSource implements RemoteSource {
           headers: {
             'user-agent': this.#userAgent,
             accept: '*/*',
-            // A compressed body would not match the ranges asked for.
-            'accept-encoding': 'identity',
             ...headers,
+            // A compressed body would not match the ranges asked for. Last: the headers a site
+            // asks for (a page's video) do not change it, however they spell it.
+            'accept-encoding': 'identity',
           },
         },
         (response) => {
+          clearTimeout(silence);
           const location = response.headers.location;
           if (!REDIRECTS.has(response.statusCode ?? 0) || location === undefined) {
             resolve({ response, url: target.href, redirected: redirects > 0 });
             return;
           }
-          response.resume();
+          // Closed, not drained: a body that was announced and never comes would keep the
+          // connection for good, now that nothing times a socket nobody reads.
+          response.destroy();
           if (redirects >= MAX_REDIRECTS) {
             reject(new RemoteError(DownloadFailure.Network, false, 'Too many redirects.'));
+            return;
+          }
+          // Refused here: thrown in this callback, it would end the engine.
+          if (!URL.canParse(location, target.href)) {
+            reject(new RemoteError(DownloadFailure.Network, false, 'The redirect is unreadable.'));
             return;
           }
           resolve(this.#get(new URL(location, target).href, headers, signal, redirects + 1));
         },
       );
-      request.setTimeout(IDLE_TIMEOUT_MS, () => {
-        request.destroy(new Error('The host stopped answering.'));
-      });
+      const silence = setTimeout(() => {
+        request.destroy(new Error(SILENT));
+      }, this.#idleTimeoutMs);
       request.on('error', (error) => {
+        clearTimeout(silence);
         reject(
           signal.aborted
             ? error

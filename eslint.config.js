@@ -3,10 +3,107 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import reactRefresh from 'eslint-plugin-react-refresh';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
+import noFixedSleep from './scripts/lint/no-fixed-sleep.mjs';
 
-// Later blocks override earlier ones for the same rule: the most specific scope comes last.
+// Later blocks override earlier ones for the same rule: the most specific scope comes last. A
+// block that sets `no-restricted-syntax` replaces the list of every block before it, so it names
+// every group of selectors its files keep. Each rule is held by scripts/lint-rules.test.mjs.
 
 const NODE_GLOBALS = ['process', 'Buffer', 'require', '__dirname', '__filename'];
+
+// A selector for each place a string's text is written: a string, and a template's own text.
+const inText = (pattern, message) => [
+  { selector: `Literal[value=${pattern}]`, message },
+  { selector: `TemplateElement[value.cooked=${pattern}]`, message },
+];
+
+const RAW_COLOUR =
+  'A raw colour: use a token of src/themes.css (apps/renderer/CLAUDE.md, "Tokens, never raw colours"). An id or an issue number spelled in hex digits (`#add`, `#138`) reads as one too.';
+
+// A value stands alone in its text when no letter, digit or `-` touches it. A named colour (`white` in
+// a style) is left to the review: a word of the copy would be flagged with it.
+const ALONE_BEFORE = String.raw`(?<![\da-z-])`;
+const ALONE_AFTER = String.raw`(?![\da-z-])`;
+
+const RENDERER_SYNTAX = [
+  ...inText(
+    `/${ALONE_BEFORE}#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})${ALONE_AFTER}/i`,
+    RAW_COLOUR,
+  ),
+  ...inText(String.raw`/\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\(/`, RAW_COLOUR),
+  {
+    selector: "MemberExpression:matches([property.name='toFixed'], [property.value='toFixed'])",
+    message:
+      'Never `toFixed`: a number goes through lib/format.ts, in the one LOCALE of @scia/contracts/locale (apps/renderer/CLAUDE.md, "Numbers have digits of one width").',
+  },
+];
+
+// A `role` given to a component is its own prop. An `<a>` in a `render` is how ViraUI draws a link.
+const MADE_BY_HAND = [
+  'JSXOpeningElement[name.name=/^(?:button|dialog|input|select|textarea)$/]',
+  "JSXOpeningElement[name.name='a']:not(JSXAttribute[name.name='render'] *)",
+  "JSXOpeningElement[name.name=/^[a-z]/] > JSXAttribute[name.name='role'][value.value=/^(?:alertdialog|button|checkbox|combobox|dialog|link|listbox|menu|menuitem\\w*|option|radio|slider|switch|tab|textbox|tooltip)$/]",
+].map((selector) => ({
+  selector,
+  message:
+    'A control made by hand: the interface is built with ViraUI, a component used through its props (CLAUDE.md, "Nothing in the interface is made by hand").',
+}));
+
+const SEPARATOR =
+  'A hard-coded `\\` separator: build the path with `path.join`, since CI runs every spec on Linux and on Windows (docs/development/testing.md, "Writing a spec").';
+
+// A path built with `\`: beside a template's `${…}`, beside a `+`, or given to `join` and `split`.
+// A Windows path that is a value, such as a setting's folder, is left alone. A `RegExp` built in a
+// template (`${x}\\d+`) is flagged too: its escape reads as a separator (#400).
+const SPEC_SYNTAX = [
+  { selector: String.raw`TemplateElement[tail=false][value.cooked=/\\$/]`, message: SEPARATOR },
+  {
+    selector: String.raw`TemplateElement:not(:first-child)[value.cooked=/^\\/]`,
+    message: SEPARATOR,
+  },
+  {
+    selector: String.raw`BinaryExpression[operator='+'] > Literal.left[value=/\\$/]`,
+    message: SEPARATOR,
+  },
+  {
+    selector: String.raw`BinaryExpression[operator='+'] > Literal.right[value=/^\\/]`,
+    message: SEPARATOR,
+  },
+  {
+    selector: String.raw`CallExpression[callee.property.name=/^(?:join|split)$/][arguments.0.value=/^\\$/]`,
+    message: SEPARATOR,
+  },
+];
+
+// `join(tmpdir(), 'scia')`: a name known in advance, which `mkdtemp`'s own prefix is not. A prefix
+// built apart from its `mkdtemp` is flagged too; `${tmpdir()}/scia` and a name held in a constant
+// are left to the review (#400).
+const FIXED_TEMP_FOLDER = [
+  {
+    selector: [
+      'CallExpression',
+      ':matches([callee.name=/^(?:join|resolve)$/], [callee.property.name=/^(?:join|resolve)$/])',
+      ":matches([arguments.0.callee.name='tmpdir'], [arguments.0.callee.property.name='tmpdir'])",
+      ":matches([arguments.1.type='Literal'], [arguments.1.type='TemplateLiteral'][arguments.1.expressions.length=0])",
+      ':not(:matches(CallExpression[callee.name=/^mkdtemp(?:Sync)?$/], CallExpression[callee.property.name=/^mkdtemp(?:Sync)?$/]) > CallExpression)',
+    ].join(''),
+    message:
+      "A folder of a fixed name in the system's temporary folder is anyone's to make first, or to swap for a link: make it whole with `mkdtemp(join(tmpdir(), '<prefix>'))` (.claude/gotchas/engine.md, #371).",
+  },
+];
+
+const WALL_CLOCK = [
+  {
+    selector: "NewExpression[callee.name='Date'][arguments.length=0]",
+    message: 'Take the time as an argument instead of reading the wall clock.',
+  },
+  {
+    selector: "CallExpression[callee.object.name='Date'][callee.property.name='now']",
+    message: 'Take the time as an argument instead of reading the wall clock.',
+  },
+];
+
+const SPECS = ['**/*.test.{ts,tsx,mjs}'];
 
 const BROWSER_IMPORT_PATTERNS = [
   { group: ['node:*'], message: 'This code runs in a browser page, not in Node.' },
@@ -25,6 +122,7 @@ export default tseslint.config(
       '**/release/**',
       '**/coverage/**',
       '**/test-results/**',
+      '.stryker-tmp/**',
       '**/.dev/**',
       '**/.dev-profile/**',
       '.claude/**',
@@ -40,6 +138,8 @@ export default tseslint.config(
         projectService: {
           allowDefaultProject: [
             'vitest.config.ts',
+            'vitest.workers.ts',
+            'vitest.stryker.config.ts',
             'apps/renderer/vite.config.ts',
             'apps/renderer/vitest.config.ts',
           ],
@@ -56,6 +156,7 @@ export default tseslint.config(
       ],
       eqeqeq: ['error', 'always'],
       'no-console': ['error', { allow: ['warn', 'error'] }],
+      'no-restricted-syntax': ['error', ...FIXED_TEMP_FOLDER],
     },
   },
   {
@@ -105,17 +206,7 @@ export default tseslint.config(
         },
       ],
       'no-restricted-globals': ['error', ...NODE_GLOBALS, 'fetch'],
-      'no-restricted-syntax': [
-        'error',
-        {
-          selector: "NewExpression[callee.name='Date'][arguments.length=0]",
-          message: 'Take the time as an argument instead of reading the wall clock.',
-        },
-        {
-          selector: "CallExpression[callee.object.name='Date'][callee.property.name='now']",
-          message: 'Take the time as an argument instead of reading the wall clock.',
-        },
-      ],
+      'no-restricted-syntax': ['error', ...WALL_CLOCK, ...FIXED_TEMP_FOLDER],
     },
   },
 
@@ -128,6 +219,19 @@ export default tseslint.config(
       'react-refresh/only-export-components': ['error', { allowConstantExport: true }],
       'no-restricted-globals': ['error', ...NODE_GLOBALS],
       '@typescript-eslint/no-restricted-imports': ['error', { patterns: BROWSER_IMPORT_PATTERNS }],
+    },
+  },
+  // The rules of what a person sees: a spec of the renderer names issues and reads text its own way.
+  {
+    files: ['apps/renderer/src/**/*.{ts,tsx}'],
+    ignores: SPECS,
+    rules: { 'no-restricted-syntax': ['error', ...RENDERER_SYNTAX, ...FIXED_TEMP_FOLDER] },
+  },
+  {
+    files: ['apps/renderer/src/**/*.tsx'],
+    ignores: SPECS,
+    rules: {
+      'no-restricted-syntax': ['error', ...MADE_BY_HAND, ...RENDERER_SYNTAX, ...FIXED_TEMP_FOLDER],
     },
   },
 
@@ -166,6 +270,14 @@ export default tseslint.config(
     rules: {
       '@typescript-eslint/no-non-null-assertion': 'off',
       '@typescript-eslint/require-await': 'off',
+    },
+  },
+  {
+    files: SPECS,
+    plugins: { scia: { rules: { 'no-fixed-sleep': noFixedSleep } } },
+    rules: {
+      'scia/no-fixed-sleep': 'error',
+      'no-restricted-syntax': ['error', ...SPEC_SYNTAX, ...FIXED_TEMP_FOLDER],
     },
   },
 );

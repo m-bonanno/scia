@@ -12,6 +12,9 @@ coverage/
 test-results/
 playwright-report/
 
+# Stryker's copy of the repository, which a mutation run cut short leaves (npm run mutate)
+.stryker-tmp/
+
 # Env & secrets
 .env
 .env.*
@@ -32,6 +35,9 @@ Thumbs.db
 .claude/settings.local.json
 .claude/worktrees/
 
+# Requirements, plans and decisions logs of the plan phase, kept off the public repository (.claude/skills/README.md)
+.claude/plans/
+
 # PR bodies are per-branch scratch files
 .claude/pr-bodies/*
 !.claude/pr-bodies/README.md
@@ -42,5 +48,15 @@ Thumbs.db
 # Desktop dev profile (npm start in apps/desktop)
 .dev-profile/
 
+# Programs fetched at build time (apps/desktop/scripts/fetch-tools.ts)
+apps/desktop/tools/
+
 # Partial downloads
 *.scia
+
+# Impeccable, the design skill, installed on each computer (.claude/skills/README.md): the skill, its
+# agents and its working files. PRODUCT.md, DESIGN.md and its shared settings are committed
+.claude/skills/impeccable/
+.claude/agents/impeccable-*.md
+**/.impeccable/*
+!/.impeccable/config.json

@@ -1,0 +1,281 @@
+name: Gates
+
+# The gates of docs/development/review-flow.md: on every PR; called by release.yml, on the commit a
+# merge into develop or main made, before it is tagged; called by burn-in.yml, several times on one
+# commit (docs/adr/0008-the-delivery-pipeline.md).
+on:
+  pull_request:
+    branches: [main, develop]
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_call:
+    inputs:
+      # Which of a burn-in's runs this is (burn-in.yml): side by side, each in its own group.
+      run:
+        type: string
+        default: ''
+      # The installer's smoke test too: a burn-in's caller says so. A release's does not, whether
+      # pushed or started by hand: the release smokes its own installer (release.yml).
+      smoke:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# A new push to a PR replaces its run; a release's run, and each of a burn-in's, is never cancelled.
+concurrency:
+  group: gates-${{ github.event.pull_request.number || github.run_id }}-${{ inputs.run }}
+  cancel-in-progress: true
+
+# Every job's name below but the quarantine's and the changed paths' is a required check of develop
+# and main (docs/development/git-flow.md, "Repository settings"): renaming one blocks every PR until
+# the branch protection changes with it. A job skipped by its `if` passes its required check.
+jobs:
+  # Whether a PR changed anything but docs (scripts/runtime-paths.mjs, #380): a PR of docs alone
+  # skips the jobs that read only the app — Windows, E2E, the packages, the quarantine. Every job
+  # that needs it runs unless it said `false`, so a failure here runs them all; a caller of this
+  # workflow is no pull request, and runs them all too.
+  changes:
+    name: Changed paths
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      runtime: ${{ steps.paths.outputs.runtime }}
+    steps:
+      # The merge commit a PR's run tests, and its parents: its first is the base.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: Paths
+        id: paths
+        run: node scripts/runtime-paths.mjs >> "$GITHUB_OUTPUT"
+
+  checks:
+    name: Format, lint, types, tests, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # No spec of these layers starts Electron.
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        run: npm ci
+      # The .deb's metainfo is validated by appstreamcli (apps/desktop/build/linux-metadata.int.test.ts,
+      # #434), which the spec requires on Linux. The runner's image already carries it: installed only
+      # where it is missing, so apt's network adds no failure to a required check (#407).
+      - name: appstream
+        run: command -v appstreamcli || { sudo apt-get update && sudo apt-get install -y appstream; }
+      # The gates as a session runs them (scripts/gates.mjs), their line written to the summary of
+      # the run, which a PR body links (docs/development/testing.md, "The gates' line").
+      - name: Gates
+        run: npm run gates
+        env:
+          # A PR's run tests its head merged into its base: the line names the head too.
+          SCIA_GATES_HEAD: ${{ github.event.pull_request.head.sha }}
+
+  # The suites again on Windows, the system whose timers, paths and processes differ most from
+  # Linux, where the job above runs them. Format, lint and types say the same on both systems and
+  # run once, above.
+  windows:
+    name: Windows tests, build
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.runtime != 'false' }}
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      # No spec of these layers starts Electron; the E2E job (#91) is to download it.
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        run: npm ci
+      # The spec of the installer's include compiles it with the makensis electron-builder packs
+      # with (apps/desktop/build/installer.int.test.ts), fetched once into this cache. A key of its
+      # own: this job fetches makensis alone, and must not save a cache the packing job then reads
+      # as complete.
+      - name: electron-builder version
+        id: builder
+        shell: bash
+        run: echo "version=$(node -p "require('./node_modules/electron-builder/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Cache electron-builder's makensis
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/AppData/Local/electron-builder/Cache
+          key: electron-builder-makensis-${{ runner.os }}-${{ steps.builder.outputs.version }}
+      - name: Test
+        run: npm test
+      - name: Build
+        run: npm run build
+
+  # The specs in quarantine, `[flaky #N]` in their name (docs/development/testing.md, "No retries";
+  # #186; ADR 0019): run on both systems, only on a PR that changes more than docs, reported, and
+  # never blocking. Not a required check.
+  quarantine:
+    name: Quarantine (report only)
+    needs: changes
+    if: ${{ github.event_name == 'pull_request' && !cancelled() && needs.changes.outputs.runtime != 'false' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    timeout-minutes: 15
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Quarantine
+        run: npm run test:quarantine
+
+  # The built app, started by Electron on the system it ships for, against local hosts only
+  # (docs/development/testing.md, "E2E").
+  e2e:
+    name: E2E (Windows)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.runtime != 'false' }}
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Shared with E2E files (e2e-files.yml): the install, the build and the shipped yt-dlp.
+      - name: The app
+        uses: ./.github/actions/e2e-app
+      - name: E2E
+        run: npm run test:e2e
+        env:
+          SCIA_CAPTURES: ${{ runner.temp }}/captures
+      # The captures of docs/design/ some specs take from the real app (#143), for a PR to commit
+      # once a person has read them (.claude/gotchas.md, "Docs and runbooks"). On a PR only: a
+      # burn-in calls this workflow several times in one run, and one name may be uploaded once.
+      - name: Captures
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: captures
+          path: ${{ runner.temp }}/captures
+          if-no-files-found: ignore
+
+  # The installer of the commit, installed silently, started, used, quit and uninstalled
+  # (apps/desktop/e2e/installer.smoke.test.ts): on a PR that changes more than docs and in a
+  # burn-in. Not in a release's gates: the release smokes its own installer, with its own version,
+  # before it attaches the files (release.yml), and would only build one twice.
+  smoke:
+    name: Installer smoke (Windows)
+    needs: changes
+    if: ${{ (github.event_name == 'pull_request' || inputs.smoke) && !cancelled() && needs.changes.outputs.runtime != 'false' }}
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Cache Electron's download
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/AppData/Local/electron/Cache
+          key: electron-${{ runner.os }}-${{ hashFiles('apps/desktop/package.json') }}
+      - name: Install
+        run: npm ci
+      - name: electron-builder version
+        id: builder
+        run: echo "version=$(node -p "require('./node_modules/electron-builder/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Cache electron-builder's downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/AppData/Local/electron-builder/Cache
+          key: electron-builder-${{ runner.os }}-${{ steps.builder.outputs.version }}
+      - name: Build
+        run: npm run build
+      - name: Package
+        working-directory: apps/desktop
+        run: npx electron-builder --config electron-builder.yml --publish never
+      - name: Smoke test
+        env:
+          SCIA_INSTALLER: apps/desktop/release/Scia-Setup-0.0.0.exe
+          SCIA_VERSION: 0.0.0
+        run: npm run test:smoke
+
+  # The Linux packages of the commit, the AppImage run and the .deb installed, each started, checked
+  # sandboxed, used, quit and removed (apps/desktop/e2e/linux-packages.smoke.test.ts, docs/adr/0027):
+  # on a PR that changes more than docs and in a burn-in, as the installer's smoke above.
+  linux-smoke:
+    name: Packages smoke (Linux)
+    needs: changes
+    if: ${{ (github.event_name == 'pull_request' || inputs.smoke) && !cancelled() && needs.changes.outputs.runtime != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Cache Electron's download
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/electron
+          key: electron-${{ runner.os }}-${{ hashFiles('apps/desktop/package.json') }}
+      - name: Install
+        run: npm ci
+      - name: electron-builder version
+        id: builder
+        run: echo "version=$(node -p "require('./node_modules/electron-builder/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Cache electron-builder's downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/electron-builder
+          key: electron-builder-${{ runner.os }}-${{ steps.builder.outputs.version }}
+      - name: Build
+        run: npm run build
+      - name: Package
+        working-directory: apps/desktop
+        run: npx electron-builder --config electron-builder.yml --publish never
+      - name: Verify the packages exist
+        working-directory: apps/desktop/release
+        run: |
+          for file in Scia.AppImage Scia-0.0.0.deb latest-linux.yml; do
+            test -s "$file" || { echo "::error::missing or empty artefact: $file"; exit 1; }
+          done
+      - name: Smoke test
+        uses: ./.github/actions/linux-smoke
+        with:
+          appimage: apps/desktop/release/Scia.AppImage
+          deb: apps/desktop/release/Scia-0.0.0.deb
+          version: 0.0.0

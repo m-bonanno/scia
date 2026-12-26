@@ -1,29 +1,33 @@
-/* The app's own palette (apps/renderer/src/styles.css), so the extension reads as part of it. */
+/* The app's default theme (apps/renderer/src/themes.css), so the extension reads as part of it: a
+   spec holds the two together (apps/desktop/src/theme-colours.test.ts). The theme a person chose
+   in the app is the app's: the extension does not know it. */
 :root {
   color-scheme: dark;
-  --background: #0d0f12;
-  --surface: #15181d;
-  --tonal: #242a33;
-  --foreground: #eef0f3;
-  --muted-foreground: #9198a3;
-  --accent: #4fe3c1;
-  --accent-foreground: #06231c;
-  --destructive: #ff8585;
-  --border: #2c333d;
+  --background: #070707;
+  --surface: #161616;
+  --tonal: #2a2a2a;
+  --foreground: #fff9f5;
+  --muted-foreground: #9c9c9c;
+  --accent: #ff7f50;
+  --primary: #ff7f50;
+  --primary-foreground: #111111;
+  --destructive: #ffb0c0;
+  --border: #3d3d3d;
 }
 
 @media (prefers-color-scheme: light) {
   :root {
     color-scheme: light;
-    --background: #f7f8fa;
-    --surface: #ffffff;
-    --tonal: #e4e8ee;
-    --foreground: #14171c;
-    --muted-foreground: #5b6370;
-    --accent: #0a7f69;
-    --accent-foreground: #ffffff;
-    --destructive: #c62f2f;
-    --border: #d3d9e1;
+    --background: #f3f3f3;
+    --surface: #fbfbfb;
+    --tonal: #e0e0e0;
+    --foreground: #473729;
+    --muted-foreground: #5c5c5c;
+    --accent: #c94a14;
+    --primary: #ff7f50;
+    --primary-foreground: #111111;
+    --destructive: #a3123f;
+    --border: #c4c4c4;
   }
 }
 
@@ -64,8 +68,8 @@ button {
   padding: 0 12px;
   border: 0;
   border-radius: 8px;
-  background: var(--accent);
-  color: var(--accent-foreground);
+  background: var(--primary);
+  color: var(--primary-foreground);
   font: inherit;
   font-weight: 600;
   cursor: pointer;

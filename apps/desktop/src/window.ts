@@ -1,8 +1,15 @@
 import { join } from 'node:path';
-import { ResolvedTheme, WINDOW_COLOURS } from '@scia/contracts/theme';
-import { BrowserWindow, type IpcMainInvokeEvent, ipcMain, nativeTheme } from 'electron';
+import { ColourScheme, type Theme, WINDOW_COLOURS } from '@scia/contracts/theme';
+import { BrowserWindow, dialog, type IpcMainInvokeEvent, ipcMain, nativeTheme } from 'electron';
 import { guardPermissions } from './engine/page-permissions.ts';
+import type { SessionEndReason } from './engine/quit.ts';
+import { startingPage } from './engine/starting-page.ts';
+import { keepSizeWhenShown } from './engine/kept-size.ts';
 import { hasIntegratedTitleBar, titleBarOverlay, windowFrameOptions } from './engine/title-bar.ts';
+import { windowIconFile } from './engine/window-icon.ts';
+import { isInFront, isPutAway, type WindowState } from './engine/window-state.ts';
+import { windowInUse } from './engine/foreground.ts';
+import { foregroundWindow, handleOf } from './foreground-window.ts';
 
 export interface WindowLog {
   warn(message: string, details: object): void;
@@ -15,25 +22,35 @@ export interface MainWindowOptions {
   // Developer tools only where there is a developer.
   readonly devTools: boolean;
   readonly log: WindowLog;
+  // The theme it starts in, before the engine can say which the person chose.
+  readonly theme: Theme;
+  // The person closed the window: main decides whether Scia hides or quits.
+  readonly onCloseRequested: () => void;
+  // Windows ends the session — a shutdown, a sign-out, an installer that needs Scia's files. It
+  // says so to every top-level window, a hidden one too.
+  readonly onSessionEnd: (reasons: readonly SessionEndReason[]) => void;
 }
 
 export function appOrigin(port: number): string {
   return `http://127.0.0.1:${String(port)}`;
 }
 
-function currentTheme(): ResolvedTheme {
-  return nativeTheme.shouldUseDarkColors ? ResolvedTheme.Dark : ResolvedTheme.Light;
+function currentScheme(): ColourScheme {
+  return nativeTheme.shouldUseDarkColors ? ColourScheme.Dark : ColourScheme.Light;
 }
 
-// The app's one window. It is made hidden and without a page: it shows once it has loaded the
-// page of the engine it is told to follow.
+// The app's one window. It shows at once, on a page that says Scia is starting, and loads the page
+// of the engine it is told to follow once the engine is ready (#13).
 export class MainWindow {
   readonly #window: BrowserWindow;
   readonly #platform: string;
   #port = 0;
+  #shownOnce = false;
+  #theme: Theme;
 
   constructor(options: MainWindowOptions) {
     this.#platform = options.platform;
+    this.#theme = options.theme;
     this.#window = new BrowserWindow({
       width: 1040,
       height: 720,
@@ -41,9 +58,10 @@ export class MainWindow {
       minHeight: 420,
       show: false,
       title: 'Scia',
+      icon: join(__dirname, 'assets', windowIconFile(options.platform)),
       // The page's own background, so the window never flashes another colour while it loads.
-      backgroundColor: WINDOW_COLOURS[currentTheme()].background,
-      ...windowFrameOptions(options.platform, titleBarOverlay(currentTheme(), true)),
+      backgroundColor: WINDOW_COLOURS[this.#theme][currentScheme()].background,
+      ...windowFrameOptions(options.platform, titleBarOverlay(this.#theme, currentScheme(), true)),
       webPreferences: {
         preload: join(__dirname, 'preload.cjs'),
         contextIsolation: true,
@@ -61,7 +79,7 @@ export class MainWindow {
     // Hidden, not removed: removing the menu also drops its zoom and clipboard shortcuts.
     this.#window.setMenuBarVisibility(false);
     this.#confineToApp();
-    this.#keepTheme();
+    this.#followSystem();
     this.#window.webContents.on(
       'did-fail-load',
       (_event, errorCode, errorDescription, url, isMainFrame) => {
@@ -69,9 +87,28 @@ export class MainWindow {
           options.log.warn('window_load_failed', { errorCode, errorDescription, url });
       },
     );
-    this.#window.once('ready-to-show', () => {
-      this.#window.show();
+    this.#window.once('show', () => {
+      this.#shownOnce = true;
     });
+    // Closing is a question, not an order. A quit ends the process without closing the window
+    // (main.ts), so nothing here has to tell the two apart — but at the end of the session, when
+    // Electron's own quit closes it: a close cancelled then cancels that quit, and Electron ends
+    // the process at once, the engine with it (main.ts, `onSessionEnd`).
+    let sessionEnded = false;
+    this.#window.on('close', (event) => {
+      if (sessionEnded) return;
+      event.preventDefault();
+      options.onCloseRequested();
+    });
+    // Never prevented: Scia does not ask Windows to wait (#13).
+    this.#window.on('session-end', (event) => {
+      sessionEnded = true;
+      options.onSessionEnd(event.reasons);
+    });
+    // Shown now, in the theme's background, rather than once a page has loaded: the engine's
+    // page comes when the engine is ready, which a cold start takes a minute to be.
+    this.#window.loadURL(startingPage(this.#theme)).catch(() => undefined);
+    this.#window.show();
   }
 
   // A named request of the bridge (apps/desktop/CLAUDE.md: never a generic invoke), answered
@@ -86,19 +123,84 @@ export class MainWindow {
     });
   }
 
+  // A named notice to the page, with nothing in it: the page asks what it needs to know. Sent only
+  // to the app's own page, and to none while the window has no page of the app.
+  tell(channel: string): void {
+    if (this.#window.isDestroyed()) return;
+    const contents = this.#window.webContents;
+    if (!URL.canParse(contents.getURL())) return;
+    if (new URL(contents.getURL()).origin !== appOrigin(this.#port)) return;
+    contents.send(channel);
+  }
+
   // The engine is ready, or came back after a restart, perhaps on another port.
   followServer(port: number): void {
     this.#port = port;
     if (!this.#window.isDestroyed()) this.#load();
   }
 
+  // The theme the person chose: the window's background and the symbols of its own
+  // buttons are that theme's.
+  wear(theme: Theme): void {
+    this.#theme = theme;
+    this.#paint();
+  }
+
   hide(): void {
     if (!this.#window.isDestroyed()) this.#window.hide();
   }
 
+  isVisible(): boolean {
+    return !this.#window.isDestroyed() && this.#window.isVisible();
+  }
+
+  // Whether the person is looking at it (engine/window-state.ts). On Windows the system says which
+  // window is in use (#62, ADR 0020); a system that does not answer counts as another window in
+  // use: a notification too many is better than one that never comes.
+  // `asked` says what the system answered, for the log: "answered", "unanswered" (counted as
+  // another window in use), or "not asked" off Windows.
+  isInFront(): { inFront: boolean; asked: 'answered' | 'unanswered' | 'not asked' } {
+    if (this.#window.isDestroyed()) return { inFront: false, asked: 'not asked' };
+    if (process.platform !== 'win32')
+      return { inFront: isInFront(this.#state()), asked: 'not asked' };
+    const foreground = foregroundWindow();
+    const inUse = windowInUse(foreground, handleOf(this.#window.getNativeWindowHandle()));
+    return {
+      inFront: isInFront(this.#state(), inUse),
+      asked: foreground === undefined ? 'unanswered' : 'answered',
+    };
+  }
+
+  // Whether it was put away for the tray to bring back — not merely minimised.
+  isPutAway(): boolean {
+    return !this.#window.isDestroyed() && isPutAway(this.#state());
+  }
+
+  #state(): WindowState {
+    return {
+      shownOnce: this.#shownOnce,
+      visible: this.#window.isVisible(),
+      minimised: this.#window.isMinimized(),
+      focused: this.#window.isFocused(),
+    };
+  }
+
+  // The system's own folder dialog, over this window, opened on `current`. Undefined when the
+  // person closes it without choosing.
+  async pickFolder(current: string): Promise<string | undefined> {
+    const { canceled, filePaths } = await dialog.showOpenDialog(this.#window, {
+      title: 'Download folder',
+      defaultPath: current,
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    return canceled ? undefined : filePaths[0];
+  }
+
+  // Also before the engine is ready: the window then says Scia is starting.
   focus(): void {
     if (this.#window.isDestroyed()) return;
     if (this.#window.isMinimized()) this.#window.restore();
+    if (this.isPutAway()) keepSizeWhenShown(this.#window);
     this.#window.show();
     this.#window.focus();
   }
@@ -108,14 +210,20 @@ export class MainWindow {
     this.#window.loadURL(`${appOrigin(this.#port)}/`).catch(() => undefined);
   }
 
-  // The window's background and its own buttons follow the system's theme and the focus.
-  #keepTheme(): void {
+  #paint(): void {
+    if (this.#window.isDestroyed()) return;
+    this.#window.setBackgroundColor(WINDOW_COLOURS[this.#theme][currentScheme()].background);
+    if (hasIntegratedTitleBar(this.#platform)) {
+      this.#window.setTitleBarOverlay(
+        titleBarOverlay(this.#theme, currentScheme(), this.#window.isFocused()),
+      );
+    }
+  }
+
+  // The window's background and its own buttons follow the system's light or dark, and the focus.
+  #followSystem(): void {
     const paint = () => {
-      if (this.#window.isDestroyed()) return;
-      this.#window.setBackgroundColor(WINDOW_COLOURS[currentTheme()].background);
-      if (hasIntegratedTitleBar(this.#platform)) {
-        this.#window.setTitleBarOverlay(titleBarOverlay(currentTheme(), this.#window.isFocused()));
-      }
+      this.#paint();
     };
     this.#window.on('focus', paint);
     this.#window.on('blur', paint);

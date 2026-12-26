@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./testing/*": "./src/testing/*"
   },
   "scripts": {
     "dev": "node --watch src/dev.ts",
@@ -16,6 +17,7 @@
     "@scia/contracts": "*",
     "@scia/core": "*",
     "hono": "^4.13.16",
+    "mux.js": "7.1.1",
     "zod": "^4.6.7"
   }
 }

@@ -1,4 +1,11 @@
+import { AlbumFailure } from './album.ts';
+import { PageFailure } from './page.ts';
+import { ServiceFailure, UnlockFailure } from './service.ts';
+
 export const DownloadStatus = {
+  // Offered — taken from the clipboard — and not started: it waits for the person's Start, never
+  // for a free slot of the queue.
+  Ready: 'ready',
   Queued: 'queued',
   Downloading: 'downloading',
   Paused: 'paused',
@@ -15,8 +22,15 @@ export const DownloadFailure = {
   HttpStatus: 'HTTP_STATUS',
   // The file could not be written: disk full, folder gone, no permission.
   Disk: 'DISK',
-  // The host closed the transfer before the announced size.
+  // The host closed the transfer before the announced size, or sent other bytes than those asked.
   Incomplete: 'INCOMPLETE',
+  // The link goes through a service, and the service refused or did not answer (service.ts).
+  ...ServiceFailure,
+  ...UnlockFailure,
+  // The link is a page, and the video in it was not downloaded (page.ts).
+  ...PageFailure,
+  // The link is an album of a file host, or one of its files' pages, and gave no file (album.ts).
+  ...AlbumFailure,
 } as const;
 export type DownloadFailure = (typeof DownloadFailure)[keyof typeof DownloadFailure];
 
@@ -24,6 +38,22 @@ export function canPause(status: DownloadStatus): boolean {
   return status === DownloadStatus.Queued || status === DownloadStatus.Downloading;
 }
 
+export function canStart(status: DownloadStatus): boolean {
+  return status === DownloadStatus.Ready;
+}
+
 export function canResume(status: DownloadStatus): boolean {
   return status === DownloadStatus.Paused || status === DownloadStatus.Failed;
+}
+
+// Running, or waiting in the queue for its turn: what keeps Scia from quitting at a close and an
+// update from restarting over it (#133). Main counts the same (apps/desktop/src/engine/download-activity.ts).
+export function isUnderWay(status: DownloadStatus): boolean {
+  return status === DownloadStatus.Downloading || status === DownloadStatus.Queued;
+}
+
+// Neither completed nor ready: removing it throws its bytes away. What a row's × asks "Delete"
+// for, and what a group's Remove counts.
+export function isUnfinished(status: DownloadStatus): boolean {
+  return status !== DownloadStatus.Completed && status !== DownloadStatus.Ready;
 }

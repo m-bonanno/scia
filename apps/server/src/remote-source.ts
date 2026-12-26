@@ -1,4 +1,4 @@
-import type { DownloadFailure } from '@scia/core';
+import { DownloadFailure } from '@scia/core';
 
 export type RequestHeaders = Readonly<Record<string, string>>;
 
@@ -10,6 +10,8 @@ export interface RemoteFile {
   readonly fileName: string | undefined;
   // ETag or Last-Modified: the same file answers the same tomorrow, another file does not.
   readonly validator: string | null;
+  // The host answered a web page (HTML), not a file.
+  readonly isPage: boolean;
 }
 
 // [start, end), as a Segment.
@@ -22,7 +24,9 @@ export interface ByteRange {
 // service or an HLS playlist will be others (docs/adr/0001).
 export interface RemoteSource {
   probe(url: string, headers: RequestHeaders, signal: AbortSignal): Promise<RemoteFile>;
-  // The bytes of `range`, or the whole file from its first byte when null.
+  // The bytes of `range`, or the whole file from its first byte when null. What is answered is
+  // read at once, to its end or until the reader leaves the loop, which closes it: a body that
+  // nobody starts to read is watched by nothing, and keeps its connection.
   open(
     url: string,
     headers: RequestHeaders,
@@ -49,6 +53,17 @@ export class RemoteError extends Error {
     this.retryable = retryable;
     this.status = options.status ?? null;
   }
+}
+
+// What a host answers a request it would take with fewer of them under way: too many of them (429),
+// or no place for another now (503), as Bunkr's file servers do from the third (#579). A site's page
+// that says the same is `SiteBusy`: how long it asks to be left alone is its reader's to follow.
+export function isBusy(error: unknown): boolean {
+  return (
+    error instanceof RemoteError &&
+    error.failure === DownloadFailure.HttpStatus &&
+    (error.status === 429 || error.status === 503)
+  );
 }
 
 export class DiskError extends Error {

@@ -1,5 +1,12 @@
 import type { Download } from '@scia/contracts';
-import { DownloadFailure, DownloadStatus } from '@scia/core';
+import {
+  AlbumFailure,
+  DownloadFailure,
+  DownloadStatus,
+  PageFailure,
+  ServiceFailure,
+  UnlockFailure,
+} from '@scia/core';
 import { describe, expect, it } from 'vitest';
 import { aDownload } from '@/test/a-download.ts';
 import { statusLine } from './status-line.ts';
@@ -9,46 +16,337 @@ const MIB = 1024 * 1024;
 describe('statusLine', () => {
   it('says how far, how fast and how long for a running download', () => {
     expect(statusLine(aDownload())).toBe(
-      '42% · 420\u00a0MB di 1000\u00a0MB · 10,0\u00a0MB/s · ancora 58\u00a0s',
+      '42% · 420\u00a0MB of 1,000\u00a0MB · 10.0\u00a0MB/s · 58\u00a0s left',
     );
+  });
+
+  it('says Stalled in place of a number once nothing arrived for a whole window', () => {
+    const line = statusLine(aDownload({ etaSeconds: null, stalled: true, bytesPerSecond: 0 }));
+    expect(line).toMatch(/· Stalled$/);
+    expect(line).not.toMatch(/left/);
   });
 
   it('leaves out what it does not know', () => {
     expect(
       statusLine(aDownload({ totalBytes: null, etaSeconds: null, downloadedBytes: 5 * MIB })),
-    ).toBe('5,0\u00a0MB · 10,0\u00a0MB/s');
-    expect(statusLine(aDownload({ totalBytes: null, downloadedBytes: 0 }))).toBe('Connessione…');
+    ).toBe('5.0\u00a0MB · 10.0\u00a0MB/s');
+    expect(statusLine(aDownload({ totalBytes: null, downloadedBytes: 0 }))).toBe('Connecting…');
+  });
+
+  it('says a link taken from the clipboard is ready, and nothing it does not know yet', () => {
+    expect(
+      statusLine(aDownload({ status: DownloadStatus.Ready, totalBytes: null, downloadedBytes: 0 })),
+    ).toBe('Ready');
   });
 
   it('says a download waits its turn', () => {
-    expect(statusLine(aDownload({ status: DownloadStatus.Queued }))).toBe('In coda');
+    expect(statusLine(aDownload({ status: DownloadStatus.Queued }))).toBe('Queued');
   });
 
   it('warns that a pause will cost the bytes when the host cannot resume', () => {
     expect(statusLine(aDownload({ status: DownloadStatus.Paused }))).toBe(
-      'In pausa · 420\u00a0MB di 1000\u00a0MB',
+      'Paused · 42% · 420\u00a0MB of 1,000\u00a0MB',
     );
     expect(statusLine(aDownload({ status: DownloadStatus.Paused, resumable: false }))).toBe(
-      'In pausa · 420\u00a0MB di 1000\u00a0MB · ripartirà dall’inizio',
+      'Paused · 42% · 420\u00a0MB of 1,000\u00a0MB · will restart from the beginning',
     );
   });
 
   it('gives the size of a finished file', () => {
     expect(
       statusLine(aDownload({ status: DownloadStatus.Completed, downloadedBytes: 1000 * MIB })),
-    ).toBe('1000\u00a0MB · Completato');
+    ).toBe('1,000\u00a0MB · Completed');
   });
 
-  it('says what went wrong, then what to do', () => {
+  it('says what went wrong, then what to do where something can be done', () => {
     const failed = (overrides: Partial<Download>) =>
       statusLine(aDownload({ status: DownloadStatus.Failed, ...overrides }));
     expect(failed({ failure: DownloadFailure.HttpStatus, failureStatus: 404 })).toBe(
-      'Il file non esiste più a questo indirizzo.',
+      'The file is no longer at this address.',
     );
     expect(failed({ failure: DownloadFailure.HttpStatus, failureStatus: 503 })).toBe(
-      'Il server ha risposto con un errore (503). Riprova più tardi.',
+      'The server answered with an error (503). Try again later.',
     );
-    expect(failed({ failure: DownloadFailure.Network })).toBe('Connessione interrotta. Riprova.');
-    expect(failed({ failure: DownloadFailure.Disk })).toContain('spazio libero');
+    expect(failed({ failure: DownloadFailure.Network })).toBe('Connection interrupted. Try again.');
+    expect(failed({ failure: DownloadFailure.Disk })).toContain('free space');
+  });
+
+  it('says last that a download goes through a service, while it runs, when paused and when it is there', () => {
+    const through = (overrides: Partial<Download>) =>
+      statusLine(aDownload({ via: 'alldebrid', ...overrides }));
+
+    expect(through({})).toBe(
+      '42% · 420\u00a0MB of 1,000\u00a0MB · 10.0\u00a0MB/s · 58\u00a0s left · via AllDebrid',
+    );
+    expect(through({ status: DownloadStatus.Paused })).toBe(
+      'Paused · 42% · 420\u00a0MB of 1,000\u00a0MB · via AllDebrid',
+    );
+    expect(through({ status: DownloadStatus.Completed, downloadedBytes: 1000 * MIB })).toBe(
+      '1,000\u00a0MB · Completed · via AllDebrid',
+    );
+  });
+
+  it('says a link is being unlocked while its service has not given a byte yet', () => {
+    expect(statusLine(aDownload({ via: 'alldebrid', totalBytes: null, downloadedBytes: 0 }))).toBe(
+      'Unlocking through AllDebrid…',
+    );
+  });
+
+  it.each([
+    [
+      ServiceFailure.KeyRefused,
+      'AllDebrid no longer accepts the key. In Settings, disconnect it and connect again, then try again.',
+    ],
+    [
+      ServiceFailure.KeyBlocked,
+      'AllDebrid is blocking the key from here. If AllDebrid emailed you about a new sign-in, confirm it; otherwise check your network, then try again.',
+    ],
+    [ServiceFailure.AccountBanned, 'AllDebrid says the account is banned.'],
+    [
+      ServiceFailure.NetworkRefused,
+      'AllDebrid does not serve this network: it refuses servers and some VPNs. Try again from another network.',
+    ],
+    [
+      ServiceFailure.Unavailable,
+      'AllDebrid could not be asked about this link. Try again in a moment.',
+    ],
+    [UnlockFailure.NotPremium, 'AllDebrid unlocks this link for premium accounts only.'],
+    [UnlockFailure.LinkDown, 'AllDebrid says the file is no longer on its host.'],
+    [
+      UnlockFailure.LinkPassword,
+      'AllDebrid says the link asks for a password, which Scia cannot give yet.',
+    ],
+    [
+      UnlockFailure.HostUnavailable,
+      'AllDebrid cannot get this file from its host right now. Try again later.',
+    ],
+    [
+      UnlockFailure.HostLimit,
+      'AllDebrid says the account has reached its limit for this host. Try again later.',
+    ],
+    [UnlockFailure.LinkRefused, 'AllDebrid could not unlock this link.'],
+    [
+      UnlockFailure.NotReady,
+      'AllDebrid was still preparing this link after 30\u00a0min. Try again later.',
+    ],
+    [
+      UnlockFailure.NotConnected,
+      'AllDebrid is no longer connected. Connect it in Settings, then try again.',
+    ],
+  ] as const)('says in words what the service said when it answered %s', (failure, text) => {
+    expect(
+      statusLine(aDownload({ status: DownloadStatus.Failed, failure, via: 'alldebrid' })),
+    ).toBe(text);
+  });
+
+  it("says a file host's link needs a service, and which one to connect, when none is", () => {
+    expect(
+      statusLine(
+        aDownload({
+          status: DownloadStatus.Failed,
+          failure: UnlockFailure.NeedsService,
+          via: null,
+        }),
+      ),
+    ).toBe(
+      'This link is on a file host: Scia downloads links like this through AllDebrid. Connect AllDebrid in Settings, then try again.',
+    );
+  });
+
+  it('says the link a service gave stopped working, and that trying again asks for another', () => {
+    const failed = (overrides: Partial<Download>) =>
+      statusLine(aDownload({ status: DownloadStatus.Failed, via: 'alldebrid', ...overrides }));
+
+    expect(failed({ failure: DownloadFailure.HttpStatus, failureStatus: 404 })).toBe(
+      'The link AllDebrid gave no longer works (404). Try again: AllDebrid gives a new one.',
+    );
+    expect(failed({ failure: DownloadFailure.HttpStatus, failureStatus: 204 })).toBe(
+      'The link AllDebrid gave no longer works (204). Try again: AllDebrid gives a new one.',
+    );
+    expect(failed({ failure: DownloadFailure.Network })).toBe(
+      'The link AllDebrid gave no longer works. Try again: AllDebrid gives a new one.',
+    );
+    expect(failed({ failure: DownloadFailure.Incomplete })).toBe(
+      'The link AllDebrid gave no longer works. Try again: AllDebrid gives a new one.',
+    );
+    // The disk is the disk, whoever gave the link.
+    expect(failed({ failure: DownloadFailure.Disk })).toContain('free space');
+  });
+
+  it('says which video of a page it fetches, while it runs, when paused and when it is there', () => {
+    const video = (overrides: Partial<Download>) =>
+      statusLine(aDownload({ media: { ext: 'mp4', height: 1080 }, ...overrides }));
+
+    expect(video({})).toBe(
+      '42% · 420\u00a0MB of 1,000\u00a0MB · 10.0\u00a0MB/s · 58\u00a0s left · MP4\u00a01080p',
+    );
+    expect(video({ status: DownloadStatus.Paused })).toBe(
+      'Paused · 42% · 420\u00a0MB of 1,000\u00a0MB · MP4\u00a01080p',
+    );
+    expect(video({ status: DownloadStatus.Completed, downloadedBytes: 1000 * MIB })).toBe(
+      '1,000\u00a0MB · Completed · MP4\u00a01080p',
+    );
+    expect(
+      statusLine(
+        aDownload({
+          status: DownloadStatus.Completed,
+          downloadedBytes: 1000 * MIB,
+          media: { ext: 'webm', height: null },
+        }),
+      ),
+    ).toBe('1,000\u00a0MB · Completed · WEBM');
+    // The picture of a post (#451): its container, with no lines.
+    expect(
+      statusLine(
+        aDownload({
+          status: DownloadStatus.Completed,
+          downloadedBytes: 107 * 1000,
+          media: { ext: 'jpg', height: null },
+        }),
+      ),
+    ).toMatch(/ · Completed · JPG$/);
+  });
+
+  it('says how far a stream is by its pieces, its size so far and how long is left', () => {
+    const stream = (overrides: Partial<Download>) =>
+      statusLine(
+        aDownload({
+          totalBytes: null,
+          downloadedBytes: 6 * MIB,
+          etaSeconds: 5,
+          media: { ext: 'mp4', height: 720 },
+          timeline: {
+            totalMs: 3000,
+            segments: [
+              { start: 0, end: 1000, downloaded: 1000 },
+              { start: 1000, end: 2000, downloaded: 1000 },
+              { start: 2000, end: 3000, downloaded: 0 },
+            ],
+          },
+          ...overrides,
+        }),
+      );
+
+    expect(stream({})).toBe('66% · 6.0\u00a0MB · 10.0\u00a0MB/s · 5\u00a0s left · MP4\u00a0720p');
+    expect(stream({ status: DownloadStatus.Paused })).toBe(
+      'Paused · 66% · 6.0\u00a0MB · MP4\u00a0720p',
+    );
+    // Once made, its size is the mp4’s, which the engine read from the file.
+    expect(stream({ status: DownloadStatus.Completed, totalBytes: 5 * MIB })).toBe(
+      '5.0\u00a0MB · Completed · MP4\u00a0720p',
+    );
+  });
+
+  it('says the address the site gave for a video stopped working, and that trying again reads the page for a new one', () => {
+    const failed = (overrides: Partial<Download>) =>
+      statusLine(
+        aDownload({
+          status: DownloadStatus.Failed,
+          media: { ext: 'mp4', height: 1080 },
+          ...overrides,
+        }),
+      );
+    const again = 'Try again: Scia reads the page for a new one.';
+
+    expect(failed({ failure: DownloadFailure.HttpStatus, failureStatus: 403 })).toBe(
+      `The address the site gave for this file no longer works (403). ${again}`,
+    );
+    expect(failed({ failure: DownloadFailure.HttpStatus, failureStatus: 404 })).toBe(
+      `The address the site gave for this file no longer works (404). ${again}`,
+    );
+    expect(failed({ failure: DownloadFailure.Network })).toBe(
+      `The address the site gave for this file no longer works. ${again}`,
+    );
+    expect(failed({ failure: DownloadFailure.Incomplete })).toBe(
+      `The address the site gave for this file no longer works. ${again}`,
+    );
+    // The disk is the disk, whoever gave the address.
+    expect(failed({ failure: DownloadFailure.Disk })).toContain('free space');
+  });
+
+  it.each([
+    [
+      PageFailure.Drm,
+      'The video on this page is protected. Scia does not download protected videos.',
+    ],
+    [PageFailure.SiteBusy, 'The site did not answer properly. Try again later.'],
+    [PageFailure.Live, 'This video is a live stream. Scia does not record live streams yet.'],
+    [
+      PageFailure.VideoUnavailable,
+      'The site does not show this to Scia. It may be private, removed, or not available in your country.',
+    ],
+    [PageFailure.FormatUnsupported, 'The site offers this in a form Scia cannot download yet.'],
+    [
+      PageFailure.Playlist,
+      'This page holds several items, not one. Scia cannot download them from this link yet.',
+    ],
+    [PageFailure.Unreadable, 'Scia could not read what is on this page.'],
+    [
+      PageFailure.SignIn,
+      'The site shows this only to people signed in to it. Scia does not sign in.',
+    ],
+    [
+      PageFailure.NotJoined,
+      'Scia could not join the picture and sound of the best version of this video. Try again: Scia looks for another version on the page.',
+    ],
+  ] as const)('says why the video of a page was not downloaded when it was %s', (failure, text) => {
+    expect(statusLine(aDownload({ status: DownloadStatus.Failed, failure }))).toBe(text);
+  });
+
+  it.each([
+    [AlbumFailure.Gone, 'The site no longer has this, or the link is wrong.'],
+    [AlbumFailure.Refused, 'The site refuses to show this to Scia.'],
+    [
+      AlbumFailure.Unrecognised,
+      'Scia could not read this page of the site. A later version of Scia may read it.',
+    ],
+    [AlbumFailure.Empty, 'This album has no files.'],
+  ] as const)(
+    'says why an album, or a file of one, gave no file when it was %s',
+    (failure, text) => {
+      expect(statusLine(aDownload({ status: DownloadStatus.Failed, failure }))).toBe(text);
+    },
+  );
+
+  // The address the site gave at this run, not the link the person pasted: Retry asks the site
+  // for a new one (docs/adr/0024).
+  it.each([
+    [
+      403,
+      'The link the site gave for this file no longer works (403). Try again: Scia asks the site for a new one.',
+    ],
+    [
+      404,
+      'The link the site gave for this file no longer works (404). Try again: Scia asks the site for a new one.',
+    ],
+    // A web page where the file was: no status to name.
+    [
+      null,
+      'The link the site gave for this file no longer works. Try again: Scia asks the site for a new one.',
+    ],
+  ] as const)(
+    'says that the link a site gave for a file stopped working (%s), and that Retry asks for a new one',
+    (failureStatus, text) => {
+      expect(
+        statusLine(
+          aDownload({
+            status: DownloadStatus.Failed,
+            failure: AlbumFailure.LinkFailed,
+            failureStatus,
+          }),
+        ),
+      ).toBe(text);
+    },
+  );
+
+  it('names no service for a link that was never known to be one', () => {
+    expect(
+      statusLine(aDownload({ status: DownloadStatus.Failed, failure: ServiceFailure.Unavailable })),
+    ).toBe('The connected service could not be asked about this link. Try again in a moment.');
+    expect(
+      statusLine(aDownload({ status: DownloadStatus.Failed, failure: ServiceFailure.KeyBlocked })),
+    ).toBe(
+      'The connected service is blocking the key from here. If the connected service emailed you about a new sign-in, confirm it; otherwise check your network, then try again.',
+    );
   });
 });

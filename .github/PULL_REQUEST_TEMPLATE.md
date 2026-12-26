@@ -1,7 +1,8 @@
 <!--
+  A PR closes an issue: open one first (CONTRIBUTING.md). The Linked issue check fails a body that closes none.
   English only. Delete Notes / Out of scope if empty; never delete What / Why / How / References / Test plan.
   No AI attribution anywhere.
-  Write the body to .claude/pr-bodies/<branch>.md and pass it with --body-file.
+  The team writes the body to .claude/pr-bodies/<branch>.md and opens the PR with npm run pr:open -- "<title>".
 -->
 
 ## What
@@ -33,9 +34,9 @@ _What this PR deliberately does not do._
 
 ## Test plan
 
-- [ ] `npm run format:check && npm run lint && npm run typecheck`
-- [ ] `npm test` (unit + integration + feature) — green
-- [ ] Real-runtime evidence _(shell, boot, quit, packaging)_: _what ran, what the log says_
+- [ ] The gates, all of them (`docs/development/review-flow.md`), green before opening; CI's line on the head is in the summary of [its runs](https://github.com/m-bonanno/scia/actions/workflows/gates.yml?query=branch:<branch>)
+- [ ] E2E specs _(shell, boot, quit, a download in the real app)_: _which spec holds it, each hold seen failing in CI (`testing.md`, "A hold seen failing in CI"), the runs named_
+- [ ] Real-runtime evidence _(what the E2E suite cannot reach: what the system draws, packaging, a long run)_: _what ran, what the log says_
 - [ ] Keyboard-only path checked _(UI changes)_
-- [ ] Both themes checked _(UI changes)_
+- [ ] Light and dark variants checked, in the default theme _(UI changes; every theme when a token or a pairing of tokens changes)_
 - [ ] Manual smoke: _what to do → expected outcome_

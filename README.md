@@ -1,39 +1,106 @@
-# Scia
+<p align="center">
+  <img src="apps/desktop/assets/icon.svg" width="88" height="88" alt="">
+</p>
 
-Un gestore di download per Windows e Linux: incolli un link, Scia lo scarica su più connessioni, lo riprende se si interrompe, e non ti chiede altro.
+<h1 align="center">Scia</h1>
 
-![Scia con alcuni download in corso](docs/design/scia-download-in-corso.png)
+<p align="center">
+  <b>A download manager for Windows and Linux.</b><br>
+  Paste a link, and Scia fetches it over several connections, resumes it if it breaks, and asks nothing else of you.
+</p>
 
-## Cosa fa oggi
+<p align="center">
+  <a href="https://github.com/m-bonanno/scia/releases/latest"><b>Download</b></a> ·
+  <a href="docs/product/roadmap.md">Roadmap</a> ·
+  <a href="https://github.com/m-bonanno/scia/issues/new?template=bug.yml">Report a bug</a> ·
+  <a href="#support">Support</a>
+</p>
 
-- Scarica qualsiasi link http/https su più connessioni in parallelo, ridistribuendo il lavoro quando una finisce prima delle altre.
-- Mette in pausa e riprende dai byte già scaricati, anche dopo aver chiuso e riaperto l'app.
-- Gestisce una coda: quanti download insieme e quante connessioni per download si scelgono nelle impostazioni.
-- Riceve link e media dal browser tramite l'estensione (`apps/extension`).
+<p align="center">
+  <a href="https://github.com/m-bonanno/scia/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/m-bonanno/scia?sort=semver&label=release"></a>
+  <a href="https://github.com/m-bonanno/scia/actions/workflows/release.yml"><img alt="The release pipeline on develop" src="https://img.shields.io/github/actions/workflow/status/m-bonanno/scia/release.yml?branch=develop&label=release%20pipeline"></a>
+  <a href="LICENSE"><img alt="Licence: MIT" src="https://img.shields.io/github/license/m-bonanno/scia?label=licence"></a>
+  <a href="https://github.com/sponsors/m-bonanno"><img alt="Sponsor on GitHub" src="https://img.shields.io/badge/sponsor-on%20GitHub-ea4aaa?logo=githubsponsors"></a>
+</p>
 
-Cosa arriva dopo: [`docs/product/roadmap.md`](docs/product/roadmap.md).
+<p align="center">
+  <img alt="Scia at work: three links pasted at once, each file arriving over several connections until all three are done" src="docs/design/scia-at-work.gif#gh-dark-mode-only">
+  <img alt="Scia at work: three links pasted at once, each file arriving over several connections until all three are done" src="docs/design/scia-at-work-light.gif#gh-light-mode-only">
+</p>
 
-## Sviluppo
+## What it does
 
-Serve Node 24 o successivo.
+### Downloads that hold
+
+- ⚡ **Several connections at once** for any http or https link.
+- ⏯️ **Pause and resume**, also after Scia was closed and opened again.
+- 🚦 **A queue**: how many downloads at once, how many connections each, and one speed limit for all. "Start now" on a queued download sends back the one started last.
+- 🔎 **Search** the list by name, and see one kind of file alone.
+- 🧹 **Clear completed**: every completed download off the list at once, its file left on the disk; a link's files only once all of them are completed.
+- 🗑️ **Move to trash**: a finished download's file goes to the system's trash, and its row leaves the list.
+- ☑️ **Several rows at once**: select them with a click, Ctrl or Shift, a drag, or the keys — Space, Shift+↑ / ↓, Ctrl+A, Escape — then start, pause, resume or retry them in one press, or remove them in two; Ctrl+C copies their names. The list is one Tab stop, walked with the arrow keys.
+
+### Videos, services and albums
+
+- 🎬 **The video a page plays**, read by yt-dlp: one file, an HLS stream, or a picture and its sound joined into one mp4. An Instagram post that is a picture downloads its picture, and one of several pictures and videos downloads them all into a folder.
+- 🔗 **AllDebrid**, connected with a code or a key: file hosts' links and folders, magnets and `.torrent` files — dropped on the window, or opened with Scia from the file manager, where "Open with" lists it and your torrent client stays the one they open with, until you choose — and the magnets of your account.
+- 🖼️ **Bunkr albums**, every file into a folder named after the album.
+- 📂 **A link of several files is one row**: a magnet, the files chosen from a host's folder or an album, opened into its files when you want them, and paused, resumed, retried or removed as one.
+- 📋 **Links to files and videos you copy**, once "Take links from the clipboard" is on in Settings, wait in the list as "Ready": a video's page under its title. On a Wayland desktop, a link copied while another window is in use is taken with `wl-clipboard` installed: apt installs it with the `.deb`, and the AppImage uses your system's. Without it, on GNOME (Ubuntu's own desktop), which lets no app do this, and on KDE Plasma 6.5 or later with a `wl-clipboard` older than 2.3, as on Ubuntu 26.04, the last link you copied is taken once you are back in Scia.
+
+### On your desktop
+
+- 🖥️ **The system tray**: close the window, and the downloads go on. Where the desktop draws no tray, as GNOME as installed, closing the window quits Scia, and the downloads go on at its next start.
+- 🔔 **Notifications** when a download completes or fails while you are in another window.
+- 🎨 **Ten colour themes**, each light and dark, following the system.
+- 🛡️ **Downloads marked as from the network** (Windows), and a second press to run a program.
+- 🔄 **Updates itself** from this repository's releases, without stopping a download.
+
+> [!NOTE]
+> All of it is held by tests, and most of it was seen in the running app, on Windows 11, on Linux (Pop!_OS, COSMIC) or on both. Other Linux desktops have not been seen: there, the AppImage and the `.deb` are tried by CI alone, on Ubuntu. The browser extension that hands Scia links is neither tried in a browser nor published. What was seen of each feature, how, and what was not: [`docs/product/evidence.md`](docs/product/evidence.md). What comes next: [`docs/product/roadmap.md`](docs/product/roadmap.md).
+
+## Get it
+
+Take the package for your system from the [latest release](https://github.com/m-bonanno/scia/releases/latest): on Windows the installer, `Scia-Setup-<version>.exe`; on Linux the AppImage, `Scia.AppImage`, or the `.deb`, `Scia-<version>.deb`. A release shows its notes first, and its packages a few minutes later, once each has been installed and tried on a test machine. If that try fails, that system's package is missing from the release until a new one is built and passes it, or a later release brings one.
+
+> [!WARNING]
+> The packages are not signed, so Windows warns before running the installer. Download them only from this repository's Releases page, and run them only if you trust them.
+
+- **Betas.** "Beta versions" in Settings, off by default, also takes the versions that come before a stable one; each is on the [Releases page](https://github.com/m-bonanno/scia/releases). With it off, a beta you installed updates to the next stable release.
+- **Windows and Linux; macOS later.** On Linux (x64), on Ubuntu or Debian install the `.deb` with `sudo apt install ./Scia-<version>.deb`; elsewhere make the AppImage executable, `chmod +x Scia.AppImage`, and run it. Both update themselves, the `.deb` asking your password at each update. Where the system does not let the AppImage use Chromium's sandbox — Ubuntu 24.04 and later, by default — it does not start, says why and points to the `.deb`.
+- **Going back.** On Windows, from `v1.0.0-beta.26` on, an installer older than the Scia installed refuses to run over it; one released before has no such check. Uninstall Scia first: your downloads and settings stay. On Linux, apt names an older `.deb` a downgrade and asks before installing it, and an older AppImage simply replaces the file; going back on Linux has not been tried. An older Scia updates itself again when you quit it, and no setting turns that off.
+
+### Build from source
+
+Node 24 or later.
 
 ```bash
-npm ci
-npm run dev     # motore + interfaccia su http://localhost:5173
-npm start       # l'app Electron vera, su un profilo di prova
-npm test
+npm ci          # install, and wire the git hooks
+npm start       # build everything, then start the app on a scratch profile
+npm run dist    # build the installer for this system
 ```
 
-Come è fatto il progetto e come ci si lavora: [`CLAUDE.md`](CLAUDE.md). Le decisioni di architettura: [`docs/adr/`](docs/adr/).
+`npm run dev` serves the engine and the interface to a browser tab instead, on http://localhost:5173. How the project is worked on: [`CONTRIBUTING.md`](CONTRIBUTING.md) and the runbooks of [`docs/development/`](docs/development/). The architecture decisions: [`docs/adr/`](docs/adr/).
 
-### Primo commit
+## Integrations
 
-Gli hook rifiutano i commit su `main` e `develop`. Il primo, che crea il repository, si fa una volta sola così:
+Scia downloads from the hosts of the links you give it, and from the servers those lead to for the files themselves. Beyond them, it reaches only these:
 
-```bash
-git add -A
-HUSKY=0 git commit -m "chore: bootstrap the monorepo"
-git branch develop
-```
+- **AllDebrid**, once you connect it in Settings. Its key is kept where the system protects it. Scia sends it file hosts' links and folders, protectors' and shorteners' links, magnets and `.torrent` files, and no other link of yours; their files come from its servers. Connecting with a code asks it for a code, with no key, then every five seconds whether you confirmed it on its site. Otherwise, with no service connected, Scia asks it only for its public list of file hosts, with no key and nothing of your links.
+- **yt-dlp**, shipped with Scia, reads a video's page on its site, and whatever that site's reader asks in turn. Scia downloads the video from the servers its answer names. With the clipboard on, a video's page you copy is read for its title at once, even if you never start it.
+- **Bunkr**, read by a reader of Scia's own: its pages, the API of its download page, its signing service, and the file servers the API names.
+- **GitHub**, for Scia's updates and yt-dlp's.
 
-Da lì in poi si lavora su `<tipo>/<issue>-<descrizione>` come descritto in [`docs/development/git-flow.md`](docs/development/git-flow.md).
+What each one adds, what it is sent, and how far it was seen: [`docs/product/integrations.md`](docs/product/integrations.md). Scia collects nothing.
+
+## Support
+
+Scia is free. If it is useful to you, you can support it through [GitHub Sponsors](https://github.com/sponsors/m-bonanno) or on [Ko-fi](https://ko-fi.com/notsosnake), which takes one-off gifts by PayPal or card. "Support Scia" in Settings opens the Ko-fi page in your browser; Scia itself sends nothing.
+
+## Contributing
+
+The help Scia needs most takes no code: try a beta and say what you saw, report a bug, or propose a feature. Every change starts as an issue, opened with a form, and the team opens the pull request that closes it: [`CONTRIBUTING.md`](CONTRIBUTING.md) says how, and what happens to your issue. A security problem is reported privately: [`SECURITY.md`](SECURITY.md). How the team works: [`git-flow.md`](docs/development/git-flow.md), [`review-flow.md`](docs/development/review-flow.md), [`release-flow.md`](docs/development/release-flow.md).
+
+## Licence
+
+[MIT](LICENSE). The installer also carries yt-dlp's own build, unchanged, under its licence: [`apps/desktop/third-party/yt-dlp`](apps/desktop/third-party/yt-dlp/README.txt); the engine bundles mux.js, under the Apache License 2.0: [`apps/desktop/third-party/mux.js`](apps/desktop/third-party/mux.js/README.txt); and the interface is built with [ViraUI](https://viraui.dev), which is proprietary and free to use, not MIT: [`apps/desktop/third-party/viraui`](apps/desktop/third-party/viraui/README.txt). Its letters, [Geist](apps/desktop/third-party/geist/README.txt) and [Oxanium](apps/desktop/third-party/oxanium/README.txt), are under the SIL Open Font License 1.1.

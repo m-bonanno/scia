@@ -1,0 +1,72 @@
+import { FileKind } from '@scia/core';
+import { describe, expect, it } from 'vitest';
+import { emptyState } from './empty-state.ts';
+import { Filter } from './filters.ts';
+
+const none = { text: '', kind: null, otherTab: null };
+
+describe('the empty list', () => {
+  it('says what is missing and what to do, with nothing narrowing it', () => {
+    expect(emptyState({ filter: Filter.All, ...none })).toEqual({
+      title: 'No downloads',
+      hint: 'Paste a link above, or press Ctrl+V anywhere in the window.',
+      action: null,
+    });
+    expect(emptyState({ filter: Filter.Active, ...none }).title).toBe('Nothing in progress');
+    expect(emptyState({ filter: Filter.Completed, ...none }).title).toBe('No completed downloads');
+  });
+
+  describe('under a search (#489)', () => {
+    it('quotes the search under each tab, says what is searched, and offers to clear it', () => {
+      const search = { ...none, text: 'zzz' };
+      expect(emptyState({ filter: Filter.All, ...search })).toEqual({
+        title: 'No downloads match “zzz”',
+        hint: 'Names and sites are searched, not whole links.',
+        action: 'clear-search',
+      });
+      expect(emptyState({ filter: Filter.Active, ...search }).title).toBe(
+        'Nothing in progress matches “zzz”',
+      );
+      expect(emptyState({ filter: Filter.Completed, ...search }).title).toBe(
+        'No completed downloads match “zzz”',
+      );
+    });
+
+    it('says the kind it shows', () => {
+      expect(
+        emptyState({ filter: Filter.All, ...none, text: 'cat', kind: FileKind.Video }).hint,
+      ).toBe('Showing Video only.');
+    });
+
+    it('says what the other tab holds of it, before the kind', () => {
+      const under = (filter: Filter, tab: Filter, count: number, kind: FileKind | null = null) =>
+        emptyState({ filter, text: 'cat', kind, otherTab: { tab, count } }).hint;
+      expect(under(Filter.Active, Filter.Completed, 3)).toBe('3 completed downloads match.');
+      expect(under(Filter.Active, Filter.Completed, 1)).toBe('1 completed download matches.');
+      expect(under(Filter.Completed, Filter.Active, 2)).toBe('2 downloads in progress match.');
+      expect(under(Filter.Completed, Filter.Active, 1)).toBe('1 download in progress matches.');
+      expect(under(Filter.Active, Filter.Completed, 3, FileKind.Audio)).toBe(
+        '3 completed downloads match. Showing Audio only.',
+      );
+    });
+  });
+
+  it('under a kind alone, names it and the tab, and offers every kind again (#536)', () => {
+    const under = (filter: Filter, kind: FileKind) => emptyState({ filter, ...none, kind });
+    expect(under(Filter.All, FileKind.Image)).toEqual({
+      title: 'No images',
+      hint: null,
+      action: 'all-kinds',
+    });
+    expect(under(Filter.Completed, FileKind.Video).title).toBe('No completed videos');
+    expect(under(Filter.Active, FileKind.Audio).title).toBe('No audio files in progress');
+    expect(under(Filter.Completed, FileKind.Other).title).toBe('No completed other files');
+  });
+
+  it('under a kind alone, says how many rows the other tab holds, a group being one whatever its files (#536)', () => {
+    const hint = (filter: Filter, tab: Filter, count: number) =>
+      emptyState({ filter, text: '', kind: FileKind.Video, otherTab: { tab, count } }).hint;
+    expect(hint(Filter.Completed, Filter.Active, 2)).toBe('2 downloads in progress.');
+    expect(hint(Filter.Active, Filter.Completed, 1)).toBe('1 completed download.');
+  });
+});

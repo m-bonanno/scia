@@ -2,10 +2,17 @@ import { describe, expect, it } from 'vitest';
 import {
   FALLBACK_FILE_NAME,
   fileNameFromContentDisposition,
+  fileNameFromHost,
   fileNameFromUrl,
   sanitizeFileName,
+  isNameTaken,
   uniqueFileName,
 } from './file-name.ts';
+
+// A name a host chooses (#383). Read again from each character of the run, it takes seconds; read
+// once, a few milliseconds.
+const LONG_RUN = 100_000;
+const BOUND_MS = 1000;
 
 describe('sanitizeFileName', () => {
   it('replaces what Windows refuses in a name', () => {
@@ -29,6 +36,12 @@ describe('sanitizeFileName', () => {
 
   it('falls back when nothing is left', () => {
     expect(sanitizeFileName(' .. ')).toBe(FALLBACK_FILE_NAME);
+  });
+
+  it('reads a long run of dots inside a name once, not again from each of them', () => {
+    const started = Date.now();
+    expect(sanitizeFileName(`a${'.'.repeat(LONG_RUN)}x`)).toBe(`a${'.'.repeat(197)}.x`);
+    expect(Date.now() - started).toBeLessThan(BOUND_MS);
   });
 });
 
@@ -88,6 +101,32 @@ describe('fileNameFromContentDisposition', () => {
   });
 });
 
+describe('fileNameFromHost', () => {
+  it('keeps a plain name as it is', () => {
+    expect(fileNameFromHost('Film (2026).mkv')).toBe('Film (2026).mkv');
+  });
+
+  it('keeps only the name of a path, whichever way its slashes lean', () => {
+    expect(fileNameFromHost('../../etc/passwd')).toBe('passwd');
+    expect(fileNameFromHost('..\\..\\Start Menu\\run.exe')).toBe('run.exe');
+    expect(fileNameFromHost('C:\\Windows/system.ini')).toBe('system.ini');
+  });
+
+  it('makes the name one the disk takes', () => {
+    expect(fileNameFromHost('what: a "file"?.txt')).toBe('what_ a _file__.txt');
+    expect(fileNameFromHost('con.txt')).toBe('_con.txt');
+  });
+
+  it('answers nothing when there is no name', () => {
+    expect(fileNameFromHost('')).toBeUndefined();
+    expect(fileNameFromHost('   ')).toBeUndefined();
+    expect(fileNameFromHost('folder/')).toBeUndefined();
+    expect(fileNameFromHost('..')).toBeUndefined();
+    expect(fileNameFromHost('a/..')).toBeUndefined();
+    expect(fileNameFromHost('.')).toBeUndefined();
+  });
+});
+
 describe('uniqueFileName', () => {
   it('keeps a free name', () => {
     expect(uniqueFileName('film.mkv', () => false)).toBe('film.mkv');
@@ -104,5 +143,45 @@ describe('uniqueFileName', () => {
 
   it('numbers a name without extension at its end', () => {
     expect(uniqueFileName('LICENSE', (name) => name === 'LICENSE')).toBe('LICENSE (1)');
+  });
+});
+
+describe('isNameTaken', () => {
+  // What a download keeps beside its name while it runs, as the engine names them.
+  const WORKING = ['.scia', '.scia.pieces', '.scia.picture', '.scia.sound'];
+  const folder = (inList: readonly string[], onDisk: readonly string[]) => ({
+    inList: new Set(inList.map((name) => name.toLowerCase())),
+    onDisk: (name: string) => onDisk.includes(name),
+  });
+
+  it('takes a name in the list or on disk, whatever its case in the list', () => {
+    expect(isNameTaken('clip.mp4', folder(['Clip.MP4'], []), WORKING)).toBe(true);
+    expect(isNameTaken('clip.mp4', folder([], ['clip.mp4']), WORKING)).toBe(true);
+    expect(isNameTaken('clip.mp4', folder(['other.mp4'], ['other.mp4']), WORKING)).toBe(false);
+  });
+
+  it.each(WORKING)(
+    'takes a name whose working name %s is on disk, or is a name in the list',
+    (suffix) => {
+      expect(isNameTaken('clip.mp4', folder([], [`clip.mp4${suffix}`]), WORKING)).toBe(true);
+      expect(isNameTaken('clip.mp4', folder([`clip.mp4${suffix}`], []), WORKING)).toBe(true);
+    },
+  );
+
+  it.each(WORKING)(
+    'takes a name that is the working name %s of a download in the list, never of a file alone',
+    (suffix) => {
+      expect(isNameTaken(`clip.mp4${suffix}`, folder(['clip.mp4'], []), WORKING)).toBe(true);
+      expect(
+        isNameTaken(`CLIP.MP4${suffix.toUpperCase()}`, folder(['clip.mp4'], []), WORKING),
+      ).toBe(true);
+      // A finished file has nothing beside it: a name ending as a working name is free then.
+      expect(isNameTaken(`clip.mp4${suffix}`, folder([], ['clip.mp4']), WORKING)).toBe(false);
+    },
+  );
+
+  it('gives uniqueFileName a name it can always number past', () => {
+    const used = folder(['x'], []);
+    expect(uniqueFileName('x.scia', (name) => isNameTaken(name, used, WORKING))).toBe('x (1).scia');
   });
 });

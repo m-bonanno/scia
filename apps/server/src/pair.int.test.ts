@@ -1,0 +1,882 @@
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import {
+  boxHeaderOf,
+  boxOf,
+  childrenOf,
+  DownloadFailure,
+  DownloadStatus,
+  PageFailure,
+} from '@scia/core';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { DownloadManager, type ManagerDeps } from './download-manager.ts';
+import { HttpSource } from './http-source.ts';
+import type { PageFormat } from './media-choice.ts';
+import type { PageMedia, PageReader } from './page-reader.ts';
+import { JsonStateStore } from './state-store.ts';
+import {
+  type RangeServer,
+  type RangeServerOptions,
+  startRangeServer,
+} from './testing/range-server.ts';
+import { scratchFolder, silentLogger, until } from './testing/scratch.ts';
+
+// A body its host sends half a MiB of on each connection, then holds until the spec lets it go: one
+// that sent its pieces 5 ms apart ended before a loaded spec acted on it (#311).
+const HELD = { holdAfterBytes: 512 * 1024 } as const;
+
+// Made by testing/pair/generate.mjs: three seconds of picture and of sound, apart.
+const FIXTURES = join(import.meta.dirname, 'testing', 'pair');
+const fixture = (name: string) => readFile(join(FIXTURES, name));
+const page = Buffer.from('<!doctype html><title>A video</title><video src="/x"></video>');
+
+const format = (url: string, overrides: Partial<PageFormat>): PageFormat => ({
+  url,
+  protocol: 'http',
+  ext: 'mp4',
+  vcodec: 'avc1.42c00a',
+  acodec: 'none',
+  height: 64,
+  hasDrm: false,
+  headers: { 'User-Agent': 'SiteAgent/1' },
+  bitrate: null,
+  languagePreference: null,
+  requestBytes: null,
+  ...overrides,
+});
+const pictureAt = (url: string) => format(url, {});
+const soundAt = (url: string) =>
+  format(url, { ext: 'm4a', vcodec: 'none', acodec: 'mp4a.40.2', height: null, bitrate: 24 });
+
+interface Box {
+  readonly type: string;
+  readonly bytes: Buffer;
+}
+
+// The boxes of a file, each with its bytes.
+function boxesOf(file: Buffer): Box[] {
+  const boxes: Box[] = [];
+  let start = 0;
+  while (start < file.byteLength) {
+    const { type, size } = boxHeaderOf(file.subarray(start, start + 16), file.byteLength - start);
+    boxes.push({ type, bytes: file.subarray(start, start + size) });
+    start += size;
+  }
+  return boxes;
+}
+
+const typeOf = (box: Uint8Array) => String.fromCharCode(...box.subarray(4, 8));
+
+// The handler of each track of the file's movie: `vide`, `soun`.
+function handlersOf(file: Buffer): string[] {
+  const moov = boxesOf(file).find((box) => box.type === 'moov')!.bytes;
+  return childrenOf(moov)
+    .filter((child) => typeOf(child) === 'trak')
+    .map((trak) => {
+      const mdia = childrenOf(trak).find((child) => typeOf(child) === 'mdia')!;
+      const hdlr = childrenOf(mdia).find((child) => typeOf(child) === 'hdlr')!;
+      return String.fromCharCode(...hdlr.subarray(16, 20));
+    });
+}
+
+const payloadOf = (box: Box) =>
+  box.bytes.subarray(boxHeaderOf(box.bytes, box.bytes.byteLength).headerSize);
+
+describe('DownloadManager and a picture and a sound offered apart (docs/adr/0021)', () => {
+  const source = new HttpSource('scia-test');
+  let folder: Awaited<ReturnType<typeof scratchFolder>>;
+  let servers: RangeServer[];
+  let manager: DownloadManager | undefined;
+
+  beforeEach(async () => {
+    folder = await scratchFolder();
+    servers = [];
+  });
+  afterEach(async () => {
+    await manager?.close();
+    manager = undefined;
+    await Promise.all(servers.map((server) => server.close()));
+    await folder.remove();
+  });
+
+  async function host(options: Partial<RangeServerOptions> & { body: Buffer }) {
+    const server = await startRangeServer(options);
+    servers.push(server);
+    return server;
+  }
+  function reader(answer: () => PageMedia): PageReader {
+    return { read: () => Promise.resolve(answer()), readTitle: () => Promise.resolve(undefined) };
+  }
+  async function open(overrides: Partial<ManagerDeps> = {}) {
+    manager = await DownloadManager.open({
+      source,
+      store: new JsonStateStore(join(folder.path, 'data', 'state.json')),
+      defaultDirectory: join(folder.path, 'downloads'),
+      logger: silentLogger,
+      retryDelayMs: () => 1,
+      ...overrides,
+    });
+    return manager;
+  }
+  const downloadsFolder = () => join(folder.path, 'downloads');
+  const statusOf = (downloads: DownloadManager, id: string) => downloads.find(id).status;
+
+  async function pairOf(
+    pictureName: string,
+    soundName: string,
+    extra: Partial<RangeServerOptions> = {},
+  ) {
+    const site = await host({ body: page, contentType: 'text/html' });
+    const pictureBytes = await fixture(pictureName);
+    const soundBytes = await fixture(soundName);
+    const picture = await host({ body: pictureBytes, ...extra });
+    const sound = await host({ body: soundBytes, ...extra });
+    return { site, picture, sound, pictureBytes, soundBytes };
+  }
+
+  it('gives back to its site the places a busy host took, once it came with none refused (#579)', async () => {
+    const { site, picture, sound } = await pairOf('picture.mp4', 'sound.m4a', {
+      chunkBytes: 1024,
+      holdAfterBytes: 1024,
+    });
+    const busy = await host({ body: await fixture('picture.mp4'), status: 503 });
+    const link = (name: string) => `${site.url}?${name}`;
+    const downloads = await open({
+      pageReader: {
+        read: (url) =>
+          Promise.resolve({
+            title: 'Pair',
+            formats: [
+              pictureAt(url === link('refused') ? busy.url : picture.url),
+              soundAt(sound.url),
+            ],
+          }),
+        readTitle: () => Promise.resolve(undefined),
+      },
+    });
+    const [first] = downloads.add({ urls: [link('first')] });
+    const [refused] = downloads.add({ urls: [link('refused')] });
+    await until(() => statusOf(downloads, refused!.id) === DownloadStatus.Queued);
+
+    picture.release();
+    sound.release();
+    await until(() => statusOf(downloads, first!.id) === DownloadStatus.Completed);
+    await until(() => statusOf(downloads, refused!.id) === DownloadStatus.Failed);
+
+    const both = downloads.add({ urls: [link('second'), link('third')] });
+    expect(both.map(({ id }) => statusOf(downloads, id))).toEqual([
+      DownloadStatus.Downloading,
+      DownloadStatus.Downloading,
+    ]);
+  });
+
+  it('joins a plain picture and sound into one mp4 under the title, their media as they were', async () => {
+    const { site, picture, sound, pictureBytes, soundBytes } = await pairOf(
+      'picture.mp4',
+      'sound.m4a',
+    );
+    const downloads = await open({
+      pageReader: reader(() => ({
+        title: 'A video',
+        formats: [pictureAt(picture.url), soundAt(sound.url)],
+      })),
+    });
+
+    const [added] = downloads.add({ urls: [site.url] });
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
+
+    // Nothing beside it: the picture and the sound are gone once joined.
+    expect(await readdir(downloadsFolder())).toEqual(['A video.mp4']);
+    const joined = await readFile(join(downloadsFolder(), 'A video.mp4'));
+    expect(handlersOf(joined)).toEqual(['vide', 'soun']);
+    const mediaOf = (file: Buffer) =>
+      Buffer.concat(
+        boxesOf(file)
+          .filter((box) => box.type === 'mdat')
+          .map(payloadOf),
+      );
+    expect(
+      Buffer.compare(mediaOf(joined), Buffer.concat([mediaOf(pictureBytes), mediaOf(soundBytes)])),
+    ).toBe(0);
+    const done = downloads.find(added!.id);
+    expect(done.media).toEqual({ ext: 'mp4', height: 64 });
+    expect(done.totalBytes).toBe(joined.byteLength);
+    // Both asked for with the headers the site gave.
+    expect(
+      [...picture.asked, ...sound.asked].every((asked) => asked.userAgent === 'SiteAgent/1'),
+    ).toBe(true);
+  });
+
+  it('asks for the picture and the sound to be made sparse, and joins them all the same when they cannot be (#182)', async () => {
+    const { site, picture, sound } = await pairOf('picture.mp4', 'sound.m4a');
+    const marked: string[] = [];
+    const warned: { event: string; details: object | undefined }[] = [];
+    const downloads = await open({
+      pageReader: reader(() => ({
+        title: 'A video',
+        formats: [pictureAt(picture.url), soundAt(sound.url)],
+      })),
+      logger: {
+        ...silentLogger,
+        warn: (event, details) => {
+          warned.push({ event, details });
+        },
+      },
+      markSparse: async (path) => {
+        marked.push(path);
+        throw new Error('fsutil did not answer.');
+      },
+    });
+
+    const [added] = downloads.add({ urls: [site.url] });
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
+
+    expect(await readdir(downloadsFolder())).toEqual(['A video.mp4']);
+    expect(marked.map((path) => path.slice(path.lastIndexOf('.')))).toEqual(['.picture', '.sound']);
+    expect(warned.map((warning) => warning.event)).toEqual([
+      'part_file_not_sparse',
+      'part_file_not_sparse',
+    ]);
+    for (const warning of warned) expect(warning.details).toMatchObject({ id: added!.id });
+  });
+
+  it('joins a fragmented picture and sound, as a DASH site gives them, every fragment of both', async () => {
+    const { site, picture, sound, pictureBytes, soundBytes } = await pairOf(
+      'picture-fragmented.mp4',
+      'sound-fragmented.m4a',
+    );
+    const downloads = await open({
+      pageReader: reader(() => ({
+        title: 'Fragments',
+        formats: [pictureAt(picture.url), soundAt(sound.url)],
+      })),
+    });
+
+    const [added] = downloads.add({ urls: [site.url] });
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
+
+    const joined = await readFile(join(downloadsFolder(), 'Fragments.mp4'));
+    const boxes = boxesOf(joined);
+    expect(handlersOf(joined)).toEqual(['vide', 'soun']);
+    // No sidx: it named places in the files it came from.
+    expect(
+      boxes.map((box) => box.type).filter((type) => type !== 'moof' && type !== 'mdat'),
+    ).toEqual(['ftyp', 'moov']);
+    const dataOf = (file: Buffer) => boxesOf(file).filter((box) => box.type === 'mdat');
+    const fragments = [...dataOf(pictureBytes), ...dataOf(soundBytes)];
+    expect(dataOf(joined)).toHaveLength(fragments.length);
+    for (const fragment of fragments) expect(joined.includes(fragment.bytes)).toBe(true);
+  });
+
+  it('keeps what both files have across a pause and a restart, and asks for no byte twice', async () => {
+    // The picture weighs more than it plays: a free box of 3 MiB after it, which the join leaves
+    // out. Its host is slow enough to be paused partway.
+    const site = await host({ body: page, contentType: 'text/html' });
+    const pictureBytes = Buffer.concat([
+      await fixture('picture.mp4'),
+      Buffer.from(boxOf('free', new Uint8Array(3 * 1024 * 1024))),
+    ]);
+    const picture = await host({ body: pictureBytes, chunkBytes: 16 * 1024, ...HELD });
+    const sound = await host({ body: await fixture('sound.m4a') });
+    const pageReader = reader(() => ({
+      title: 'Paused',
+      formats: [pictureAt(picture.url), soundAt(sound.url)],
+    }));
+    let downloads = await open({ pageReader });
+    const [added] = downloads.add({ urls: [site.url] });
+    // Every segment of the picture holds bytes when the pause comes: one that held none would be
+    // asked again from where it began, as it should be, and the spec reads no range twice.
+    await until(() => {
+      const ofPicture = downloads
+        .find(added!.id)
+        .segments.filter(({ start }) => start < pictureBytes.byteLength);
+      return ofPicture.length > 1 && ofPicture.every(({ downloaded }) => downloaded > 0);
+    });
+    await downloads.pause(added!.id);
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Paused);
+    const kept = downloads.find(added!.id).downloadedBytes;
+    expect(kept).toBeGreaterThan(0);
+    expect(downloads.find(added!.id).totalBytes).toBe(
+      pictureBytes.byteLength + (await fixture('sound.m4a')).byteLength,
+    );
+    await downloads.close();
+    manager = undefined;
+    // The sound's address is kept for the restart, in the state and nowhere else.
+    expect(await readFile(join(folder.path, 'data', 'state.json'), 'utf8')).toContain(sound.url);
+
+    picture.release();
+    downloads = await open({ pageReader });
+    expect(downloads.find(added!.id).downloadedBytes).toBe(kept);
+    downloads.resume(added!.id);
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed, 30_000);
+
+    expect(handlersOf(await readFile(join(downloadsFolder(), 'Paused.mp4')))).toEqual([
+      'vide',
+      'soun',
+    ]);
+    // Asked again from where it stood: past the probes (`bytes=0-0`), no range starts at the
+    // first byte twice, and every segment goes on from what it kept.
+    const fetched = picture.ranges.filter((range) => range !== 'bytes=0-0');
+    expect(fetched.filter((range) => range?.startsWith('bytes=0-'))).toHaveLength(1);
+    expect(new Set(fetched).size).toBe(fetched.length);
+  }, 60_000);
+
+  it('asks the picture and the sound each in ranges no longer than its own size, also after a pause and a restart (#421)', async () => {
+    const MIB = 1024 * 1024;
+    const site = await host({ body: page, contentType: 'text/html' });
+    const pictureBytes = Buffer.concat([
+      await fixture('picture.mp4'),
+      Buffer.from(boxOf('free', new Uint8Array(15 * MIB))),
+    ]);
+    const soundBytes = Buffer.concat([
+      await fixture('sound.m4a'),
+      Buffer.from(boxOf('free', new Uint8Array(3 * MIB))),
+    ]);
+    const picture = await host({ body: pictureBytes, chunkBytes: 16 * 1024, ...HELD });
+    const sound = await host({ body: soundBytes });
+    const pageReader = reader(() => ({
+      title: 'Sized',
+      formats: [
+        // Segments of about 2 MiB, each asked in two ranges.
+        format(picture.url, { requestBytes: MIB }),
+        format(sound.url, {
+          ext: 'm4a',
+          vcodec: 'none',
+          acodec: 'mp4a.40.2',
+          height: null,
+          bitrate: 24,
+          requestBytes: MIB,
+        }),
+      ],
+    }));
+    let downloads = await open({ pageReader });
+    const [added] = downloads.add({ urls: [site.url] });
+    await until(() => downloads.find(added!.id).downloadedBytes > 256 * 1024);
+    await downloads.pause(added!.id);
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Paused);
+    await downloads.close();
+    manager = undefined;
+    const askedBefore = picture.ranges.length;
+    picture.release();
+
+    let read = 0;
+    const counting: PageReader = {
+      read: (...asked) => {
+        read += 1;
+        return pageReader.read(...asked);
+      },
+      readTitle: () => Promise.resolve(undefined),
+    };
+    downloads = await open({ pageReader: counting });
+    downloads.resume(added!.id);
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed, 30_000);
+
+    expect(read).toBe(0);
+    expect(handlersOf(await readFile(join(downloadsFolder(), 'Sized.mp4')))).toEqual([
+      'vide',
+      'soun',
+    ]);
+    const lengths = (ranges: readonly (string | undefined)[]) =>
+      ranges.flatMap((range) => {
+        const match = /^bytes=(\d+)-(\d+)$/.exec(range ?? '');
+        return match === null ? [] : [Number(match[2]) + 1 - Number(match[1])];
+      });
+    const before = lengths(picture.ranges.slice(0, askedBefore)).filter((length) => length > 1);
+    const after = lengths(picture.ranges.slice(askedBefore)).filter((length) => length > 1);
+    expect(before.length).toBeGreaterThan(0);
+    expect(after.length).toBeGreaterThan(8);
+    expect(Math.max(...before, ...after)).toBeLessThanOrEqual(MIB);
+    expect(lengths(sound.ranges).length).toBeGreaterThan(4);
+    expect(Math.max(...lengths(sound.ranges))).toBeLessThanOrEqual(MIB);
+  }, 60_000);
+
+  it('fails a picture and sound it does not join as not joined, and keeps nothing of them (#241)', async () => {
+    // The "picture" is a sound: no picture to join. Slow enough for checkpoints to keep the
+    // pair's bytes in the record before the join, as a long pair's would.
+    const { site, picture, sound } = await pairOf('sound.m4a', 'sound.m4a', {
+      chunkBytes: 1024,
+      chunkDelayMs: 10,
+    });
+    const downloads = await open({
+      pageReader: reader(() => ({
+        title: 'Two sounds',
+        formats: [pictureAt(picture.url), soundAt(sound.url)],
+      })),
+      checkpointMs: 5,
+    });
+
+    const [added] = downloads.add({ urls: [site.url] });
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Failed);
+
+    const failed = downloads.find(added!.id);
+    expect(failed.failure).toBe(PageFailure.NotJoined);
+    // Never joined, never chosen again: their bytes are of nothing now.
+    expect(await readdir(downloadsFolder())).toEqual([]);
+    expect([failed.downloadedBytes, failed.totalBytes, failed.segments]).toEqual([0, null, []]);
+  });
+
+  it('reads the page again at a retry after a join it refused, and fetches its best one file (#241)', async () => {
+    // Two files it does not join: a plain picture beside a fragmented sound.
+    const { site, picture, sound } = await pairOf('picture.mp4', 'sound-fragmented.m4a');
+    const singleBytes = await fixture('picture.mp4');
+    // Slow enough to be paused on its way.
+    const single = await host({ body: singleBytes, chunkBytes: 256, chunkDelayMs: 20 });
+    let reads = 0;
+    const downloads = await open({
+      pageReader: reader(() => {
+        reads += 1;
+        // The same page each time: a pair of 64 lines above one file of 32.
+        return {
+          title: 'Fallen back',
+          formats: [
+            format(single.url, { acodec: 'mp4a.40.2', height: 32 }),
+            pictureAt(picture.url),
+            soundAt(sound.url),
+          ],
+        };
+      }),
+    });
+
+    const [added] = downloads.add({ urls: [site.url] });
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Failed);
+    expect(downloads.find(added!.id).failure).toBe(PageFailure.NotJoined);
+    expect(downloads.find(added!.id).media).toEqual({ ext: 'mp4', height: 64 });
+
+    downloads.resume(added!.id);
+    await until(() => downloads.find(added!.id).downloadedBytes > 0);
+    // A pause keeps the file the page gave, as for any page: the page is not read a third time.
+    await downloads.pause(added!.id);
+    downloads.resume(added!.id);
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
+
+    expect(reads).toBe(2);
+    expect(downloads.find(added!.id).media).toEqual({ ext: 'mp4', height: 32 });
+    expect(await readdir(downloadsFolder())).toEqual(['Fallen back.mp4']);
+    expect(
+      Buffer.compare(await readFile(join(downloadsFolder(), 'Fallen back.mp4')), singleBytes),
+    ).toBe(0);
+  });
+
+  it('fails a picture and sound cut short as not joined, keeps nothing, and fetches the one file at the retry (#241)', async () => {
+    const site = await host({ body: page, contentType: 'text/html' });
+    const picture = await host({ body: await fixture('picture.mp4') });
+    // The sound's last 100 bytes missing: boxes that say more than the file holds.
+    const whole = await fixture('sound.m4a');
+    const sound = await host({ body: whole.subarray(0, whole.byteLength - 100) });
+    const singleBytes = await fixture('picture.mp4');
+    const single = await host({ body: singleBytes });
+    const downloads = await open({
+      pageReader: reader(() => ({
+        title: 'Cut',
+        formats: [
+          format(single.url, { acodec: 'mp4a.40.2', height: 32 }),
+          pictureAt(picture.url),
+          soundAt(sound.url),
+        ],
+      })),
+    });
+
+    const [added] = downloads.add({ urls: [site.url] });
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Failed);
+    expect(downloads.find(added!.id).failure).toBe(PageFailure.NotJoined);
+    // Nothing of the pair, nor of what the join began.
+    expect(await readdir(downloadsFolder())).toEqual([]);
+
+    downloads.resume(added!.id);
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
+
+    expect(await readdir(downloadsFolder())).toEqual(['Cut.mp4']);
+    expect(Buffer.compare(await readFile(join(downloadsFolder(), 'Cut.mp4')), singleBytes)).toBe(0);
+  });
+
+  it('falls back to a one file of another container after a refused join, and names the download after it (#241)', async () => {
+    const { site, picture, sound } = await pairOf('picture.mp4', 'sound-fragmented.m4a');
+    // What a webm holds does not matter here: the engine fetches it as it stands.
+    const webmBytes = Buffer.from('a webm of the page, 32 lines, with its sound');
+    const webm = await host({ body: webmBytes });
+    const downloads = await open({
+      pageReader: reader(() => ({
+        title: 'Webm beside',
+        formats: [
+          format(webm.url, { ext: 'webm', vcodec: 'vp9', acodec: 'opus', height: 32 }),
+          pictureAt(picture.url),
+          soundAt(sound.url),
+        ],
+      })),
+    });
+
+    const [added] = downloads.add({ urls: [site.url] });
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Failed);
+    expect(downloads.find(added!.id).failure).toBe(PageFailure.NotJoined);
+
+    downloads.resume(added!.id);
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
+
+    const done = downloads.find(added!.id);
+    expect([done.fileName, done.media]).toEqual(['Webm beside.webm', { ext: 'webm', height: 32 }]);
+    expect(await readdir(downloadsFolder())).toEqual(['Webm beside.webm']);
+    expect(await readFile(join(downloadsFolder(), 'Webm beside.webm'))).toEqual(webmBytes);
+  });
+
+  // A run before the pair fetched one file and failed on its way, leaving its part file: the name
+  // let go at the refusal must not leave that file behind, beside the next one or in its name's way.
+  it.each([
+    ['of the same container', 'mp4', 'Stale.mp4'],
+    ['of another container', 'webm', 'Stale.webm'],
+  ] as const)(
+    'removes the part file an earlier run left when a join is refused, and the next file %s takes the name (#241)',
+    async (_, ext, named) => {
+      const refusing = await host({ body: await fixture('picture.mp4'), refusesRanges: 403 });
+      const { site, picture, sound } = await pairOf('picture.mp4', 'sound-fragmented.m4a');
+      const lastBytes = Buffer.from(`the page's one ${ext} file, fetched at last`);
+      const last = await host({ body: lastBytes });
+      let formats: PageFormat[] = [format(refusing.url, { acodec: 'mp4a.40.2', height: 32 })];
+      const downloads = await open({
+        pageReader: reader(() => ({ title: 'Stale', formats })),
+      });
+
+      const [added] = downloads.add({ urls: [site.url] });
+      await until(() => statusOf(downloads, added!.id) === DownloadStatus.Failed);
+      expect(await readdir(downloadsFolder())).toEqual(['Stale.mp4.scia']);
+
+      formats = [pictureAt(picture.url), soundAt(sound.url)];
+      downloads.resume(added!.id);
+      await until(() => downloads.find(added!.id).failure === PageFailure.NotJoined);
+      expect(await readdir(downloadsFolder())).toEqual([]);
+
+      formats = [format(last.url, { ext, vcodec: 'vp9', acodec: 'opus', height: 32 })];
+      downloads.resume(added!.id);
+      await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
+
+      expect(downloads.find(added!.id).fileName).toBe(named);
+      expect(await readdir(downloadsFolder())).toEqual([named]);
+      expect(await readFile(join(downloadsFolder(), named))).toEqual(lastBytes);
+    },
+  );
+
+  it('remembers a join it refused across a restart, and fetches the one file at the retry (#241)', async () => {
+    const { site, picture, sound } = await pairOf('picture.mp4', 'sound-fragmented.m4a');
+    const singleBytes = await fixture('picture.mp4');
+    const single = await host({ body: singleBytes });
+    const pageReader = reader(() => ({
+      title: 'Restarted',
+      formats: [
+        format(single.url, { acodec: 'mp4a.40.2', height: 32 }),
+        pictureAt(picture.url),
+        soundAt(sound.url),
+      ],
+    }));
+    const first = await open({ pageReader });
+    const [added] = first.add({ urls: [site.url] });
+    await until(() => statusOf(first, added!.id) === DownloadStatus.Failed);
+    await first.close();
+    manager = undefined;
+    const state = JSON.parse(await readFile(join(folder.path, 'data', 'state.json'), 'utf8')) as {
+      downloads: { joinRefused: unknown }[];
+    };
+    expect(state.downloads[0]?.joinRefused).toBe(true);
+
+    const downloads = await open({ pageReader });
+    downloads.resume(added!.id);
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
+
+    expect(await readdir(downloadsFolder())).toEqual(['Restarted.mp4']);
+    expect(
+      Buffer.compare(await readFile(join(downloadsFolder(), 'Restarted.mp4')), singleBytes),
+    ).toBe(0);
+  });
+
+  it('never fetches a pair kept from before its join was refused, as a pause during the refusal keeps it (#241)', async () => {
+    const { site, picture, sound } = await pairOf('picture.mp4', 'sound-fragmented.m4a');
+    const singleBytes = await fixture('picture.mp4');
+    const single = await host({ body: singleBytes });
+    const pageReader = reader(() => ({
+      title: 'Paused',
+      formats: [
+        format(single.url, { acodec: 'mp4a.40.2', height: 32 }),
+        pictureAt(picture.url),
+        soundAt(sound.url),
+      ],
+    }));
+    const stateFile = join(folder.path, 'data', 'state.json');
+    const first = await open({ pageReader });
+    const [added] = first.add({ urls: [site.url] });
+    await until(() => statusOf(first, added!.id) === DownloadStatus.Failed);
+    await first.close();
+    manager = undefined;
+    // What a pause landing during the refusal leaves: paused, the mark set, the pair still kept.
+    const state = JSON.parse(await readFile(stateFile, 'utf8')) as {
+      downloads: Record<string, unknown>[];
+    };
+    const record = state.downloads[0]!;
+    expect((record.video as { source: { kind: string } }).source.kind).toBe('pair');
+    record.status = DownloadStatus.Paused;
+    record.failure = null;
+    await writeFile(stateFile, JSON.stringify(state));
+
+    const downloads = await open({ pageReader });
+    downloads.resume(added!.id);
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
+
+    expect(downloads.find(added!.id).media).toEqual({ ext: 'mp4', height: 32 });
+    expect(Buffer.compare(await readFile(join(downloadsFolder(), 'Paused.mp4')), singleBytes)).toBe(
+      0,
+    );
+  });
+
+  it('loads a state written before #241 with no join refused, and keeps one that was', async () => {
+    const stateFile = join(folder.path, 'data', 'state.json');
+    const downloads = await open();
+    downloads.add({ urls: ['http://127.0.0.1:9/pair.html'] });
+    await downloads.pause(downloads.snapshot().downloads[0]!.id);
+    await downloads.close();
+    manager = undefined;
+    const state = JSON.parse(await readFile(stateFile, 'utf8')) as {
+      downloads: Record<string, unknown>[];
+    };
+    const record = state.downloads[0]!;
+    expect(record.joinRefused).toBe(false);
+
+    delete record.joinRefused;
+    await writeFile(stateFile, JSON.stringify(state));
+    expect((await new JsonStateStore(stateFile).load())?.downloads[0]?.joinRefused).toBe(false);
+
+    record.joinRefused = true;
+    await writeFile(stateFile, JSON.stringify(state));
+    expect((await new JsonStateStore(stateFile).load())?.downloads[0]?.joinRefused).toBe(true);
+  });
+
+  it('removes the picture and the sound with a download that is removed before it ends', async () => {
+    const site = await host({ body: page, contentType: 'text/html' });
+    const picture = await host({
+      body: Buffer.concat([
+        await fixture('picture.mp4'),
+        Buffer.from(boxOf('free', new Uint8Array(2 * 1024 * 1024))),
+      ]),
+      chunkBytes: 16 * 1024,
+      ...HELD,
+    });
+    const sound = await host({ body: await fixture('sound.m4a') });
+    const downloads = await open({
+      pageReader: reader(() => ({
+        title: 'Removed',
+        formats: [pictureAt(picture.url), soundAt(sound.url)],
+      })),
+    });
+
+    const [added] = downloads.add({ urls: [site.url] });
+    await until(() => downloads.find(added!.id).downloadedBytes > 0);
+    await downloads.remove(added!.id);
+
+    expect(await readdir(downloadsFolder())).toEqual([]);
+  });
+
+  it('removes the picture and the sound when the page, read again, gives one file instead', async () => {
+    // The sound's host refuses its bytes: the pair fails on the way, not at the join.
+    const { site, picture, sound } = await pairOf('picture.mp4', 'sound.m4a', {
+      refusesRanges: 404,
+    });
+    const single = await host({ body: await fixture('picture.mp4') });
+    let apart = true;
+    const downloads = await open({
+      pageReader: reader(() => ({
+        title: 'Changed',
+        formats: apart
+          ? [pictureAt(picture.url), soundAt(sound.url)]
+          : [format(single.url, { acodec: 'mp4a.40.2' })],
+      })),
+    });
+    const [added] = downloads.add({ urls: [site.url] });
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Failed);
+    // Kept for a retry: the bytes are there.
+    expect(await readdir(downloadsFolder())).toContain('Changed.mp4.scia.picture');
+
+    apart = false;
+    downloads.resume(added!.id);
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
+
+    expect(await readdir(downloadsFolder())).toEqual(['Changed.mp4']);
+  });
+
+  it('chooses the pair again at a retry after the disk failed at the join, not the files (#241)', async () => {
+    const site = await host({ body: page, contentType: 'text/html' });
+    const picture = await host({ body: await fixture('picture.mp4') });
+    const sound = await host({
+      body: await fixture('sound.m4a'),
+      chunkBytes: 256,
+      chunkDelayMs: 50,
+    });
+    const single = await host({ body: await fixture('picture.mp4') });
+    const downloads = await open({
+      pageReader: reader(() => ({
+        title: 'Disk',
+        formats: [
+          format(single.url, { acodec: 'mp4a.40.2', height: 32 }),
+          pictureAt(picture.url),
+          soundAt(sound.url),
+        ],
+      })),
+    });
+    const [added] = downloads.add({ urls: [site.url] });
+    // Named once its bytes come: the part file's name is final.
+    await until(() => downloads.find(added!.id).downloadedBytes > 0);
+    expect(downloads.find(added!.id).fileName).toBe('Disk.mp4');
+    // A folder where the joined mp4 is to be written: the disk refuses the join, the files do not.
+    const partPath = join(downloadsFolder(), 'Disk.mp4.scia');
+    await mkdir(partPath, { recursive: true });
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Failed);
+    expect(downloads.find(added!.id).failure).toBe(DownloadFailure.Disk);
+
+    await rm(partPath, { recursive: true });
+    downloads.resume(added!.id);
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
+
+    expect(downloads.find(added!.id).media).toEqual({ ext: 'mp4', height: 64 });
+    expect(handlersOf(await readFile(join(downloadsFolder(), 'Disk.mp4')))).toEqual([
+      'vide',
+      'soun',
+    ]);
+  });
+
+  // What YouTube does at times (#577): the address answers its first byte, and refuses the rest.
+  it('reads the page again when the address of its sound is refused, and keeps the picture it has', async () => {
+    const site = await host({ body: page, contentType: 'text/html' });
+    const picture = await host({ body: await fixture('picture.mp4') });
+    const refusing = await host({ body: await fixture('sound.m4a'), refusesRanges: 403 });
+    const sound = await host({ body: await fixture('sound.m4a') });
+    let reads = 0;
+    const downloads = await open({
+      pageReader: reader(() => {
+        reads += 1;
+        return {
+          title: 'Refused once',
+          formats: [pictureAt(picture.url), soundAt(reads === 1 ? refusing.url : sound.url)],
+        };
+      }),
+    });
+
+    const [added] = downloads.add({ urls: [site.url] });
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
+
+    expect(reads).toBe(2);
+    const asked = picture.asked.filter(({ range }) => range !== 'bytes=0-0');
+    expect(new Set(asked.map(({ range }) => range)).size).toBe(asked.length);
+    expect(handlersOf(await readFile(join(downloadsFolder(), 'Refused once.mp4')))).toEqual([
+      'vide',
+      'soun',
+    ]);
+  });
+
+  it('chooses the pair again at a retry after a failure on the way, not at the join (#241)', async () => {
+    const site = await host({ body: page, contentType: 'text/html' });
+    const picture = await host({ body: await fixture('picture.mp4') });
+    const refused = await host({ body: await fixture('sound.m4a'), refusesRanges: 404 });
+    const sound = await host({ body: await fixture('sound.m4a') });
+    const single = await host({ body: await fixture('picture.mp4') });
+    let soundUrl = refused.url;
+    const downloads = await open({
+      pageReader: reader(() => ({
+        title: 'Again',
+        formats: [
+          format(single.url, { acodec: 'mp4a.40.2', height: 32 }),
+          pictureAt(picture.url),
+          soundAt(soundUrl),
+        ],
+      })),
+    });
+    const [added] = downloads.add({ urls: [site.url] });
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Failed);
+    expect(downloads.find(added!.id).failure).not.toBe(PageFailure.NotJoined);
+
+    soundUrl = sound.url;
+    downloads.resume(added!.id);
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
+
+    expect(downloads.find(added!.id).media).toEqual({ ext: 'mp4', height: 64 });
+    expect(handlersOf(await readFile(join(downloadsFolder(), 'Again.mp4')))).toEqual([
+      'vide',
+      'soun',
+    ]);
+  });
+
+  // What a download keeps beside its name while it runs: its part file, a stream's pieces, a pair's
+  // picture and sound.
+  it.each(['.scia', '.scia.pieces', '.scia.picture', '.scia.sound'])(
+    'never names a download after a file that stands where its %s will',
+    async (suffix) => {
+      // A host once named a file after what a download keeps beside its name while it runs.
+      await mkdir(downloadsFolder(), { recursive: true });
+      const theirs = Buffer.from('a finished file of someone else');
+      await writeFile(join(downloadsFolder(), `clip.mp4${suffix}`), theirs);
+      const { site, picture, sound } = await pairOf('picture.mp4', 'sound.m4a');
+      const downloads = await open({
+        pageReader: reader(() => ({
+          title: 'clip',
+          formats: [pictureAt(picture.url), soundAt(sound.url)],
+        })),
+      });
+
+      const [added] = downloads.add({ urls: [site.url] });
+      await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
+
+      expect(downloads.find(added!.id).fileName).toBe('clip (1).mp4');
+      expect(await readFile(join(downloadsFolder(), `clip.mp4${suffix}`))).toEqual(theirs);
+    },
+  );
+
+  it("never gives a file the name of a pair's picture while the pair is fetched", async () => {
+    const site = await host({ body: page, contentType: 'text/html' });
+    const picture = await host({
+      body: Buffer.concat([
+        await fixture('picture.mp4'),
+        Buffer.from(boxOf('free', new Uint8Array(2 * 1024 * 1024))),
+      ]),
+      chunkBytes: 16 * 1024,
+      ...HELD,
+    });
+    const sound = await host({ body: await fixture('sound.m4a') });
+    const named = await host({ body: Buffer.from('a file'), fileName: 'clip.mp4.scia.picture' });
+    const downloads = await open({
+      pageReader: reader(() => ({
+        title: 'clip',
+        formats: [pictureAt(picture.url), soundAt(sound.url)],
+      })),
+    });
+    const [pair] = downloads.add({ urls: [site.url] });
+    await until(() => downloads.find(pair!.id).downloadedBytes > 0);
+
+    const [file] = downloads.add({ urls: [named.url] });
+    await until(() => statusOf(downloads, file!.id) === DownloadStatus.Completed);
+    picture.release();
+    await until(() => statusOf(downloads, pair!.id) === DownloadStatus.Completed, 30_000);
+
+    expect(downloads.find(file!.id).fileName).not.toBe('clip.mp4.scia.picture');
+    expect(handlersOf(await readFile(join(downloadsFolder(), 'clip.mp4')))).toEqual([
+      'vide',
+      'soun',
+    ]);
+  }, 60_000);
+
+  it("never says the sound's address in an answer or in the log", async () => {
+    const { site, picture, sound } = await pairOf('picture.mp4', 'sound.m4a', { status: 403 });
+    const secret = `${sound.url}?token=sound-secret-0000`;
+    const lines: string[] = [];
+    const record = (event: string, details?: object) => {
+      lines.push(JSON.stringify({ event, ...details }));
+    };
+    const downloads = await open({
+      pageReader: reader(() => ({
+        title: 'Secret',
+        formats: [pictureAt(picture.url), soundAt(secret)],
+      })),
+      logger: { info: record, warn: record, error: record },
+    });
+
+    const [added] = downloads.add({ urls: [site.url] });
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Failed);
+
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines.join('\n')).not.toContain('sound-secret-0000');
+    expect(JSON.stringify(downloads.snapshot())).not.toContain('sound-secret-0000');
+  });
+});

@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "description": "Scia monorepo — a fast, minimal download manager for Windows and Linux",
+  "license": "MIT",
   "workspaces": [
     "packages/core",
     "packages/contracts",
@@ -27,7 +28,17 @@
     "test": "vitest run --project unit --project unit-renderer --project integration --project feature",
     "test:unit": "vitest run --project unit --project unit-renderer",
     "test:integration": "vitest run --project integration",
-    "test:feature": "vitest run --project feature"
+    "test:feature": "vitest run --project feature",
+    "test:e2e": "node scripts/electron-runs.mjs e2e",
+    "test:smoke": "node scripts/electron-runs.mjs smoke",
+    "release": "semantic-release",
+    "test:quarantine": "node scripts/quarantine.mjs",
+    "gates": "node scripts/gates.mjs",
+    "pr:open": "node scripts/open-pr.mjs",
+    "review:roles": "node scripts/review-roles.mjs",
+    "mutate": "node scripts/mutate.mjs",
+    "check:adr": "node scripts/adr-numbers.mjs",
+    "check:merge": "node scripts/merge-check.mjs"
   },
   "lint-staged": {
     "*.{ts,tsx}": [
@@ -40,7 +51,11 @@
     "@commitlint/cli": "^21.2.4",
     "@commitlint/config-conventional": "^21.2.3",
     "@eslint/js": "^10.0.1",
+    "@stryker-mutator/api": "^10.1.1",
+    "@stryker-mutator/core": "^10.1.1",
+    "@stryker-mutator/vitest-runner": "^10.1.1",
     "@types/node": "^24.19.2",
+    "conventional-changelog-conventionalcommits": "^9.3.1",
     "esbuild": "^0.28.2",
     "eslint": "^10.14.0",
     "eslint-plugin-react-hooks": "^7.1.1",
@@ -49,6 +64,7 @@
     "husky": "^9.1.7",
     "lint-staged": "^17.6.0",
     "prettier": "^3.9.10",
+    "semantic-release": "^25.0.9",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.72.1",
     "vitest": "^5.0.5"
@@ -57,5 +73,8 @@
     "esbuild": true,
     "electron": true,
     "electron-winstaller": false
+  },
+  "overrides": {
+    "minimatch@>=7.0.0 <11.0.1": "^11.0.1"
   }
 }

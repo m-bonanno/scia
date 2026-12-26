@@ -1,10 +1,14 @@
-// Every number the person reads goes through here: Italian separators, a unit that never wraps
-// away from its number.
-const NBSP = '\u00a0';
+import { LOCALE } from '@scia/contracts/locale';
+
+// Every number the person reads goes through here: one locale, a unit that never wraps away
+// from its number.
+export const NBSP = '\u00a0';
+// Between two facts on one line: a row's status, the speed and its limit.
+export const SEPARATOR = ' \u00b7 ';
 const UNITS = ['B', 'KB', 'MB', 'GB', 'TB'] as const;
 
-const whole = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 0 });
-const oneDecimal = new Intl.NumberFormat('it-IT', {
+const whole = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 });
+const oneDecimal = new Intl.NumberFormat(LOCALE, {
   minimumFractionDigits: 1,
   maximumFractionDigits: 1,
 });
@@ -17,9 +21,14 @@ export function formatBytes(bytes: number): string {
     value /= 1024;
     unit += 1;
   }
-  // «1,2 GB» but «340 MB» and «12 KB»: a decimal only where it says something.
+  // "1.2 GB" but "340 MB" and "12 KB": a decimal only where it says something.
   const text = unit >= 2 && value < 100 ? oneDecimal.format(value) : whole.format(value);
   return `${text}${NBSP}${UNITS[unit] ?? 'B'}`;
+}
+
+// How many of something: whole, its thousands grouped.
+export function formatCount(count: number): string {
+  return whole.format(count);
 }
 
 export function formatSpeed(bytesPerSecond: number): string {
@@ -35,11 +44,18 @@ export function formatDuration(seconds: number): string {
   if (hours < 24) {
     return `${String(hours)}${NBSP}h ${String(minutes % 60).padStart(2, '0')}${NBSP}min`;
   }
-  return `${String(Math.floor(hours / 24))}${NBSP}g ${String(hours % 24)}${NBSP}h`;
+  return `${String(Math.floor(hours / 24))}${NBSP}d ${String(hours % 24)}${NBSP}h`;
+}
+
+const day = new Intl.DateTimeFormat(LOCALE, { dateStyle: 'medium' });
+
+// A day, from an ISO instant, as it falls where the person is.
+export function formatDate(instant: string): string {
+  return day.format(new Date(instant));
 }
 
 export function formatPercent(done: number, total: number): string {
   if (total <= 0) return '0%';
-  // Never «100%» while a byte is missing.
+  // Never "100%" while a byte is missing.
   return `${String(Math.min(done >= total ? 100 : 99, Math.floor((done / total) * 100)))}%`;
 }

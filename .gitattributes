@@ -8,9 +8,16 @@
 
 # Binary
 *.png binary
+*.gif binary
 *.bmp binary
 *.jpg binary
 *.ico binary
 *.icns binary
 *.woff2 binary
 *.node binary
+
+# Signed bytes: a release of yt-dlp as its project published it (apps/server/src/testing).
+SHA2-256SUMS* binary
+
+# Written mostly at its end: both sides of a conflict are kept (docs/development/git-flow.md).
+docs/product/decisions.md merge=union

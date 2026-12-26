@@ -9,7 +9,31 @@ describe('parseLaunchOptions', () => {
     expect(parseLaunchOptions(['scia.exe'], cwd)).toEqual({
       userDataDir: undefined,
       port: undefined,
+      alldebridApi: undefined,
+      ytDlpReleases: undefined,
+      bunkr: undefined,
     });
+  });
+
+  it('passes on the address of a host that answers as Bunkr does, for the engine to judge', () => {
+    expect(parseLaunchOptions(['--bunkr=http://127.0.0.1:8082'], cwd).bunkr).toBe(
+      'http://127.0.0.1:8082',
+    );
+    expect(parseLaunchOptions(['--bunkr='], cwd).bunkr).toBeUndefined();
+  });
+
+  it('passes on the address of a host of yt-dlp’s releases, for the engine to judge', () => {
+    expect(parseLaunchOptions(['--yt-dlp-releases=http://127.0.0.1:8081'], cwd).ytDlpReleases).toBe(
+      'http://127.0.0.1:8081',
+    );
+    expect(parseLaunchOptions(['--yt-dlp-releases='], cwd).ytDlpReleases).toBeUndefined();
+  });
+
+  it('passes on the address of a simulated AllDebrid, for the engine to judge', () => {
+    expect(parseLaunchOptions(['--alldebrid-api=http://127.0.0.1:8080'], cwd).alldebridApi).toBe(
+      'http://127.0.0.1:8080',
+    );
+    expect(parseLaunchOptions(['--alldebrid-api='], cwd).alldebridApi).toBeUndefined();
   });
 
   it('resolves a relative profile against the folder it was launched from', () => {

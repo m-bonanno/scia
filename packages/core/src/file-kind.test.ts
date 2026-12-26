@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { capturableMediaKind, FileKind, fileKindOfName, MIN_MEDIA_BYTES } from './file-kind.ts';
 
+// A name a host chooses (#383). Read again from each character of the run, it takes seconds; read
+// once, a few milliseconds.
+const LONG_RUN = 100_000;
+const BOUND_MS = 1000;
+
 describe('fileKindOfName', () => {
   it('tells the kind from the extension, whatever its case', () => {
     expect(fileKindOfName('Film.MKV')).toBe(FileKind.Video);
@@ -11,7 +16,45 @@ describe('fileKindOfName', () => {
     expect(fileKindOfName('photo.webp')).toBe(FileKind.Image);
   });
 
-  it('answers «other» for what it does not know', () => {
+  it('counts as a program what a system runs, installs or lets change it at a press', () => {
+    const extensions = [
+      // Windows: programs and what is run as one
+      ...['exe', 'com', 'scr', 'pif', 'cpl', 'msc'],
+      // Windows: scripts, by its own hosts
+      ...['bat', 'cmd', 'ps1', 'vbs', 'vbe', 'js', 'jse', 'wsf', 'wsh', 'hta'],
+      // Windows: installers and packages
+      ...['msi', 'msp', 'msix', 'msixbundle', 'appx', 'appxbundle', 'appinstaller'],
+      // Windows: a shortcut runs what it points at, a registry file changes the system
+      ...['lnk', 'url', 'scf', 'reg', 'inf'],
+      // Windows: what a program of its own opens and runs code from
+      ...['chm', 'application', 'appref-ms', 'msu', 'diagcab', 'wsc', 'sct', 'xll'],
+      // Other systems, and what runs wherever its runtime is
+      ...['sh', 'deb', 'rpm', 'appimage', 'apk', 'dmg', 'pkg', 'jar'],
+    ];
+
+    for (const extension of extensions) {
+      expect(fileKindOfName(`file.${extension}`), extension).toBe(FileKind.Program);
+    }
+  });
+
+  it('reads the kind as the system does: from the last extension, whatever stands before it', () => {
+    expect(fileKindOfName('setup.tar.exe')).toBe(FileKind.Program);
+    expect(fileKindOfName('holiday.jpg.scr')).toBe(FileKind.Program);
+    expect(fileKindOfName('.cmd')).toBe(FileKind.Program);
+    expect(fileKindOfName('SETUP.EXE')).toBe(FileKind.Program);
+    // Windows drops the dots and spaces a name ends with before it reads the extension.
+    expect(fileKindOfName('setup.exe. .')).toBe(FileKind.Program);
+    expect(fileKindOfName('backup.tar.xz')).toBe(FileKind.Archive);
+    expect(fileKindOfName('a-very-long-extension.exeexeexeexe')).toBe(FileKind.Other);
+  });
+
+  it('reads a long run of spaces inside a name once, not again from each of them', () => {
+    const started = Date.now();
+    expect(fileKindOfName(`a${' '.repeat(LONG_RUN)}x`)).toBe(FileKind.Other);
+    expect(Date.now() - started).toBeLessThan(BOUND_MS);
+  });
+
+  it('answers "other" for what it does not know', () => {
     expect(fileKindOfName('README')).toBe(FileKind.Other);
     expect(fileKindOfName('data.xyz')).toBe(FileKind.Other);
   });

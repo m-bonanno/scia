@@ -1,40 +1,152 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
-import { mkdir, rename, rm } from 'node:fs/promises';
-import { join } from 'node:path';
-import { type Download, type Settings, type SettingsPatch, type Snapshot } from '@scia/contracts';
+import { existsSync, statSync } from 'node:fs';
+import { rename, rm, stat, writeFile } from 'node:fs/promises';
+import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import {
+  type AccountMagnet,
+  type AccountMagnetActed,
+  AccountMagnetRefusal,
+  type Bundle,
+  type CodeConnectFailed,
+  type Download,
+  IntegrationId,
+  type Magnet,
+  type Settings,
+  type SettingsPatch,
+  type Snapshot,
+  type StartedNow,
+  type TrashPlan,
+} from '@scia/contracts';
+import { DEFAULT_THEME } from '@scia/contracts/theme';
+import {
+  AlbumFailure,
+  BundleFailure,
+  BundleStatus,
   canPause,
   canResume,
+  canStart,
   DownloadFailure,
   DownloadStatus,
-  etaSeconds,
+  FALLBACK_FILE_NAME,
   fileKindOfName,
+  fileNameFromHost,
   fileNameFromUrl,
+  hashOfMagnet,
+  isServiceFailure,
+  isUnderMagnetFolder,
+  magnetFolders,
+  MagnetStage,
+  MagnetStatus,
   nextToStart,
+  oneAtATime,
+  queueOrder,
+  sendBackFor,
+  PageFailure,
   planSegments,
+  sanitizeFileName,
+  type Segment,
+  SMOOTHING_MS,
+  estimateLeft,
   SpeedMeter,
+  isNameTaken,
+  isUnfinished,
   uniqueFileName,
+  UnlockFailure,
 } from '@scia/core';
-import { DownloadTask } from './download-task.ts';
+import { BundleKind, bundleKindOf, bundleName } from './bundle-links.ts';
+import type { Bunkr } from './bunkr.ts';
+import { isMaintenance } from './bunkr-pages.ts';
+import { defaultRetryDelayMs, DownloadTask, MAX_ATTEMPTS } from './download-task.ts';
+import { HlsTask, piecesOf, type Timeline } from './hls-task.ts';
+import type { LinkResolver } from './link-resolver.ts';
 import { describeFailure, type Logger } from './logger.ts';
+import type { MagnetFile, MagnetService } from './magnet-service.ts';
+import { MagnetWatch, nameOfMagnet, torrentNamedBy } from './magnet-watch.ts';
+import { makeFolder } from './make-folder.ts';
+import {
+  type ChosenMedia,
+  chooseMedia,
+  type MediaKind,
+  type MediaSource,
+  PageError,
+} from './media-choice.ts';
+import { PairTask, pictureOf, soundOf } from './pair-task.ts';
+import { Offered, offeredAs } from './offered-links.ts';
+import { type MarkDownloaded, markerFor } from './origin-mark.ts';
+import { type MarkSparse, sparseMarkerFor } from './sparse-file.ts';
+import { isPagePost, type PageMedia, type PagePost, type PageReader } from './page-reader.ts';
 import {
   DiskError,
+  isBusy,
   RemoteError,
   type RemoteFile,
   type RemoteSource,
   type RequestHeaders,
 } from './remote-source.ts';
-import type { DownloadRecord, StateStore } from './state-store.ts';
+import { ServiceError } from './service-error.ts';
+import type {
+  BundleFile,
+  BundleRecord,
+  DownloadRecord,
+  GroupRecord,
+  MagnetRecord,
+  StateStore,
+} from './state-store.ts';
+import { Throttle } from './throttle.ts';
+import { readTorrent } from './torrent-file.ts';
+import type { TorrentFiles } from './torrent-files.ts';
 
 export const PART_SUFFIX = '.scia';
+// What a download keeps beside its name while it runs: its part file, a stream's pieces, and a
+// pair's picture and sound.
+const WORKING_SUFFIXES = [
+  PART_SUFFIX,
+  piecesOf(PART_SUFFIX),
+  pictureOf(PART_SUFFIX),
+  soundOf(PART_SUFFIX),
+] as const;
 
-const DEFAULT_SETTINGS = { maxConcurrentDownloads: 3, connectionsPerDownload: 8 } as const;
+const DEFAULT_SETTINGS = {
+  maxConcurrentDownloads: 3,
+  connectionsPerDownload: 8,
+  speedLimitBytesPerSecond: null,
+  theme: DEFAULT_THEME,
+  // The stables only: the betas are for whoever turns them on (the owner, #82).
+  betaUpdates: false,
+  watchClipboard: false,
+} as const;
 // A connection is not opened for less than this.
 const MIN_SEGMENT_BYTES = 1024 * 1024;
 const CHECKPOINT_MS = 5000;
+// The name of a page's video whose site does not say what it is called.
+const UNTITLED = 'video';
+// How long a link copied to the clipboard waits for the service to say whether it is a file
+// host's. One it has not said of by then is not taken: no link is offered on a guess.
+const OFFER_HOST_LIMIT_MS = 5000;
+// The host of the link that was added: a site's, whatever server of its sends the file.
+const hostOf = ({ url }: DownloadRecord) => new URL(url).host;
 
-export const ManagerRefusal = { NotFound: 'NOT_FOUND', Conflict: 'CONFLICT' } as const;
+// What the host of a direct link a service gave answers once the link has expired (#180).
+// AllDebrid's documentation does not say how long a link lasts, nor how it answers after, and
+// names no code of its own for it.
+const EXPIRED = new Set([403, 410]);
+
+// A web page where the file of a service's direct link was (docs/adr/0022). Its failure is the
+// one of a host that refuses the link, with no status: the row says the link the service gave
+// no longer works, and that "Retry" asks for a new one.
+class NotTheFile extends RemoteError {
+  constructor() {
+    super(DownloadFailure.HttpStatus, false, 'The link the service gave answered a web page.');
+  }
+}
+
+export const ManagerRefusal = {
+  NotFound: 'NOT_FOUND',
+  Conflict: 'CONFLICT',
+  Invalid: 'INVALID_REQUEST',
+  NotATorrent: 'NOT_A_TORRENT',
+} as const;
 export type ManagerRefusal = (typeof ManagerRefusal)[keyof typeof ManagerRefusal];
 
 export class ManagerError extends Error {
@@ -52,30 +164,272 @@ export interface ManagerDeps {
   readonly store: StateStore;
   readonly defaultDirectory: string;
   readonly logger: Logger;
+  // What turns a hoster's link into a direct one, through a connected service. Without it
+  // every link is fetched as it stands.
+  readonly resolver?: LinkResolver;
+  // What fetches a pasted magnet, through a connected service (#137). Without it every magnet
+  // says that it needs one.
+  readonly magnets?: MagnetService;
+  // Where the .torrent files of the list are kept (#597). Without it none is taken.
+  readonly torrents?: TorrentFiles;
+  readonly magnetPollMs?: number;
+  // What finds the video a page plays, when a link is a page. Without it every page is fetched
+  // as it stands.
+  readonly pageReader?: PageReader;
+  // What reads Bunkr's albums and its files' pages (docs/adr/0024). Without it, their links are
+  // fetched as they stand.
+  readonly bunkr?: Bunkr;
+  // What marks a finished file as coming from the network; the running system's by default.
+  readonly markDownloaded?: MarkDownloaded;
+  // What makes a new part file sparse; the running system's by default.
+  readonly markSparse?: MarkSparse;
   readonly now?: () => number;
   readonly newId?: () => string;
   readonly checkpointMs?: number;
   readonly retryDelayMs?: (attempt: number) => number;
+  // Which services are connected, said by every snapshot (#146). Without it, none is.
+  readonly services?: ConnectedServices;
+}
+
+// The services Scia holds a key for, and a word whenever that changes: `Integrations` says it.
+export interface ConnectedServices {
+  readonly connected: () => readonly IntegrationId[];
+  // The last confirmed code whose key connected nothing (#146).
+  readonly codeConnectFailed: () => CodeConnectFailed | null;
+  readonly onChange: (listener: () => void) => () => void;
 }
 
 // Why a running download is being stopped, which decides what it is afterwards.
-const StopIntent = { Pause: 'pause', Remove: 'remove', Shutdown: 'shutdown' } as const;
+const StopIntent = {
+  Pause: 'pause',
+  Remove: 'remove',
+  Shutdown: 'shutdown',
+  // Back to the queue's head, its bytes kept, to make room for a download started now (#492).
+  SendBack: 'send-back',
+} as const;
 type StopIntent = (typeof StopIntent)[keyof typeof StopIntent];
 
 interface Running {
   readonly controller: AbortController;
   readonly meter: SpeedMeter;
-  task: DownloadTask | undefined;
+  readonly smoothed: SpeedMeter;
+  task: DownloadTask | HlsTask | PairTask | undefined;
   intent: StopIntent | undefined;
   settled: Promise<void>;
 }
 
+// What was chosen of a page's video, as the record keeps it.
+type VideoSource = NonNullable<NonNullable<DownloadRecord['video']>['source']>;
+
+// What is kept of the format chosen: where it is, and how it is asked for.
+function videoSourceOf(chosen: ChosenMedia): VideoSource {
+  return {
+    url: chosen.url,
+    headers: { ...chosen.headers },
+    kind: chosen.kind,
+    requestBytes: chosen.requestBytes,
+    sound:
+      chosen.sound === undefined
+        ? null
+        : {
+            url: chosen.sound.url,
+            headers: { ...chosen.sound.headers },
+            requestBytes: chosen.sound.requestBytes,
+          },
+  };
+}
+
+// The name of an item of a post of several (#208): its place first, padded to the count's digits
+// and two at least, so that rows cut at their end and a folder sorted by name keep the order (the
+// product designer, #208), then what the post is called; the container's extension once known.
+function itemFileName(
+  post: string | undefined,
+  place: number,
+  count: number,
+  ext?: string,
+): string {
+  const digits = Math.max(2, String(count).length);
+  const title = post?.trim();
+  const stem = `${String(place).padStart(digits, '0')} ${title === undefined || title === '' ? UNTITLED : title}`;
+  return sanitizeFileName(ext === undefined ? stem : `${stem}.${ext}`);
+}
+
+// A post of several items read for a download that is none of them: its link is opened into its
+// items (`#openPost`), as an album is, at the step of its run that read it.
+class PostRead extends Error {
+  override readonly name = 'PostRead';
+  readonly post: PagePost;
+
+  constructor(post: PagePost) {
+    super('The page is a post of several items.');
+    this.post = post;
+  }
+}
+
+// Where a download's bytes are, and how they are asked for.
+interface Located {
+  readonly url: string;
+  readonly headers: RequestHeaders;
+  // What the host said of the file; nothing for a stream, whose playlist the task reads.
+  readonly remote: RemoteFile | null;
+  readonly kind: MediaKind;
+  // The most bytes one request asks, as a page's reader names it; null for every other file.
+  readonly requestBytes: number | null;
+  // Of a pair (docs/adr/0021): where its sound is, and what its host said of it. The rest is the
+  // picture's.
+  readonly sound?: MediaSource & { readonly remote: RemoteFile };
+}
+
+// The page a link was on is said to the host of that link, never to the host a service sent
+// Scia to instead. The video of a page is asked for with the headers its site gave, and those
+// only.
 function headersOf(record: DownloadRecord): RequestHeaders {
-  return record.referrer === null ? {} : { referer: record.referrer };
+  return record.referrer === null || record.via !== null ? {} : { referer: record.referrer };
+}
+
+// The container a named page's video already holds bytes of: what its stored video says, or —
+// that refused at load — what its name ends with.
+function containerOf(record: DownloadRecord): string {
+  return record.video?.media.ext ?? record.fileName.slice(record.fileName.lastIndexOf('.') + 1);
+}
+
+interface Progress {
+  readonly downloadedBytes: number;
+  readonly segments: Segment[];
+  readonly timeline: Timeline | null;
+  // Of a stream, the bytes of its whole pieces; of a file, its bytes.
+  readonly wholeBytes?: number;
+}
+
+// A stream's task says nothing until it has read its playlist: the record says what was kept,
+// so that the row does not drop to nothing on a resume.
+function progressOf(task: DownloadTask | HlsTask | PairTask | undefined): Progress | undefined {
+  if (task === undefined) return undefined;
+  if (task instanceof HlsTask) {
+    const progress = task.progress();
+    return progress.timeline === null ? undefined : { ...progress, segments: [] };
+  }
+  return { ...task.progress(), timeline: null };
+}
+
+// What the state keeps of a task: what its newest sync found on the disk (#347). A stream's pieces
+// are each synced before its timeline counts them; its byte count also holds the piece on its way,
+// which a resume never skips, its pieces read again from their folder.
+function coveredOf(task: DownloadTask | HlsTask | PairTask): Progress | undefined {
+  if (task instanceof HlsTask) return progressOf(task);
+  return { ...task.covered(), timeline: null };
+}
+
+// What is left to fetch: of a file's size, or — for a stream, whose size is not known — what the
+// pieces already fetched say of the rest, at the same bytes per second of video.
+function bytesLeft(
+  totalBytes: number | null,
+  downloadedBytes: number,
+  timeline: Timeline | null,
+): number | null {
+  if (totalBytes !== null) return totalBytes - downloadedBytes;
+  if (timeline === null) return null;
+  const doneMs = timeline.segments.reduce((sum, piece) => sum + piece.downloaded, 0);
+  if (doneMs === 0) return null;
+  return Math.round((downloadedBytes * (timeline.totalMs - doneMs)) / doneMs);
+}
+
+// One address however it was written: the case of its scheme and host, an empty path.
+function addressOf(url: string): string {
+  try {
+    return new URL(url).href;
+  } catch {
+    return url;
+  }
+}
+
+// Something that is not a folder stands at this path.
+function isFileThere(path: string): boolean {
+  try {
+    return !statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+// The host's file is not the one the record's bytes are of: another size, or another validator
+// where both answers carry one.
+function isAnotherFile(record: DownloadRecord, remote: RemoteFile): boolean {
+  return (
+    record.totalBytes !== remote.totalBytes ||
+    (record.validator !== null &&
+      remote.validator !== null &&
+      record.validator !== remote.validator)
+  );
+}
+
+// Why the service did not open a link into its files: what it says of the key, the network or
+// the account as it says it of any link; a refusal of the link itself, of whatever kind, is that
+// it does not open this one; anything else, that it could not be asked.
+function bundleFailureOf(error: unknown): BundleFailure {
+  if (!(error instanceof ServiceError)) return BundleFailure.Unavailable;
+  if (isServiceFailure(error.failure)) return error.failure;
+  if (error.failure === UnlockFailure.NotPremium) return BundleFailure.NotPremium;
+  if (error.failure === UnlockFailure.NeedsService) return BundleFailure.NeedsService;
+  return BundleFailure.Refused;
+}
+
+// What leaves a protector's or a shortener's link to be fetched as it stands, as it was before
+// #181 (the owner, #181): the service does not open it, opens it into nothing it can get, or is no
+// longer there to ask. A file host's folder fails with it instead.
+const AS_IT_STANDS: ReadonlySet<BundleFailure> = new Set([
+  BundleFailure.Refused,
+  BundleFailure.Empty,
+  BundleFailure.NeedsService,
+]);
+
+// A refusal from the address a site gave a file at this run (docs/adr/0024): the row says that
+// address stopped working, not the link the person pasted, and that a retry asks for a new one.
+// Only a refusal that cannot heal, a 4xx: a busy server (5xx, 429, 408, 425, a 204 — what
+// `HttpSource` marks retryable) is no dead link, and keeps the sentence of a busy server, as does
+// a host that ignored a range (a 200).
+function ofTheSitesLink(error: unknown): unknown {
+  if (
+    !(error instanceof RemoteError) ||
+    error.retryable ||
+    error.status === null ||
+    error.status < 400
+  ) {
+    return error;
+  }
+  return new RemoteError(
+    AlbumFailure.LinkFailed,
+    false,
+    'The link the site gave no longer works.',
+    {
+      cause: error,
+      status: error.status,
+    },
+  );
 }
 
 function partPathOf(record: DownloadRecord): string {
   return join(record.directory, `${record.fileName}${PART_SUFFIX}`);
+}
+
+// Whether a download's folder is the folder or inside it.
+function isWithin(directory: string, folder: string): boolean {
+  return directory === folder || directory.startsWith(folder + sep);
+}
+
+// The folders between a group's folder and the downloads' own: Scia made them for the files.
+function subfoldersOf(folder: string, records: readonly DownloadRecord[]): string[] {
+  const found = new Set<string>();
+  for (const record of records) {
+    for (
+      let directory = record.directory;
+      directory !== folder && isWithin(directory, folder);
+      directory = dirname(directory)
+    ) {
+      found.add(directory);
+    }
+  }
+  return [...found];
 }
 
 // The queue, the names, the state on disk. What a single download does on the network and the
@@ -83,39 +437,147 @@ function partPathOf(record: DownloadRecord): string {
 export class DownloadManager {
   readonly #deps: ManagerDeps;
   readonly #records: DownloadRecord[];
+  // The magnets the service is fetching, or could not: theirs is the list's top (#137).
+  #magnets: MagnetRecord[];
+  readonly #magnetWatch: MagnetWatch;
+  // The links that open into several files, until the person starts the ones they chose (#181).
+  #bundles: BundleRecord[];
+  // The groups of files a link opened into (#214), each while a file of it is in the list.
+  #groups: GroupRecord[];
+  // Those the service is being asked about, each with what stops the question.
+  readonly #opening = new Map<string, AbortController>();
+  // The ready rows of videos' pages whose title is wanted (#285), in the order they were copied,
+  // and those whose title is being read, each with what stops the read, in the order they began.
+  #titlesWanted: DownloadRecord[] = [];
+  readonly #titles = new Map<DownloadRecord, AbortController>();
+  // The rows whose title's first try failed with what waiting can mend: the next is their last.
+  readonly #titleTriedOnce = new WeakSet<DownloadRecord>();
+  // Every title read until it has settled, a stopped one included: `close()` waits for them, as
+  // for a download, so that yt-dlp has ended and its folder is gone when the engine exits.
+  readonly #titleReads = new Set<Promise<void>>();
+  // Every removal until it has ended: `close()` waits for them before its last save, which would
+  // otherwise keep a row whose part file the removal then throws away.
+  readonly #removals = new Set<Promise<void>>();
+  // Set once `close()` has waited for every removal and begins its last save: a removal from then
+  // on is refused, since the state it would change is already taken.
+  #lastSaveBegun = false;
+  // The pages being read for downloads: they and the titles share the queue's limit.
+  #pageReads = 0;
+  // Set at the first moment of `close()`: no title is read from then on.
+  #stopping = false;
+  // They are opened one after the other: a paste of many is not as many questions at once.
+  #openings: Promise<void> = Promise.resolve();
   #settings: Settings;
   readonly #running = new Map<string, Running>();
   #version = 0;
   #waiters: (() => void)[] = [];
+  #busy = false;
+  readonly #busyListeners = new Set<(busy: boolean) => void>();
   #checkpoint: ReturnType<typeof setInterval> | undefined;
   #checkpointing = false;
   #closed = false;
+  // Requests under way that stop downloads (#holding): the queue starts nothing meanwhile.
+  #held = 0;
+  // The downloads sent back to make room for one started now, the last sent back first: the head
+  // of the queue, before the list's order (#492). In memory only: a restart queues in list order.
+  #ahead: string[] = [];
+  // The hosts whose downloads start one at a time, each until one of them comes with no connection
+  // refused (#579).
+  readonly #crowded = new Set<string>();
+  // The starts asked now, one at a time.
+  #startingNow: Promise<unknown> = Promise.resolve();
+  // Stops listening to the services once closed.
+  readonly #unheard: () => void;
+  readonly #markDownloaded: MarkDownloaded;
+  readonly #markSparse: MarkSparse;
+  // One for every connection of every download: the limit is for all of them together.
+  readonly #throttle: Throttle;
 
-  constructor(deps: ManagerDeps, records: DownloadRecord[], settings: Settings) {
+  constructor(
+    deps: ManagerDeps,
+    records: DownloadRecord[],
+    settings: Settings,
+    magnets: MagnetRecord[] = [],
+    bundles: BundleRecord[] = [],
+    groups: GroupRecord[] = [],
+  ) {
     this.#deps = deps;
+    this.#markDownloaded = deps.markDownloaded ?? markerFor(process.platform);
+    this.#markSparse = deps.markSparse ?? sparseMarkerFor(process.platform);
     this.#records = records;
+    this.#magnets = magnets;
+    this.#bundles = bundles;
+    this.#groups = groups;
+    this.#magnetWatch = new MagnetWatch({
+      service: deps.magnets,
+      logger: deps.logger,
+      ...(deps.magnetPollMs === undefined ? {} : { pollMs: deps.magnetPollMs }),
+      records: () => this.#magnets,
+      changed: () => {
+        this.#changed();
+      },
+      ready: (record, files) => {
+        this.#magnetReady(record, files);
+      },
+      same: (record) => {
+        this.#letGoMagnets([record]);
+      },
+      torrentOf: (hash) => this.#torrents().read(hash),
+    });
     this.#settings = settings;
+    this.#throttle = new Throttle(settings.speedLimitBytesPerSecond);
+    this.#unheard =
+      deps.services?.onChange(() => {
+        this.#changed();
+      }) ?? (() => undefined);
   }
 
   static async open(deps: ManagerDeps): Promise<DownloadManager> {
     const state = await deps.store.load();
-    const records = (state?.downloads ?? []).map((record) =>
+    // A download is never shown in a group the engine does not know, nor a group with no file.
+    const known = new Set((state?.groups ?? []).map((group) => group.id));
+    const records = (state?.downloads ?? []).map((record) => ({
+      ...record,
       // Running when the engine last stopped, whatever stopped it: it goes on by itself.
-      record.status === DownloadStatus.Downloading
-        ? { ...record, status: DownloadStatus.Queued }
-        : record,
-    );
+      status: record.status === DownloadStatus.Downloading ? DownloadStatus.Queued : record.status,
+      group: record.group !== null && known.has(record.group) ? record.group : null,
+    }));
+    const named = new Set(records.map((record) => record.group));
+    const groups = (state?.groups ?? []).filter((group) => named.has(group.id));
     const settings = state?.settings ?? {
       ...DEFAULT_SETTINGS,
       downloadDirectory: deps.defaultDirectory,
     };
-    const manager = new DownloadManager(deps, records, settings);
+    const manager = new DownloadManager(
+      deps,
+      records,
+      settings,
+      state?.magnets ?? [],
+      state?.bundles ?? [],
+      groups,
+    );
     manager.#schedule();
+    // What an engine that ended before it took them off left; nothing waits on it.
+    manager.#tidyTorrents();
+    // A magnet waited for when the engine stopped is waited for again, never sent again.
+    manager.#magnetWatch.wake();
+    // A link that was being opened is asked about again; one whose files wait for a choice waits.
+    for (const bundle of manager.#bundles) {
+      if (bundle.status === BundleStatus.Opening) manager.#openBundle(bundle);
+    }
     return manager;
   }
 
   snapshot(): Snapshot {
-    return { downloads: this.#records.map((record) => this.#view(record)) };
+    return {
+      downloads: this.#records.map((record) => this.#view(record)),
+      magnets: this.#magnets.map((record) => this.#magnetView(record)),
+      bundles: this.#bundles.map((record) => this.#bundleView(record)),
+      groups: this.#groups.map(({ id, name }) => ({ id, name })),
+      watchClipboard: this.#settings.watchClipboard,
+      connectedServices: [...(this.#deps.services?.connected() ?? [])],
+      codeConnectFailed: this.#deps.services?.codeConnectFailed() ?? null,
+    };
   }
 
   find(id: string): Download {
@@ -123,47 +585,410 @@ export class DownloadManager {
   }
 
   // The version to pass next time. Resolves at once while a download runs (its progress never
-  // stops changing), otherwise at the next change.
-  nextChange(since: number): Promise<number> {
-    if (this.#version > since || this.#running.size > 0 || this.#closed) {
+  // stops changing), otherwise at the next change — or when `gone` says that whoever asked is
+  // no longer there, so that nothing waits here on its behalf.
+  nextChange(since: number, gone?: AbortSignal): Promise<number> {
+    if (this.#version > since || this.#running.size > 0 || this.#closed || gone?.aborted === true) {
       return Promise.resolve(this.#version);
     }
     return new Promise((resolve) => {
-      this.#waiters.push(() => {
+      const wake = () => {
+        gone?.removeEventListener('abort', leave);
         resolve(this.#version);
-      });
+      };
+      const leave = () => {
+        this.#waiters = this.#waiters.filter((waiter) => waiter !== wake);
+        resolve(this.#version);
+      };
+      this.#waiters.push(wake);
+      gone?.addEventListener('abort', leave, { once: true });
     });
+  }
+
+  // Whether a download of the person's runs or waits its turn: what the engine's own fetches wait
+  // for (docs/adr/0011). A paused, failed or ready download waits for the person, not for the engine.
+  isBusy(): boolean {
+    return this.#records.some(
+      ({ status }) => status === DownloadStatus.Downloading || status === DownloadStatus.Queued,
+    );
+  }
+
+  // Told each time that changes; answers how to stop being told.
+  onBusyChange(listener: (busy: boolean) => void): () => void {
+    this.#busy = this.isBusy();
+    this.#busyListeners.add(listener);
+    return () => {
+      this.#busyListeners.delete(listener);
+    };
   }
 
   add(input: {
     readonly urls: readonly string[];
     readonly referrer?: string | undefined;
   }): Download[] {
-    const added = input.urls.map((url): DownloadRecord => {
-      const record: DownloadRecord = {
-        id: (this.#deps.newId ?? randomUUID)(),
-        url,
-        referrer: input.referrer ?? null,
-        directory: this.#settings.downloadDirectory,
-        fileName: fileNameFromUrl(url),
-        named: false,
-        status: DownloadStatus.Queued,
-        totalBytes: null,
-        resumable: false,
-        validator: null,
-        segments: [],
-        downloadedBytes: 0,
-        failure: null,
-        failureStatus: null,
-        createdAt: new Date(this.#now()).toISOString(),
-        completedAt: null,
-      };
-      this.#records.push(record);
-      return record;
-    });
+    // A link that opens into several files is not a download: its files are, once chosen (#181).
+    const bundled = input.urls.filter((url) => this.#opensIntoSeveral(url));
+    const added = input.urls
+      .filter((url) => !bundled.includes(url))
+      .map((url) => this.#newRecord(url, input.referrer ?? null, DownloadStatus.Queued));
+    this.#records.push(...added);
+    for (const url of bundled)
+      this.#addBundle(url, input.referrer ?? null, this.#settings.downloadDirectory);
+    if (bundled.length > 0) this.#deps.logger.info('bundles_added', { links: bundled.length });
     this.#changed();
     this.#schedule();
     return added.map((record) => this.#view(record));
+  }
+
+  // The files the person chose, by their place in the list, become downloads in the link's folder;
+  // the link leaves the list (docs/adr/0025).
+  startBundle(id: string, chosen: readonly number[]): Download[] {
+    const record = this.#bundleRecord(id);
+    if (record.status !== BundleStatus.Choosing) {
+      throw new ManagerError(ManagerRefusal.Conflict, 'Its files are not waiting for a choice.');
+    }
+    // One at least, each once, each a place it lists: the one rule of a choice (the contract
+    // reads its shape alone).
+    const files = chosen.map((index) => record.files[index]);
+    const listed = files.filter((file) => file !== undefined);
+    if (
+      listed.length === 0 ||
+      listed.length !== chosen.length ||
+      new Set(chosen).size !== chosen.length
+    ) {
+      throw new ManagerError(ManagerRefusal.Invalid, 'Choose one or more of the files it lists.');
+    }
+    this.#deps.logger.info('bundle_started', { files: listed.length, of: record.files.length });
+    return this.#bundleDone(record, listed, true);
+  }
+
+  // Scia stops asking about it, or forgets the files it listed.
+  removeBundle(id: string): void {
+    const record = this.#bundleRecord(id);
+    this.#opening.get(id)?.abort();
+    this.#bundles = this.#bundles.filter((other) => other !== record);
+    this.#changed();
+  }
+
+  // The listed links, in one change (#411), their questions stopped: an id the engine does not
+  // know is passed over.
+  removeBundles(ids: readonly string[]): number {
+    const leaving = new Set(this.#listedBundles(ids));
+    if (leaving.size === 0) return 0;
+    for (const record of leaving) this.#opening.get(record.id)?.abort();
+    this.#bundles = this.#bundles.filter((record) => !leaving.has(record));
+    this.#changed();
+    return leaving.size;
+  }
+
+  // A link the service did not open is asked about again.
+  retryBundle(id: string): Bundle {
+    const record = this.#bundleRecord(id);
+    if (record.status !== BundleStatus.Failed) {
+      throw new ManagerError(ManagerRefusal.Conflict, 'Only a link that failed is tried again.');
+    }
+    this.#retryBundleRecord(record);
+    this.#changed();
+    this.#openBundle(record);
+    return this.#bundleView(record);
+  }
+
+  // Every listed link that failed is asked about again, in one change (#411), one question after
+  // the other; the others are passed over.
+  retryBundles(ids: readonly string[]): number {
+    const failed = this.#listedBundles(ids).filter(
+      (record) => record.status === BundleStatus.Failed,
+    );
+    if (failed.length === 0) return 0;
+    for (const record of failed) this.#retryBundleRecord(record);
+    this.#changed();
+    for (const record of failed) this.#openBundle(record);
+    return failed.length;
+  }
+
+  #retryBundleRecord(record: BundleRecord): void {
+    record.status = BundleStatus.Opening;
+    record.failure = null;
+  }
+
+  // The links main read on the clipboard (#128): those that are files or videos Scia knows are
+  // added ready, in the order they were copied, and none starts. A link already in the list —
+  // whatever its state — is not added again.
+  async offer(urls: readonly string[]): Promise<Download[]> {
+    const taken = await Promise.all(
+      urls.map(async (url) => ((await this.#isOffered(url)) ? url : undefined)),
+    );
+    // Read after the wait: another offer may have added some of them meanwhile. A link on a row of
+    // its own, waiting for its files to be chosen, is in the list too (#181).
+    const known = new Set(
+      [...this.#records, ...this.#bundles].map((record) => addressOf(record.url)),
+    );
+    const added: DownloadRecord[] = [];
+    for (const url of taken) {
+      if (url === undefined || known.has(addressOf(url))) continue;
+      known.add(addressOf(url));
+      added.push(this.#newRecord(url, null, DownloadStatus.Ready));
+    }
+    // How many, never which: what a person copies is theirs.
+    this.#deps.logger.info('links_offered', { links: urls.length, added: added.length });
+    if (added.length > 0) {
+      this.#records.push(...added);
+      this.#changed();
+    }
+    // A video's page is named by its title, read at once by the reader of pages (the owner, #285).
+    if (this.#deps.pageReader !== undefined) {
+      this.#titlesWanted.push(
+        ...added.filter((record) => offeredAs(record.url) === Offered.VideoPage),
+      );
+      this.#readTitles();
+    }
+    return added.map((record) => this.#view(record));
+  }
+
+  // Magnets pasted into the page, for the service to fetch (#137): one already in the list —
+  // the same torrent, however it was written — is not added again.
+  addMagnets(magnets: readonly string[]): Magnet[] {
+    const known = new Set(this.#magnets.map(torrentNamedBy));
+    const added: MagnetRecord[] = [];
+    for (const magnet of magnets) {
+      const hash = hashOfMagnet(magnet);
+      if (known.has(hash)) continue;
+      known.add(hash);
+      added.push(this.#newMagnet({ magnet, torrent: null, name: nameOfMagnet(magnet) }));
+    }
+    // How many, never which: a magnet names a person's torrent.
+    this.#deps.logger.info('magnets_added', { magnets: magnets.length, added: added.length });
+    if (added.length > 0) {
+      this.#magnets.push(...added);
+      this.#changed();
+      this.#magnetWatch.wake();
+    }
+    return added.map((record) => this.#magnetView(record));
+  }
+
+  // A .torrent file, for the service to fetch (#597): from here it is what a pasted magnet is. One
+  // of a torrent already in the list, however it came there, is the row that is there.
+  async addTorrent(
+    bytes: Uint8Array,
+  ): Promise<{ readonly magnet: Magnet; readonly added: boolean }> {
+    const torrent = readTorrent(bytes);
+    if (torrent === null) {
+      throw new ManagerError(ManagerRefusal.NotATorrent, 'The file is not a torrent.');
+    }
+    const { hash, name } = torrent;
+    const listed = () => this.#magnets.find((record) => torrentNamedBy(record) === hash);
+    // Asked again once the file is kept: two of one torrent at once are one row.
+    if (listed() === undefined) await this.#torrents().keep(hash, bytes);
+    const there = listed();
+    if (there !== undefined) return { magnet: this.#magnetView(there), added: false };
+    const record = this.#newMagnet({ magnet: null, torrent: hash, name: name ?? hash });
+    this.#magnets.push(record);
+    // Never its name nor its hash: they say what the person's torrent is.
+    this.#deps.logger.info('torrent_added', { bytes: bytes.length });
+    this.#changed();
+    this.#magnetWatch.wake();
+    return { magnet: this.#magnetView(record), added: true };
+  }
+
+  #tidyTorrents(): void {
+    void this.#deps.torrents?.tidy(() => new Set(this.#magnets.map(({ torrent }) => torrent)));
+  }
+
+  #torrents(): TorrentFiles {
+    if (this.#deps.torrents === undefined) throw new Error('No folder keeps .torrent files.');
+    return this.#deps.torrents;
+  }
+
+  #newMagnet(from: Pick<MagnetRecord, 'magnet' | 'torrent' | 'name'>): MagnetRecord {
+    return {
+      ...from,
+      id: (this.#deps.newId ?? randomUUID)(),
+      serviceId: null,
+      status: MagnetStatus.Sending,
+      totalBytes: null,
+      downloadedBytes: 0,
+      failure: null,
+      directory: this.#settings.downloadDirectory,
+      createdAt: new Date(this.#now()).toISOString(),
+    };
+  }
+
+  // Off the list, with what was kept to send them again.
+  #letGoMagnets(leaving: readonly MagnetRecord[]): void {
+    const gone = new Set(leaving);
+    this.#magnets = this.#magnets.filter((record) => !gone.has(record));
+    for (const record of leaving) this.#magnetWatch.forget(record.id);
+    if (leaving.some(({ torrent }) => torrent !== null)) this.#tidyTorrents();
+  }
+
+  // Scia stops waiting for it; the service keeps it, as anything the account added elsewhere.
+  removeMagnet(id: string): void {
+    this.#letGoMagnets([this.#magnetRecord(id)]);
+    this.#changed();
+  }
+
+  // The listed magnets, in one change (#411): an id the engine does not know is passed over.
+  removeMagnets(ids: readonly string[]): number {
+    const leaving = this.#listedMagnets(ids);
+    if (leaving.length === 0) return 0;
+    this.#letGoMagnets(leaving);
+    this.#changed();
+    return leaving.length;
+  }
+
+  // The magnets main read on the clipboard (#139; docs/adr/0017): sent at once, as pasted ones
+  // are, while a service is connected; with none, left out — a copy is not a request to connect.
+  offerMagnets(magnets: readonly string[]): Magnet[] {
+    if (this.#deps.magnets?.hasService() !== true) {
+      this.#deps.logger.info('clipboard_magnets_left_out', { magnets: magnets.length });
+      return [];
+    }
+    return this.addMagnets(magnets);
+  }
+
+  // A magnet that failed is sent again: the service answers for the same torrent what it has.
+  retryMagnet(id: string): Magnet {
+    const record = this.#magnetRecord(id);
+    if (record.status !== MagnetStatus.Failed) {
+      throw new ManagerError(ManagerRefusal.Conflict, 'Only a magnet that failed is tried again.');
+    }
+    this.#retryMagnetRecord(record);
+    this.#changed();
+    this.#magnetWatch.wake();
+    return this.#magnetView(record);
+  }
+
+  // Every listed magnet that failed is sent again, in one change (#411); the others are passed over.
+  retryMagnets(ids: readonly string[]): number {
+    const failed = this.#listedMagnets(ids).filter(
+      (record) => record.status === MagnetStatus.Failed,
+    );
+    if (failed.length === 0) return 0;
+    for (const record of failed) this.#retryMagnetRecord(record);
+    this.#changed();
+    this.#magnetWatch.wake();
+    return failed.length;
+  }
+
+  #retryMagnetRecord(record: MagnetRecord): void {
+    // One taken from the account has nothing to send: the service is asked about it again.
+    if (record.magnet === null && record.torrent === null && record.serviceId !== null) {
+      record.status = MagnetStatus.Fetching;
+    } else {
+      record.status = MagnetStatus.Sending;
+      record.serviceId = null;
+    }
+    record.failure = null;
+  }
+
+  start(id: string): Download {
+    const record = this.#record(id);
+    if (!canStart(record.status)) {
+      throw new ManagerError(ManagerRefusal.Conflict, 'Only a ready download starts.');
+    }
+    this.#queue(record);
+    this.#changed();
+    this.#schedule();
+    return this.#view(record);
+  }
+
+  // Every ready download joins the queue, in its order: the queue's limit still holds.
+  startReady(): Download[] {
+    const ready = this.#records.filter((record) => canStart(record.status));
+    this.#startAll(ready);
+    return ready.map((record) => this.#view(record));
+  }
+
+  startMany(ids: readonly string[]): number {
+    return this.#startAll(this.#listed(ids).filter((record) => canStart(record.status)));
+  }
+
+  #startAll(records: readonly DownloadRecord[]): number {
+    if (records.length === 0) return 0;
+    for (const record of records) this.#queue(record);
+    this.#changed();
+    this.#schedule();
+    return records.length;
+  }
+
+  // A queued download started at once, sending back to the queue's head the download started most
+  // recently when every place is taken (#492). Refused only for what it is when asked: one that
+  // left the queue while the others stopped answers that nothing started.
+  async startNow(id: string): Promise<StartedNow> {
+    if (this.#record(id).status !== DownloadStatus.Queued) {
+      throw new ManagerError(ManagerRefusal.Conflict, 'Only a queued download starts now.');
+    }
+    return this.startNowMany([id]);
+  }
+
+  // One at a time, in the order asked: each chooses what goes back with what runs once the one
+  // before has started its downloads.
+  startNowMany(ids: readonly string[]): Promise<StartedNow> {
+    if (this.#stopping) {
+      return Promise.reject(new ManagerError(ManagerRefusal.Conflict, 'Scia is stopping.'));
+    }
+    // Its turn may come once the engine began to stop: it starts nothing then.
+    const turn = this.#startingNow.then(() => {
+      if (this.#stopping) throw new ManagerError(ManagerRefusal.Conflict, 'Scia is stopping.');
+      return this.#holding(() => this.#startNow(ids));
+    });
+    this.#startingNow = turn.catch(() => undefined);
+    return turn;
+  }
+
+  async #startNow(ids: readonly string[]): Promise<StartedNow> {
+    // A place is held by a run until it has settled, whatever its record says: a download a list's
+    // pause says Paused, or a resume queued again, still runs until its stop ends (#462).
+    const queue = this.#records.map(({ id, status }) => ({
+      id,
+      status: this.#running.has(id) ? DownloadStatus.Downloading : status,
+    }));
+    const max = this.#settings.maxConcurrentDownloads;
+    const { start, sendBack } = sendBackFor({
+      queue,
+      running: [...this.#running].flatMap(([id, run]) => (run.intent === undefined ? [id] : [])),
+      wanted: ids,
+      maxConcurrent: max,
+    });
+    if (start.length === 0) return { count: 0, sentBack: [] };
+    const going = sendBack.flatMap((id) => {
+      const run = this.#running.get(id);
+      return run === undefined ? [] : [{ id, run }];
+    });
+    await Promise.all(going.map(({ run }) => this.#stop(run, StopIntent.SendBack)));
+    // One that completed in its stride is not back in the queue.
+    const sentBack = going.flatMap(({ id }) =>
+      this.#records.some((record) => record.id === id && record.status === DownloadStatus.Queued)
+        ? [id]
+        : [],
+    );
+    let count = 0;
+    // Read again after the waits: the engine may be stopping, the limit lowered, a download paused.
+    for (const id of start) {
+      const record = this.#records.find((each) => each.id === id);
+      if (
+        this.#stopping ||
+        record?.status !== DownloadStatus.Queued ||
+        this.#running.has(id) ||
+        this.#running.size >= this.#settings.maxConcurrentDownloads
+      ) {
+        continue;
+      }
+      this.#start(record);
+      count += 1;
+    }
+    return { count, sentBack };
+  }
+
+  // A ready link joins the queue; a folder copied to the clipboard leaves the downloads, opened
+  // into its files as a pasted one is (the owner, #181).
+  #queue(record: DownloadRecord): void {
+    record.status = DownloadStatus.Queued;
+    // Its own read names it: the title is not waited for, nor read twice.
+    this.#forgetTitle(record);
+    if (!this.#opensIntoSeveral(record.url)) return;
+    this.#records.splice(this.#records.indexOf(record), 1);
+    this.#addBundle(record.url, record.referrer, record.directory);
   }
 
   async pause(id: string): Promise<Download> {
@@ -176,9 +1001,34 @@ export class DownloadManager {
       record.status = DownloadStatus.Paused;
       this.#changed();
     } else {
+      // A list's pause is stopping it, and a resume queued it meanwhile: the stop keeps that queue
+      // (#462), so this pause says Paused itself. Any other run being stopped still says it runs,
+      // so that no resume starts a second run beside it.
+      if (running.intent === StopIntent.Pause && record.status === DownloadStatus.Queued) {
+        record.status = DownloadStatus.Paused;
+        this.#changed();
+      }
       await this.#stop(running, StopIntent.Pause);
     }
     return this.#view(record);
+  }
+
+  // Every listed one that can pause is Paused in one change, the running ones too, before they
+  // stop; a download that moved on, or left, is passed over (#214).
+  pauseMany(ids: readonly string[]): Promise<number> {
+    const listed = this.#listed(ids).filter((record) => canPause(record.status));
+    if (listed.length === 0) return Promise.resolve(0);
+    return this.#holding(async () => {
+      for (const record of listed) record.status = DownloadStatus.Paused;
+      const stops = listed.flatMap((record) => {
+        const running = this.#running.get(record.id);
+        return running === undefined ? [] : [this.#stop(running, StopIntent.Pause)];
+      });
+      this.#changed();
+      await Promise.all(stops);
+      // Read after the waits: a run may have completed in its stride while it was being stopped.
+      return listed.filter((record) => record.status !== DownloadStatus.Completed).length;
+    });
   }
 
   resume(id: string): Download {
@@ -186,29 +1036,248 @@ export class DownloadManager {
     if (!canResume(record.status)) {
       throw new ManagerError(ManagerRefusal.Conflict, 'Only a paused or failed download resumes.');
     }
-    record.status = DownloadStatus.Queued;
-    record.failure = null;
-    record.failureStatus = null;
+    this.#requeue(record);
     this.#changed();
     this.#schedule();
     return this.#view(record);
   }
 
-  // The unfinished bytes always go; the finished file only when asked.
-  async remove(id: string, deleteFile: boolean): Promise<void> {
-    const record = this.#record(id);
-    const running = this.#running.get(id);
-    if (running !== undefined) await this.#stop(running, StopIntent.Remove);
-    if (record.named) {
-      if (record.status !== DownloadStatus.Completed) {
-        await rm(partPathOf(record), { force: true });
-      } else if (deleteFile) {
-        await rm(join(record.directory, record.fileName), { force: true });
-      }
-    }
-    this.#records.splice(this.#records.indexOf(record), 1);
+  resumeMany(ids: readonly string[]): number {
+    return this.#requeueAll(
+      this.#listed(ids).filter((record) => record.status === DownloadStatus.Paused),
+    );
+  }
+
+  retryMany(ids: readonly string[]): number {
+    return this.#requeueAll(
+      this.#listed(ids).filter((record) => record.status === DownloadStatus.Failed),
+    );
+  }
+
+  #requeueAll(records: readonly DownloadRecord[]): number {
+    if (records.length === 0) return 0;
+    for (const record of records) this.#requeue(record);
     this.#changed();
     this.#schedule();
+    return records.length;
+  }
+
+  #requeue(record: DownloadRecord): void {
+    // Queued again by the person, it waits in the list's order.
+    this.#ahead = this.#ahead.filter((id) => id !== record.id);
+    // A link a service or a site gave does not last: after a failure another is asked for.
+    if (record.status === DownloadStatus.Failed) {
+      record.unlockedUrl = null;
+      this.#forgetSource(record);
+    }
+    record.status = DownloadStatus.Queued;
+    record.failure = null;
+    record.failureStatus = null;
+  }
+
+  // The unfinished bytes go; a finished file stays: only the trash action sends it away (#214, #491).
+  remove(id: string): Promise<void> {
+    return this.#removing(async () => {
+      const record = this.#record(id);
+      this.#forgetTitle(record);
+      const running = this.#running.get(id);
+      if (running !== undefined) await this.#stop(running, StopIntent.Remove);
+      await this.#throwAway(record);
+      // Read after the waits: "Clear completed", or a second removal, may have taken it meanwhile.
+      const at = this.#records.indexOf(record);
+      if (at === -1) return;
+      this.#records.splice(at, 1);
+      this.#forgetEmptyGroups();
+      this.#changed();
+      this.#schedule();
+    });
+  }
+
+  // Every listed one leaves in one change, its unfinished bytes thrown away; one whose bytes could
+  // not be stays, and the first such error is thrown once the others have left (#214).
+  removeMany(ids: readonly string[]): Promise<{ count: number; unfinished: number }> {
+    const listed = this.#listed(ids);
+    if (listed.length === 0) return Promise.resolve({ count: 0, unfinished: 0 });
+    return this.#removing(() =>
+      this.#holding(async () => {
+        for (const record of listed) this.#forgetTitle(record);
+        await Promise.all(
+          listed.flatMap((record) => {
+            const running = this.#running.get(record.id);
+            return running === undefined ? [] : [this.#stop(running, StopIntent.Remove)];
+          }),
+        );
+        const thrown = await Promise.allSettled(listed.map((record) => this.#throwAway(record)));
+        // Read after the waits: "Clear completed", or another removal, may have taken some meanwhile.
+        const present = new Set(this.#records);
+        const leaving = new Set(
+          listed.filter((record, at) => thrown[at]?.status === 'fulfilled' && present.has(record)),
+        );
+        const unfinished = [...leaving].filter((record) => isUnfinished(record.status)).length;
+        if (leaving.size > 0) {
+          const kept = this.#records.filter((record) => !leaving.has(record));
+          this.#records.splice(0, this.#records.length, ...kept);
+          this.#forgetEmptyGroups();
+          this.#changed();
+        }
+        const refused = thrown.find((result) => result.status === 'rejected');
+        if (refused !== undefined) throw refused.reason;
+        return { count: leaving.size, unfinished };
+      }),
+    );
+  }
+
+  // What a trash request sends to the system's trash (#491). The unfinished rows leave here, their
+  // bytes thrown away as a removal does: nothing is left to restart. A running one is stopped first,
+  // so no byte lands in a file being trashed. The finished rows stay until main says their file left
+  // (a removal); a group's folder is offered only when no row that stays lies in it.
+  trashPlan(ids: readonly string[]): Promise<TrashPlan> {
+    return this.#removing(() =>
+      this.#holding(async () => {
+        const listed = this.#listed(ids);
+        const groups = new Set(listed.map((record) => record.group));
+        for (const record of listed) this.#forgetTitle(record);
+        await Promise.all(
+          listed.flatMap((record) => {
+            const running = this.#running.get(record.id);
+            return running === undefined ? [] : [this.#stop(running, StopIntent.Remove)];
+          }),
+        );
+        // Read after the waits: a run that was stopped may have completed meanwhile.
+        const finished = this.#listed(ids).filter(
+          (record) => record.status === DownloadStatus.Completed,
+        );
+        const unfinished = this.#listed(ids).filter(
+          (record) => record.status !== DownloadStatus.Completed,
+        );
+        if (unfinished.length > 0) await this.removeMany(unfinished.map((record) => record.id));
+        const staying = new Set(finished);
+        const remaining = this.#records.filter((record) => !staying.has(record));
+        const folders = this.#groups
+          .filter((group) => groups.has(group.id))
+          .map((group) => group.directory)
+          .filter((directory) =>
+            remaining.every((record) => !isWithin(record.directory, directory)),
+          )
+          .map((directory) => ({
+            path: directory,
+            subfolders: subfoldersOf(
+              directory,
+              listed.filter((record) => isWithin(record.directory, directory)),
+            ),
+          }));
+        return {
+          files: finished
+            .filter((record) => this.#records.includes(record))
+            .map((record) => ({ id: record.id, path: join(record.directory, record.fileName) })),
+          folders: folders.filter(
+            (folder, index) => folders.findIndex((other) => other.path === folder.path) === index,
+          ),
+        };
+      }),
+    );
+  }
+
+  #removing<T>(work: () => Promise<T>): Promise<T> {
+    if (this.#lastSaveBegun) {
+      return Promise.reject(new ManagerError(ManagerRefusal.Conflict, 'Scia is stopping.'));
+    }
+    const removal = work();
+    const ended: Promise<void> = removal
+      .then(
+        () => undefined,
+        () => undefined,
+      )
+      .finally(() => {
+        this.#removals.delete(ended);
+      });
+    this.#removals.add(ended);
+    return removal;
+  }
+
+  #listed(ids: readonly string[]): DownloadRecord[] {
+    const wanted = new Set(ids);
+    return this.#records.filter((record) => wanted.has(record.id));
+  }
+
+  // What a removal throws away: a download's unfinished bytes, never a finished file.
+  async #throwAway(record: DownloadRecord): Promise<void> {
+    if (!record.named || record.status === DownloadStatus.Completed) return;
+    await rm(partPathOf(record), { force: true });
+    // A stream's pieces, and a pair's picture and sound, kept beside its part file.
+    await rm(piecesOf(partPathOf(record)), { recursive: true, force: true });
+    await this.#removePair(record);
+  }
+
+  // While a request stops downloads, the queue starts none: each stopped run ends by scheduling,
+  // which would start the next listed one, and ask a service to unlock it, mid-request.
+  async #holding<T>(work: () => Promise<T>): Promise<T> {
+    this.#held += 1;
+    try {
+      return await work();
+    } finally {
+      this.#held -= 1;
+      if (this.#held === 0) this.#schedule();
+    }
+  }
+
+  // Every finished download leaves the list at once, its file kept, in one change and one save
+  // (#215): a remove of each would save the list once per row. A group leaves only whole, once
+  // every file of it is finished (#214).
+  clearCompleted(): void {
+    const unfinished = new Set(
+      this.#records
+        .filter((record) => record.status !== DownloadStatus.Completed)
+        .map((record) => record.group),
+    );
+    const kept = this.#records.filter(
+      (record) =>
+        record.status !== DownloadStatus.Completed ||
+        (record.group !== null && unfinished.has(record.group)),
+    );
+    if (kept.length === this.#records.length) return;
+    this.#records.splice(0, this.#records.length, ...kept);
+    this.#forgetEmptyGroups();
+    this.#changed();
+  }
+
+  // The files of one link that opened into several, in the folder made for them (#214). Made once
+  // the files are, so that their ids come first; each paste its own, though two may share a folder.
+  #newGroup(name: string, directory: string, files: readonly DownloadRecord[]): void {
+    const group = { id: (this.#deps.newId ?? randomUUID)(), name, directory };
+    this.#groups.push(group);
+    for (const file of files) file.group = group.id;
+  }
+
+  // A group's files stand where its link was added, in the list and so in the queue (the owner,
+  // #214), with its time; a link that opened into one file is added now, at the end.
+  #place(added: DownloadRecord[], folder: string | null, root: string, addedAt: string): void {
+    if (folder === null) {
+      this.#records.push(...added);
+      return;
+    }
+    this.#newGroup(folder, root, added);
+    for (const file of added) file.createdAt = addedAt;
+    this.#records.splice(this.#placeOf(addedAt), 0, ...added);
+  }
+
+  // The list is kept in the order of adding: the first record added later than this time.
+  #placeOf(addedAt: string): number {
+    const at = this.#records.findIndex((record) => record.createdAt > addedAt);
+    return at === -1 ? this.#records.length : at;
+  }
+
+  // Where a group's files are, for main to open (#214).
+  groupFolder(id: string): string {
+    const group = this.#groups.find((candidate) => candidate.id === id);
+    if (group === undefined) throw new ManagerError(ManagerRefusal.NotFound, 'No such group.');
+    return group.directory;
+  }
+
+  // A group leaves the list with its last file.
+  #forgetEmptyGroups(): void {
+    const named = new Set(this.#records.map((record) => record.group));
+    this.#groups = this.#groups.filter((group) => named.has(group.id));
   }
 
   settings(): Settings {
@@ -224,26 +1293,458 @@ export class DownloadManager {
       ...(patch.connectionsPerDownload === undefined
         ? {}
         : { connectionsPerDownload: patch.connectionsPerDownload }),
+      // Null is a value here: it lifts the limit.
+      ...(patch.speedLimitBytesPerSecond === undefined
+        ? {}
+        : { speedLimitBytesPerSecond: patch.speedLimitBytesPerSecond }),
+      ...(patch.theme === undefined ? {} : { theme: patch.theme }),
+      ...(patch.betaUpdates === undefined ? {} : { betaUpdates: patch.betaUpdates }),
+      ...(patch.watchClipboard === undefined ? {} : { watchClipboard: patch.watchClipboard }),
     };
+    // At once, also for what is already running.
+    if (patch.speedLimitBytesPerSecond !== undefined) {
+      this.#throttle.limit(patch.speedLimitBytesPerSecond);
+    }
     this.#changed();
     this.#schedule();
     return this.#settings;
   }
 
+  // Where what is added from now on goes. A download already in the list keeps the folder it
+  // was added with. The folder is made if it is not there; one that cannot be made or written
+  // to is refused, and the settings do not change.
+  //
+  // Writing is proven by writing: a file of Scia's own is made in the folder and removed. What
+  // the system answers when asked whether a folder is writable is not the truth on Windows,
+  // where it says yes for every folder that exists.
+  async setDownloadDirectory(directory: string): Promise<Settings> {
+    if (!isAbsolute(directory)) {
+      throw new ManagerError(ManagerRefusal.Invalid, 'The folder has to be an absolute path.');
+    }
+    // As the system names it: one folder is one string, however it was written.
+    const folder = resolve(directory);
+    const probe = join(folder, `.scia-${randomUUID()}${PART_SUFFIX}`);
+    try {
+      await makeFolder(folder);
+      await writeFile(probe, '', { flag: 'wx' });
+      await rm(probe);
+    } catch {
+      throw new ManagerError(ManagerRefusal.Invalid, 'The folder cannot be made or written to.');
+    }
+    this.#settings = { ...this.#settings, downloadDirectory: folder };
+    this.#changed();
+    return this.#settings;
+  }
+
+  // The magnets of the connected service's account, as it lists them (#138; docs/adr/0016): also
+  // those added on its site or by other applications. Asked only while the page shows them.
+  async accountMagnets(): Promise<AccountMagnet[]> {
+    const states = await this.#magnetService().states();
+    return states.flatMap((state) =>
+      state.stage === 'unreadable'
+        ? []
+        : [
+            {
+              id: state.id,
+              name: state.name,
+              stage: state.stage,
+              totalBytes: state.size > 0 ? state.size : null,
+              downloadedBytes: state.downloaded,
+              bytesPerSecond: state.bytesPerSecond,
+              addedAt: state.addedAt === null ? null : new Date(state.addedAt * 1000).toISOString(),
+            },
+          ],
+    );
+  }
+
+  // Ready magnets of the account, made magnets of Scia's list as one change: their files become
+  // downloads in their folders, as a pasted one's do. The service has them: nothing is sent.
+  async takeAccountMagnets(ids: readonly number[]): Promise<AccountMagnetActed[]> {
+    const states = new Map(
+      (await this.#magnetService().states()).map((state) => [state.id, state]),
+    );
+    const acted = [...new Set(ids)].map((id): AccountMagnetActed => {
+      const state = states.get(id);
+      if (state === undefined || state.stage === 'unreadable') {
+        return { id, refusal: AccountMagnetRefusal.Gone };
+      }
+      if (state.stage !== MagnetStage.Ready) return { id, refusal: AccountMagnetRefusal.NotReady };
+      // Checked after the service answered: two asks at once take it once.
+      if (this.#hasAccountMagnet(id)) return { id, refusal: AccountMagnetRefusal.InList };
+      this.#magnets.push({
+        ...this.#newMagnet({ magnet: null, torrent: null, name: state.name }),
+        serviceId: id,
+        status: MagnetStatus.Fetching,
+        totalBytes: state.size > 0 ? state.size : null,
+        downloadedBytes: state.downloaded,
+      });
+      return { id, refusal: null };
+    });
+    const count = acted.filter(({ refusal }) => refusal === null).length;
+    this.#deps.logger.info('account_magnets_added', { count, of: acted.length });
+    if (count > 0) {
+      this.#changed();
+      this.#magnetWatch.wake();
+    }
+    return acted;
+  }
+
+  deleteAccountMagnets(ids: readonly number[]): Promise<AccountMagnetActed[]> {
+    return this.#changeAccount('deleted', ids, (id) => this.#magnetService().deleteMagnet(id));
+  }
+
+  restartAccountMagnets(ids: readonly number[]): Promise<AccountMagnetActed[]> {
+    return this.#changeAccount('restarted', ids, (id) => this.#magnetService().restartMagnet(id));
+  }
+
+  // One after the other, as the service takes them. A magnet with a row in the list is left as it
+  // is: Scia is waiting for it, or its files are there. A service that cannot be asked is the
+  // answer to them all, unless it changed some before.
+  async #changeAccount(
+    done: 'deleted' | 'restarted',
+    ids: readonly number[],
+    change: (id: number) => Promise<AccountMagnetRefusal | null>,
+  ): Promise<AccountMagnetActed[]> {
+    const acted: AccountMagnetActed[] = [];
+    let trouble: unknown;
+    for (const id of new Set(ids)) {
+      let refusal: AccountMagnetRefusal | null = AccountMagnetRefusal.NotDone;
+      if (this.#hasAccountMagnet(id)) refusal = AccountMagnetRefusal.InList;
+      else if (trouble === undefined) {
+        try {
+          refusal = await change(id);
+        } catch (error) {
+          if (!(error instanceof ServiceError)) throw error;
+          trouble = error;
+        }
+      }
+      acted.push({ id, refusal });
+    }
+    const count = acted.filter(({ refusal }) => refusal === null).length;
+    if (trouble !== undefined && count === 0) throw trouble as Error;
+    this.#deps.logger.info('account_magnets_changed', { done, count, of: acted.length });
+    return acted;
+  }
+
+  #hasAccountMagnet(id: number): boolean {
+    return (
+      this.#magnets.some((record) => record.serviceId === id) ||
+      this.#records.some((record) => record.accountMagnet === id)
+    );
+  }
+
+  #magnetService(): MagnetService {
+    if (this.#deps.magnets === undefined) {
+      throw new ServiceError(IntegrationId.AllDebrid, UnlockFailure.NeedsService, 'No service.');
+    }
+    return this.#deps.magnets;
+  }
+
+  #listedMagnets(ids: readonly string[]): MagnetRecord[] {
+    const wanted = new Set(ids);
+    return this.#magnets.filter((record) => wanted.has(record.id));
+  }
+
+  #magnetRecord(id: string): MagnetRecord {
+    const record = this.#magnets.find((candidate) => candidate.id === id);
+    if (record === undefined) throw new ManagerError(ManagerRefusal.NotFound, 'No such magnet.');
+    return record;
+  }
+
+  #magnetView(record: MagnetRecord): Magnet {
+    return {
+      id: record.id,
+      accountMagnet: record.serviceId,
+      name: record.name,
+      status: record.status,
+      totalBytes: record.totalBytes,
+      downloadedBytes: record.downloadedBytes,
+      // Known of a magnet the service is fetching only: one that failed or is sent has none.
+      bytesPerSecond: this.#magnetWatch.bytesPerSecond(record.id),
+      failure: record.failure,
+      createdAt: record.createdAt,
+    };
+  }
+
+  // Its files become downloads through the service — each in the magnet's folder and the folders
+  // the magnet puts it in, under the name the magnet gives it — and the magnet leaves the list.
+  #magnetReady(record: MagnetRecord, files: readonly MagnetFile[]): void {
+    this.#letGoMagnets([record]);
+    // A magnet of one file is that file, straight into the download folder (the owner, #150).
+    const alone = files.length === 1;
+    // Its folder, or the first free one beside it when a file of its name stands there: a folder of
+    // that name is the magnet's to share, as its files take free names inside it.
+    const [own = FALLBACK_FILE_NAME] = magnetFolders(record.name, []);
+    const folder = alone
+      ? null
+      : uniqueFileName(own, (candidate) => isFileThere(join(record.directory, candidate)));
+    const root = folder === null ? record.directory : join(record.directory, folder);
+    const rooted = isUnderMagnetFolder(
+      record.name,
+      files.map((file) => file.folders),
+    );
+    const added = files.map((file) => {
+      const download = this.#newRecord(file.link, null, DownloadStatus.Queued);
+      download.via = IntegrationId.AllDebrid;
+      const under = rooted ? file.folders.slice(1) : file.folders;
+      const [, ...folders] = alone ? [] : magnetFolders(record.name, under);
+      download.directory = join(root, ...folders);
+      download.fileName = fileNameFromHost(file.name) ?? FALLBACK_FILE_NAME;
+      download.nameKept = true;
+      download.accountMagnet = record.serviceId;
+      return download;
+    });
+    this.#place(added, folder, root, record.createdAt);
+    this.#deps.logger.info('magnet_ready', { files: added.length });
+    this.#changed();
+    this.#schedule();
+  }
+
+  // A link the service opens into several files (docs/adr/0025): a file host's folder, which needs
+  // a service as any of its host's links does; a protector's or a shortener's link, while a service
+  // is connected — with none, it is fetched as it stands, as it always was. A manager with no
+  // resolver fetches every link as it stands.
+  #opensIntoSeveral(url: string): boolean {
+    const { resolver } = this.#deps;
+    const kind = bundleKindOf(url);
+    if (resolver === undefined || kind === undefined) return false;
+    return kind === BundleKind.Folder || resolver.hasService();
+  }
+
+  #addBundle(url: string, referrer: string | null, directory: string): void {
+    const record: BundleRecord = {
+      id: (this.#deps.newId ?? randomUUID)(),
+      url,
+      referrer,
+      name: bundleName(url),
+      status: BundleStatus.Opening,
+      failure: null,
+      files: [],
+      unavailable: 0,
+      leftOut: 0,
+      directory,
+      createdAt: new Date(this.#now()).toISOString(),
+    };
+    this.#bundles.push(record);
+    this.#openBundle(record);
+  }
+
+  // Asked after those before it: one question to the service at a time.
+  #openBundle(record: BundleRecord): void {
+    const stop = new AbortController();
+    this.#opening.set(record.id, stop);
+    this.#openings = this.#openings.then(() => this.#open(record, stop.signal));
+  }
+
+  async #open(record: BundleRecord, signal: AbortSignal): Promise<void> {
+    const { resolver } = this.#deps;
+    const mine = () => !signal.aborted && this.#bundles.includes(record);
+    try {
+      if (!mine() || resolver === undefined) return;
+      const opened = await resolver.open(IntegrationId.AllDebrid, record.url, signal);
+      if (!mine()) return;
+      if (typeof opened === 'string') {
+        this.#notOpened(record, opened);
+        return;
+      }
+      this.#deps.logger.info('bundle_opened', {
+        id: record.id,
+        files: opened.files.length,
+        unavailable: opened.unavailable,
+        leftOut: opened.leftOut,
+      });
+      // Each under the name it will have: a name from a host, made safe; none when it gave none.
+      const files = opened.files.map(({ link, name, size }) => ({
+        link,
+        name: fileNameFromHost(name) ?? null,
+        size,
+      }));
+      const [only] = files;
+      // A link of one file is that file: nothing to choose (#150 for a magnet).
+      if (only !== undefined && files.length === 1 && opened.unavailable === 0) {
+        this.#bundleDone(record, [only], false);
+        return;
+      }
+      record.files = files;
+      record.unavailable = opened.unavailable;
+      record.leftOut = opened.leftOut;
+      record.status = BundleStatus.Choosing;
+      this.#changed();
+    } catch (error) {
+      if (!mine()) return;
+      this.#notOpened(record, bundleFailureOf(error));
+    } finally {
+      if (this.#opening.get(record.id)?.signal === signal) this.#opening.delete(record.id);
+    }
+  }
+
+  #notOpened(record: BundleRecord, failure: BundleFailure): void {
+    if (bundleKindOf(record.url) === BundleKind.Opener && AS_IT_STANDS.has(failure)) {
+      this.#asItStands(record);
+      return;
+    }
+    record.status = BundleStatus.Failed;
+    record.failure = failure;
+    this.#deps.logger.warn('bundle_failed', { id: record.id, failure });
+    this.#changed();
+  }
+
+  // A protector's or a shortener's link the service gave nothing for is a download of the link
+  // itself, from the page it was added from, into the folder it was added for.
+  #asItStands(record: BundleRecord): void {
+    this.#bundles = this.#bundles.filter((other) => other !== record);
+    const download = this.#newRecord(record.url, record.referrer, DownloadStatus.Queued);
+    download.directory = record.directory;
+    this.#records.push(download);
+    this.#deps.logger.info('bundle_fetched_as_it_stands', { id: record.id });
+    this.#changed();
+    this.#schedule();
+  }
+
+  // Its files become downloads through the service — in a folder named after the link, or, for a
+  // link of one file, in the download folder itself, as a magnet of one file is — and the link
+  // leaves the list. Each is known by the service's link to it, as a magnet's file is
+  // (docs/adr/0025), under the name the service gave over its host's; with none, its host's.
+  #bundleDone(record: BundleRecord, files: readonly BundleFile[], inFolder: boolean): Download[] {
+    this.#bundles = this.#bundles.filter((other) => other !== record);
+    // Its folder, or the first free one beside it when a file of its name stands there: a folder
+    // of that name is shared, as the files take free names inside it.
+    const folder = inFolder
+      ? uniqueFileName(record.name, (candidate) => isFileThere(join(record.directory, candidate)))
+      : null;
+    const root = folder === null ? record.directory : join(record.directory, folder);
+    const added = files.map((file) => {
+      const download = this.#newRecord(file.link, null, DownloadStatus.Queued);
+      download.via = IntegrationId.AllDebrid;
+      download.directory = root;
+      if (file.name !== null) {
+        download.fileName = file.name;
+        download.nameKept = true;
+      }
+      return download;
+    });
+    this.#place(added, folder, root, record.createdAt);
+    this.#changed();
+    this.#schedule();
+    return added.map((download) => this.#view(download));
+  }
+
+  #listedBundles(ids: readonly string[]): BundleRecord[] {
+    const wanted = new Set(ids);
+    return this.#bundles.filter((record) => wanted.has(record.id));
+  }
+
+  #bundleRecord(id: string): BundleRecord {
+    const record = this.#bundles.find((candidate) => candidate.id === id);
+    if (record === undefined) throw new ManagerError(ManagerRefusal.NotFound, 'No such link.');
+    return record;
+  }
+
+  #bundleView(record: BundleRecord): Bundle {
+    return {
+      id: record.id,
+      name: record.name,
+      status: record.status,
+      failure: record.failure,
+      files: record.files.map(({ name, size }) => ({ name: name ?? FALLBACK_FILE_NAME, size })),
+      unavailable: record.unavailable,
+      leftOut: record.leftOut,
+      createdAt: record.createdAt,
+    };
+  }
+
   // Stops every transfer and writes the state. What was running goes on at the next start.
   async close(): Promise<void> {
+    // A link being opened stays so: it is asked about again at the next start.
+    for (const stop of this.#opening.values()) stop.abort();
+    // A title not read by now is not read: the row keeps its address. Before the first wait, so
+    // that a copy that lands while the engine stops starts no reader.
+    this.#stopping = true;
+    this.#titlesWanted = [];
+    for (const stop of this.#titles.values()) stop.abort();
+    await this.#magnetWatch.close();
+    this.#unheard();
     this.#closed = true;
     clearInterval(this.#checkpoint);
     this.#checkpoint = undefined;
-    await Promise.all(
-      [...this.#running.values()].map((running) => this.#stop(running, StopIntent.Shutdown)),
-    );
+    const stopping = performance.now();
+    const running = [...this.#running.values()];
+    await Promise.all([
+      // A run already being paused or removed stops as that request said: a download paused is
+      // Paused at the next start, not Queued (#472), and one removed leaves the state below.
+      ...running.map((each) =>
+        each.intent === undefined ? this.#stop(each, StopIntent.Shutdown) : each.settled,
+      ),
+      Promise.allSettled(this.#titleReads),
+    ]);
+    // Said before the state is written: an engine its process ends while it stops leaves in the
+    // log the step it reached, and how long the downloads took — the last sync of each part file
+    // waits on the disk (#428).
+    this.#deps.logger.info('downloads_stopped', {
+      count: running.length,
+      ms: Math.round(performance.now() - stopping),
+    });
+    // The API is answered until the engine has stopped: a removal asked meanwhile is waited for too.
+    while (this.#removals.size > 0) await Promise.allSettled(this.#removals);
+    this.#lastSaveBegun = true;
     await this.#save();
+    await this.#deps.torrents?.close();
     for (const wake of this.#waiters.splice(0)) wake();
   }
 
   #now(): number {
     return (this.#deps.now ?? Date.now)();
+  }
+
+  #newRecord(url: string, referrer: string | null, status: DownloadStatus): DownloadRecord {
+    return {
+      id: (this.#deps.newId ?? randomUUID)(),
+      url,
+      referrer,
+      directory: this.#settings.downloadDirectory,
+      fileName: fileNameFromUrl(url),
+      title: null,
+      named: false,
+      status,
+      totalBytes: null,
+      resumable: false,
+      validator: null,
+      segments: [],
+      downloadedBytes: 0,
+      failure: null,
+      failureStatus: null,
+      via: null,
+      unlockedUrl: null,
+      video: null,
+      fromPage: false,
+      joinRefused: false,
+      timeline: null,
+      nameKept: false,
+      group: null,
+      accountMagnet: null,
+      postItem: null,
+      createdAt: new Date(this.#now()).toISOString(),
+      completedAt: null,
+    };
+  }
+
+  // A file by its name, a video's page on a site Scia knows, or a file host's link: the service
+  // connected says so, or — none connected — AllDebrid's public list does (docs/adr/0006). What
+  // the service cannot say within its limit is left out.
+  async #isOffered(url: string): Promise<boolean> {
+    // A file host's folder is offered while a service is connected, and opened only at its Start
+    // (the owner, #181): nothing is asked of the service for a copy. A protector's or a
+    // shortener's link is any link here, and goes through the redirector at its Start.
+    if (bundleKindOf(url) === BundleKind.Folder) return this.#deps.resolver?.hasService() === true;
+    if (offeredAs(url) !== undefined) return true;
+    const { resolver } = this.#deps;
+    if (resolver === undefined) return false;
+    try {
+      const signal = AbortSignal.timeout(OFFER_HOST_LIMIT_MS);
+      return (await resolver.serviceFor(url, signal)) !== undefined;
+    } catch (error) {
+      return error instanceof ServiceError && error.failure === UnlockFailure.NeedsService;
+    }
   }
 
   #record(id: string): DownloadRecord {
@@ -252,28 +1753,49 @@ export class DownloadManager {
     return record;
   }
 
+  #recordBytes(running: Running, count: number): void {
+    const now = this.#now();
+    running.meter.record(count, now);
+    running.smoothed.record(count, now);
+  }
+
   #view(record: DownloadRecord): Download {
     const running = this.#running.get(record.id);
-    const progress = running?.task?.progress() ?? record;
-    const bytesPerSecond = running?.meter.bytesPerSecond(this.#now()) ?? 0;
+    const progress = progressOf(running?.task) ?? record;
+    const now = this.#now();
+    const bytesPerSecond = running?.meter.bytesPerSecond(now) ?? 0;
+    const left = bytesLeft(
+      record.totalBytes,
+      'wholeBytes' in progress
+        ? (progress.wholeBytes ?? progress.downloadedBytes)
+        : progress.downloadedBytes,
+      progress.timeline,
+    );
     return {
       id: record.id,
       url: record.url,
       fileName: record.fileName,
+      // Once the file is named, its name says what the video is.
+      title: record.named ? null : record.title,
       directory: record.directory,
       kind: fileKindOfName(record.fileName),
       status: record.status,
       totalBytes: record.totalBytes,
       downloadedBytes: progress.downloadedBytes,
       bytesPerSecond,
-      etaSeconds:
-        record.totalBytes === null || running === undefined
-          ? null
-          : etaSeconds(record.totalBytes - progress.downloadedBytes, bytesPerSecond),
+      smoothedBytesPerSecond: running?.smoothed.bytesPerSecond(now) ?? 0,
+      ...(left === null || running === undefined || record.status !== DownloadStatus.Downloading
+        ? { etaSeconds: null, stalled: false }
+        : estimateLeft(left, running.smoothed, now)),
       resumable: record.resumable,
       segments: progress.segments,
       failure: record.failure,
       failureStatus: record.failureStatus,
+      via: record.via,
+      media: record.video?.media ?? null,
+      timeline: progress.timeline,
+      group: record.group,
+      accountMagnet: record.accountMagnet,
       createdAt: record.createdAt,
       completedAt: record.completedAt,
     };
@@ -282,7 +1804,14 @@ export class DownloadManager {
   #changed(): void {
     this.#version += 1;
     for (const wake of this.#waiters.splice(0)) wake();
-    void this.#save();
+    const busy = this.isBusy();
+    if (busy !== this.#busy) {
+      this.#busy = busy;
+      for (const listener of this.#busyListeners) listener(busy);
+    }
+    // Once the engine stops, its last save writes what changed: a write begun after it would land
+    // after the engine, and the folder, are gone (#359).
+    if (!this.#closed) void this.#save();
   }
 
   async #save(): Promise<void> {
@@ -291,6 +1820,9 @@ export class DownloadManager {
         version: 1,
         settings: this.#settings,
         downloads: this.#records,
+        magnets: this.#magnets,
+        bundles: this.#bundles,
+        groups: this.#groups,
       });
     } catch (error) {
       this.#deps.logger.error('state_not_saved', { error: describeFailure(error) });
@@ -298,11 +1830,96 @@ export class DownloadManager {
   }
 
   #schedule(): void {
-    if (this.#closed) return;
-    for (const id of nextToStart(this.#records, this.#settings.maxConcurrentDownloads)) {
+    if (this.#closed || this.#held > 0) return;
+    const queued = new Set(
+      this.#records.flatMap(({ id, status }) => (status === DownloadStatus.Queued ? [id] : [])),
+    );
+    this.#ahead = this.#ahead.filter((id) => queued.has(id));
+    const order = queueOrder(this.#records, this.#ahead);
+    const waiting =
+      this.#crowded.size === 0
+        ? order
+        : oneAtATime(
+            order.map((record) => ({ id: record.id, status: record.status, host: hostOf(record) })),
+            this.#crowded,
+          );
+    for (const id of nextToStart(waiting, this.#settings.maxConcurrentDownloads)) {
       this.#start(this.#record(id));
     }
     this.#keepCheckpointing();
+    // The queue's limit may have grown.
+    this.#readTitles();
+  }
+
+  // The titles wanted are read as the queue's limit makes room for them, the pages being read for
+  // downloads counted with them (#285): a title takes a turn only while yt-dlp reads fewer pages
+  // than the queue starts downloads. A download never waits for a title (`#yieldToPage`).
+  #readTitles(): void {
+    const reader = this.#deps.pageReader;
+    if (reader === undefined || this.#stopping) return;
+    while (this.#pageReads + this.#titles.size < this.#settings.maxConcurrentDownloads) {
+      const record = this.#titlesWanted.shift();
+      if (record === undefined) return;
+      const stop = new AbortController();
+      this.#titles.set(record, stop);
+      const read: Promise<void> = this.#readTitle(reader, record, stop.signal).finally(() => {
+        // A read stopped and begun again has another entry, which is not this one's to take.
+        if (this.#titles.get(record) === stop) this.#titles.delete(record);
+        this.#titleReads.delete(read);
+        this.#readTitles();
+      });
+      this.#titleReads.add(read);
+    }
+  }
+
+  // A download's page about to be read takes the turn of the newest title, which waits again
+  // first in line: yt-dlp never reads more pages at once than the queue starts downloads, and the
+  // download does not wait. The title stopped is read again from its start.
+  #yieldToPage(): void {
+    for (const [record, stop] of [...this.#titles].reverse()) {
+      if (this.#pageReads + this.#titles.size <= this.#settings.maxConcurrentDownloads) return;
+      stop.abort();
+      this.#titles.delete(record);
+      this.#titlesWanted.unshift(record);
+    }
+  }
+
+  // Read when the row was added, and once more after what waiting can mend — a busy site, no
+  // answer in time (#399) — after the engine's first wait before a retry. Any other failure keeps
+  // the address, and nothing is asked again. A read stopped for a download's page and read again
+  // keeps what its first try met.
+  async #readTitle(reader: PageReader, record: DownloadRecord, signal: AbortSignal): Promise<void> {
+    for (;;) {
+      try {
+        const title = await reader.readTitle(record.url, signal);
+        // Started, removed or stopped meanwhile: what the read answers all the same is not kept.
+        if (signal.aborted) return;
+        record.title = title ?? null;
+        this.#deps.logger.info('ready_title_read', { id: record.id, title: title !== undefined });
+        this.#changed();
+        return;
+      } catch (error) {
+        if (signal.aborted) return;
+        const failure = error instanceof PageError ? error.failure : 'unknown';
+        const again = failure === PageFailure.SiteBusy && !this.#titleTriedOnce.has(record);
+        // What failed, never the page nor what it is called: what a person copies is theirs.
+        this.#deps.logger.info('ready_title_not_read', { id: record.id, failure, again });
+        if (!again) return;
+        this.#titleTriedOnce.add(record);
+      }
+      try {
+        await sleep((this.#deps.retryDelayMs ?? defaultRetryDelayMs)(1), undefined, { signal });
+      } catch {
+        return;
+      }
+    }
+  }
+
+  // A row that starts or leaves wants its title no longer.
+  #forgetTitle(record: DownloadRecord): void {
+    this.#titlesWanted = this.#titlesWanted.filter((wanted) => wanted !== record);
+    this.#titles.get(record)?.abort();
+    this.#titles.delete(record);
   }
 
   #keepCheckpointing(): void {
@@ -317,31 +1934,43 @@ export class DownloadManager {
     }
   }
 
-  // The state file never claims a byte the disk does not hold: sync first, then write.
+  // The state file never claims a byte the disk does not hold: a download's task is synced, then
+  // what that sync covered is kept, then written (#347).
   async #checkpointNow(): Promise<void> {
     if (this.#checkpointing) return;
     this.#checkpointing = true;
     try {
       for (const [id, running] of this.#running) {
         const record = this.#records.find((candidate) => candidate.id === id);
-        if (running.task === undefined || record === undefined) continue;
+        const task = running.task;
+        if (task === undefined || record === undefined) continue;
         try {
-          await running.task.sync();
+          await task.sync();
         } catch {
           continue;
         }
-        this.#keepProgress(record, running.task);
+        // A link asked for again meanwhile (#180) gave a new task, maybe of another file: what the
+        // old one covered is no part of it. A run that ended kept the same covered() itself.
+        if (this.#running.get(id) !== running || running.task !== task) continue;
+        this.#keepProgress(record, task);
       }
-      await this.#save();
+      // A sync that ended after the engine stopped: the stop's last save wrote the state (#359).
+      if (!this.#closed) await this.#save();
     } finally {
       this.#checkpointing = false;
     }
   }
 
-  #keepProgress(record: DownloadRecord, task: DownloadTask): void {
-    const progress = task.progress();
+  // Only what a sync covered: a run's own progress counts bytes a power cut can take back (#347).
+  #keepProgress(record: DownloadRecord, task: DownloadTask | HlsTask | PairTask): void {
+    this.#keep(record, coveredOf(task));
+  }
+
+  #keep(record: DownloadRecord, progress: Progress | undefined): void {
+    if (progress === undefined) return;
     record.segments = progress.segments;
     record.downloadedBytes = progress.downloadedBytes;
+    record.timeline = progress.timeline;
   }
 
   async #stop(running: Running, intent: StopIntent): Promise<void> {
@@ -351,12 +1980,14 @@ export class DownloadManager {
   }
 
   #start(record: DownloadRecord): void {
+    this.#ahead = this.#ahead.filter((id) => id !== record.id);
     record.status = DownloadStatus.Downloading;
     record.failure = null;
     record.failureStatus = null;
     const running: Running = {
       controller: new AbortController(),
       meter: new SpeedMeter(),
+      smoothed: new SpeedMeter(SMOOTHING_MS),
       task: undefined,
       intent: undefined,
       settled: Promise.resolve(),
@@ -367,32 +1998,21 @@ export class DownloadManager {
   }
 
   async #run(record: DownloadRecord, running: Running): Promise<void> {
-    const { signal } = running.controller;
     try {
-      const remote = await this.#deps.source.probe(record.url, headersOf(record), signal);
-      await mkdir(record.directory, { recursive: true }).catch((error: unknown) => {
-        throw new DiskError('The folder could not be made.', { cause: error });
+      await this.#download(record, running).catch(async (error: unknown) => {
+        if (running.controller.signal.aborted || !this.#refusedVideo(record, error)) throw error;
+        if (running.task !== undefined) this.#keepProgress(record, running.task);
+        // Its progress is in the record now: the new address may be another file's.
+        running.task = undefined;
+        this.#forgetSource(record);
+        this.#deps.logger.info('page_read_again', { id: record.id });
+        await this.#download(record, running);
       });
-      this.#adopt(record, remote);
-      const task = new DownloadTask({
-        source: this.#deps.source,
-        url: record.url,
-        headers: headersOf(record),
-        partPath: partPathOf(record),
-        totalBytes: record.totalBytes,
-        resumable: record.resumable,
-        connections: this.#settings.connectionsPerDownload,
-        segments: record.segments,
-        onBytes: (count) => {
-          running.meter.record(count, this.#now());
-        },
-        ...(this.#deps.retryDelayMs === undefined ? {} : { retryDelayMs: this.#deps.retryDelayMs }),
-      });
-      running.task = task;
-      this.#changed();
-      await task.run(signal);
-      this.#keepProgress(record, task);
-      await this.#finish(record);
+      // A stream asks for a refused piece again by itself, and says nothing of it.
+      const refused = !(running.task instanceof HlsTask) && running.task?.refused === true;
+      if (record.status === DownloadStatus.Completed && !refused) {
+        this.#crowded.delete(hostOf(record));
+      }
     } catch (error) {
       if (running.task !== undefined) this.#keepProgress(record, running.task);
       this.#settle(record, running, error);
@@ -403,16 +2023,378 @@ export class DownloadManager {
     }
   }
 
+  // The address a page gave for its video is refused, as one that expired is and as YouTube
+  // refuses at times one it has just given (#577): the page is read for another, once a run. Not
+  // for an item of a post: every item of a post refused would read the whole post again.
+  #refusedVideo(record: DownloadRecord, error: unknown): boolean {
+    return (
+      record.postItem === null &&
+      record.video !== null &&
+      record.video.source !== null &&
+      error instanceof RemoteError &&
+      error.status !== null &&
+      EXPIRED.has(error.status)
+    );
+  }
+
+  // The address of a page's video, forgotten: what the video is stays, for the row.
+  #forgetSource(record: DownloadRecord): void {
+    if (record.video !== null) record.video = { ...record.video, source: null };
+  }
+
+  async #download(record: DownloadRecord, running: Running): Promise<void> {
+    const { signal } = running.controller;
+    const kept = record.unlockedUrl;
+    const { bunkr } = this.#deps;
+    if (bunkr?.isAlbum(record.url) === true) {
+      await this.#openAlbum(record, bunkr, signal);
+      return;
+    }
+    let located: Located;
+    try {
+      located = await this.#locate(record, signal);
+    } catch (error) {
+      if (!(error instanceof PostRead)) throw error;
+      // A pause, a removal or a shutdown while the post was read: nothing is added. A reader may
+      // answer after its stop — yt-dlp keeps its answer while its run's folder is removed.
+      signal.throwIfAborted();
+      this.#openPost(record, error.post);
+      return;
+    }
+    const { url, headers, remote, kind, requestBytes } = located;
+    // A stream of its own — named, with pieces kept — that a new reading made a file or a pair:
+    // its pieces are of nothing now. Never another download's: a name not yet final is no one's.
+    if (kind !== 'hls' && record.named && record.timeline !== null) {
+      await rm(piecesOf(partPathOf(record)), { recursive: true, force: true }).catch(
+        (error: unknown) => {
+          throw new DiskError('The pieces of the stream could not be removed.', { cause: error });
+        },
+      );
+      record.timeline = null;
+    }
+    // So are the picture and the sound of a pair that a new reading made something else: a
+    // page's video only, the one kind of download that is ever a pair.
+    if (kind !== 'pair' && record.named && record.fromPage) await this.#removePair(record);
+    await makeFolder(record.directory).catch((error: unknown) => {
+      throw new DiskError('The folder could not be made.', { cause: error });
+    });
+    if (kind === 'hls' || remote === null) {
+      await this.#runStream(record, running, url, headers, signal);
+      return;
+    }
+    if (located.sound !== undefined) {
+      await this.#runPair(
+        record,
+        running,
+        { url, headers, remote, requestBytes },
+        located.sound,
+        signal,
+      );
+      return;
+    }
+    this.#adopt(record, remote);
+    const givenAgain = kept !== null && record.unlockedUrl !== kept;
+    const fromSite = bunkr?.isFile(record.url) === true;
+    await this.#runFile(record, running, { url, headers, requestBytes }, givenAgain, signal).catch(
+      (error: unknown) => {
+        throw fromSite ? ofTheSitesLink(error) : error;
+      },
+    );
+    await this.#finish(record);
+  }
+
+  // An album read (docs/adr/0024): it leaves the list, and its files take its place, each a
+  // download of its own page, in a folder named after the album — the first free name beside it
+  // when a file stands under that name; a folder of that name is shared, as its files take free
+  // names inside it, a magnet's rule. Each is named as the album names it, a name from a host.
+  async #openAlbum(record: DownloadRecord, bunkr: Bunkr, signal: AbortSignal): Promise<void> {
+    // A pause, a removal or a shutdown while the page is read: nothing is added, also when the page
+    // had just been read.
+    const album = await bunkr.readAlbum(record.url, signal);
+    signal.throwIfAborted();
+    const folder = uniqueFileName(sanitizeFileName(album.name), (candidate) =>
+      isFileThere(join(record.directory, candidate)),
+    );
+    const root = join(record.directory, folder);
+    const files = album.files.map((file) => {
+      const download = this.#newRecord(file.url, null, DownloadStatus.Queued);
+      download.directory = root;
+      const named = file.name === undefined ? undefined : fileNameFromHost(file.name);
+      if (named !== undefined) {
+        download.fileName = named;
+        download.nameKept = true;
+      }
+      download.createdAt = record.createdAt;
+      return download;
+    });
+    // An album of one file is a plain row, its file still in the album's folder (the owner, #214).
+    if (files.length >= 2) this.#newGroup(folder, root, files);
+    this.#records.splice(this.#records.indexOf(record), 1, ...files);
+    // How many, never which: an album is a person's.
+    this.#deps.logger.info('album_read', { files: files.length });
+  }
+
+  // A file's bytes, from those already on the disk. A direct link a service gave that expires on
+  // the way is asked for again, and the download goes on from its bytes on the new one — or from
+  // the first byte, if the new link is another file or its host serves no ranges (#adopt). Only
+  // for a link that brought bytes the download keeps: one that expires before its first byte, or
+  // a link given again on which the download started from the first byte, fails the download, as
+  // each request to the service can count against what the account is allowed of a host
+  // (docs/adr/0022). `givenAgain`: the link was given again in this run, at its first probe.
+  async #runFile(
+    record: DownloadRecord,
+    running: Running,
+    { url, headers, requestBytes }: MediaSource,
+    givenAgain: boolean,
+    signal: AbortSignal,
+  ): Promise<void> {
+    let last = givenAgain && record.downloadedBytes === 0;
+    for (let link = url; ;) {
+      let brought = 0;
+      const task = new DownloadTask({
+        source: this.#deps.source,
+        url: link,
+        headers,
+        partPath: partPathOf(record),
+        totalBytes: record.totalBytes,
+        resumable: record.resumable,
+        connections: this.#settings.connectionsPerDownload,
+        segments: record.segments,
+        requestBytes,
+        onBytes: (count) => {
+          brought += count;
+          this.#recordBytes(running, count);
+        },
+        allowance: (expectedBytes) => this.#throttle.allowance(expectedBytes),
+        markSparse: this.#sparseFor(record),
+        ...(this.#deps.retryDelayMs === undefined ? {} : { retryDelayMs: this.#deps.retryDelayMs }),
+      });
+      running.task = task;
+      this.#changed();
+      try {
+        await task.run(signal);
+        this.#keepProgress(record, task);
+        return;
+      } catch (error) {
+        // A pause that lands between the refusal and here: the service is not asked while the
+        // download stops.
+        if (last || brought === 0 || signal.aborted || !this.#expired(record, error)) throw error;
+        this.#keepProgress(record, task);
+      }
+      link = await this.#unlockAgain(record, signal);
+      this.#adopt(record, await this.#probe(record, link, headers, signal));
+      last = record.downloadedBytes === 0;
+    }
+  }
+
+  // What the host of a link says of its file. A web page from a service's direct link, while the
+  // download keeps bytes of another file, is not the file: most likely what is answered for a
+  // link that has expired, and never saved over the bytes. A page that is the file those bytes
+  // are of — a host that labels the file a page — goes on, and so does a page with no bytes kept:
+  // the file the service unlocked may be one.
+  async #probe(
+    record: DownloadRecord,
+    url: string,
+    headers: RequestHeaders,
+    signal: AbortSignal,
+  ): Promise<RemoteFile> {
+    const remote = await this.#askHost(url, headers, signal);
+    if (
+      record.via !== null &&
+      remote.isPage &&
+      record.downloadedBytes > 0 &&
+      isAnotherFile(record, remote)
+    ) {
+      throw new NotTheFile();
+    }
+    return remote;
+  }
+
+  // The host of a direct link a service gave says the link has expired.
+  #expired(record: DownloadRecord, error: unknown): boolean {
+    return (
+      this.#deps.resolver !== undefined &&
+      record.via !== null &&
+      record.unlockedUrl !== null &&
+      (error instanceof NotTheFile ||
+        (error instanceof RemoteError && error.status !== null && EXPIRED.has(error.status)))
+    );
+  }
+
+  async #unlockAgain(record: DownloadRecord, signal: AbortSignal): Promise<string> {
+    record.unlockedUrl = null;
+    this.#deps.logger.info('link_unlocked_again', { id: record.id });
+    return this.#address(record, signal);
+  }
+
+  // A page's video offered as an HLS stream (docs/adr/0010): named once, of no size known before,
+  // made into the part file by its task; its pieces wait beside it, kept across a pause.
+  async #runStream(
+    record: DownloadRecord,
+    running: Running,
+    url: string,
+    headers: RequestHeaders,
+    signal: AbortSignal,
+  ): Promise<void> {
+    if (!record.named) {
+      record.fileName = this.#freeName(record, record.fileName);
+      record.named = true;
+    }
+    record.totalBytes = null;
+    record.validator = null;
+    record.resumable = true;
+    record.segments = [];
+    const task = new HlsTask({
+      source: this.#deps.source,
+      playlistUrl: url,
+      headers,
+      partPath: partPathOf(record),
+      // Pieces of another quality are not pieces of this one.
+      variant: String(record.video?.media.height ?? ''),
+      connections: this.#settings.connectionsPerDownload,
+      onBytes: (count) => {
+        this.#recordBytes(running, count);
+      },
+      allowance: (expectedBytes) => this.#throttle.allowance(expectedBytes),
+      ...(this.#deps.retryDelayMs === undefined ? {} : { retryDelayMs: this.#deps.retryDelayMs }),
+    });
+    running.task = task;
+    this.#changed();
+    await task.run(signal);
+    this.#keepProgress(record, task);
+    // The mp4's own size: not the pieces', which MPEG-TS weighs more and fMP4 less, its init
+    // segment uncounted.
+    record.totalBytes = await stat(partPathOf(record)).then(
+      (made) => made.size,
+      (error: unknown) => {
+        throw new DiskError('The made file could not be read.', { cause: error });
+      },
+    );
+    record.downloadedBytes = record.totalBytes;
+    await this.#finish(record);
+  }
+
+  // A page's picture and its sound offered apart (docs/adr/0021): both fetched, on one line of
+  // segments — the picture's bytes, then the sound's — into files beside the part file, then
+  // joined into the part file as one mp4 by its task.
+  async #runPair(
+    record: DownloadRecord,
+    running: Running,
+    picture: MediaSource & { readonly remote: RemoteFile },
+    sound: MediaSource & { readonly remote: RemoteFile },
+    signal: AbortSignal,
+  ): Promise<void> {
+    const ranged = (remote: RemoteFile) => remote.acceptsRanges && remote.totalBytes !== null;
+    // Both on one line, as one file of both sizes would be: what the row shows, and what a pause
+    // keeps.
+    this.#adopt(record, {
+      totalBytes:
+        picture.remote.totalBytes === null || sound.remote.totalBytes === null
+          ? null
+          : picture.remote.totalBytes + sound.remote.totalBytes,
+      acceptsRanges: ranged(picture.remote) && ranged(sound.remote),
+      fileName: undefined,
+      validator:
+        picture.remote.validator === null && sound.remote.validator === null
+          ? null
+          : `${picture.remote.validator ?? ''} ${sound.remote.validator ?? ''}`,
+      isPage: false,
+    });
+    const fileOf = (part: MediaSource & { readonly remote: RemoteFile }) => ({
+      url: part.url,
+      headers: part.headers,
+      totalBytes: part.remote.totalBytes,
+      resumable: record.resumable,
+      requestBytes: part.requestBytes,
+    });
+    const task = new PairTask({
+      source: this.#deps.source,
+      picture: fileOf(picture),
+      sound: fileOf(sound),
+      partPath: partPathOf(record),
+      connections: this.#settings.connectionsPerDownload,
+      segments: record.segments,
+      onBytes: (count) => {
+        this.#recordBytes(running, count);
+      },
+      allowance: (expectedBytes) => this.#throttle.allowance(expectedBytes),
+      markSparse: this.#sparseFor(record),
+      ...(this.#deps.retryDelayMs === undefined ? {} : { retryDelayMs: this.#deps.retryDelayMs }),
+    });
+    running.task = task;
+    this.#changed();
+    try {
+      await task.run(signal);
+    } catch (error) {
+      if (error instanceof PageError && error.failure === PageFailure.NotJoined) {
+        // Its progress is of nothing: neither a checkpoint nor the end of the run keeps it.
+        running.task = undefined;
+        await this.#refuseJoin(record);
+      }
+      throw error;
+    }
+    this.#keepProgress(record, task);
+    // The mp4's own size: its movie is made anew, beside the bytes of both.
+    record.totalBytes = await stat(partPathOf(record)).then(
+      (made) => made.size,
+      (error: unknown) => {
+        throw new DiskError('The made file could not be read.', { cause: error });
+      },
+    );
+    record.downloadedBytes = record.totalBytes;
+    record.segments = [];
+    await this.#finish(record);
+  }
+
+  // A join refused is never tried again (#241): the next reading of the page chooses among one
+  // files and streams only. What the pair fetched is of nothing now — gone from the disk, and from
+  // the row, so that no byte of it is taken for the next file's — and so is the part file, which a
+  // run before the pair may have left (a one file that failed on its way) and the join may have
+  // begun. Marked first: a file that will not go fails the download for the disk, keeping the
+  // name, and the retry falls back all the same, removing the picture and the sound and writing
+  // over the part file. Once all are gone the download
+  // holds no byte, and its name is no longer final: the next reading takes a file or a stream of
+  // any container, and names the download after it.
+  async #refuseJoin(record: DownloadRecord): Promise<void> {
+    record.joinRefused = true;
+    record.segments = [];
+    record.downloadedBytes = 0;
+    record.totalBytes = null;
+    await this.#removePair(record);
+    await rm(partPathOf(record), { force: true }).catch((error: unknown) => {
+      throw new DiskError('The part file could not be removed.', { cause: error });
+    });
+    record.named = false;
+  }
+
+  // The picture and the sound of a pair, kept beside its part file.
+  async #removePair(record: DownloadRecord): Promise<void> {
+    try {
+      await rm(pictureOf(partPathOf(record)), { force: true });
+      await rm(soundOf(partPathOf(record)), { force: true });
+    } catch (error) {
+      throw new DiskError('The picture and the sound could not be removed.', { cause: error });
+    }
+  }
+
   #settle(record: DownloadRecord, running: Running, error: unknown): void {
     if (running.intent === StopIntent.Remove) return;
     if (running.intent === StopIntent.Pause) {
-      record.status = DownloadStatus.Paused;
+      // A list's pause says Paused before its runs stop, and a resume may come meanwhile: the
+      // download it queued again stays queued (#462).
+      if (record.status !== DownloadStatus.Queued) record.status = DownloadStatus.Paused;
     } else if (running.intent === StopIntent.Shutdown) {
       record.status = DownloadStatus.Queued;
+    } else if (running.intent === StopIntent.SendBack) {
+      record.status = DownloadStatus.Queued;
+      this.#ahead.unshift(record.id);
+    } else if (this.#crowdedOut(record, error)) {
+      record.status = DownloadStatus.Queued;
+      this.#deps.logger.info('host_busy', { id: record.id });
     } else {
       record.status = DownloadStatus.Failed;
       record.failure =
-        error instanceof RemoteError
+        error instanceof RemoteError || error instanceof ServiceError || error instanceof PageError
           ? error.failure
           : error instanceof DiskError
             ? DownloadFailure.Disk
@@ -426,18 +2408,263 @@ export class DownloadManager {
     }
   }
 
+  // What a host says of a file, asked again when it is busy as a range is: its place may have been
+  // another download's until a moment ago.
+  async #askHost(url: string, headers: RequestHeaders, signal: AbortSignal): Promise<RemoteFile> {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        return await this.#deps.source.probe(url, headers, signal);
+      } catch (error) {
+        if (signal.aborted || !isBusy(error) || attempt >= MAX_ATTEMPTS) throw error;
+      }
+      await sleep((this.#deps.retryDelayMs ?? defaultRetryDelayMs)(attempt), undefined, { signal });
+    }
+  }
+
+  // Refused by a busy host while another download of that host is under way: it waits for it, and
+  // the host's downloads start one at a time (#579). Alone and refused, it fails.
+  #crowdedOut(record: DownloadRecord, error: unknown): boolean {
+    if (!isBusy(error)) return false;
+    const host = hostOf(record);
+    const another = this.#records.some(
+      (other) =>
+        other !== record && other.status === DownloadStatus.Downloading && hostOf(other) === host,
+    );
+    if (another) this.#crowded.add(host);
+    return another;
+  }
+
+  // Where the bytes are, and how they are asked for. A link whose host answers a web page, of a
+  // site the page reader knows, is the video the page plays (docs/adr/0009). The page is read
+  // when the download first starts; the video it chose is used again after a pause or a
+  // restart, and the page is read again after a failure, as a service's link is asked for
+  // again. A link that went through a service is not read: the service said what it is.
+  async #locate(record: DownloadRecord, signal: AbortSignal): Promise<Located> {
+    if (record.video !== null || record.fromPage) return this.#locateVideo(record, signal);
+    const { bunkr } = this.#deps;
+    if (bunkr?.isFile(record.url) === true) return this.#locateBunkrFile(record, bunkr, signal);
+    const kept = record.unlockedUrl;
+    let url = await this.#address(record, signal);
+    const headers = headersOf(record);
+    let remote: RemoteFile;
+    try {
+      remote = await this.#probe(record, url, headers, signal);
+    } catch (error) {
+      // A direct link kept from before — a pause, a restart — that expired meanwhile. One the
+      // service has just given has brought nothing: it is not asked for again.
+      if (url !== kept || !this.#expired(record, error)) throw error;
+      url = await this.#unlockAgain(record, signal);
+      remote = await this.#probe(record, url, headers, signal);
+    }
+    const asItStands = { url, headers, remote, kind: 'file', requestBytes: null } as const;
+    if (!remote.isPage || record.named || record.via !== null) return asItStands;
+    const chosen = await this.#readPage(record, signal);
+    if (chosen === undefined) return asItStands;
+    return this.#locateVideo(record, signal);
+  }
+
+  // A file of Bunkr (docs/adr/0024): its page and Bunkr's API are asked at every run for its
+  // link, which is kept nowhere, and no service is asked about it. A file pasted by itself is
+  // named after its page. What its link lands on is the file, or the run fails: a file server
+  // in maintenance answers a video that says so, and a web page is never saved as the file.
+  async #locateBunkrFile(
+    record: DownloadRecord,
+    bunkr: Bunkr,
+    signal: AbortSignal,
+  ): Promise<Located> {
+    const found = await bunkr.locateFile(record.url, signal);
+    const named = found.name === undefined ? undefined : fileNameFromHost(found.name);
+    if (!record.named && !record.nameKept && named !== undefined) {
+      record.fileName = named;
+      record.nameKept = true;
+    }
+    const remote = await this.#askHost(found.url, found.headers, signal).catch((error: unknown) => {
+      throw ofTheSitesLink(error);
+    });
+    if (isMaintenance(remote.fileName)) {
+      throw new RemoteError(PageFailure.SiteBusy, false, 'The file server is in maintenance.');
+    }
+    if (remote.isPage) {
+      throw new RemoteError(AlbumFailure.LinkFailed, false, 'The link answered a web page.');
+    }
+    return { url: found.url, headers: found.headers, remote, kind: 'file', requestBytes: null };
+  }
+
+  async #locateVideo(record: DownloadRecord, signal: AbortSignal): Promise<Located> {
+    // A pair kept from before its join was refused — a pause or a stop landed during the
+    // refusal — is never fetched again: the page is read for a file or a stream (#241).
+    const kept = record.video?.source;
+    const usable = kept?.kind === 'pair' && record.joinRefused ? undefined : kept;
+    const chosen = usable ?? (await this.#readPage(record, signal));
+    if (chosen === undefined) {
+      throw new PageError(PageFailure.Unreadable, 'The page no longer says what video it plays.');
+    }
+    // A stream is not probed: its task reads its playlist.
+    if (chosen.kind === 'hls') {
+      return {
+        url: chosen.url,
+        headers: chosen.headers,
+        remote: null,
+        kind: 'hls',
+        requestBytes: null,
+      };
+    }
+    const remote = await this.#askHost(chosen.url, chosen.headers, signal);
+    if (chosen.kind === 'pair' && chosen.sound !== null) {
+      const { sound } = chosen;
+      return {
+        url: chosen.url,
+        headers: chosen.headers,
+        remote,
+        kind: 'pair',
+        requestBytes: chosen.requestBytes,
+        sound: {
+          ...sound,
+          remote: await this.#askHost(sound.url, sound.headers, signal),
+        },
+      };
+    }
+    return {
+      url: chosen.url,
+      headers: chosen.headers,
+      remote,
+      kind: 'file',
+      requestBytes: chosen.requestBytes,
+    };
+  }
+
+  // A post of several items read (#208): it leaves the list, and its items take its place, each a
+  // download of the post's link that knows its item (`postItem`), with what this read chose for
+  // it — not read again until a retry — in a folder named after the post, the first free name
+  // beside it, grouped when there are two or more, as an album's files are (docs/adr/0024). An
+  // item that cannot be taken fails on its own row; the others go on.
+  #openPost(record: DownloadRecord, post: PagePost): void {
+    const title = post.title?.trim();
+    const folder = uniqueFileName(
+      sanitizeFileName(title === undefined || title === '' ? UNTITLED : title),
+      (candidate) => isFileThere(join(record.directory, candidate)),
+    );
+    const root = join(record.directory, folder);
+    const count = post.items.length;
+    const items = post.items.map((item) => {
+      const download = this.#newRecord(record.url, record.referrer, DownloadStatus.Queued);
+      download.directory = root;
+      download.createdAt = record.createdAt;
+      download.postItem = { id: item.id, place: item.place };
+      // A post's item, read from a page: never fetched as one, also when its `video` is refused.
+      download.fromPage = true;
+      download.fileName = itemFileName(post.title, item.place, count);
+      try {
+        if ('failure' in item) throw new PageError(item.failure, 'The item cannot be taken.');
+        const chosen = chooseMedia(item.media.formats);
+        download.video = { media: chosen.info, source: videoSourceOf(chosen) };
+        download.fileName = itemFileName(post.title, item.place, count, chosen.info.ext);
+      } catch (error) {
+        if (!(error instanceof PageError)) throw error;
+        download.status = DownloadStatus.Failed;
+        download.failure = error.failure;
+      }
+      return download;
+    });
+    if (items.length >= 2) this.#newGroup(folder, root, items);
+    this.#records.splice(this.#records.indexOf(record), 1, ...items);
+    // How many, never which: a post is a person's.
+    this.#deps.logger.info('post_read', { items: items.length });
+  }
+
+  // The video the page plays, into the record: undefined when there is no reader, or when the
+  // page is not of a site it knows or plays no video. A video it finds and Scia cannot fetch is a
+  // PageError. Read again for a download whose name is final, it keeps the container that name
+  // carries: its part file holds that container's bytes.
+  async #readPage(record: DownloadRecord, signal: AbortSignal): Promise<VideoSource | undefined> {
+    const reader = this.#deps.pageReader;
+    if (reader === undefined) return undefined;
+    this.#pageReads += 1;
+    this.#yieldToPage();
+    let found: PageMedia | PagePost | undefined;
+    try {
+      found = await reader.read(record.url, signal);
+    } finally {
+      this.#pageReads -= 1;
+      this.#readTitles();
+    }
+    if (found === undefined) return undefined;
+    const { postItem } = record;
+    if (isPagePost(found) && postItem === null) throw new PostRead(found);
+    // An item of a post takes its own item again, known by its id, never another (#208).
+    const item = isPagePost(found)
+      ? found.items.find((each) => each.id === postItem?.id)
+      : undefined;
+    // An item gone from the post: the site no longer shows it, which is no failure of the read.
+    if (postItem !== null && item === undefined) {
+      throw new PageError(PageFailure.VideoUnavailable, 'The item is no longer in the post.');
+    }
+    if (item !== undefined && 'failure' in item) {
+      throw new PageError(item.failure, 'The item cannot be taken.');
+    }
+    const media = item?.media ?? (found as PageMedia);
+    const chosen = chooseMedia(media.formats, record.named ? containerOf(record) : undefined, {
+      joins: !record.joinRefused,
+    });
+    const source = videoSourceOf(chosen);
+    record.video = { media: chosen.info, source };
+    record.fromPage = true;
+    // What the site calls the video is a title, not a path: a slash in it is a character.
+    if (!record.named) {
+      if (postItem !== null && isPagePost(found)) {
+        record.fileName = itemFileName(
+          found.title,
+          postItem.place,
+          found.items.length,
+          chosen.info.ext,
+        );
+      } else {
+        const title = found.title?.trim();
+        const stem = title === undefined || title === '' ? UNTITLED : title;
+        record.fileName = sanitizeFileName(`${stem}.${chosen.info.ext}`);
+      }
+    }
+    this.#changed();
+    return source;
+  }
+
+  // Where the bytes are: at the link itself, or — for a link a connected service takes — at
+  // the direct link the service gives for it. The service is asked once: its link is kept, and
+  // used again after a pause or a restart, until it expires (#runFile). The link that was added
+  // stays what the download is known by; the one the service gave is never shown and never logged.
+  async #address(record: DownloadRecord, signal: AbortSignal): Promise<string> {
+    const { resolver } = this.#deps;
+    if (resolver === undefined) return record.url;
+    if (record.unlockedUrl !== null) return record.unlockedUrl;
+    // A link that was a service's stays that service's: it is never fetched as it stands.
+    const service = record.via ?? (await resolver.serviceFor(record.url, signal));
+    if (service === undefined) return record.url;
+    if (record.via === null) {
+      record.via = service;
+      this.#changed();
+    }
+    const unlocked = await resolver.unlock(service, record.url, signal);
+    record.unlockedUrl = unlocked.url;
+    // The host of the direct link names the file when it does (#adopt); the service's name
+    // is the one to fall back on, and is a name from a host like any other.
+    const named = unlocked.fileName === undefined ? undefined : fileNameFromHost(unlocked.fileName);
+    if (!record.named && !record.nameKept && named !== undefined) record.fileName = named;
+    return unlocked.url;
+  }
+
   // What the host says of the file, into the record: its name the first time, its size, whether
   // a pause keeps the bytes. A file that changed since the last attempt starts again.
   #adopt(record: DownloadRecord, remote: RemoteFile): void {
     if (!record.named) {
-      record.fileName = this.#freeName(record, remote.fileName ?? record.fileName);
+      // A page's video is named after what its site calls it, not after its server's file.
+      const wanted =
+        record.video === null && !record.nameKept
+          ? (remote.fileName ?? record.fileName)
+          : record.fileName;
+      record.fileName = this.#freeName(record, wanted);
       record.named = true;
     }
-    const changed =
-      record.totalBytes !== remote.totalBytes ||
-      (record.validator !== null &&
-        remote.validator !== null &&
-        record.validator !== remote.validator);
+    const changed = isAnotherFile(record, remote);
     record.totalBytes = remote.totalBytes;
     record.validator = remote.validator;
     record.resumable = remote.acceptsRanges && remote.totalBytes !== null;
@@ -461,17 +2688,17 @@ export class DownloadManager {
         .filter((other) => other !== record && other.named && other.directory === record.directory)
         .map((other) => other.fileName.toLowerCase()),
     );
-    return uniqueFileName(
-      wanted,
-      (candidate) =>
-        reserved.has(candidate.toLowerCase()) ||
-        existsSync(join(record.directory, candidate)) ||
-        existsSync(join(record.directory, `${candidate}${PART_SUFFIX}`)),
-    );
+    const used = {
+      inList: reserved,
+      onDisk: (name: string) => existsSync(join(record.directory, name)),
+    };
+    return uniqueFileName(wanted, (candidate) => isNameTaken(candidate, used, WORKING_SUFFIXES));
   }
 
   async #finish(record: DownloadRecord): Promise<void> {
     const part = partPathOf(record);
+    // Before the name is looked at: nothing waits between "is it free?" and the rename.
+    await this.#mark(record);
     try {
       // Someone may have put a file of this name in the folder while the download ran.
       if (existsSync(join(record.directory, record.fileName))) {
@@ -485,5 +2712,31 @@ export class DownloadManager {
     }
     record.status = DownloadStatus.Completed;
     record.completedAt = new Date(this.#now()).toISOString();
+  }
+
+  // Marked while it is still the part file, so that the file never stands under its name
+  // without its mark. A disk without streams (FAT, some shares) refuses: the file is whole all
+  // the same, and the log says the mark is missing.
+  async #mark(record: DownloadRecord): Promise<void> {
+    try {
+      await this.#markDownloaded(partPathOf(record));
+    } catch (error) {
+      this.#deps.logger.warn('mark_refused', { id: record.id, error: describeFailure(error) });
+    }
+  }
+
+  // A part file that cannot be made sparse is downloaded into as it is, dense: slower to start
+  // on NTFS, whole all the same (docs/adr/0026). The log says so.
+  #sparseFor(record: DownloadRecord): MarkSparse {
+    return async (path) => {
+      try {
+        await this.#markSparse(path);
+      } catch (error) {
+        this.#deps.logger.warn('part_file_not_sparse', {
+          id: record.id,
+          error: describeFailure(error),
+        });
+      }
+    };
   }
 }

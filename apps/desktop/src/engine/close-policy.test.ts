@@ -1,0 +1,247 @@
+import { describe, expect, it, vi } from 'vitest';
+import { CloseOutcome, WindowCloser } from './close-policy.ts';
+import type { DownloadActivity } from './download-activity.ts';
+
+describe('WindowCloser', () => {
+  function closing(
+    overrides: {
+      tray?: () => Promise<boolean>;
+      activity?: () => Promise<DownloadActivity>;
+      quitting?: () => boolean;
+      visible?: () => boolean;
+    } = {},
+  ) {
+    const calls: string[] = [];
+    const closer = new WindowCloser({
+      trayAvailable: () => {
+        calls.push('tray');
+        return (overrides.tray ?? (async () => true))();
+      },
+      quitting: overrides.quitting ?? (() => false),
+      visible: overrides.visible ?? (() => false),
+      hide: () => {
+        calls.push('hide');
+      },
+      quit: () => {
+        calls.push('quit');
+      },
+      activity: () => {
+        calls.push('ask');
+        return (overrides.activity ?? (async () => ({ downloading: 0, queued: 0 })))();
+      },
+    });
+    return { calls, closer };
+  }
+
+  it('hides the window before it asks the engine anything', async () => {
+    const { calls, closer } = closing({ activity: async () => ({ downloading: 1, queued: 2 }) });
+
+    const result = await closer.close();
+
+    expect(calls).toEqual(['hide', 'tray', 'ask']);
+    expect(result).toEqual({
+      outcome: CloseOutcome.Hidden,
+      activity: { downloading: 1, queued: 2 },
+    });
+  });
+
+  it('stays hidden for a download that only waits its turn', async () => {
+    const { closer } = closing({ activity: async () => ({ downloading: 0, queued: 1 }) });
+
+    expect((await closer.close()).outcome).toBe(CloseOutcome.Hidden);
+  });
+
+  it('quits, once hidden, when nothing is left to download', async () => {
+    const { calls, closer } = closing();
+
+    expect(await closer.close()).toEqual({ outcome: CloseOutcome.Quit });
+    expect(calls).toEqual(['hide', 'tray', 'ask', 'quit']);
+  });
+
+  it('quits when the engine does not answer', async () => {
+    const { calls, closer } = closing({
+      activity: async () => {
+        throw new Error('no answer in time');
+      },
+    });
+
+    expect(await closer.close()).toEqual({ outcome: CloseOutcome.Quit });
+    expect(calls).toEqual(['hide', 'tray', 'ask', 'quit']);
+  });
+
+  it('quits without asking the engine where there is no tray to come back from', async () => {
+    const { calls, closer } = closing({
+      tray: async () => false,
+      activity: async () => ({ downloading: 5, queued: 0 }),
+    });
+
+    expect(await closer.close()).toEqual({ outcome: CloseOutcome.Quit });
+    expect(calls).toEqual(['hide', 'tray', 'quit']);
+  });
+
+  // Cannot tell is no tray (the owner, #417): a hidden window nobody can bring back is worse.
+  it('quits when whether a tray is shown cannot be told', async () => {
+    const { calls, closer } = closing({
+      tray: async () => {
+        throw new Error('no session bus');
+      },
+      activity: async () => ({ downloading: 5, queued: 0 }),
+    });
+
+    expect(await closer.close()).toEqual({ outcome: CloseOutcome.Quit });
+    expect(calls).toEqual(['hide', 'tray', 'quit']);
+  });
+
+  // The tray is asked at each close, after the hide: a panel started after Scia is read anew.
+  it('asks whether a tray is shown at every close, after the window hid', async () => {
+    let shown = false;
+    const { calls, closer } = closing({
+      tray: async () => shown,
+      activity: async () => ({ downloading: 1, queued: 0 }),
+    });
+
+    expect((await closer.close()).outcome).toBe(CloseOutcome.Quit);
+    shown = true;
+    expect((await closer.close()).outcome).toBe(CloseOutcome.Hidden);
+    expect(calls).toEqual(['hide', 'tray', 'quit', 'hide', 'tray', 'ask']);
+  });
+
+  it('lets a quit, or a window brought back, while the tray was asked have the last word', async () => {
+    let quitting = false;
+    const quitMeanwhile = closing({
+      quitting: () => quitting,
+      tray: async () => {
+        quitting = true;
+        return false;
+      },
+    });
+    expect(await quitMeanwhile.closer.close()).toEqual({ outcome: CloseOutcome.Ignored });
+    expect(quitMeanwhile.calls).toEqual(['hide', 'tray']);
+
+    let visible = false;
+    const broughtBack = closing({
+      visible: () => visible,
+      tray: async () => {
+        visible = true;
+        return false;
+      },
+    });
+    // No tray: it would have quit, in front of an open window.
+    expect(await broughtBack.closer.close()).toEqual({ outcome: CloseOutcome.Ignored });
+    expect(broughtBack.calls).toEqual(['hide', 'tray']);
+  });
+
+  it('does nothing when the app is already quitting', async () => {
+    const { calls, closer } = closing({ quitting: () => true });
+
+    expect(await closer.close()).toEqual({ outcome: CloseOutcome.Ignored });
+    expect(calls).toEqual([]);
+  });
+
+  it('lets a quit that began while the engine was asked have the last word', async () => {
+    let quitting = false;
+    const { calls, closer } = closing({
+      quitting: () => quitting,
+      activity: async () => {
+        quitting = true;
+        return { downloading: 3, queued: 0 };
+      },
+    });
+
+    expect(await closer.close()).toEqual({ outcome: CloseOutcome.Ignored });
+    expect(calls).toEqual(['hide', 'tray', 'ask']);
+  });
+
+  it('leaves alone a window the person brought back while the engine was asked', async () => {
+    let visible = false;
+    const broughtBack = async (activity: DownloadActivity) => {
+      visible = true;
+      return activity;
+    };
+    const idle = closing({
+      visible: () => visible,
+      activity: () => broughtBack({ downloading: 0, queued: 0 }),
+    });
+
+    // Nothing left to download: it would have quit, in front of an open window.
+    expect(await idle.closer.close()).toEqual({ outcome: CloseOutcome.Ignored });
+    expect(idle.calls).toEqual(['hide', 'tray', 'ask']);
+
+    visible = false;
+    const busy = closing({
+      visible: () => visible,
+      activity: () => broughtBack({ downloading: 2, queued: 0 }),
+    });
+
+    // Still downloading: it would have said "still downloading" to someone looking at it.
+    expect(await busy.closer.close()).toEqual({ outcome: CloseOutcome.Ignored });
+  });
+
+  it('takes one decision at a time: a second close while the first waits changes nothing', async () => {
+    let answer: (activity: DownloadActivity) => void = () => undefined;
+    const { calls, closer } = closing({
+      activity: () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    });
+
+    const first = closer.close();
+    const second = await closer.close();
+    // The engine is asked once the tray has answered.
+    await vi.waitFor(() => {
+      expect(calls).toContain('ask');
+    });
+    answer({ downloading: 1, queued: 0 });
+
+    expect(second).toEqual({ outcome: CloseOutcome.Ignored });
+    expect(await first).toEqual({
+      outcome: CloseOutcome.Hidden,
+      activity: { downloading: 1, queued: 0 },
+    });
+    // The second close, while the tray is asked, hides too — an X always does something — and asks
+    // nothing again: one tray, one engine.
+    expect(calls).toEqual(['hide', 'tray', 'hide', 'ask']);
+  });
+
+  it('hides again a window brought back and closed again while the engine was asked', async () => {
+    let visible = false;
+    let asked = false;
+    let answer: (activity: DownloadActivity) => void = () => undefined;
+    const closer = new WindowCloser({
+      trayAvailable: async () => true,
+      quitting: () => false,
+      visible: () => visible,
+      hide: () => {
+        visible = false;
+      },
+      quit: () => undefined,
+      activity: () =>
+        new Promise((resolve) => {
+          asked = true;
+          answer = resolve;
+        }),
+    });
+
+    const first = closer.close();
+    await vi.waitFor(() => {
+      expect(asked).toBe(true);
+    });
+    visible = true;
+    await closer.close();
+    answer({ downloading: 1, queued: 0 });
+
+    // The window is hidden again, so the first decision stands: Scia stays in the tray.
+    expect(visible).toBe(false);
+    expect((await first).outcome).toBe(CloseOutcome.Hidden);
+  });
+
+  it('decides again at the next close', async () => {
+    const { calls, closer } = closing({ activity: async () => ({ downloading: 1, queued: 0 }) });
+
+    await closer.close();
+    await closer.close();
+
+    expect(calls).toEqual(['hide', 'tray', 'ask', 'hide', 'tray', 'ask']);
+  });
+});
