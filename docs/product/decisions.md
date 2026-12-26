@@ -351,6 +351,7 @@ The roadmap gave these without a date; the issue holds it.
 
 - Three faults the runs for `v1.0.0` met go in before the tag, "Sì, tutte e tre (Recommended)": a video's page read again when its address is refused (#577), a host that takes few connections, as Bunkr's file servers do (#579), and "Open" on a file that is gone, which said nothing on Linux (#581).
 - On Linux a link copied while Scia is not in use came only once Scia's window was back, with no notification (seen by the owner on `v1.0.0-beta.101`, COSMIC), asked whether it is changed before or after `v1.0.0`: "Prima della 1.0.0" (#583).
+- The checks of the owner's sitting on Linux still to do (#334): "Le fai tu le prove che mancano". A session makes them, in a desktop of its own on the owner's computer, and its captures tick the lines; AllDebrid with the owner's account is asked apart.
 - What comes after `v1.0.0`, asked one by one with a recommendation:
   - `v1.0.0` is announced nowhere: "Esce senza annunci (Recommended)". It is talked about once the browser extension can be installed by anyone and the owner has used it for two weeks: "Estensione nello store + 2 settimane tue (Recommended)"; the same rule from GitHub if a store refuses it: "Su GitHub + 2 settimane tue (Recommended)".
   - after the tag, "Una settimana di sole correzioni (Recommended)"; then the order of 21 November 2026 stands, "Sì, prima l'estensione (Recommended)".
