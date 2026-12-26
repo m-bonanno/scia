@@ -20,4 +20,10 @@
   /* What opens above the page is opaque: ViraUI lets a fifth of the page through, and over a bright
      button the secondary text falls under 4.5:1 in most themes. */
   --effect-vibrancy: initial;
+  /* One shape for every theme (#606): rounder than ViraUI's own. */
+  --radius-xs: 0.375rem;
+  --radius-s: 0.75rem;
+  --radius-m: 1.125rem;
+  --radius-l: 2.25rem;
+  --corner-shape: round;
 }

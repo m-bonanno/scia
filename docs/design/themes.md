@@ -22,7 +22,7 @@ Captures of the themes, from the real app: [`themes/`](./themes/); Corallo is in
 
 ## Corallo
 
-The owner's own, brought from another of their products (#550): coral, `#ff7f50`, on near-black or on light grey. It is the only theme that also sets letters and corners, in `apps/renderer/src/vira-corallo.css`: Oxanium, then Geist for the alphabets Oxanium lacks, and round corners larger than ViraUI's own, which the controls take as they are converted (#548).
+The owner's own, brought from another of their products (#550): coral, `#ff7f50`, on near-black or on light grey. It is the only theme that also sets letters, in `apps/renderer/src/vira-corallo.css`: Oxanium, then Geist for the alphabets Oxanium lacks. The round corners it came with, larger than ViraUI's own, are every theme's since #606 (`vira-theme.css`).
 
 Coral is a light colour: on the light variant it is 1.89:1 on a bar's track and 2.41:1 on a card, too little for a bar or an icon. So there it is only the ground of the main button, with dark words on it (7.56:1), and the accent is a darker coral. That ground is a token of its own, `primary`, with its words, `primary-foreground`; in the other nine themes the two are the accent and its foreground. The count on the extension's icon, white on one colour for both variants, takes the darker coral too.
 

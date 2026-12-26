@@ -196,7 +196,7 @@ No shadows, but for ViraUI's own under what opens above the page. Depth is tone:
 
 ## Shapes
 
-The bigger the thing, the rounder: what is drawn takes the theme's own corners. In Corallo 6px for a check box and a switch, 12px for a button, a tile and the search, 18px for a card, a notice, a number, a menu, a field and its "Download", 36px for Settings and the update's question. In the other themes ViraUI's: 4, 8, 12 and 24px. Bars are fully round. The icons are lucide's.
+The bigger the thing, the rounder, and the same in every theme (#606): 6px for a check box and a switch, 12px for a button, a tile and the search, 18px for a card, a notice, a number, a menu, a field and its "Download", 36px for Settings and the update's question. They are larger than ViraUI's own, which are 4, 8, 12 and 24px. Bars are fully round. The icons are lucide's.
 
 ## Components
 
