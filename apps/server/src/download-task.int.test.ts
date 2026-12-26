@@ -113,7 +113,7 @@ describe('DownloadTask against a real HTTP host', () => {
           if (asks === 5) {
             lastAsk.resolve(undefined);
             await until(() => brought === own);
-            // eslint-disable-next-line scia/no-fixed-sleep -- nothing says a connection found no range: too short a wait only lets the fault by
+            // eslint-disable-next-line scia/no-fixed-sleep -- the case itself: the other connection has looked for a range and found none, which nothing says; too short a wait lets the fault by, and never fails a good run
             await sleep(20);
           }
           throw new RemoteError(DownloadFailure.HttpStatus, true, 'busy', { status: 503 });
