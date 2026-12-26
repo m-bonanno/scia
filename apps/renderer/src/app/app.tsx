@@ -327,14 +327,7 @@ export function App(): ReactNode {
     },
     [report, tell, showAdded],
   );
-  useFilesDropped(
-    useCallback(
-      (files) => {
-        void addTorrents(files);
-      },
-      [addTorrents],
-    ),
-  );
+  useFilesDropped(addTorrents);
 
   // A link on the clipboard is a download one keystroke away: Ctrl+V anywhere but in a field.
   useEffect(() => {
@@ -987,6 +980,7 @@ export function App(): ReactNode {
                     linksInList={linksInList}
                     onShow={showRow}
                     onBack={showList}
+                    onAddTorrents={addTorrents}
                     tell={tell}
                     say={status.follow}
                     onGesture={onGesture}

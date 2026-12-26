@@ -50,7 +50,7 @@ export async function sendTorrents(files: readonly File[]): Promise<TorrentsSent
 
 // Files dropped anywhere on the window. Whatever they are the page keeps them from the browser,
 // which would leave the page to open one.
-export function useFilesDropped(onFiles: (files: readonly File[]) => void): void {
+export function useFilesDropped(onFiles: (files: readonly File[]) => Promise<void>): void {
   useEffect(() => {
     const holdsFiles = (event: DragEvent) => event.dataTransfer?.types.includes('Files') === true;
     const onDragOver = (event: DragEvent) => {
@@ -62,7 +62,7 @@ export function useFilesDropped(onFiles: (files: readonly File[]) => void): void
       if (!holdsFiles(event)) return;
       event.preventDefault();
       const files = [...(event.dataTransfer?.files ?? [])];
-      if (files.length > 0) onFiles(files);
+      if (files.length > 0) void onFiles(files);
     };
     window.addEventListener('dragover', onDragOver);
     window.addEventListener('drop', onDrop);
@@ -73,20 +73,22 @@ export function useFilesDropped(onFiles: (files: readonly File[]) => void): void
   }, [onFiles]);
 }
 
+// Held while their window is open: nothing else refers to them, and one collected is never answered.
+const asking = new Set<HTMLInputElement>();
+
 // The system's own window to choose .torrent files in; none when it is closed without one. The
 // input is on no page: it is only what opens that window.
-export function chooseTorrents(): Promise<readonly File[]> {
+export async function chooseTorrents(): Promise<readonly File[]> {
   const input = document.createElement('input');
   input.type = 'file';
   input.accept = EXTENSION;
   input.multiple = true;
-  return new Promise((resolve) => {
-    input.addEventListener('change', () => {
-      resolve([...(input.files ?? [])]);
-    });
-    input.addEventListener('cancel', () => {
-      resolve([]);
-    });
+  asking.add(input);
+  await new Promise((answered) => {
+    input.addEventListener('change', answered);
+    input.addEventListener('cancel', answered);
     input.click();
   });
+  asking.delete(input);
+  return [...(input.files ?? [])];
 }

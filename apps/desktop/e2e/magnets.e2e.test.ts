@@ -3,6 +3,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { startAllDebridServer } from '@scia/server/testing/alldebrid-server.ts';
 import { startRangeServer } from '@scia/server/testing/range-server.ts';
+import { hashOfTorrent, torrentOf } from '@scia/server/testing/torrent.ts';
 import { API_PREFIX, ApiErrorCode } from '@scia/contracts';
 import type { Locator, Page } from 'playwright-core';
 import { describe, expect, it } from 'vitest';
@@ -101,6 +102,86 @@ describe('the real app, with a magnet', () => {
     // The magnet reached the service, and nowhere a person reads.
     expect(service.requests.some((request) => request.url === '/v4/magnet/upload')).toBe(true);
     expect(await profile.log()).not.toContain(HASH);
+  });
+
+  it('takes .torrent files dropped on the window and chosen on the page, and leaves the page for no other file (#597)', async () => {
+    const profile = await run.profile();
+    const film = randomBytes(256 * KIB);
+    const host = run.keep(await startRangeServer({ body: film }));
+    const torrents = ['Holiday films', 'Concert'].map((name) => ({ name, bytes: torrentOf(name) }));
+    const linkOf = (name: string) => `https://alldebrid.com/f/${encodeURIComponent(name)}`;
+    const service = run.keep(
+      await startAllDebridServer({
+        accounts: { [KEY]: { username: 'ada', premiumUntil: PREMIUM_UNTIL } },
+        hosts: { alldebrid: ['alldebrid.com'] },
+        links: Object.fromEntries(
+          torrents.map(({ name }) => [linkOf(name), { direct: host.url, filename: `${name}.mkv` }]),
+        ),
+        magnets: Object.fromEntries(
+          torrents.map(({ name, bytes }) => [
+            hashOfTorrent(bytes) ?? '',
+            {
+              name,
+              size: film.length,
+              fetchingPolls: 1,
+              files: [{ n: `${name}.mkv`, s: film.length, l: linkOf(name) }],
+            },
+          ]),
+        ),
+      }),
+    );
+    const scia = await run.launch(profile, { args: [`--alldebrid-api=${service.api}`] });
+    const { page } = scia;
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await page.getByRole('button', { name: 'Use an API key' }).click();
+    await page.getByLabel('AllDebrid API key').fill(KEY);
+    await page.getByRole('button', { name: 'Connect', exact: true }).click();
+    await page.getByRole('button', { name: 'Disconnect' }).waitFor();
+    await page.getByRole('button', { name: 'Close' }).click();
+    const address = page.url();
+    const [first, second] = torrents;
+
+    // As the system hands them to the page: a file of another kind among them.
+    await page.evaluate(
+      ([name, bytes]) => {
+        const files = new DataTransfer();
+        files.items.add(new File(['<h1>Elsewhere</h1>'], 'page.html', { type: 'text/html' }));
+        files.items.add(new File([new Uint8Array(bytes)], `${name}.torrent`));
+        const drop = { bubbles: true, cancelable: true, dataTransfer: files };
+        document.body.dispatchEvent(new DragEvent('dragover', drop));
+        document.body.dispatchEvent(new DragEvent('drop', drop));
+      },
+      [first?.name ?? '', [...(first?.bytes ?? [])]] as const,
+    );
+    await page.getByText('1 of the 2 files is not a .torrent file.').waitFor();
+    await until(() => allCompleted(page), 60_000);
+
+    await page.getByRole('button', { name: 'AllDebrid', exact: true }).click();
+    const account = page.getByRole('region', { name: 'AllDebrid' });
+    const chooser = page.waitForEvent('filechooser');
+    await account.getByRole('button', { name: 'Add .torrent files' }).click();
+    await (
+      await chooser
+    ).setFiles({
+      name: 'concert.torrent',
+      mimeType: 'application/x-bittorrent',
+      buffer: second?.bytes ?? Buffer.alloc(0),
+    });
+    await account.waitFor({ state: 'detached' });
+    await until(async () => (await drawnCompleted(page)) === 2, 60_000);
+
+    expect((await readdir(profile.downloads)).sort()).toEqual(['Concert.mkv', 'Holiday films.mkv']);
+    expect(page.url()).toBe(address);
+    // The service was given each file once, named by its hash; what it is called is in no log.
+    const sent = service.requests.flatMap(({ files }) => files ?? []);
+    expect(sent.map(({ name }) => name)).toEqual(
+      torrents.map(({ bytes }) => `${hashOfTorrent(bytes) ?? ''}.torrent`),
+    );
+    const log = await profile.log();
+    for (const { name, bytes } of torrents) {
+      expect(log).not.toContain(name);
+      expect(log).not.toContain(hashOfTorrent(bytes));
+    }
   });
 
   it("lists the account's magnets on a page of their own, asks for them only while it is shown, and downloads one added elsewhere (#138, #592)", async () => {

@@ -50,6 +50,7 @@ function page(inList = nowhere, linksInList = noLinks) {
   const spies = {
     tell: vi.fn(),
     onBack: vi.fn(),
+    onAddTorrents: vi.fn(() => Promise.resolve()),
     onShow: vi.fn(),
     say: vi.fn(),
     onGesture: vi.fn(),
@@ -1515,6 +1516,47 @@ describe('AccountPage', () => {
       await userEvent.keyboard('{Enter}');
 
       expect(await within(region()).findByText(/^Magnets are not saved/)).toBeVisible();
+    });
+  });
+
+  describe('the .torrent files chosen on the page (#597)', () => {
+    const film = new File(['d'], 'film.torrent');
+    // The system's window is the browser's: it is answered as the person would answer it.
+    function answering(answer: (input: HTMLInputElement) => void) {
+      return vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function (
+        this: HTMLInputElement,
+      ) {
+        answer(this);
+      });
+    }
+
+    it('go to the list, any number of them, asked for by their ending', async () => {
+      vi.spyOn(api, 'accountMagnets').mockResolvedValue([]);
+      const { region, onAddTorrents } = page();
+      let asked = {};
+      answering((input) => {
+        asked = { type: input.type, accept: input.accept, multiple: input.multiple };
+        Object.defineProperty(input, 'files', { value: [film, film] });
+        input.dispatchEvent(new Event('change'));
+      });
+
+      await userEvent.click(within(region()).getByRole('button', { name: 'Add .torrent files' }));
+
+      expect(asked).toEqual({ type: 'file', accept: '.torrent', multiple: true });
+      expect(onAddTorrents).toHaveBeenCalledExactlyOnceWith([film, film]);
+    });
+
+    it('are none when the window is closed without one', async () => {
+      vi.spyOn(api, 'accountMagnets').mockResolvedValue([]);
+      const { region, onAddTorrents } = page();
+      const opened = answering((input) => {
+        input.dispatchEvent(new Event('cancel'));
+      });
+
+      await userEvent.click(within(region()).getByRole('button', { name: 'Add .torrent files' }));
+
+      expect(opened).toHaveBeenCalledOnce();
+      expect(onAddTorrents).not.toHaveBeenCalled();
     });
   });
 

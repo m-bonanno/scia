@@ -10,6 +10,7 @@ import { ScrollRoom } from '@/components/scroll-room.tsx';
 import { ActionBar, type SelectionBarHandle } from '@/features/downloads/action-bar.tsx';
 import { actionLabel } from '@/features/downloads/bar-actions.ts';
 import { copyNames } from '@/features/downloads/copied-names.ts';
+import { chooseTorrents } from '@/features/downloads/torrents.ts';
 import { isPressAround, useRowGrid } from '@/features/downloads/use-row-grid.ts';
 import { useSelection } from '@/features/downloads/use-selection.ts';
 import { formatCount } from '@/lib/format.ts';
@@ -72,6 +73,8 @@ interface AccountPageProps {
   // Leads to a row of the list, by its key.
   readonly onShow: (rowKey: string) => void;
   readonly onBack: () => void;
+  // The .torrent files chosen here, which go to the list as those dropped do.
+  readonly onAddTorrents: (files: readonly File[]) => Promise<void>;
   readonly tell: (text: string) => void;
   // Said by the region that says what happens in the list, for what the page draws nothing of.
   readonly say: (text: string) => void;
@@ -93,6 +96,7 @@ export function AccountPage({
   linksInList,
   onShow,
   onBack,
+  onAddTorrents,
   tell,
   say,
   onGesture,
@@ -337,18 +341,30 @@ export function AccountPage({
                   {premiumLine(left.account)}
                 </Text>
               )}
-              <Button
-                ref={saveButton}
-                className="at-end"
-                size="s"
-                variant="secondary"
-                aria-expanded={saving}
-                onClick={() => {
-                  setSaving(!saving);
-                }}
-              >
-                Save links
-              </Button>
+              <Stack className="at-end" direction="row" wrap columnGap="s" rowGap="s">
+                <Button
+                  size="s"
+                  variant="secondary"
+                  onClick={() => {
+                    void chooseTorrents().then((files) =>
+                      files.length > 0 ? onAddTorrents(files) : undefined,
+                    );
+                  }}
+                >
+                  Add .torrent files
+                </Button>
+                <Button
+                  ref={saveButton}
+                  size="s"
+                  variant="secondary"
+                  aria-expanded={saving}
+                  onClick={() => {
+                    setSaving(!saving);
+                  }}
+                >
+                  Save links
+                </Button>
+              </Stack>
             </>
           )}
         </Stack>
