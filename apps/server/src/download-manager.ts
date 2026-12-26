@@ -1012,7 +1012,7 @@ export class DownloadManager {
     // A link a service or a site gave does not last: after a failure another is asked for.
     if (record.status === DownloadStatus.Failed) {
       record.unlockedUrl = null;
-      if (record.video !== null) record.video = { ...record.video, source: null };
+      this.#forgetSource(record);
     }
     record.status = DownloadStatus.Queued;
     record.failure = null;
@@ -1887,69 +1887,16 @@ export class DownloadManager {
   }
 
   async #run(record: DownloadRecord, running: Running): Promise<void> {
-    const { signal } = running.controller;
-    const kept = record.unlockedUrl;
     try {
-      const { bunkr } = this.#deps;
-      if (bunkr?.isAlbum(record.url) === true) {
-        await this.#openAlbum(record, bunkr, signal);
-        return;
-      }
-      let located: Located;
-      try {
-        located = await this.#locate(record, signal);
-      } catch (error) {
-        if (!(error instanceof PostRead)) throw error;
-        // A pause, a removal or a shutdown while the post was read: nothing is added. A reader may
-        // answer after its stop — yt-dlp keeps its answer while its run's folder is removed.
-        signal.throwIfAborted();
-        this.#openPost(record, error.post);
-        return;
-      }
-      const { url, headers, remote, kind, requestBytes } = located;
-      // A stream of its own — named, with pieces kept — that a new reading made a file or a pair:
-      // its pieces are of nothing now. Never another download's: a name not yet final is no one's.
-      if (kind !== 'hls' && record.named && record.timeline !== null) {
-        await rm(piecesOf(partPathOf(record)), { recursive: true, force: true }).catch(
-          (error: unknown) => {
-            throw new DiskError('The pieces of the stream could not be removed.', { cause: error });
-          },
-        );
-        record.timeline = null;
-      }
-      // So are the picture and the sound of a pair that a new reading made something else: a
-      // page's video only, the one kind of download that is ever a pair.
-      if (kind !== 'pair' && record.named && record.fromPage) await this.#removePair(record);
-      await makeFolder(record.directory).catch((error: unknown) => {
-        throw new DiskError('The folder could not be made.', { cause: error });
+      await this.#download(record, running).catch(async (error: unknown) => {
+        if (running.controller.signal.aborted || !this.#refusedVideo(record, error)) throw error;
+        if (running.task !== undefined) this.#keepProgress(record, running.task);
+        // Its progress is in the record now: the new address may be another file's.
+        running.task = undefined;
+        this.#forgetSource(record);
+        this.#deps.logger.info('page_read_again', { id: record.id });
+        await this.#download(record, running);
       });
-      if (kind === 'hls' || remote === null) {
-        await this.#runStream(record, running, url, headers, signal);
-        return;
-      }
-      if (located.sound !== undefined) {
-        await this.#runPair(
-          record,
-          running,
-          { url, headers, remote, requestBytes },
-          located.sound,
-          signal,
-        );
-        return;
-      }
-      this.#adopt(record, remote);
-      const givenAgain = kept !== null && record.unlockedUrl !== kept;
-      const fromSite = bunkr?.isFile(record.url) === true;
-      await this.#runFile(
-        record,
-        running,
-        { url, headers, requestBytes },
-        givenAgain,
-        signal,
-      ).catch((error: unknown) => {
-        throw fromSite ? ofTheSitesLink(error) : error;
-      });
-      await this.#finish(record);
     } catch (error) {
       if (running.task !== undefined) this.#keepProgress(record, running.task);
       this.#settle(record, running, error);
@@ -1958,6 +1905,84 @@ export class DownloadManager {
       this.#changed();
       this.#schedule();
     }
+  }
+
+  // The address a page gave for its video is refused, as one that expired is and as YouTube
+  // refuses at times one it has just given (#577): the page is read for another, once a run.
+  #refusedVideo(record: DownloadRecord, error: unknown): boolean {
+    return (
+      record.video !== null &&
+      record.video.source !== null &&
+      error instanceof RemoteError &&
+      error.status !== null &&
+      EXPIRED.has(error.status)
+    );
+  }
+
+  // The address of a page's video, forgotten: what the video is stays, for the row.
+  #forgetSource(record: DownloadRecord): void {
+    if (record.video !== null) record.video = { ...record.video, source: null };
+  }
+
+  async #download(record: DownloadRecord, running: Running): Promise<void> {
+    const { signal } = running.controller;
+    const kept = record.unlockedUrl;
+    const { bunkr } = this.#deps;
+    if (bunkr?.isAlbum(record.url) === true) {
+      await this.#openAlbum(record, bunkr, signal);
+      return;
+    }
+    let located: Located;
+    try {
+      located = await this.#locate(record, signal);
+    } catch (error) {
+      if (!(error instanceof PostRead)) throw error;
+      // A pause, a removal or a shutdown while the post was read: nothing is added. A reader may
+      // answer after its stop — yt-dlp keeps its answer while its run's folder is removed.
+      signal.throwIfAborted();
+      this.#openPost(record, error.post);
+      return;
+    }
+    const { url, headers, remote, kind, requestBytes } = located;
+    // A stream of its own — named, with pieces kept — that a new reading made a file or a pair:
+    // its pieces are of nothing now. Never another download's: a name not yet final is no one's.
+    if (kind !== 'hls' && record.named && record.timeline !== null) {
+      await rm(piecesOf(partPathOf(record)), { recursive: true, force: true }).catch(
+        (error: unknown) => {
+          throw new DiskError('The pieces of the stream could not be removed.', { cause: error });
+        },
+      );
+      record.timeline = null;
+    }
+    // So are the picture and the sound of a pair that a new reading made something else: a
+    // page's video only, the one kind of download that is ever a pair.
+    if (kind !== 'pair' && record.named && record.fromPage) await this.#removePair(record);
+    await makeFolder(record.directory).catch((error: unknown) => {
+      throw new DiskError('The folder could not be made.', { cause: error });
+    });
+    if (kind === 'hls' || remote === null) {
+      await this.#runStream(record, running, url, headers, signal);
+      return;
+    }
+    if (located.sound !== undefined) {
+      await this.#runPair(
+        record,
+        running,
+        { url, headers, remote, requestBytes },
+        located.sound,
+        signal,
+      );
+      return;
+    }
+    this.#adopt(record, remote);
+    const givenAgain = kept !== null && record.unlockedUrl !== kept;
+    const fromSite = bunkr?.isFile(record.url) === true;
+    await this.#runFile(record, running, { url, headers, requestBytes }, givenAgain, signal).catch(
+      (error: unknown) => {
+        throw fromSite ? ofTheSitesLink(error) : error;
+      },
+    );
+    await this.#finish(record);
   }
 
   // An album read (docs/adr/0024): it leaves the list, and its files take its place, each a

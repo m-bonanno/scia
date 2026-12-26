@@ -702,6 +702,35 @@ describe('DownloadManager and a picture and a sound offered apart (docs/adr/0021
     ]);
   });
 
+  // What YouTube does at times (#577): the address answers its first byte, and refuses the rest.
+  it('reads the page again when the address of its sound is refused, and keeps the picture it has', async () => {
+    const site = await host({ body: page, contentType: 'text/html' });
+    const picture = await host({ body: await fixture('picture.mp4') });
+    const refusing = await host({ body: await fixture('sound.m4a'), refusesRanges: 403 });
+    const sound = await host({ body: await fixture('sound.m4a') });
+    let reads = 0;
+    const downloads = await open({
+      pageReader: reader(() => {
+        reads += 1;
+        return {
+          title: 'Refused once',
+          formats: [pictureAt(picture.url), soundAt(reads === 1 ? refusing.url : sound.url)],
+        };
+      }),
+    });
+
+    const [added] = downloads.add({ urls: [site.url] });
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
+
+    expect(reads).toBe(2);
+    const asked = picture.asked.filter(({ range }) => range !== 'bytes=0-0');
+    expect(new Set(asked.map(({ range }) => range)).size).toBe(asked.length);
+    expect(handlersOf(await readFile(join(downloadsFolder(), 'Refused once.mp4')))).toEqual([
+      'vide',
+      'soun',
+    ]);
+  });
+
   it('chooses the pair again at a retry after a failure on the way, not at the join (#241)', async () => {
     const site = await host({ body: page, contentType: 'text/html' });
     const picture = await host({ body: await fixture('picture.mp4') });

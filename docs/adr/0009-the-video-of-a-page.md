@@ -114,3 +114,13 @@ Consequences:
 - A post of several items is read once to be opened, and once more for each item retried.
 - A video item given without its video, at a post's `/p/` address, downloads its cover, as a post of one does (the amendment before this one).
 - An older version that loads a state with `postItem` drops the field: it downloads the item it was given, and fails `PAGE_PLAYLIST` if it reads the post again; never the page saved as the file.
+
+## Amendment — an address refused is asked again by itself (2026-12-26, #577)
+
+YouTube gives, at times, an address that answers its first byte and refuses every other request with a 403: on 26 December 2026, 2 of 5 for the sound of one video, asked outside Scia as yt-dlp 2026.10.26 gave it, and 1 of 8 as 2026.12.12 gave it, in one connection as in eight. The person had to press Retry for a page Scia could read again by itself.
+
+1. **When** (point 6): the address of a page's video — a file, a picture, a sound or a stream's piece — refused with a 403 or a 410 has its page read again in the same run, once. Refused again, the download fails as before, and trying again reads the page anew. Any other failure waits for the person, as before.
+2. **What it keeps**: the bytes on the disk, as a retry does. A picture already fetched is not fetched again for its sound.
+3. **What it says**: the row stays the one of a download under way; the log says `page_read_again`, never which page.
+
+Consequence: a site that refuses Scia for good is asked twice for one attempt of the person's, not once.
