@@ -28,6 +28,19 @@ export async function completedDownloadPath(
   return join(download.directory, download.fileName);
 }
 
+// The file "Open" opens. Asked of the disk first: on Linux the system does not say that a file is
+// gone, and the person would see nothing happen (#581).
+export async function fileToOpen(
+  id: unknown,
+  engine: EngineAccess,
+  limitMs: number,
+  file: (path: string) => Promise<boolean>,
+): Promise<string> {
+  const path = await completedDownloadPath(id, engine, limitMs);
+  if (!(await file(path))) throw new Error('The file is gone.');
+  return path;
+}
+
 export async function isFolder(path: string): Promise<boolean> {
   return stat(path).then(
     (found) => found.isDirectory(),

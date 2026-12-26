@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { completedDownloadPath, groupFolderPath } from './download-location.ts';
+import { completedDownloadPath, fileToOpen, groupFolderPath } from './download-location.ts';
 import type { EngineAccess } from './engine-access.ts';
 
 const download = {
@@ -83,6 +83,25 @@ describe('completedDownloadPath', () => {
     };
 
     await expect(completedDownloadPath('a1b2', silent, 20)).rejects.toThrow('aborted');
+  });
+});
+
+describe('fileToOpen', () => {
+  const path = join('home', 'Downloads', 'film.mkv');
+
+  it('is where the finished download is', async () => {
+    const engine = engineAnswering({ data: download });
+
+    expect(await fileToOpen('a1b2', engine, 1000, async () => true)).toBe(path);
+  });
+
+  it('refuses a file that is no longer on the disk', async () => {
+    const isFile = vi.fn(async () => false);
+
+    await expect(
+      fileToOpen('a1b2', engineAnswering({ data: download }), 1000, isFile),
+    ).rejects.toThrow('The file is gone.');
+    expect(isFile).toHaveBeenCalledExactlyOnceWith(path);
   });
 });
 
