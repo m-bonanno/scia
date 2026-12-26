@@ -14,7 +14,9 @@ give() {
   if [ ! -s types ]; then
     [ -e older ] || sh -c "$1" < /dev/null
   elif grep -q '^text/' types; then
-    if [ -e hangs ]; then sh -c "$1" 0<> never; else sh -c "$1" < text; fi
+    if [ -e hangs ]; then sh -c "$1" 0<> never
+    elif [ -e slow ]; then (sleep 0.6; cat text) | sh -c "$1"
+    else sh -c "$1" < text; fi
   fi
 }
 case "$*" in
@@ -34,12 +36,6 @@ case "$*" in
   *) echo "Not a call Scia makes: $*" >&2; exit 2 ;;
 esac
 `;
-// The five seconds a text has to come, made a moment.
-const TIMEOUT = `#!/bin/sh
-shift
-exec /usr/bin/timeout 0.2 "$@"
-`;
-
 const alive = (pid: number) => {
   try {
     process.kill(pid, 0);
@@ -54,10 +50,8 @@ describe.runIf(process.platform === 'linux')('the clipboard of a Wayland desktop
 
   beforeEach(async () => {
     folder = await mkdtemp(join(tmpdir(), 'scia-clipboard-'));
-    for (const [name, script] of Object.entries({ 'wl-paste': WL_PASTE, timeout: TIMEOUT })) {
-      await writeFile(join(folder, name), script);
-      await chmod(join(folder, name), 0o755);
-    }
+    await writeFile(join(folder, 'wl-paste'), WL_PASTE);
+    await chmod(join(folder, 'wl-paste'), 0o755);
     execFileSync('mkfifo', [join(folder, 'changes'), join(folder, 'never')]);
     vi.stubEnv('PATH', `${folder}${delimiter}${process.env.PATH ?? ''}`);
     // One of the few names the watch is given: the stand-in finds its clipboard there.
@@ -90,7 +84,7 @@ describe.runIf(process.platform === 'linux')('the clipboard of a Wayland desktop
       return pid;
     });
 
-  function aClipboard(options: { hasKeyboard?: () => boolean } = {}) {
+  function aClipboard(options: { hasKeyboard?: () => boolean; handOverMs?: number } = {}) {
     const logged: string[] = [];
     const beats: string[] = [];
     const clipboard = waylandClipboard({
@@ -105,7 +99,7 @@ describe.runIf(process.platform === 'linux')('the clipboard of a Wayland desktop
         },
       },
       hasKeyboard: options.hasKeyboard ?? (() => true),
-      firstLineLimitMs: 400,
+      handOverMs: options.handOverMs ?? 300,
       log: {
         info: (message, details) => logged.push(`${message} ${JSON.stringify(details)}`),
       },
@@ -130,8 +124,9 @@ describe.runIf(process.platform === 'linux')('the clipboard of a Wayland desktop
     expect(await clipboard.read()).toBe('there before');
     expect(await clipboard.read()).toBe('');
 
-    await copy(PLAIN, 'https://example.com/é.zip\nand a second line\n');
-    await next(clipboard, 'https://example.com/é.zip\nand a second line\n');
+    const text = `https://example.com/${'a-long-name-'.repeat(20)}é.zip\nand a second line\n`;
+    await copy(PLAIN, text);
+    await next(clipboard, text);
     expect(await clipboard.read()).toBe('');
   });
 
@@ -163,6 +158,27 @@ describe.runIf(process.platform === 'linux')('the clipboard of a Wayland desktop
     expect(await clipboard.holdsText()).toBe(false);
     expect(await clipboard.read()).toBe('');
     expect(logged).toEqual([]);
+  });
+
+  it('waits at the start for a text its program is slow to hand over', async () => {
+    await flag('slow');
+    await put(PLAIN, 'there before');
+    const { clipboard } = aClipboard({ handOverMs: 1000 });
+
+    expect(await clipboard.holdsText()).toBe(true);
+    expect(await clipboard.read()).toBe('there before');
+  });
+
+  it('takes a text over 16 MiB for none, not for its first part, and reads the next', async () => {
+    const { clipboard } = aClipboard({ handOverMs: 5000 });
+    await clipboard.holdsText();
+
+    await copy(PLAIN, 'https://example.com/a.zip '.repeat(700_000));
+    await handedOver(1);
+    await copy(PLAIN, 'https://example.com/b.zip');
+    await handedOver(2);
+
+    await next(clipboard, 'https://example.com/b.zip');
   });
 
   it('waits no longer than its time for an older wl-paste, which says nothing of an empty clipboard', async () => {
@@ -237,6 +253,17 @@ describe.runIf(process.platform === 'linux')('the clipboard of a Wayland desktop
     });
     expect(beats).toEqual(['every 1000', 'cancelled']);
     expect(logged).toEqual([]);
+  });
+
+  it('holds no text once it is turned off', async () => {
+    const { clipboard, cancel } = aClipboard();
+    await clipboard.holdsText();
+    await copy(PLAIN, 'not for Scia any more');
+    await handedOver(1);
+
+    cancel();
+
+    expect(await clipboard.read()).not.toBe('not for Scia any more');
   });
 
   it('starts anew when it is turned off and on at once', async () => {

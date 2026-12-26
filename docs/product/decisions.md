@@ -336,3 +336,7 @@ The roadmap gave these without a date; the issue holds it.
   - for the look and the words (#569): where the page has no room for both, the panel of the account's magnets takes the whole width, which changes "beside the list at every width" (#158); dark Corallo's failure is lighter than its coral, `#ffb0c0` for `#ff7a9c`; "Download" answers the pointer; the window's own buttons stand on the page, dimmed with it; a count has its comma and a sentence its small letter; the icon's tooltip on Windows is a person's sentence, for who installs Scia from here on: an update keeps the shortcuts it finds.
   - left as they are: with 500 downloads the last row is drawn in 0.44 s, past the 0.1 s allowed above, while the rows in sight are there in 0.15 s, sooner than before; a number typed over its limit in Settings becomes the limit; 9999 rows take 3.3 s; three long notices are taller than the smallest window at 200 %.
 - Light Corallo's selected row, or the one under the pointer, was darker than the page, asked whether to lighten it: "schiarisci la riga nel Corallo chiaro" — `#f6f6f6` for `#efefef`, between the page and a card as in every other light theme (#569).
+
+## 26 December 2026
+
+- On Linux a link copied while Scia is not in use came only once Scia's window was back, with no notification (seen by the owner on `v1.0.0-beta.101`, COSMIC), asked whether it is changed before or after `v1.0.0`: "Prima della 1.0.0" (#583).
