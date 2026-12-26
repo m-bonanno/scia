@@ -45,12 +45,38 @@ describe('keepSizeWhenShown', () => {
     }
   });
 
-  it('leaves the size the system gives, narrower or shorter alone', () => {
+  it('gives back the one side lost by a window already at its narrowest', () => {
+    const window = new Window();
+    window.size = [640, 720];
+    keepSizeWhenShown(window);
+    window.resizeTo(640, 698);
+    vi.advanceTimersByTime(1);
+    expect(window.size).toEqual([640, 720]);
+  });
+
+  it('leaves the size of the tile a window comes back into', () => {
+    const window = new Window();
+    for (const [width, height] of [
+      [420, 520],
+      [420, 260],
+      [828, 900],
+    ] as const) {
+      window.size = [840, 520];
+      keepSizeWhenShown(window);
+      window.resizeTo(width, height);
+      vi.advanceTimersByTime(1);
+      expect(window.size).toEqual([width, height]);
+    }
+  });
+
+  it('gives it back once: what the person does next stays', () => {
     const window = new Window();
     keepSizeWhenShown(window);
-    window.resizeTo(420, 520);
+    window.resizeTo(828, 498);
     vi.advanceTimersByTime(1);
-    expect(window.size).toEqual([420, 520]);
+    window.resizeTo(830, 510);
+    vi.advanceTimersByTime(1);
+    expect(window.size).toEqual([830, 510]);
   });
 
   it('leaves a maximised window alone', () => {
