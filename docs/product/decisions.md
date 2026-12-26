@@ -351,3 +351,13 @@ The roadmap gave these without a date; the issue holds it.
 
 - Three faults the runs for `v1.0.0` met go in before the tag, "Sì, tutte e tre (Recommended)": a video's page read again when its address is refused (#577), a host that takes few connections, as Bunkr's file servers do (#579), and "Open" on a file that is gone, which said nothing on Linux (#581).
 - On Linux a link copied while Scia is not in use came only once Scia's window was back, with no notification (seen by the owner on `v1.0.0-beta.101`, COSMIC), asked whether it is changed before or after `v1.0.0`: "Prima della 1.0.0" (#583).
+- What comes after `v1.0.0`, asked one by one with a recommendation:
+  - `v1.0.0` is announced nowhere: "Esce senza annunci (Recommended)". It is talked about once the browser extension can be installed by anyone and the owner has used it for two weeks: "Estensione nello store + 2 settimane tue (Recommended)"; the same rule from GitHub if a store refuses it: "Su GitHub + 2 settimane tue (Recommended)".
+  - after the tag, "Una settimana di sole correzioni (Recommended)"; then the order of 21 November 2026 stands, "Sì, prima l'estensione (Recommended)".
+  - the extension's store: "Chrome Web Store, 5 dollari (Recommended)", a registration paid once, by the owner, who opens the account: an exception to "Zero infrastructure cost" they made. Brave and Edge install from it.
+  - on YouTube: "Su YouTube resta spenta (Recommended)", since a store may refuse an extension that downloads from it; a link of YouTube is pasted or copied into Scia, as today.
+  - what its first version does: "Anche i siti con accesso", over what is already written alone, which was recommended. The sites: Instagram, TikTok, Facebook and X, all four before it is published — "Esce solo con tutti e quattro", over Instagram first, which was recommended. They are tried with the owner's own account, "Il mio di sempre", over a second one, which was recommended: a site can block an account that downloads by a program.
+  - how long Scia holds a site's session: "Finché non la tolgo", over one download at a time, which was recommended: kept as a service's key is, with its sites listed in Settings, each forgotten at a press (#210).
+  - the browser's own downloads handed to Scia: "Spenta, con l'offerta di accenderla (Recommended)", offered when the extension is paired (#207).
+  - if the store refuses the extension for the sites' sessions: "Tutta e solo su GitHub", over a version without them in the store, which was recommended.
+  - the Windows installer: "Resta senza firma". The free signing for open source asks for no proprietary part, and ViraUI is one.

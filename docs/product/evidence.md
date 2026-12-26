@@ -455,11 +455,11 @@ Tried in Chrome and Brave first — the owner's choice (#23) — then Edge; a ve
 
 ### Published in the stores
 
-Published in the stores, and Settings offers its pairing code again, with where to get it (#152) — and the extension's own words point there again: its options page and its "wrong code" message ask only to paste the code while Settings does not show it. Each store's policy on downloading media from streaming sites has to be read, not remembered — and before pages, playlists and channels are built, not at the moment of submitting: the media the extension detects, the adaptive streams and #8 all stand on what it says.
+Published in the stores, and Settings offers its pairing code again, with where to get it (#152) — and the extension's own words point there again: its options page and its "wrong code" message ask only to paste the code while Settings does not show it. Each store's policy on downloading media from streaming sites has to be read, not remembered — and before pages, playlists and channels are built, not at the moment of submitting: the media the extension detects, the adaptive streams and #8 all stand on what it says. The owner chose the Chrome Web Store, and the extension off on YouTube ([decisions.md](./decisions.md#26-december-2026)).
 
 ### Downloads behind a login
 
-Sending the session's cookies, an explicit choice per site. The session comes from the extension only — never a cookie pasted by hand, never a default. The ADR on handing cookies over, which ADR 0002 announces, is still to write and has to record it. yt-dlp can read a browser's cookie store by itself: Scia never asks that of it ([ADR 0009](../adr/0009-the-video-of-a-page.md), point 3), and a spec holds it.
+Sending the session's cookies, an explicit choice per site: Instagram, TikTok, Facebook and X first, each session kept as a service's key is until the person forgets it (#210; the owner, 26 December 2026). The session comes from the extension only — never a cookie pasted by hand, never a default. The ADR on handing cookies over, which ADR 0002 announces, is still to write and has to record it. yt-dlp can read a browser's cookie store by itself: Scia never asks that of it ([ADR 0009](../adr/0009-the-video-of-a-page.md), point 3), and a spec holds it.
 
 ### The video of one page
 
