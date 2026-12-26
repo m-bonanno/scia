@@ -9,7 +9,7 @@ export interface FolderServerOptions {
   // Paths answered 503 the first time each is asked.
   readonly failOnce?: readonly string[];
   // How many bytes fewer, or more when it is below zero, than the range asked the host sends the
-  // first `times` times one is asked, saying so.
+  // first `times` times one other than the first byte is asked, saying so.
   readonly missesRange?: { readonly by: number; readonly times: number };
   // A wait before every answer.
   readonly delayMs?: number;
@@ -64,8 +64,9 @@ export async function startFolderServer(options: FolderServerOptions): Promise<F
         return;
       }
       const start = Number(range[1]);
-      const by = missing > 0 ? (options.missesRange?.by ?? 0) : 0;
-      missing -= 1;
+      const firstByte = range[1] === '0' && range[2] === '0';
+      const by = !firstByte && missing > 0 ? (options.missesRange?.by ?? 0) : 0;
+      if (by !== 0) missing -= 1;
       const end = Math.min(Number(range[2]) - by, body.length - 1);
       response
         .writeHead(206, {

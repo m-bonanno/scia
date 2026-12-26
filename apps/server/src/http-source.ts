@@ -77,8 +77,9 @@ function byteCount(value: string | undefined): number | null {
   return Number.isSafeInteger(count) && count >= 0 ? count : null;
 }
 
+// Its start alone, however the rest is written: some hosts leave the size out.
 function startOfContentRange(value: string | undefined): number | null {
-  return byteCount(/^bytes\s+(\d+)-\d+\/(?:\d+|\*)$/i.exec(value?.trim() ?? '')?.[1]);
+  return byteCount(/^bytes[\s=]+(\d+)-/i.exec(value?.trim() ?? '')?.[1]);
 }
 
 function totalOfContentRange(value: string | undefined): number | null {

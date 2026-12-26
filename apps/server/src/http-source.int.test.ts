@@ -68,7 +68,7 @@ describe('HttpSource.open and a host that answers another range', () => {
   it.each([
     ['one that starts before it', { start: 0, end: 1024 }],
     ['one that starts after it', { start: 1025, end: 2048 }],
-    ['one it does not say', { start: 1024, end: 2048, unsaid: true }],
+    ['one it does not say', { start: 1024, end: 2048, said: null }],
   ])('refuses %s, worth another attempt', async (_name, answered) => {
     const failure = await asked(() => answered).catch((error: unknown) => error);
 
@@ -79,7 +79,9 @@ describe('HttpSource.open and a host that answers another range', () => {
   it.each([
     ['shorter', { start: 1024, end: 1500 }],
     ['longer', { start: 1024, end: 4096 }],
-  ])('reads one that starts where it was asked, %s than asked', async (_name, answered) => {
+    ['said with no size of the file', { start: 1024, end: 2048, said: 'bytes 1024-2047' }],
+    ['said with an equals sign', { start: 1024, end: 2048, said: 'bytes=1024-2047/1048576' }],
+  ])('reads one that starts where it was asked: %s', async (_name, answered) => {
     const read = await asked(() => answered);
 
     expect(Buffer.compare(read, body.subarray(answered.start, answered.end))).toBe(0);
@@ -150,6 +152,32 @@ describe('HttpSource.open and a host that goes silent', () => {
     expect(failure).toBeInstanceOf(RemoteError);
     expect((failure as RemoteError).failure).toBe(DownloadFailure.Network);
     expect((failure as RemoteError).retryable).toBe(true);
+  });
+
+  it('closes the connection of a range it refuses, whose body never comes', async () => {
+    let open = false;
+    const listening = createServer((socket) => {
+      open = true;
+      socket.on('close', () => {
+        open = false;
+      });
+      socket.on('error', () => undefined);
+      socket.once('data', () => {
+        socket.write(
+          'HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 0-9/99\r\nContent-Length: 10\r\n\r\n',
+        );
+      });
+    });
+    mute = listening;
+    await new Promise<void>((resolve) => listening.listen(0, '127.0.0.1', resolve));
+    const { port } = listening.address() as AddressInfo;
+
+    const failure = await source
+      .open(`http://127.0.0.1:${String(port)}/file.bin`, {}, { start: 10, end: 20 }, signal)
+      .catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(RemoteError);
+    await until(() => !open, 2000);
   });
 
   it('closes the connection of a redirect whose body never comes, and follows it all the same', async () => {

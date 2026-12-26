@@ -41,12 +41,12 @@ export interface RangeServerOptions {
   // host that stopped serving ranges after it said it did.
   readonly ignoresRangesAfterProbe?: boolean;
   // What the host answers a range other than the first byte with, in place of the range asked: its
-  // first byte and the one after its last, and whether it says which range it is. Undefined for a
-  // range answered as asked.
+  // first byte and the one after its last, and what it says of it, when not what it sends — null for
+  // a host that says nothing. Undefined for a range answered as asked.
   readonly answersRange?: (wanted: {
     readonly start: number;
     readonly end: number;
-  }) => { readonly start: number; readonly end: number; readonly unsaid?: boolean } | undefined;
+  }) => { readonly start: number; readonly end: number; readonly said?: string | null } | undefined;
   // The Content-Type of every answer with a body: a page is `text/html`.
   readonly contentType?: string;
   // The ETag of every answer with a body; `"v1"` if absent.
@@ -212,10 +212,11 @@ export async function startRangeServer(options: RangeServerOptions): Promise<Ran
       return;
     }
     const slice = options.body.subarray(start, end);
-    if (answered?.unsaid !== true) {
-      headers['content-range'] =
-        `bytes ${String(start)}-${String(start + slice.length - 1)}/${String(options.body.length)}`;
-    }
+    const said =
+      answered?.said === undefined
+        ? `bytes ${String(start)}-${String(start + slice.length - 1)}/${String(options.body.length)}`
+        : answered.said;
+    if (said !== null) headers['content-range'] = said;
     response.writeHead(206, { ...headers, 'content-length': String(slice.length) });
     void send(response, slice, options, mayDrop, counted, heldOn(link));
   });
