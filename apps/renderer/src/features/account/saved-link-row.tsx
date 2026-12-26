@@ -1,12 +1,10 @@
 import type { SavedLink } from '@scia/contracts';
 import { Link } from 'lucide-react';
 import { memo, type ReactNode } from 'react';
-import { addressOf } from '@/features/downloads/shown-name.ts';
-import { AccountRow } from './account-row.tsx';
-import { savedLinkLine } from './saved-link-line.ts';
-import { itemOf } from './use-held-focus.ts';
+import { type AccountPlace, AccountRow } from './account-row.tsx';
+import { nameOf, savedLinkLine } from './saved-link-line.ts';
 
-interface SavedLinkRowProps {
+interface SavedLinkRowProps extends AccountPlace {
   readonly saved: SavedLink;
   // Whether it is in Scia's list, and the row it is there: not known for one that opened into
   // several files.
@@ -28,13 +26,14 @@ export const SavedLinkRow = memo(function SavedLinkRow({
   onTake,
   onDelete,
   onShow,
+  ...place
 }: SavedLinkRowProps): ReactNode {
   const { link } = saved;
   return (
     <AccountRow
       icon={Link}
-      item={itemOf('link', link)}
-      name={saved.name ?? addressOf(link)}
+      place={place}
+      name={nameOf(saved)}
       line={savedLinkLine(saved, listed)}
       busy={busy}
       onDelete={() => {

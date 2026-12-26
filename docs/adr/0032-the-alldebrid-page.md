@@ -1,6 +1,6 @@
 # ADR 0032 — The AllDebrid page
 
-- **Status**: accepted; it supersedes in part [ADR 0016](./0016-the-magnets-of-the-account.md): the panel, and `inScia` in point 1
+- **Status**: accepted; it supersedes in part [ADR 0016](./0016-the-magnets-of-the-account.md): the panel, `inScia` in point 1, and the request of point 4 (the amendment of #596)
 - **Date**: 2026-12-26
 
 ## Context
@@ -65,3 +65,17 @@ The team's:
 - `GET` and `POST /integrations/:id/links`, and `POST /integrations/:id/links/delete`: the link is in the body, never in an address, and none is written in the log. One link a request when saving, so that one AllDebrid does not take is told from the others and stays in the field.
 - A magnet is not a link AllDebrid saves: it stays in the field, which says so.
 - What was typed while the others were on their way stays in the field. Of links not saved once their field is closed, a notice says how many and why.
+
+## Amendment — several rows at once (2026-12-26, #596)
+
+The owner's, of the same day (#591): several rows of the page are selected and acted on at once, in the first version of the page.
+
+The team's:
+
+- **They are selected as the list's are** (#411), by the same code: the page's rows are a grid with one Tab stop, walked with the arrows; the same keys and the same presses select. Magnets and saved links are selected together, across the groups. The groups are drawn one by one, and are one selection.
+- **Only a row that is drawn is selected.** Ctrl+A in a group of a hundred takes the twenty it draws, until "Show all": nothing unseen is deleted.
+- **The bar takes the place of the page's heading line**, with what the rows' own buttons do: Download, Start again, Delete. Each says how many of the selected it acts on when it leaves some out.
+- **A Delete leaves out the magnets that are in Scia's list, and its question says so**: "Delete 8, not the 2 in Scia's list". Saved links go also then, as from their own row.
+- **What AllDebrid refused is still selected**, unless the person selected something else meanwhile, and is counted in one notice, with the cause where the whole request failed.
+- **`POST /magnets/account/take` takes the place of `POST /magnets/account/:id`** (ADR 0016, point 4): `{ ids }`, answered one by one as a deletion is, out of one answer of AllDebrid and in one change of the list. A magnet not ready is `NOT_READY`. One whose files are in the list is `IN_LIST` too, and not only one still waited for: it can be taken again once those rows are removed, where ADR 0016 ("Consequences") had it downloaded a second time.
+- AllDebrid takes 12 requests a second and 600 a minute, and one deletion is one request. Scia leaves 110 ms between two of them, 545 a minute at most, which leaves room for what the page and the list ask meanwhile. A hundred magnets take about eleven seconds, and their rows leave as the page reads the account again, every five.

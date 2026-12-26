@@ -275,33 +275,34 @@ export function accountTrouble(error: unknown): AccountTrouble {
     : { text: 'Scia could not read the magnets of the account just now.', heals: true };
 }
 
-// Said when a magnet of the account was not taken into the list (#138): the account moved on
-// since the page last read it, or what the service said of the account.
-const ACCOUNT_MAGNET_MOVED: Readonly<Record<string, string>> = {
-  [ApiErrorCode.NotFound]: `This magnet is no longer on the ${SERVICE_NAME.alldebrid} account.`,
-  [ApiErrorCode.Conflict]: 'This magnet is already in Scia’s list, or no longer ready.',
-  [ApiErrorCode.Unavailable]: `${SERVICE_NAME.alldebrid} could not be asked just now. Try again in a moment.`,
-};
-
+// Said when what was asked of the magnets of the account got no answer about them.
 export function accountMagnetMessage(error: unknown): string {
   if (!(error instanceof ApiError)) return errorMessage(error);
-  return (
-    said(ACCOUNT_MAGNET_MOVED, error.code) ??
-    accountRefused(error.code)?.text ??
-    errorMessage(error)
-  );
+  if (error.code === ApiErrorCode.Unavailable) {
+    return `${SERVICE_NAME.alldebrid} could not be asked just now. Try again in a moment.`;
+  }
+  return accountRefused(error.code)?.text ?? errorMessage(error);
 }
 
-// Said when a magnet of the account was not deleted there, or not started again (#594).
+// Said when a magnet of the account was not taken into the list (#138), not deleted there or not
+// started again (#594): the account moved on since the page last read it.
 const ACCOUNT_NOT_CHANGED: Readonly<Record<AccountMagnetRefusal, string>> = {
   [AccountMagnetRefusal.Gone]: `This magnet is no longer on the ${SERVICE_NAME.alldebrid} account.`,
   [AccountMagnetRefusal.NotFailed]: `${SERVICE_NAME.alldebrid} is already fetching this magnet, or has it ready.`,
+  [AccountMagnetRefusal.NotReady]: `This magnet is not ready on ${SERVICE_NAME.alldebrid}.`,
   [AccountMagnetRefusal.InList]: 'This magnet is in Scia’s list. Remove it there first.',
   [AccountMagnetRefusal.NotDone]: `${SERVICE_NAME.alldebrid} could not be asked just now. Try again in a moment.`,
 };
 
 export function accountRefusalMessage(refusal: AccountMagnetRefusal): string {
   return ACCOUNT_NOT_CHANGED[refusal];
+}
+
+// Said at the Delete key when every row selected is one the page deletes nothing of.
+export function keptMessage(count: number): string {
+  return count === 1
+    ? ACCOUNT_NOT_CHANGED[AccountMagnetRefusal.InList]
+    : 'These magnets are in Scia’s list. Remove them there first.';
 }
 
 // Said under the field of the links to save on the account, of those it keeps, or in a notice once
@@ -312,14 +313,9 @@ export function linksNotSavedMessage(count: number): string {
 
 // Said when a saved link was not deleted, or the ask to save one gave no answer about it.
 export function savedLinksMessage(error: unknown): string {
-  const code = error instanceof ApiError ? error.code : null;
-  if (code === ApiErrorCode.NotPremium) {
-    return `${SERVICE_NAME.alldebrid} keeps links for premium accounts only.`;
-  }
-  if (code === ApiErrorCode.Unavailable) {
-    return `${SERVICE_NAME.alldebrid} could not be asked just now. Try again in a moment.`;
-  }
-  return (code === null ? undefined : accountRefused(code)?.text) ?? errorMessage(error);
+  return error instanceof ApiError && error.code === ApiErrorCode.NotPremium
+    ? `${SERVICE_NAME.alldebrid} keeps links for premium accounts only.`
+    : accountMagnetMessage(error);
 }
 
 // Said of a service that is connected, when it last answered with a refusal or not at all.

@@ -982,6 +982,13 @@ describe('the engine API', () => {
         ]);
       });
 
+      const change = (on: Hono, what: string, body: unknown, token = APP_TOKEN) =>
+        on.request(`${ORIGIN}${API_PREFIX}/magnets/account/${what}`, {
+          method: 'POST',
+          headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+
       it('says an account that is not premium is not', async () => {
         const on = await withService(() =>
           Promise.reject(
@@ -990,7 +997,7 @@ describe('the engine API', () => {
         );
 
         const refused = await ask(on, '/magnets/account', { token: APP_TOKEN });
-        const taken = await ask(on, '/magnets/account/7', { method: 'POST', token: APP_TOKEN });
+        const taken = await change(on, 'take', { ids: [7] });
 
         for (const response of [refused, taken]) {
           expect(response.status).toBe(422);
@@ -998,16 +1005,10 @@ describe('the engine API', () => {
         }
       });
 
-      it('deletes magnets of the account and starts them again, for the app alone', async () => {
-        const change = (on: Hono, what: string, body: unknown, token = APP_TOKEN) =>
-          on.request(`${ORIGIN}${API_PREFIX}/magnets/account/${what}`, {
-            method: 'POST',
-            headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-            body: JSON.stringify(body),
-          });
+      it('takes magnets of the account, deletes them and starts them again, for the app alone', async () => {
         const on = await withService();
 
-        for (const what of ['delete', 'restart']) {
+        for (const what of ['delete', 'restart', 'take']) {
           const none = await change(app, what, { ids: [7] });
           expect(none.status).toBe(409);
           expect(await codeOf(none)).toBe(ApiErrorCode.ServiceNeeded);
@@ -1034,33 +1035,14 @@ describe('the engine API', () => {
         expect(await dataOf(await change(on, 'restart', { ids: [8] }))).toEqual([
           { id: 8, refusal: 'NOT_FAILED' },
         ]);
-      });
-
-      it('takes a ready magnet of the account into the list, for the app alone, once', async () => {
-        const none = await call('/magnets/account/7', { method: 'POST', token: APP_TOKEN });
-        expect(none.status).toBe(409);
-        expect(await codeOf(none)).toBe(ApiErrorCode.ServiceNeeded);
-        const on = await withService();
-        const take = (id: string, token = APP_TOKEN) =>
-          ask(on, `/magnets/account/${id}`, { method: 'POST', token });
-
-        expect((await take('7', EXTENSION_TOKEN)).status).toBe(403);
-        const taken = await take('7');
-
-        expect(taken.status).toBe(201);
-        expect(await dataOf(taken)).toMatchObject({
-          name: 'Holiday films',
-          status: 'fetching',
-          accountMagnet: 7,
-        });
-        expect((await take('7')).status).toBe(409);
-        expect((await take('8')).status).toBe(409);
-        expect((await take('9')).status).toBe(404);
-        for (const id of ['abc', '0', '-1', '1.5', '7e0', '0x7', '+7']) {
-          const refused = await take(id);
-          expect(refused.status, id).toBe(400);
-          expect(await codeOf(refused)).toBe(ApiErrorCode.InvalidRequest);
-        }
+        expect(await dataOf(await change(on, 'take', { ids: [7, 8, 9] }))).toEqual([
+          { id: 7, refusal: null },
+          { id: 8, refusal: 'NOT_READY' },
+          { id: 9, refusal: 'GONE' },
+        ]);
+        expect(await dataOf(await change(on, 'take', { ids: [7] }))).toEqual([
+          { id: 7, refusal: 'IN_LIST' },
+        ]);
       });
     });
   });
