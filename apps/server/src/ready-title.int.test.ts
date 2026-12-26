@@ -720,6 +720,8 @@ describe('the title of a video’s page added ready (#285)', () => {
         }),
       states: () => Promise.resolve([]),
       files: () => Promise.resolve(new Map()),
+      deleteMagnet: () => Promise.resolve(null),
+      restartMagnet: () => Promise.resolve(null),
     };
     const { reader, titles } = aReader();
     const downloads = await open({ pageReader: reader, magnets });

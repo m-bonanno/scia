@@ -161,6 +161,19 @@
       flex-wrap: wrap-reverse;
     }
   }
+  /* A row of the account's page has its Delete alone beside its name while the service fetches a
+     magnet: nothing is left beside the name there, or the question would go under it by itself. */
+  @container (width < 32rem) {
+    .over-actions {
+      flex-basis: calc(100% - 3rem);
+    }
+  }
+  @container (width < 20rem) {
+    .over-actions ~ .at-end {
+      flex-flow: column nowrap;
+      align-items: end;
+    }
+  }
   /* What ends a line of controls, whatever stands before it. */
   .at-end {
     margin-inline-start: auto;

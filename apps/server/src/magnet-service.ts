@@ -1,3 +1,4 @@
+import type { AccountMagnetRefusal } from '@scia/contracts';
 import type { MagnetFailure } from '@scia/core';
 import type { MagnetFile, MagnetState, SentMagnet } from './alldebrid.ts';
 
@@ -19,4 +20,7 @@ export interface MagnetService {
     ids: readonly number[],
     signal?: AbortSignal,
   ): Promise<Map<number, MagnetFile[] | MagnetFailure>>;
+  // Takes a magnet off the account, and starts a failed one again (#594); null once it is done.
+  deleteMagnet(id: number): Promise<AccountMagnetRefusal | null>;
+  restartMagnet(id: number): Promise<AccountMagnetRefusal | null>;
 }

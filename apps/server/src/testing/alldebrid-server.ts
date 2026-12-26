@@ -34,6 +34,7 @@ const MESSAGES: Readonly<Record<string, string>> = {
   PIN_EXPIRED: 'The pin has expired',
   MAGNET_INVALID_URI: 'Magnet is not valid',
   MAGNET_INVALID_ID: 'This magnet ID does not exists or is invalid',
+  MAGNET_PROCESSING: 'Magnet is processing or completed',
   MAGNET_TOO_MANY_ACTIVE: 'Already have maximum allowed active magnets (30)',
   MAGNET_TOO_LARGE: 'Magnet files are too large (max 1TB)',
   MAGNET_MUST_BE_PREMIUM: 'You must be premium to use this feature',
@@ -55,6 +56,8 @@ const ROUTES: readonly string[] = [
   'POST /v4/magnet/upload',
   'POST /v4.1/magnet/status',
   'POST /v4/magnet/files',
+  'POST /v4/magnet/delete',
+  'POST /v4/magnet/restart',
 ];
 
 // What the links the redirector gives begin with, as its documentation shows them: they work with
@@ -306,7 +309,7 @@ export async function startAllDebridServer(
   const codes = new Map<string, GivenCode>();
   let keysGiven = 0;
   // The magnets sent, by the id the service gave each, with the questions left before it is ready.
-  const sent = new Map<number, { readonly hash: string; left: number }>();
+  const sent = new Map<number, { readonly hash: string; left: number; restarted?: boolean }>();
   let nextMagnet = 1000;
   for (const hash of options.onTheAccount ?? []) {
     nextMagnet += 1;
@@ -542,6 +545,28 @@ export async function startAllDebridServer(
     });
   }
 
+  // Restarts the failed ones alone, as its documentation says; one started again is fetched from
+  // then on, and never ends.
+  function changeMagnet(response: ServerResponse, change: string, asked: string | undefined): void {
+    const id = Number(asked);
+    const magnet = sent.get(id);
+    if (magnet === undefined) {
+      refuse(response, 200, 'MAGNET_INVALID_ID');
+      return;
+    }
+    if (change === 'delete') {
+      sent.delete(id);
+      succeed(response, { message: 'Magnet was successfully deleted' });
+      return;
+    }
+    if (options.magnets?.[magnet.hash]?.fails !== true || magnet.restarted === true) {
+      refuse(response, 200, 'MAGNET_PROCESSING');
+      return;
+    }
+    magnet.restarted = true;
+    succeed(response, { message: 'Magnet was successfully restarted' });
+  }
+
   function magnetStatuses(response: ServerResponse): void {
     const stranger = options.unreadableStranger === true ? [{ id: 'x', statusCode: 'ready' }] : [];
     succeed(response, {
@@ -551,7 +576,8 @@ export async function startAllDebridServer(
           const known = options.magnets?.[each.hash];
           const fetching = known === undefined || each.left > 0;
           if (known !== undefined && each.left > 0) each.left -= 1;
-          const statusCode = fetching ? 1 : known.fails === true ? 15 : 4;
+          const statusCode =
+            fetching || each.restarted === true ? 1 : known.fails === true ? 15 : 4;
           const size = known?.size ?? 0;
           if (known?.unreadableState === true) return { id, filename: known.name, statusCode: 'x' };
           return {
@@ -669,6 +695,8 @@ export async function startAllDebridServer(
         magnetStatuses(response);
       } else if (route === 'POST /v4/magnet/files') {
         magnetFiles(response, lists['id[]'] ?? []);
+      } else if (route === 'POST /v4/magnet/delete' || route === 'POST /v4/magnet/restart') {
+        changeMagnet(response, url.pathname.split('/').at(-1) ?? '', form.id);
       } else if (route === 'POST /v4/link/unlock') {
         unlock(response, account, form.link);
       } else if (route === 'POST /v4/link/redirector') {

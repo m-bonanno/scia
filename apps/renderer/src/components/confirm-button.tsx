@@ -1,6 +1,6 @@
 import { Toolbar } from '@base-ui/react/toolbar';
 import { Button } from '@viraui/react';
-import { type ReactNode, type Ref, useImperativeHandle, useRef, useState } from 'react';
+import { type ReactNode, type Ref, useId, useImperativeHandle, useRef, useState } from 'react';
 import { useGridTabIndex } from './in-grid.ts';
 import { useOnePress } from './one-press.ts';
 
@@ -19,6 +19,10 @@ interface Shared {
   readonly onConfirm: () => void;
   readonly children: ReactNode;
   readonly ref?: Ref<ConfirmButtonHandle>;
+  // What it is on its way to do is not known to be done yet: it does nothing, and keeps the focus.
+  readonly busy?: boolean;
+  // The id of what it acts on, drawn elsewhere, said after its own name.
+  readonly of?: string;
   // The second press throws something away: it asks in the colour of what cannot be undone.
   readonly destructive?: boolean;
   // One of a toolbar's buttons: the toolbar's arrows reach it, and Tab stops once for them all. The
@@ -73,6 +77,7 @@ export function ConfirmButton(props: ConfirmButtonProps): ReactNode {
   if (armed && confirmLabel === undefined) setArmed(false);
   const asking = armed && confirmLabel !== undefined;
   const element = useRef<HTMLButtonElement>(null);
+  const id = useId();
   const press = useOnePress();
   const tabIndex = useGridTabIndex();
 
@@ -106,6 +111,8 @@ export function ConfirmButton(props: ConfirmButtonProps): ReactNode {
       {...(props.inToolbar !== true && { tabIndex })}
       addon={word ? icon?.drawn : asking ? undefined : children}
       aria-label={asking ? undefined : label}
+      {...(props.of !== undefined && { id, 'aria-labelledby': `${id} ${props.of}` })}
+      {...(props.busy === true && { disabled: true, focusableWhenDisabled: true })}
       aria-keyshortcuts={asking ? undefined : shortcut}
       data-tip={asking ? undefined : tooltip}
       onKeyDown={press.onKeyDown}

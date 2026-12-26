@@ -75,7 +75,7 @@ AllDebrid's help page on magnet folders (https://faq.alldebrid.com/en/tools/magn
 - **A magnet as a download record.** Rejected: it would add a status the queue must skip, a row with no part file, and a pause that means nothing. Its files are the downloads.
 - **The magnet's `getMagnet` link, read as JDownloader reads it.** Rejected for point 4.
 - **Asking about each magnet by its id.** Rejected: one request for all of them is one request however many are pasted.
-- **Deleting the magnet on AllDebrid when its files are downloaded, or when it is removed.** Not now (#137, "Out of scope"): the account's magnets are the person's. The side panel of #138 lists them.
+- **Deleting the magnet on AllDebrid when its files are downloaded, or when it is removed.** Not now (#137, "Out of scope"): the account's magnets are the person's. The side panel of #138 lists them. (From #594 the page of the account deletes one when the person asks there; "Remove" here still does not: [ADR 0032](./0032-the-alldebrid-page.md).)
 
 ## Consequences
 

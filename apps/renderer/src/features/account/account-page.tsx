@@ -1,16 +1,16 @@
 import type { AccountMagnet } from '@scia/contracts';
 import { MagnetStage } from '@scia/core';
 import { Button, Stack, Text, Title } from '@viraui/react';
-import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { ScrollRoom } from '@/components/scroll-room.tsx';
-import { isWindowBlur } from '@/components/window-blur.ts';
 import { formatCount } from '@/lib/format.ts';
 import { SERVICE_NAME } from '@/lib/messages.ts';
 import { limitLine, nearestItsEndFirst, premiumLine } from './account-left.ts';
 import { AccountMagnetRow } from './account-magnet-row.tsx';
 import { useAccountLeft } from './use-account-left.ts';
 import { type AccountRead, useAccountMagnets } from './use-account-magnets.ts';
+import { itemOf, useHeldFocus } from './use-held-focus.ts';
 
 const SERVICE = SERVICE_NAME.alldebrid;
 
@@ -51,11 +51,10 @@ function newestFirst(magnets: readonly AccountMagnet[]): AccountMagnet[] {
 // What is on the connected AllDebrid account (docs/adr/0032-the-alldebrid-page.md): the list says
 // what Scia is doing, the page what the account holds.
 export function AccountPage({ again, inList, onShow, onBack, tell }: AccountPageProps): ReactNode {
-  const { read, taken, take } = useAccountMagnets(again, tell);
+  const { read, busy, take, remove, restart } = useAccountMagnets(again, tell);
   const { left, asking } = useAccountLeft(again, read);
   const heading = useRef<HTMLHeadingElement>(null);
-  // What held the focus in the page, as long as the focus has gone nowhere else since.
-  const held = useRef<Element | null>(null);
+  const { deleting, ...focus } = useHeldFocus(heading);
   const headingId = useId();
 
   useEffect(() => {
@@ -69,11 +68,13 @@ export function AccountPage({ again, inList, onShow, onBack, tell }: AccountPage
   const waited = useAfter(LEFT_WAIT_MS, read.magnets !== null);
   const drawn = left !== null || !asking || waited;
 
-  // A row that left the page under the focus — the magnet gone from the account — hands the
-  // focus to the heading; a focus that went elsewhere meanwhile has let go of the row already.
-  useLayoutEffect(() => {
-    if (held.current !== null && !held.current.isConnected) heading.current?.focus();
-  });
+  const onDelete = useCallback(
+    (id: number) => {
+      deleting(itemOf(id));
+      remove(id);
+    },
+    [deleting, remove],
+  );
 
   const magnets = drawn ? newestFirst(read.magnets ?? []) : [];
   const limits = left?.limits ?? null;
@@ -82,14 +83,7 @@ export function AccountPage({ again, inList, onShow, onBack, tell }: AccountPage
       fullWidth
       fullHeight
       render={<section aria-labelledby={headingId} />}
-      onFocus={(event) => {
-        held.current = event.target;
-      }}
-      onBlur={(event) => {
-        if (isWindowBlur(event)) return;
-        const to = event.relatedTarget;
-        if (to === null || !event.currentTarget.contains(to)) held.current = null;
-      }}
+      {...focus}
       onKeyDown={(event) => {
         if (event.key === 'Escape') onBack();
       }}
@@ -144,8 +138,10 @@ export function AccountPage({ again, inList, onShow, onBack, tell }: AccountPage
                         key={magnet.id}
                         magnet={magnet}
                         listedAt={inList.get(magnet.id)}
-                        taken={taken.has(magnet.id)}
+                        busy={busy.has(magnet.id)}
                         onTake={take}
+                        onRestart={restart}
+                        onDelete={onDelete}
                         onShow={onShow}
                       />
                     ))}

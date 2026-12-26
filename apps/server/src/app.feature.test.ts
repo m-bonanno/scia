@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
+  AccountMagnetRefusal,
   API_PREFIX,
   ApiErrorCode,
   DEFAULT_API_PORT,
@@ -928,6 +929,8 @@ describe('the engine API', () => {
             send: () => Promise.resolve([]),
             states: read,
             files: () => Promise.resolve(new Map()),
+            deleteMagnet: (id) => Promise.resolve(id === 7 ? null : AccountMagnetRefusal.Gone),
+            restartMagnet: () => Promise.resolve(AccountMagnetRefusal.NotFailed),
           },
         });
         return createApp({
@@ -993,6 +996,44 @@ describe('the engine API', () => {
           expect(response.status).toBe(422);
           expect(await codeOf(response)).toBe(ApiErrorCode.NotPremium);
         }
+      });
+
+      it('deletes magnets of the account and starts them again, for the app alone', async () => {
+        const change = (on: Hono, what: string, body: unknown, token = APP_TOKEN) =>
+          on.request(`${ORIGIN}${API_PREFIX}/magnets/account/${what}`, {
+            method: 'POST',
+            headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+            body: JSON.stringify(body),
+          });
+        const on = await withService();
+
+        for (const what of ['delete', 'restart']) {
+          const none = await change(app, what, { ids: [7] });
+          expect(none.status).toBe(409);
+          expect(await codeOf(none)).toBe(ApiErrorCode.ServiceNeeded);
+          expect((await change(on, what, { ids: [7] }, EXTENSION_TOKEN)).status).toBe(403);
+          for (const body of [
+            null,
+            {},
+            { ids: [] },
+            { ids: ['7'] },
+            { ids: [0] },
+            { ids: [1.5] },
+          ]) {
+            const refused = await change(on, what, body);
+            expect(refused.status, JSON.stringify(body)).toBe(400);
+            expect(await codeOf(refused)).toBe(ApiErrorCode.InvalidRequest);
+          }
+        }
+        const deleted = await change(on, 'delete', { ids: [7, 9] });
+        expect(deleted.status).toBe(200);
+        expect(await dataOf(deleted)).toEqual([
+          { id: 7, refusal: null },
+          { id: 9, refusal: 'GONE' },
+        ]);
+        expect(await dataOf(await change(on, 'restart', { ids: [8] }))).toEqual([
+          { id: 8, refusal: 'NOT_FAILED' },
+        ]);
       });
 
       it('takes a ready magnet of the account into the list, for the app alone, once', async () => {
