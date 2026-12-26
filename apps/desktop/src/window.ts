@@ -4,6 +4,7 @@ import { BrowserWindow, dialog, type IpcMainInvokeEvent, ipcMain, nativeTheme } 
 import { guardPermissions } from './engine/page-permissions.ts';
 import type { SessionEndReason } from './engine/quit.ts';
 import { startingPage } from './engine/starting-page.ts';
+import { keepSizeWhenShown } from './engine/kept-size.ts';
 import { hasIntegratedTitleBar, titleBarOverlay, windowFrameOptions } from './engine/title-bar.ts';
 import { windowIconFile } from './engine/window-icon.ts';
 import { isInFront, isPutAway, type WindowState } from './engine/window-state.ts';
@@ -199,6 +200,7 @@ export class MainWindow {
   focus(): void {
     if (this.#window.isDestroyed()) return;
     if (this.#window.isMinimized()) this.#window.restore();
+    if (this.isPutAway()) keepSizeWhenShown(this.#window);
     this.#window.show();
     this.#window.focus();
   }
