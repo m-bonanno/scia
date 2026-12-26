@@ -83,6 +83,19 @@ describe('the real app, with what Settings says', () => {
     expect(await edgeOf(tip, 'bottom')).toBeLessThanOrEqual(await edgeOf(change, 'top'));
   });
 
+  // ViraUI draws the sheet's edge at its top alone, and the system drops the ground that tells the rest.
+  it('has an edge on every side of the sheet in high contrast', async () => {
+    const { page } = await run.launch(await run.profile());
+    await page.emulateMedia({ forcedColors: 'active' });
+    await page.getByRole('button', { name: 'Settings' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Settings' });
+    await sheet.waitFor();
+
+    const widths = await sheet.evaluate((each) => getComputedStyle(each).borderWidth);
+
+    expect(widths.split(' ')).not.toContain('0px');
+  });
+
   // #40: a long path was cut at its end, which hid the name just chosen; and "Change…" is in words,
   // in the middle of the label and the path beside it.
   it("cuts a long folder's path at its start, so that the name just chosen shows beside Change…", async () => {
