@@ -1007,7 +1007,7 @@ describe('the engine API', () => {
           });
         const on = await withService();
 
-        for (const what of ['delete', 'restart']) {
+        for (const what of ['delete', 'restart', 'take']) {
           const none = await change(app, what, { ids: [7] });
           expect(none.status).toBe(409);
           expect(await codeOf(none)).toBe(ApiErrorCode.ServiceNeeded);
@@ -1033,6 +1033,11 @@ describe('the engine API', () => {
         ]);
         expect(await dataOf(await change(on, 'restart', { ids: [8] }))).toEqual([
           { id: 8, refusal: 'NOT_FAILED' },
+        ]);
+        expect(await dataOf(await change(on, 'take', { ids: [7, 8, 9] }))).toEqual([
+          { id: 7, refusal: null },
+          { id: 8, refusal: 'NOT_READY' },
+          { id: 9, refusal: 'GONE' },
         ]);
       });
 

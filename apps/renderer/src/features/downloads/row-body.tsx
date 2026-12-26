@@ -17,6 +17,8 @@ interface RowBodyProps {
   readonly failed?: boolean;
   // A line that must not lose its end wraps instead of being cut.
   readonly wraps: boolean;
+  // Its actions go under its name wherever the row is narrow, whatever they hold.
+  readonly actionsUnder?: boolean;
   // What stands before the tile: a folder's arrow.
   readonly lead?: ReactNode;
   readonly actions: ReactNode;
@@ -35,6 +37,7 @@ export function RowBody({
   wholeLine,
   failed = false,
   wraps,
+  actionsUnder = false,
   lead,
   actions,
   children,
@@ -44,13 +47,13 @@ export function RowBody({
     tone: failed ? 'danger' : 'muted',
   } as const;
   // A folder has up to five actions: they go under its name whatever its line says.
-  const breaks = wraps || lead !== undefined;
+  const breaks = wraps || actionsUnder || lead !== undefined;
   return (
     <Stack role="gridcell" enableContainer={breaks} rowGap="s">
       <Stack direction="row" wrap={breaks} vAlign="center" columnGap="s" rowGap="xs">
         {lead}
         <RowTile icon={icon} state={place.selected} anySelected={place.anySelected} />
-        <Stack className="row-words" minWidth="0">
+        <Stack className={actionsUnder ? 'row-words over-actions' : 'row-words'} minWidth="0">
           {/* A name comes in any script: its own direction says where it begins and is cut. */}
           <CutText id={nameId} weight={500} dir="auto">
             {name}
@@ -71,7 +74,7 @@ export function RowBody({
           wrap={breaks}
           hAlign="end"
           vAlign="center"
-          columnGap="2xs"
+          columnGap={actionsUnder ? 's' : '2xs'}
           rowGap="2xs"
         >
           {actions}

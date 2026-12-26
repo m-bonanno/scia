@@ -3,10 +3,9 @@ import { MagnetStage } from '@scia/core';
 import { Magnet } from 'lucide-react';
 import { memo, type ReactNode } from 'react';
 import { accountMagnetLine } from './account-magnet-line.ts';
-import { AccountRow } from './account-row.tsx';
-import { itemOf } from './use-held-focus.ts';
+import { type AccountPlace, AccountRow } from './account-row.tsx';
 
-interface AccountMagnetRowProps {
+interface AccountMagnetRowProps extends AccountPlace {
   readonly magnet: AccountMagnet;
   // The row of Scia's list it is in: its numbers are there, and nowhere else.
   readonly listedAt: string | undefined;
@@ -25,9 +24,10 @@ export const AccountMagnetRow = memo(function AccountMagnetRow({
   onRestart,
   onDelete,
   onShow,
+  ...place
 }: AccountMagnetRowProps): ReactNode {
   const { id, stage } = magnet;
-  const shared = { icon: Magnet, item: itemOf('magnet', id), name: magnet.name, busy };
+  const shared = { icon: Magnet, place, name: magnet.name, busy };
   if (listedAt !== undefined) {
     // What Scia does with a magnet is on its row in the list: here it is only shown the way.
     return (

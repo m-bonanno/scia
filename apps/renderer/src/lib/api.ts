@@ -109,6 +109,9 @@ export const api = {
     changeAccount('delete', ids),
   restartAccountMagnets: (ids: readonly number[]): Promise<AccountMagnetActed[]> =>
     changeAccount('restart', ids),
+  // Several at once into Scia's list (#596).
+  takeAccountMagnets: (ids: readonly number[]): Promise<AccountMagnetActed[]> =>
+    changeAccount('take', ids),
   // The links saved on the account (#595).
   savedLinks: (): Promise<SavedLink[]> => request(savedLinksPath, z.array(savedLinkSchema)),
   saveLink: (link: string): Promise<void> =>

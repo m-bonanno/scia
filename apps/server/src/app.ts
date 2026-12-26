@@ -242,13 +242,14 @@ export function createApp(deps: AppDeps): Hono {
     c.json({ data: await ofTheAccount(() => manager.accountMagnets()) }),
   );
 
-  // Magnets taken off the account, or started again there (#594): each named one's answer. Before
-  // the route of one magnet, whose `:id` would take these words.
+  // Magnets taken off the account, or started again there (#594), or taken into the list (#596):
+  // each named one's answer. Before the route of one magnet, whose `:id` would take these words.
   const changesAccount: Readonly<
     Record<string, (ids: readonly number[]) => Promise<AccountMagnetActed[]>>
   > = {
     delete: (ids) => manager.deleteAccountMagnets(ids),
     restart: (ids) => manager.restartAccountMagnets(ids),
+    take: (ids) => manager.takeAccountMagnets(ids),
   };
   for (const [change, act] of Object.entries(changesAccount)) {
     app.post(`${API_PREFIX}/magnets/account/${change}`, async (c) => {

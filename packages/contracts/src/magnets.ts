@@ -37,17 +37,20 @@ export const accountMagnetSchema = z.object({
 });
 export type AccountMagnet = z.infer<typeof accountMagnetSchema>;
 
-// Magnets of the account to delete from it, or to start again (#594), by the service's ids.
+// Magnets of the account to delete from it, or to start again (#594), or to take into Scia's list
+// (#596), by the service's ids.
 export const accountMagnetIdsSchema = z.object({
   ids: z.array(z.number().int().positive()).min(1),
 });
 
-// Why the account did not change for one of them.
+// Why it was not done for one of them.
 export const AccountMagnetRefusal = {
   // It is no longer on the account.
   Gone: 'GONE',
   // The service is fetching it already, or has it: only a failed one is started again.
   NotFailed: 'NOT_FAILED',
+  // The service is fetching it, or failed it: only a ready one is taken into Scia's list.
+  NotReady: 'NOT_READY',
   // It is in Scia's list, whose row says what Scia does with it.
   InList: 'IN_LIST',
   // The service refused it another way, or stopped answering before it was asked of this one.

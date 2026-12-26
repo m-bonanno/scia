@@ -296,6 +296,7 @@ export function accountMagnetMessage(error: unknown): string {
 const ACCOUNT_NOT_CHANGED: Readonly<Record<AccountMagnetRefusal, string>> = {
   [AccountMagnetRefusal.Gone]: `This magnet is no longer on the ${SERVICE_NAME.alldebrid} account.`,
   [AccountMagnetRefusal.NotFailed]: `${SERVICE_NAME.alldebrid} is already fetching this magnet, or has it ready.`,
+  [AccountMagnetRefusal.NotReady]: `This magnet is not ready on ${SERVICE_NAME.alldebrid}.`,
   [AccountMagnetRefusal.InList]: 'This magnet is in Scia’s list. Remove it there first.',
   [AccountMagnetRefusal.NotDone]: `${SERVICE_NAME.alldebrid} could not be asked just now. Try again in a moment.`,
 };

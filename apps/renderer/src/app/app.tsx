@@ -41,7 +41,8 @@ import {
 } from '@/features/downloads/narrowing.ts';
 import { SearchField, type SearchFieldHandle } from '@/features/downloads/search-field.tsx';
 import { barActions, type ByKind } from '@/features/downloads/bar-actions.ts';
-import { SelectionBar, type SelectionBarHandle } from '@/features/downloads/selection-bar.tsx';
+import type { SelectionBarHandle } from '@/features/downloads/action-bar.tsx';
+import { SelectionBar } from '@/features/downloads/selection-bar.tsx';
 import { shownRows } from '@/features/downloads/selection.ts';
 import {
   actionSentence,

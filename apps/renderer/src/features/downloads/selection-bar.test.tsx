@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { createRef } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { BarActions } from './bar-actions.ts';
-import { SelectionBar, type SelectionBarHandle } from './selection-bar.tsx';
+import type { SelectionBarHandle } from './action-bar.tsx';
+import { SelectionBar } from './selection-bar.tsx';
 
 const NONE = { downloads: [], magnets: [], bundles: [] };
 

@@ -815,6 +815,42 @@ describe('a magnet that goes through a service', () => {
       expect(scia.snapshot().downloads).toHaveLength(3);
     });
 
+    it('takes several magnets of the account out of one answer of the service, and says why not of the others (#596)', async () => {
+      const [other, slow] = ['b'.repeat(40), 'c'.repeat(40)];
+      const alldebrid = await serviceWith({
+        magnets: {
+          [HASH]: holiday({ fetchingPolls: 0 }),
+          [other]: holiday({ fetchingPolls: 0, name: 'Concert' }),
+          [slow]: holiday({ fetchingPolls: 1000, name: 'Slow' }),
+        },
+        onTheAccount: [HASH, other, slow],
+      });
+      const scia = await open(await connected(alldebrid));
+      const idOf = new Map((await scia.accountMagnets()).map(({ name, id }) => [name, id]));
+      const [first = 0, second = 0, fetching = 0] = ['Holiday films', 'Concert', 'Slow'].map(
+        (name) => idOf.get(name),
+      );
+      await scia.addAccountMagnet(first);
+      const asked = () =>
+        alldebrid.requests.filter((request) => request.url.includes('/magnet/status')).length;
+      const before = asked();
+
+      const taken = scia.takeAccountMagnets([first, second, second, fetching, 424_242]);
+
+      expect(await taken).toEqual([
+        { id: first, refusal: 'IN_LIST' },
+        { id: second, refusal: null },
+        { id: fetching, refusal: 'NOT_READY' },
+        { id: 424_242, refusal: 'GONE' },
+      ]);
+      // One for them all, and at most a turn or two of the watch meanwhile: not one for each.
+      expect(asked() - before).toBeLessThan(4);
+      await until(() => allDone(scia));
+      expect(new Set(scia.snapshot().downloads.map((each) => each.accountMagnet))).toEqual(
+        new Set([first, second]),
+      );
+    });
+
     it('asks again about a magnet of the account that failed, at Retry, and never sends it', async () => {
       const alldebrid = await serviceWith({
         magnets: { [HASH]: holiday({ fetchingPolls: 0, leftOutOfFiles: true }) },
