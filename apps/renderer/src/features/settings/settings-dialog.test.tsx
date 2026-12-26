@@ -157,7 +157,7 @@ describe('SettingsDialog', () => {
       const watch = await screen.findByRole('switch', { name: 'Take links from the clipboard' });
       expect(watch).not.toBeChecked();
       expect(watch).toHaveAccessibleDescription(
-        'Links to files and videos you copy appear in the list, ready to start.',
+        'Copied links to files and videos wait in the list.',
       );
 
       watch.focus();
@@ -274,13 +274,68 @@ describe('SettingsDialog', () => {
     });
   });
 
-  it('lists the services Scia connects to, after the settings', async () => {
-    render(<Dialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />);
+  describe('its sections (#206)', () => {
+    const ROWS = [
+      'Download folder',
+      'Simultaneous downloads',
+      'Connections per download',
+      'Speed limit',
+      'Take links from the clipboard',
+      'AllDebrid',
+      'Theme',
+      'Beta versions',
+    ];
 
-    const integrations = await screen.findByRole('region', { name: 'Integrations' });
-    expect(within(integrations).getByText('AllDebrid')).toBeInTheDocument();
-    const folder = screen.getByText('Download folder');
-    expect(folder.compareDocumentPosition(integrations)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    // Each section by its heading, with the names of its rows, from the top of the sheet.
+    async function sections() {
+      await screen.findByText('Theme');
+      await screen.findByText('AllDebrid');
+      return screen.getAllByRole('region').map((section) => ({
+        heading: within(section).getByRole('heading', { level: 3 }).textContent,
+        rows: within(section)
+          .getAllByText((text) => ROWS.includes(text))
+          .map((row) => row.textContent),
+      }));
+    }
+
+    it('are the downloads, the services and the app, the version in none', async () => {
+      aShell(async () => 'kept');
+      render(<Dialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />);
+
+      expect(await sections()).toEqual([
+        {
+          heading: 'Downloads',
+          rows: [
+            'Download folder',
+            'Simultaneous downloads',
+            'Connections per download',
+            'Speed limit',
+            'Take links from the clipboard',
+          ],
+        },
+        { heading: 'Integrations', rows: ['AllDebrid'] },
+        { heading: 'App', rows: ['Theme', 'Beta versions'] },
+      ]);
+      expect(screen.getByText('Scia 1.0.0').closest('section')).toBeNull();
+    });
+
+    it('are the same three in a plain browser, without what only the app can do', async () => {
+      render(<Dialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />);
+
+      expect(await sections()).toEqual([
+        {
+          heading: 'Downloads',
+          rows: [
+            'Download folder',
+            'Simultaneous downloads',
+            'Connections per download',
+            'Speed limit',
+          ],
+        },
+        { heading: 'Integrations', rows: ['AllDebrid'] },
+        { heading: 'App', rows: ['Theme'] },
+      ]);
+    });
   });
 
   it('changes the folder through the desktop shell, naming no path itself, and shows what the engine kept', async () => {
@@ -863,9 +918,7 @@ describe('SettingsDialog', () => {
         .mockResolvedValue({ ...settings, connectionsPerDownload: 9 });
       render(<Dialog open onClose={ignore} onError={ignore} tell={ignore} />);
       const field = await connections();
-      expect(field).toHaveAccessibleDescription(
-        'More connections, more speed, as far as the server allows.',
-      );
+      expect(field).toHaveAccessibleDescription('More is faster, if the server allows it.');
 
       await userEvent.type(field, '{ArrowUp}');
 

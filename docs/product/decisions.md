@@ -351,6 +351,12 @@ The roadmap gave these without a date; the issue holds it.
 
 - Three faults the runs for `v1.0.0` met go in before the tag, "Sì, tutte e tre (Recommended)": a video's page read again when its address is refused (#577), a host that takes few connections, as Bunkr's file servers do (#579), and "Open" on a file that is gone, which said nothing on Linux (#581).
 - On Linux a link copied while Scia is not in use came only once Scia's window was back, with no notification (seen by the owner on `v1.0.0-beta.101`, COSMIC), asked whether it is changed before or after `v1.0.0`: "Prima della 1.0.0" (#583).
+- #206, Settings divided into sections, asked one by one with its pictures:
+  - the structure: "Sì, una colonna" — one column, a card for each section, over tabs and over a wider sheet of two columns.
+  - the sections: "Sì, tre sezioni (Recommended)" — Downloads, with the folder first, Integrations, App; the version and "Support Scia" under them, outside the cards.
+  - when: "Sì, prima della v1.0.0 (Recommended)".
+  - the words: "Sì, accorciali (Recommended)" — the hints of the connections and of the clipboard made shorter, the sentence under Integrations taken away; the others stay.
+  - the rest, listed and confirmed together, "Sì, confermo": the sheet on the page's ground and its cards on `surface`, 512 px wide, and "Disconnect" in words, which still asks. Told before it that at the window's default size the sheet still scrolls, and that the betas, the version and "Support Scia" end under its edge.
 - The checks of the owner's sitting on Linux still to do (#334): "Le fai tu le prove che mancano". A session makes them, in a desktop of its own on the owner's computer, and its captures tick the lines; AllDebrid with the owner's account is asked apart.
 - What comes after `v1.0.0`, asked one by one with a recommendation:
   - `v1.0.0` is announced nowhere: "Esce senza annunci (Recommended)". It is talked about once the browser extension can be installed by anyone and the owner has used it for two weeks: "Estensione nello store + 2 settimane tue (Recommended)"; the same rule from GitHub if a store refuses it: "Su GitHub + 2 settimane tue (Recommended)".

@@ -233,17 +233,18 @@ describe('the real app, in the colours of the system', () => {
     // one side alone went from one to the other at every frame.
     it('keeps an open menu on one side of its control, wherever the control is', async () => {
       const { page } = await smallSettings();
-      const theme = page.getByRole('combobox', { name: 'Theme' });
+      // High enough in the sheet to be scrolled to each place, and its list taller than either side.
+      const limit = page.getByRole('combobox', { name: 'Speed limit' });
       for (const top of [215, 208, 201, 194]) {
-        await theme.evaluate((control, y) => {
+        await limit.evaluate((control, y) => {
           let area = control.parentElement;
           while (area !== null && getComputedStyle(area).overflowY !== 'scroll') {
             area = area.parentElement;
           }
           if (area !== null) area.scrollTop += control.getBoundingClientRect().top - y;
         }, top);
-        expect(await topOf(theme)).toBeCloseTo(top, 0);
-        await theme.click();
+        expect(await topOf(limit)).toBeCloseTo(top, 0);
+        await limit.click();
         const list = page.getByRole('listbox');
         await list.waitFor();
         await atRest(page);
