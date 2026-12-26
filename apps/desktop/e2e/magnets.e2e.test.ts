@@ -204,11 +204,23 @@ describe('the real app, with a magnet', () => {
       expect(await list.count(), 'Out of a screen reader’s reach').toBe(0);
       expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('H1');
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(640 / factor);
+      // The list under it, taller where the page is enlarged, leaves no room below: scrolled to its
+      // end, the page ends with the window, but for its own margin.
+      const end = await account.evaluate((section) => {
+        const area = section.closest('.page-room > *') ?? section;
+        area.scrollTop = area.scrollHeight;
+        const { bottom } = section.getBoundingClientRect();
+        area.scrollTop = 0;
+        return Math.round(window.innerHeight - bottom);
+      });
+      expect(end).toBeLessThan(10);
       // Tab goes through what is seen, never into the list under it.
       for (let press = 0; press < 8; press += 1) {
         await page.keyboard.press('Tab');
         expect(
-          await page.evaluate(() => document.activeElement?.closest('[role="treegrid"]') ?? null),
+          await page.evaluate(
+            () => document.activeElement?.closest('.views > :first-child')?.tagName ?? null,
+          ),
         ).toBeNull();
       }
       await download.focus();
@@ -474,12 +486,12 @@ describe('the real app, with a magnet', () => {
       await account.getByText(/1\.0\sMB\/s/).waitFor();
       await account.getByText('gave no files for it').waitFor();
       expect(await widths()).toEqual({ page: 1040, window: 1040, scrolled: 0 });
-      await capture(scia, 'dark', 'the-alldebrid-page.png');
-      await capture(scia, 'light', 'the-alldebrid-page-light.png');
+      await capture(scia, 'dark', 'the-alldebrid-page.png', true);
+      await capture(scia, 'light', 'the-alldebrid-page-light.png', true);
       await windowOf(scia, 640, 420);
       expect(await widths()).toEqual({ page: 640, window: 640, scrolled: 0 });
-      await capture(scia, 'dark', 'the-alldebrid-page-narrow.png');
-      await capture(scia, 'light', 'the-alldebrid-page-narrow-light.png');
+      await capture(scia, 'dark', 'the-alldebrid-page-narrow.png', true);
+      await capture(scia, 'light', 'the-alldebrid-page-narrow-light.png', true);
     });
 
     it('of a failure that says more than a line holds', async () => {

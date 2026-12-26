@@ -233,14 +233,15 @@ export function App(): ReactNode {
     (accountToggle.current ?? field.current)?.focus();
   });
 
-  // With the page enlarged, where the list is left is also how far the page around it is scrolled.
+  // With the page enlarged, where the list is left is also how far the page around it is scrolled:
+  // read before the account's page, which may be shorter, takes the list's place.
   const pageRoom = useRef<HTMLElement>(null);
+  const listLeftAt = useRef(0);
   useLayoutEffect(() => {
     const area = pageRoom.current;
     if (!accountOpen || area === null) return undefined;
-    const left = area.scrollTop;
     return () => {
-      area.scrollTop = left;
+      area.scrollTop = listLeftAt.current;
     };
   }, [accountOpen]);
 
@@ -683,16 +684,19 @@ export function App(): ReactNode {
     () => rowsByMagnet(live.downloads, live.magnets),
     [live.downloads, live.magnets],
   );
-  const showRow = (key: string) => {
+  // The list is on the page under it: a row not there is one the filter, the search or the kind
+  // leaves out.
+  const showRow = useCallback((key: string) => {
+    const row = () => document.querySelector<HTMLElement>(`[data-row="${CSS.escape(key)}"]`);
     flushSync(() => {
       setAccountOpen(false);
-      if (rows.some((row) => row.key === key)) return;
+      if (row() !== null) return;
       setFilter(Filter.All);
       setSearchText('');
       setKind(null);
     });
-    document.querySelector<HTMLElement>(`[data-row="${CSS.escape(key)}"]`)?.focus();
-  };
+    row()?.focus();
+  }, []);
 
   // How tall the notices are, for the room every area that scrolls beneath them keeps under its
   // end (`room-under-notices` in styles.css). Settings, drawn outside this element, is told on its own.
@@ -735,6 +739,7 @@ export function App(): ReactNode {
               account: {
                 open: accountOpen,
                 onToggle: () => {
+                  if (!accountOpen) listLeftAt.current = pageRoom.current?.scrollTop ?? 0;
                   setAccountOpen(!accountOpen);
                 },
               },

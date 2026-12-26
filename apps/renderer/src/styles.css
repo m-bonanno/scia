@@ -98,9 +98,10 @@
     min-height: 0;
   }
   /* The list while the account's page is in its place: laid out under it, so that it comes back as
-     it was. */
+     it was, and cut where it is taller, or the page would scroll on into nothing. */
   .views > [inert] {
     visibility: hidden;
+    overflow: clip;
   }
   /* With the page enlarged, what is above the list scrolls away with it. */
   .page-room > :first-child {

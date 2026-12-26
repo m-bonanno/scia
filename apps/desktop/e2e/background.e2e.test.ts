@@ -37,7 +37,7 @@ async function toFront(scia: Scia): Promise<void> {
 }
 
 // Another window takes the activation, as a person's other program does. Small and beside Scia's,
-// so that Scia's is not covered: a covered window is hidden to its page, and the panel asks
+// so that Scia's is not covered: a covered window is hidden to its page, and it asks
 // nothing while hidden.
 async function toBackground(scia: Scia): Promise<void> {
   await scia.app.evaluate(({ BrowserWindow }) => {

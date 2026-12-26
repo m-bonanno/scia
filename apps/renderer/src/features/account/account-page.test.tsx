@@ -561,7 +561,7 @@ describe('AccountPage', () => {
     expect(status).toHaveTextContent('No magnets on the AllDebrid account.');
   });
 
-  it('leaves the focus where a click sent it, out of the panel, when a read comes', async () => {
+  it('leaves the focus where a click sent it, out of the page, when a read comes', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.spyOn(api, 'accountMagnets').mockResolvedValue([holiday]);
     vi.spyOn(api, 'addAccountMagnet').mockReturnValue(new Promise(() => undefined));

@@ -223,7 +223,7 @@ export function createApp(deps: AppDeps): Hono {
     return c.json({ data: manager.addMagnets(parsed.data.magnets) }, 201);
   });
 
-  // The magnets of the connected service's account, for the panel that shows them (#138).
+  // The magnets of the connected service's account, for the page that shows them (#138, #592).
   app.get(`${API_PREFIX}/magnets/account`, async (c) =>
     c.json({ data: await ofTheAccount(() => manager.accountMagnets()) }),
   );
