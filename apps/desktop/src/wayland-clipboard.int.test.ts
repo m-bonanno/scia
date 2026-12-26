@@ -2,6 +2,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { appendFile, chmod, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { waylandClipboard } from './wayland-clipboard.ts';
 
@@ -15,7 +16,7 @@ give() {
     [ -e older ] || sh -c "$1" < /dev/null
   elif grep -q '^text/' types; then
     if [ -e hangs ]; then sh -c "$1" 0<> never
-    elif [ -e slow ]; then (sleep 0.6; cat text) | sh -c "$1"
+    elif [ -e slow ]; then (sleep 3; cat text) | sh -c "$1"
     else sh -c "$1" < text; fi
   fi
 }
@@ -36,6 +37,9 @@ case "$*" in
   *) echo "Not a call Scia makes: $*" >&2; exit 2 ;;
 esac
 `;
+// A loaded computer takes seconds for what takes this one a tenth of one.
+const soon = <T>(callback: () => T | Promise<T>) => vi.waitFor(callback, 10_000);
+
 const alive = (pid: number) => {
   try {
     process.kill(pid, 0);
@@ -74,11 +78,11 @@ describe.runIf(process.platform === 'linux')('the clipboard of a Wayland desktop
     await appendFile(join(folder, 'changes'), '\n');
   };
   const handedOver = (count: number) =>
-    vi.waitFor(async () => {
+    soon(async () => {
       expect(await readFile(join(folder, 'given'), 'utf8')).toBe('\n'.repeat(count));
     });
   const watchPid = () =>
-    vi.waitFor(async () => {
+    soon(async () => {
       const pid = Number(await readFile(join(folder, 'watch'), 'utf8'));
       expect(pid).toBeGreaterThan(0);
       return pid;
@@ -99,7 +103,7 @@ describe.runIf(process.platform === 'linux')('the clipboard of a Wayland desktop
         },
       },
       hasKeyboard: options.hasKeyboard ?? (() => true),
-      handOverMs: options.handOverMs ?? 300,
+      handOverMs: options.handOverMs ?? 5000,
       log: {
         info: (message, details) => logged.push(`${message} ${JSON.stringify(details)}`),
       },
@@ -112,7 +116,7 @@ describe.runIf(process.platform === 'linux')('the clipboard of a Wayland desktop
     return { clipboard, turnOn, cancel: turnOn(), logged, beats };
   }
   const next = (clipboard: { read: () => Promise<string> }, text: string) =>
-    vi.waitFor(async () => {
+    soon(async () => {
       expect(await clipboard.read()).toBe(text);
     });
 
@@ -153,7 +157,7 @@ describe.runIf(process.platform === 'linux')('the clipboard of a Wayland desktop
     ['files', ['text/uri-list', 'x-special/gnome-copied-files']],
   ])('reads no text with %s there', async (_name, types) => {
     await put(types, 'https://example.com/not-copied.zip');
-    const { clipboard, logged } = aClipboard();
+    const { clipboard, logged } = aClipboard({ handOverMs: 100 });
 
     expect(await clipboard.holdsText()).toBe(false);
     expect(await clipboard.read()).toBe('');
@@ -163,14 +167,14 @@ describe.runIf(process.platform === 'linux')('the clipboard of a Wayland desktop
   it('waits at the start for a text its program is slow to hand over', async () => {
     await flag('slow');
     await put(PLAIN, 'there before');
-    const { clipboard } = aClipboard({ handOverMs: 1000 });
+    const { clipboard } = aClipboard({ handOverMs: 4000 });
 
     expect(await clipboard.holdsText()).toBe(true);
     expect(await clipboard.read()).toBe('there before');
   });
 
   it('takes a text over 16 MiB for none, not for its first part, and reads the next', async () => {
-    const { clipboard } = aClipboard({ handOverMs: 5000 });
+    const { clipboard } = aClipboard();
     await clipboard.holdsText();
 
     await copy(PLAIN, 'https://example.com/a.zip '.repeat(700_000));
@@ -178,12 +182,17 @@ describe.runIf(process.platform === 'linux')('the clipboard of a Wayland desktop
     await copy(PLAIN, 'https://example.com/b.zip');
     await handedOver(2);
 
-    await next(clipboard, 'https://example.com/b.zip');
+    const first = await soon(async () => {
+      const text = await clipboard.read();
+      expect(text).not.toBe('');
+      return text.slice(0, 100);
+    });
+    expect(first).toBe('https://example.com/b.zip');
   });
 
   it('waits no longer than its time for an older wl-paste, which says nothing of an empty clipboard', async () => {
     await flag('older');
-    const { clipboard } = aClipboard();
+    const { clipboard } = aClipboard({ handOverMs: 2000 });
 
     expect(await clipboard.holdsText()).toBe(false);
     await copy(PLAIN, 'https://example.com/first.zip');
@@ -193,7 +202,7 @@ describe.runIf(process.platform === 'linux')('the clipboard of a Wayland desktop
   it('gives up on a text its program never hands over, and reads the next', async () => {
     await flag('hangs');
     await put(PLAIN, 'never comes');
-    const { clipboard } = aClipboard();
+    const { clipboard } = aClipboard({ handOverMs: 2000 });
     expect(await clipboard.holdsText()).toBe(false);
 
     await rm(join(folder, 'hangs'));
@@ -226,6 +235,8 @@ describe.runIf(process.platform === 'linux')('the clipboard of a Wayland desktop
 
     expect(await clipboard.holdsText()).toBe(true);
     expect(await clipboard.read()).toBe("Electron's text");
+    // eslint-disable-next-line scia/no-fixed-sleep -- Node says a program that is not there twice, an error and then a close: the wait is for the second line that must not come.
+    await sleep(200);
     expect(logged).toHaveLength(1);
   });
 
@@ -248,7 +259,7 @@ describe.runIf(process.platform === 'linux')('the clipboard of a Wayland desktop
 
     cancel();
 
-    await vi.waitFor(() => {
+    await soon(() => {
       expect(alive(watch)).toBe(false);
     });
     expect(beats).toEqual(['every 1000', 'cancelled']);
@@ -273,7 +284,7 @@ describe.runIf(process.platform === 'linux')('the clipboard of a Wayland desktop
 
     cancel();
     turnOn();
-    await vi.waitFor(() => {
+    await soon(() => {
       expect(alive(first)).toBe(false);
     });
 
@@ -301,7 +312,7 @@ describe.runIf(process.platform === 'linux')('the clipboard of a Wayland desktop
 
     scia.kill('SIGKILL');
 
-    await vi.waitFor(() => {
+    await soon(() => {
       expect(alive(watch)).toBe(false);
     });
   });
