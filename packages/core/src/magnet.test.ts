@@ -25,6 +25,10 @@ describe('isUnderMagnetFolder', () => {
     expect(isUnderMagnetFolder('Sintel', [['Sintel'], ['Sintel', 'Subtitles']])).toBe(true);
   });
 
+  it('reads both names as the disk will', () => {
+    expect(isUnderMagnetFolder('Holiday: films ', [['Holiday_ films']])).toBe(true);
+  });
+
   it('leaves alone a folder of that name that holds only some of the files', () => {
     expect(isUnderMagnetFolder('Sintel', [[], ['Sintel']])).toBe(false);
   });

@@ -56,9 +56,10 @@ export function hashOfMagnet(magnet: string): string {
 // With every file under it, that folder is the magnet's, not one more inside it.
 export function isUnderMagnetFolder(
   magnetName: string,
-  trees: readonly (readonly string[])[],
+  foldersOfFiles: readonly (readonly string[])[],
 ): boolean {
-  return trees.every(([first]) => first === magnetName);
+  const own = sanitizeFileName(magnetName);
+  return foldersOfFiles.every(([first]) => first !== undefined && sanitizeFileName(first) === own);
 }
 
 // The folders a magnet's file lands in, under the download folder: the magnet's own, then the
