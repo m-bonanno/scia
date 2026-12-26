@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { createServer as createHttpServer } from 'node:http';
 import { type AddressInfo, createServer, type Server } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { DownloadFailure } from '@scia/core';
@@ -179,6 +180,22 @@ describe('HttpSource.open and a host that goes silent', () => {
     expect(failure).toBeInstanceOf(RemoteError);
     await until(() => !open, 2000);
   });
+
+  it.each(['http://[bad', 'http://', 'ftp://127.0.0.1/file'])(
+    'refuses a redirect to %s, and the engine goes on',
+    async (location) => {
+      const redirecting = createHttpServer((_request, response) => {
+        response.writeHead(302, { location }).end();
+      });
+      mute = redirecting;
+      await new Promise<void>((resolve) => redirecting.listen(0, '127.0.0.1', resolve));
+      const { port } = redirecting.address() as AddressInfo;
+
+      await expect(
+        source.probe(`http://127.0.0.1:${String(port)}/`, {}, AbortSignal.timeout(2000)),
+      ).rejects.toMatchObject({ failure: DownloadFailure.Network, retryable: false });
+    },
+  );
 
   it('closes the connection of a redirect whose body never comes, and follows it all the same', async () => {
     const body = randomBytes(64 * 1024);

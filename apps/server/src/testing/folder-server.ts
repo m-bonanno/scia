@@ -8,6 +8,8 @@ export interface FolderServerOptions {
   readonly root: string;
   // Paths answered 503 the first time each is asked.
   readonly failOnce?: readonly string[];
+  // Paths whose connection is cut halfway through the body the first time each is asked.
+  readonly cutOnce?: readonly string[];
   // How many bytes fewer, or more when it is below zero, than the range asked the host sends the
   // first `times` times one other than the first byte is asked, saying so.
   readonly missesRange?: { readonly by: number; readonly times: number };
@@ -28,6 +30,7 @@ export async function startFolderServer(options: FolderServerOptions): Promise<F
   const root = resolve(options.root);
   const asked: string[] = [];
   const failing = new Set(options.failOnce ?? []);
+  const cutting = new Set(options.cutOnce ?? []);
   let missing = options.missesRange?.times ?? 0;
   const server = createServer((request, response) => {
     void (async () => {
@@ -56,6 +59,11 @@ export async function startFolderServer(options: FolderServerOptions): Promise<F
         body = await readFile(file);
       } catch {
         response.writeHead(404).end();
+        return;
+      }
+      if (cutting.delete(path)) {
+        response.writeHead(200, { 'content-length': body.length });
+        response.write(body.subarray(0, body.length / 2), () => response.destroy());
         return;
       }
       const range = /^bytes=(\d+)-(\d+)$/.exec(request.headers.range ?? '');
