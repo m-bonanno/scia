@@ -226,6 +226,11 @@ export class HttpSource implements RemoteSource {
             reject(new RemoteError(DownloadFailure.Network, false, 'Too many redirects.'));
             return;
           }
+          // Refused here: thrown in this callback, it would end the engine.
+          if (!URL.canParse(location, target.href)) {
+            reject(new RemoteError(DownloadFailure.Network, false, 'The redirect is unreadable.'));
+            return;
+          }
           resolve(this.#get(new URL(location, target).href, headers, signal, redirects + 1));
         },
       );

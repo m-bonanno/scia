@@ -306,9 +306,10 @@ export class HlsTask {
         return Buffer.concat(chunks).subarray(0, asked ?? size);
       } catch (error) {
         if (counted) this.#inFlight -= size;
-        const heals = error instanceof RemoteError && error.retryable;
+        const failure = asRemote(error);
+        const heals = failure instanceof RemoteError && failure.retryable;
         if (signal.aborted || !heals || attempt >= MOST_ATTEMPTS) {
-          throw signal.aborted ? signal.reason : asRemote(error);
+          throw signal.aborted ? signal.reason : failure;
         }
         // A pause in the wait ends it, with the reason it was given: the download's, or the failure
         // of another piece that ended every connection.
@@ -390,7 +391,8 @@ function asRemote(error: unknown): unknown {
   if (error instanceof RemoteError || error instanceof PageError || error instanceof DiskError) {
     return error;
   }
-  return new RemoteError(DownloadFailure.Network, false, 'The stream could not be fetched.', {
+  // A connection cut while a piece's bytes arrive, as a file's segment has it (download-task.ts).
+  return new RemoteError(DownloadFailure.Network, true, 'The stream could not be fetched.', {
     cause: error,
   });
 }

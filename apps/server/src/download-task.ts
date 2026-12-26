@@ -1,3 +1,4 @@
+import { EventEmitter, once } from 'node:events';
 import { type FileHandle, open, statfs } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -11,7 +12,13 @@ import {
   type Segment,
   splitLargest,
 } from '@scia/core';
-import { DiskError, RemoteError, type RemoteSource, type RequestHeaders } from './remote-source.ts';
+import {
+  DiskError,
+  isBusy,
+  RemoteError,
+  type RemoteSource,
+  type RequestHeaders,
+} from './remote-source.ts';
 import type { MarkSparse } from './sparse-file.ts';
 import type { Allowance } from './throttle.ts';
 
@@ -24,7 +31,7 @@ const FLUSH_BYTES = 256 * 1024;
 // On a slow line a batch never fills: it is written anyway, so the progress keeps moving.
 const FLUSH_INTERVAL_MS = 200;
 // Failures in a row without a byte in between, per connection.
-const MAX_ATTEMPTS = 5;
+export const MAX_ATTEMPTS = 5;
 
 export function defaultRetryDelayMs(attempt: number): number {
   return Math.min(8000, 500 * 2 ** (attempt - 1));
@@ -107,11 +114,14 @@ export class DownloadTask {
   #segments: Segment[];
   #wholeBytes = 0;
   readonly #claimed = new Set<number>();
+  // Says `released` when a range is nobody's again. Every connection may wait for it.
+  readonly #ranges = new EventEmitter().setMaxListeners(0);
   #file: FileHandle | undefined;
   #covered: TaskProgress;
   #syncsBegun = 0;
   #coveredBy = 0;
   #syncFailed = false;
+  #refused = false;
 
   constructor(options: TaskOptions) {
     this.#options = options;
@@ -136,6 +146,11 @@ export class DownloadTask {
           : [{ start: 0, end: total, downloaded: Math.min(this.#wholeBytes, total) }],
       downloadedBytes: this.#wholeBytes,
     };
+  }
+
+  // Whether its host, busy, refused any of its connections.
+  get refused(): boolean {
+    return this.#refused;
   }
 
   // What the newest sync that has ended found on the disk: what progress() said as it began. The
@@ -246,17 +261,23 @@ export class DownloadTask {
   }
 
   async #runConnections(file: FileHandle, signal: AbortSignal): Promise<void> {
-    const failure = new AbortController();
-    const stop = AbortSignal.any([signal, failure.signal]);
+    const over = new AbortController();
+    const stop = AbortSignal.any([signal, over.signal]);
     let cause: Error | undefined;
-    const connections = Array.from({ length: Math.max(1, this.#options.connections) }, async () => {
+    let going = Math.max(1, this.#options.connections);
+    const connections = Array.from({ length: going }, async () => {
       try {
         await this.#connection(file, stop);
+        // Those that wait to ask a busy host again have nothing left to ask.
+        if (isComplete(this.#segments)) over.abort();
       } catch (error) {
-        if (stop.aborted) return;
+        // A host that takes fewer connections refuses this one: its range is left to the others.
+        if (stop.aborted || (going > 1 && isBusy(error))) return;
         // The first connection out of attempts ends the others: the download failed as one.
         cause = toError(error);
-        failure.abort();
+        over.abort();
+      } finally {
+        going -= 1;
       }
     });
     await Promise.all(connections);
@@ -268,14 +289,34 @@ export class DownloadTask {
   }
 
   async #connection(file: FileHandle, signal: AbortSignal): Promise<void> {
+    let refusals = 0;
+    let served = false;
     for (;;) {
       const index = this.#claim();
-      if (index === undefined) return;
+      if (index === undefined) {
+        // The last ranges are others': one the host refuses may still be given back, to a
+        // connection it serves. One it never served would only ask a busy host once more.
+        if (!served || isComplete(this.#segments)) return;
+        await once(this.#ranges, 'released', { signal });
+        continue;
+      }
+      const before = this.#segment(index).downloaded;
       try {
         await this.#fetchSegment(index, file, signal);
+        served = true;
+        refusals = 0;
+        continue;
+      } catch (error) {
+        if (signal.aborted || !isBusy(error)) throw error;
+        this.#refused = true;
+        refusals = this.#segment(index).downloaded > before ? 1 : refusals + 1;
+        if (refusals >= MAX_ATTEMPTS) throw error;
       } finally {
         this.#claimed.delete(index);
+        this.#ranges.emit('released');
       }
+      // Its range is nobody's while it waits: a connection the host serves takes it (#579).
+      await sleep(this.#retryDelayMs(refusals), undefined, { signal });
     }
   }
 
@@ -316,6 +357,7 @@ export class DownloadTask {
         throw new RemoteError(DownloadFailure.Incomplete, true, 'The host closed the range early.');
       } catch (error) {
         if (signal.aborted || !(error instanceof RemoteError) || !error.retryable) throw error;
+        if (isBusy(error)) throw error;
         failures = this.#segment(index).downloaded > before ? 1 : failures + 1;
         if (failures >= MAX_ATTEMPTS) throw error;
         await sleep(this.#retryDelayMs(failures), undefined, { signal });

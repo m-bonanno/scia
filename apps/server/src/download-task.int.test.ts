@@ -10,12 +10,13 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { DownloadFailure, isComplete, planSegments, type Segment } from '@scia/core';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { DownloadTask, type TaskOptions } from './download-task.ts';
 import { PairTask } from './pair-task.ts';
 import { HttpSource } from './http-source.ts';
-import { DiskError, RemoteError } from './remote-source.ts';
+import { DiskError, RemoteError, type RemoteSource } from './remote-source.ts';
 import { sparseMarkerFor } from './sparse-file.ts';
 import {
   type RangeServer,
@@ -71,6 +72,92 @@ describe('DownloadTask against a real HTTP host', () => {
       ...overrides,
     });
   }
+
+  it.each([1, 2])(
+    'brings the whole file over the %i connections its host takes, the others refused (#579)',
+    async (atOnce) => {
+      const { url } = await host({ atOnce, chunkDelayMs: 2 });
+
+      await task(url).run(new AbortController().signal);
+
+      expect(Buffer.compare(await readFile(partPath), body)).toBe(0);
+    },
+  );
+
+  // Without it, the one connection served would end its ranges and leave: the last of the others
+  // out of its attempts would then fail a file whose host was serving it (#579).
+  it('brings the ranges of the connections its host refused while they wait to ask again', async () => {
+    const { url } = await host({ atOnce: 1, chunkDelayMs: 2 });
+
+    // Longer than the spec from the second refusal: the first may be the served connection's own,
+    // asking again before its host has let go of the request it ended.
+    const retryDelayMs = (attempt: number) => (attempt === 1 ? 20 : 60_000);
+    await task(url, { retryDelayMs }).run(new AbortController().signal);
+
+    expect(Buffer.compare(await readFile(partPath), body)).toBe(0);
+  });
+
+  // The other connection had nothing to take when it ended its own range: the last one of the file
+  // was in the hands of the refused connection, asking for it for the last time (#579).
+  it('brings a range left by a connection out of its attempts once its own are done', async () => {
+    const { url } = await host();
+    const own = 5 * MIB;
+    let brought = 0;
+    let asks = 0;
+    const lastAsk = Promise.withResolvers<undefined>();
+    const crowded: RemoteSource = {
+      probe: (...asked) => source.probe(...asked),
+      open: async (...asked) => {
+        if (asked[2]!.start < own) await lastAsk.promise;
+        else if ((asks += 1) <= 5) {
+          if (asks === 5) {
+            lastAsk.resolve(undefined);
+            await until(() => brought === own);
+            // eslint-disable-next-line scia/no-fixed-sleep -- the case itself: the other connection has looked for a range and found none, which nothing says; too short a wait lets the fault by, and never fails a good run
+            await sleep(20);
+          }
+          throw new RemoteError(DownloadFailure.HttpStatus, true, 'busy', { status: 503 });
+        }
+        return source.open(...asked);
+      },
+    };
+
+    await task(url, {
+      source: crowded,
+      connections: 2,
+      segments: [
+        { start: 0, end: own, downloaded: 0 },
+        { start: own, end: body.length, downloaded: 0 },
+      ],
+      onBytes: (count) => {
+        brought += count;
+      },
+    }).run(new AbortController().signal);
+
+    expect(Buffer.compare(await readFile(partPath), body)).toBe(0);
+  });
+
+  it('fails with what the host answered when it refuses every connection', async () => {
+    const { url, ranges } = await host({ status: 503 });
+
+    await expect(task(url).run(new AbortController().signal)).rejects.toMatchObject({
+      failure: DownloadFailure.HttpStatus,
+      status: 503,
+    });
+    // Five attempts of each of the four connections, at most.
+    expect(ranges.length).toBeLessThanOrEqual(20);
+  });
+
+  it('asks a host that serves nobody no more for the connections that had no range', async () => {
+    const { url, ranges } = await host({ status: 503 });
+    const last = [{ start: body.length - MIB, end: body.length, downloaded: 0 }];
+
+    await expect(
+      task(url, { segments: last }).run(new AbortController().signal),
+    ).rejects.toMatchObject({ failure: DownloadFailure.HttpStatus, status: 503 });
+
+    expect(ranges).toHaveLength(5);
+  });
 
   it('fetches the file over several connections, byte for byte', async () => {
     const { url, ranges } = await host();

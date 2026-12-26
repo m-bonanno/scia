@@ -36,6 +36,7 @@ import {
   MagnetStage,
   MagnetStatus,
   nextToStart,
+  oneAtATime,
   queueOrder,
   sendBackFor,
   PageFailure,
@@ -53,7 +54,7 @@ import {
 import { BundleKind, bundleKindOf, bundleName } from './bundle-links.ts';
 import type { Bunkr } from './bunkr.ts';
 import { isMaintenance } from './bunkr-pages.ts';
-import { defaultRetryDelayMs, DownloadTask } from './download-task.ts';
+import { defaultRetryDelayMs, DownloadTask, MAX_ATTEMPTS } from './download-task.ts';
 import { HlsTask, piecesOf, type Timeline } from './hls-task.ts';
 import type { LinkResolver } from './link-resolver.ts';
 import { describeFailure, type Logger } from './logger.ts';
@@ -74,6 +75,7 @@ import { type MarkSparse, sparseMarkerFor } from './sparse-file.ts';
 import { isPagePost, type PageMedia, type PagePost, type PageReader } from './page-reader.ts';
 import {
   DiskError,
+  isBusy,
   RemoteError,
   type RemoteFile,
   type RemoteSource,
@@ -117,6 +119,9 @@ const UNTITLED = 'video';
 // How long a link copied to the clipboard waits for the service to say whether it is a file
 // host's. One it has not said of by then is not taken: no link is offered on a guess.
 const OFFER_HOST_LIMIT_MS = 5000;
+// The host of the link that was added: a site's, whatever server of its sends the file.
+const hostOf = ({ url }: DownloadRecord) => new URL(url).host;
+
 // What the host of a direct link a service gave answers once the link has expired (#180).
 // AllDebrid's documentation does not say how long a link lasts, nor how it answers after, and
 // names no code of its own for it.
@@ -468,6 +473,9 @@ export class DownloadManager {
   // The downloads sent back to make room for one started now, the last sent back first: the head
   // of the queue, before the list's order (#492). In memory only: a restart queues in list order.
   #ahead: string[] = [];
+  // The hosts whose downloads start one at a time, each until one of them comes with no connection
+  // refused (#579).
+  readonly #crowded = new Set<string>();
   // The starts asked now, one at a time.
   #startingNow: Promise<unknown> = Promise.resolve();
   // Stops listening to the services once closed.
@@ -1012,7 +1020,7 @@ export class DownloadManager {
     // A link a service or a site gave does not last: after a failure another is asked for.
     if (record.status === DownloadStatus.Failed) {
       record.unlockedUrl = null;
-      if (record.video !== null) record.video = { ...record.video, source: null };
+      this.#forgetSource(record);
     }
     record.status = DownloadStatus.Queued;
     record.failure = null;
@@ -1732,7 +1740,14 @@ export class DownloadManager {
     );
     this.#ahead = this.#ahead.filter((id) => queued.has(id));
     const order = queueOrder(this.#records, this.#ahead);
-    for (const id of nextToStart(order, this.#settings.maxConcurrentDownloads)) {
+    const waiting =
+      this.#crowded.size === 0
+        ? order
+        : oneAtATime(
+            order.map((record) => ({ id: record.id, status: record.status, host: hostOf(record) })),
+            this.#crowded,
+          );
+    for (const id of nextToStart(waiting, this.#settings.maxConcurrentDownloads)) {
       this.#start(this.#record(id));
     }
     this.#keepCheckpointing();
@@ -1887,69 +1902,21 @@ export class DownloadManager {
   }
 
   async #run(record: DownloadRecord, running: Running): Promise<void> {
-    const { signal } = running.controller;
-    const kept = record.unlockedUrl;
     try {
-      const { bunkr } = this.#deps;
-      if (bunkr?.isAlbum(record.url) === true) {
-        await this.#openAlbum(record, bunkr, signal);
-        return;
-      }
-      let located: Located;
-      try {
-        located = await this.#locate(record, signal);
-      } catch (error) {
-        if (!(error instanceof PostRead)) throw error;
-        // A pause, a removal or a shutdown while the post was read: nothing is added. A reader may
-        // answer after its stop — yt-dlp keeps its answer while its run's folder is removed.
-        signal.throwIfAborted();
-        this.#openPost(record, error.post);
-        return;
-      }
-      const { url, headers, remote, kind, requestBytes } = located;
-      // A stream of its own — named, with pieces kept — that a new reading made a file or a pair:
-      // its pieces are of nothing now. Never another download's: a name not yet final is no one's.
-      if (kind !== 'hls' && record.named && record.timeline !== null) {
-        await rm(piecesOf(partPathOf(record)), { recursive: true, force: true }).catch(
-          (error: unknown) => {
-            throw new DiskError('The pieces of the stream could not be removed.', { cause: error });
-          },
-        );
-        record.timeline = null;
-      }
-      // So are the picture and the sound of a pair that a new reading made something else: a
-      // page's video only, the one kind of download that is ever a pair.
-      if (kind !== 'pair' && record.named && record.fromPage) await this.#removePair(record);
-      await makeFolder(record.directory).catch((error: unknown) => {
-        throw new DiskError('The folder could not be made.', { cause: error });
+      await this.#download(record, running).catch(async (error: unknown) => {
+        if (running.controller.signal.aborted || !this.#refusedVideo(record, error)) throw error;
+        if (running.task !== undefined) this.#keepProgress(record, running.task);
+        // Its progress is in the record now: the new address may be another file's.
+        running.task = undefined;
+        this.#forgetSource(record);
+        this.#deps.logger.info('page_read_again', { id: record.id });
+        await this.#download(record, running);
       });
-      if (kind === 'hls' || remote === null) {
-        await this.#runStream(record, running, url, headers, signal);
-        return;
+      // A stream asks for a refused piece again by itself, and says nothing of it.
+      const refused = !(running.task instanceof HlsTask) && running.task?.refused === true;
+      if (record.status === DownloadStatus.Completed && !refused) {
+        this.#crowded.delete(hostOf(record));
       }
-      if (located.sound !== undefined) {
-        await this.#runPair(
-          record,
-          running,
-          { url, headers, remote, requestBytes },
-          located.sound,
-          signal,
-        );
-        return;
-      }
-      this.#adopt(record, remote);
-      const givenAgain = kept !== null && record.unlockedUrl !== kept;
-      const fromSite = bunkr?.isFile(record.url) === true;
-      await this.#runFile(
-        record,
-        running,
-        { url, headers, requestBytes },
-        givenAgain,
-        signal,
-      ).catch((error: unknown) => {
-        throw fromSite ? ofTheSitesLink(error) : error;
-      });
-      await this.#finish(record);
     } catch (error) {
       if (running.task !== undefined) this.#keepProgress(record, running.task);
       this.#settle(record, running, error);
@@ -1958,6 +1925,86 @@ export class DownloadManager {
       this.#changed();
       this.#schedule();
     }
+  }
+
+  // The address a page gave for its video is refused, as one that expired is and as YouTube
+  // refuses at times one it has just given (#577): the page is read for another, once a run. Not
+  // for an item of a post: every item of a post refused would read the whole post again.
+  #refusedVideo(record: DownloadRecord, error: unknown): boolean {
+    return (
+      record.postItem === null &&
+      record.video !== null &&
+      record.video.source !== null &&
+      error instanceof RemoteError &&
+      error.status !== null &&
+      EXPIRED.has(error.status)
+    );
+  }
+
+  // The address of a page's video, forgotten: what the video is stays, for the row.
+  #forgetSource(record: DownloadRecord): void {
+    if (record.video !== null) record.video = { ...record.video, source: null };
+  }
+
+  async #download(record: DownloadRecord, running: Running): Promise<void> {
+    const { signal } = running.controller;
+    const kept = record.unlockedUrl;
+    const { bunkr } = this.#deps;
+    if (bunkr?.isAlbum(record.url) === true) {
+      await this.#openAlbum(record, bunkr, signal);
+      return;
+    }
+    let located: Located;
+    try {
+      located = await this.#locate(record, signal);
+    } catch (error) {
+      if (!(error instanceof PostRead)) throw error;
+      // A pause, a removal or a shutdown while the post was read: nothing is added. A reader may
+      // answer after its stop — yt-dlp keeps its answer while its run's folder is removed.
+      signal.throwIfAborted();
+      this.#openPost(record, error.post);
+      return;
+    }
+    const { url, headers, remote, kind, requestBytes } = located;
+    // A stream of its own — named, with pieces kept — that a new reading made a file or a pair:
+    // its pieces are of nothing now. Never another download's: a name not yet final is no one's.
+    if (kind !== 'hls' && record.named && record.timeline !== null) {
+      await rm(piecesOf(partPathOf(record)), { recursive: true, force: true }).catch(
+        (error: unknown) => {
+          throw new DiskError('The pieces of the stream could not be removed.', { cause: error });
+        },
+      );
+      record.timeline = null;
+    }
+    // So are the picture and the sound of a pair that a new reading made something else: a
+    // page's video only, the one kind of download that is ever a pair.
+    if (kind !== 'pair' && record.named && record.fromPage) await this.#removePair(record);
+    await makeFolder(record.directory).catch((error: unknown) => {
+      throw new DiskError('The folder could not be made.', { cause: error });
+    });
+    if (kind === 'hls' || remote === null) {
+      await this.#runStream(record, running, url, headers, signal);
+      return;
+    }
+    if (located.sound !== undefined) {
+      await this.#runPair(
+        record,
+        running,
+        { url, headers, remote, requestBytes },
+        located.sound,
+        signal,
+      );
+      return;
+    }
+    this.#adopt(record, remote);
+    const givenAgain = kept !== null && record.unlockedUrl !== kept;
+    const fromSite = bunkr?.isFile(record.url) === true;
+    await this.#runFile(record, running, { url, headers, requestBytes }, givenAgain, signal).catch(
+      (error: unknown) => {
+        throw fromSite ? ofTheSitesLink(error) : error;
+      },
+    );
+    await this.#finish(record);
   }
 
   // An album read (docs/adr/0024): it leaves the list, and its files take its place, each a
@@ -2055,7 +2102,7 @@ export class DownloadManager {
     headers: RequestHeaders,
     signal: AbortSignal,
   ): Promise<RemoteFile> {
-    const remote = await this.#deps.source.probe(url, headers, signal);
+    const remote = await this.#askHost(url, headers, signal);
     if (
       record.via !== null &&
       remote.isPage &&
@@ -2245,6 +2292,9 @@ export class DownloadManager {
     } else if (running.intent === StopIntent.SendBack) {
       record.status = DownloadStatus.Queued;
       this.#ahead.unshift(record.id);
+    } else if (this.#crowdedOut(record, error)) {
+      record.status = DownloadStatus.Queued;
+      this.#deps.logger.info('host_busy', { id: record.id });
     } else {
       record.status = DownloadStatus.Failed;
       record.failure =
@@ -2260,6 +2310,32 @@ export class DownloadManager {
         error: describeFailure(error),
       });
     }
+  }
+
+  // What a host says of a file, asked again when it is busy as a range is: its place may have been
+  // another download's until a moment ago.
+  async #askHost(url: string, headers: RequestHeaders, signal: AbortSignal): Promise<RemoteFile> {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        return await this.#deps.source.probe(url, headers, signal);
+      } catch (error) {
+        if (signal.aborted || !isBusy(error) || attempt >= MAX_ATTEMPTS) throw error;
+      }
+      await sleep((this.#deps.retryDelayMs ?? defaultRetryDelayMs)(attempt), undefined, { signal });
+    }
+  }
+
+  // Refused by a busy host while another download of that host is under way: it waits for it, and
+  // the host's downloads start one at a time (#579). Alone and refused, it fails.
+  #crowdedOut(record: DownloadRecord, error: unknown): boolean {
+    if (!isBusy(error)) return false;
+    const host = hostOf(record);
+    const another = this.#records.some(
+      (other) =>
+        other !== record && other.status === DownloadStatus.Downloading && hostOf(other) === host,
+    );
+    if (another) this.#crowded.add(host);
+    return another;
   }
 
   // Where the bytes are, and how they are asked for. A link whose host answers a web page, of a
@@ -2306,11 +2382,9 @@ export class DownloadManager {
       record.fileName = named;
       record.nameKept = true;
     }
-    const remote = await this.#deps.source
-      .probe(found.url, found.headers, signal)
-      .catch((error: unknown) => {
-        throw ofTheSitesLink(error);
-      });
+    const remote = await this.#askHost(found.url, found.headers, signal).catch((error: unknown) => {
+      throw ofTheSitesLink(error);
+    });
     if (isMaintenance(remote.fileName)) {
       throw new RemoteError(PageFailure.SiteBusy, false, 'The file server is in maintenance.');
     }
@@ -2339,7 +2413,7 @@ export class DownloadManager {
         requestBytes: null,
       };
     }
-    const remote = await this.#deps.source.probe(chosen.url, chosen.headers, signal);
+    const remote = await this.#askHost(chosen.url, chosen.headers, signal);
     if (chosen.kind === 'pair' && chosen.sound !== null) {
       const { sound } = chosen;
       return {
@@ -2350,7 +2424,7 @@ export class DownloadManager {
         requestBytes: chosen.requestBytes,
         sound: {
           ...sound,
-          remote: await this.#deps.source.probe(sound.url, sound.headers, signal),
+          remote: await this.#askHost(sound.url, sound.headers, signal),
         },
       };
     }

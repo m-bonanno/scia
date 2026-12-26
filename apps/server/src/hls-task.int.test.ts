@@ -8,7 +8,11 @@ import { HlsTask, type HlsTaskOptions } from './hls-task.ts';
 import { HttpSource } from './http-source.ts';
 import { PageError } from './media-choice.ts';
 import { RemoteError } from './remote-source.ts';
-import { type FolderServer, startFolderServer } from './testing/folder-server.ts';
+import {
+  type FolderServer,
+  type FolderServerOptions,
+  startFolderServer,
+} from './testing/folder-server.ts';
 import { scratchFolder, until } from './testing/scratch.ts';
 
 const FIXTURES = join(import.meta.dirname, 'testing', 'hls');
@@ -50,7 +54,7 @@ describe('HlsTask against a real HTTP host', () => {
     await folder.remove();
   });
 
-  async function serve(options: { failOnce?: string[]; delayMs?: number } = {}) {
+  async function serve(options: Omit<FolderServerOptions, 'root'> = {}) {
     server = await startFolderServer({ root: FIXTURES, ...options });
     return server;
   }
@@ -176,6 +180,15 @@ describe('HlsTask against a real HTTP host', () => {
 
   it('asks a host that failed a piece again', async () => {
     const host = await serve({ failOnce: ['/ts/segment1.mpegts'] });
+
+    await task(`${host.url}/ts/index.m3u8`).run(new AbortController().signal);
+
+    expect(host.asked.filter((path) => path === '/ts/segment1.mpegts')).toHaveLength(2);
+    expectAnMp4Of(await output(), 3);
+  });
+
+  it('asks a piece again whose connection was cut on the way', async () => {
+    const host = await serve({ cutOnce: ['/ts/segment1.mpegts'] });
 
     await task(`${host.url}/ts/index.m3u8`).run(new AbortController().signal);
 

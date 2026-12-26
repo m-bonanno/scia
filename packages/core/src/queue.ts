@@ -16,11 +16,31 @@ export function nextToStart(queue: readonly QueueEntry[], maxConcurrent: number)
 }
 
 // The downloads sent back first, the last sent back at the head (#492), then the list's own order.
-export function queueOrder(queue: readonly QueueEntry[], ahead: readonly string[]): QueueEntry[] {
+export function queueOrder<Entry extends QueueEntry>(
+  queue: readonly Entry[],
+  ahead: readonly string[],
+): Entry[] {
   const byId = new Map(queue.map((entry) => [entry.id, entry]));
   const first = ahead.flatMap((id) => byId.get(id) ?? []);
   const placed = new Set(first);
   return [...first, ...queue.filter((entry) => !placed.has(entry))];
+}
+
+// A host that takes few connections at once has its downloads one at a time: of the waiting ones the
+// first, and none while one of them runs.
+export function oneAtATime<Entry extends QueueEntry & { readonly host: string }>(
+  queue: readonly Entry[],
+  crowded: ReadonlySet<string>,
+): Entry[] {
+  const taken = new Set(
+    queue.flatMap(({ host, status }) => (status === DownloadStatus.Downloading ? [host] : [])),
+  );
+  return queue.filter(({ host, status }) => {
+    if (status !== DownloadStatus.Queued || !crowded.has(host)) return true;
+    if (taken.has(host)) return false;
+    taken.add(host);
+    return true;
+  });
 }
 
 export interface StartNowAsk {

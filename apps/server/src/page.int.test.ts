@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { DownloadStatus, PageFailure } from '@scia/core';
+import { DownloadFailure, DownloadStatus, PageFailure } from '@scia/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DownloadManager, type ManagerDeps } from './download-manager.ts';
 import { HttpSource } from './http-source.ts';
@@ -507,11 +507,31 @@ describe('DownloadManager and a link that is a page', () => {
     expect(Buffer.compare(await readFile(inDownloads('Now open.mp4')), video)).toBe(0);
   });
 
-  it('reads the page again for a new address when the address of its video stopped working', async () => {
+  it.each([403, 410])(
+    'reads the page again by itself, once, when the address of its video is refused with a %i',
+    async (status) => {
+      const site = await host({ body: page, contentType: 'text/html' });
+      const refusing = await host({ body: video, status });
+      const files = await host({ body: video });
+      const { reader, asked } = aReader(async () => ({
+        title: 'Signed',
+        formats: [formatAt(asked.length === 1 ? refusing.url : files.url)],
+      }));
+      const downloads = await open({ pageReader: reader });
+
+      const [added] = downloads.add({ urls: [site.url] });
+      await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
+
+      expect(asked).toEqual([site.url, site.url]);
+      expect(Buffer.compare(await readFile(inDownloads('Signed.mp4')), video)).toBe(0);
+    },
+  );
+
+  it('fails when the new address is refused too, and reads the page anew when it is tried again', async () => {
     const site = await host({ body: page, contentType: 'text/html' });
-    const expired = await host({ body: video, status: 403 });
+    const refusing = await host({ body: video, status: 403 });
     const files = await host({ body: video });
-    let address = expired.url;
+    let address = refusing.url;
     const { reader, asked } = aReader(async () => ({
       title: 'Signed',
       formats: [formatAt(address)],
@@ -520,12 +540,32 @@ describe('DownloadManager and a link that is a page', () => {
 
     const [added] = downloads.add({ urls: [site.url] });
     await until(() => statusOf(downloads, added!.id) === DownloadStatus.Failed);
+    expect(asked).toHaveLength(2);
+    expect(downloads.find(added!.id)).toMatchObject({
+      failure: DownloadFailure.HttpStatus,
+      failureStatus: 403,
+    });
+
     address = files.url;
     downloads.resume(added!.id);
     await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
-
-    expect(asked).toEqual([site.url, site.url]);
+    expect(asked).toHaveLength(3);
     expect(Buffer.compare(await readFile(inDownloads('Signed.mp4')), video)).toBe(0);
+  });
+
+  it('does not read the page again for a video its host fails in another way', async () => {
+    const site = await host({ body: page, contentType: 'text/html' });
+    const missing = await host({ body: video, status: 404 });
+    const { reader, asked } = aReader(async () => ({
+      title: 'Gone',
+      formats: [formatAt(missing.url)],
+    }));
+    const downloads = await open({ pageReader: reader });
+
+    const [added] = downloads.add({ urls: [site.url] });
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Failed);
+
+    expect(asked).toHaveLength(1);
   });
 
   it('says a video offered only as DASH is not one it can fetch yet', async () => {

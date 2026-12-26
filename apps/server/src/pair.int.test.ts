@@ -134,6 +134,42 @@ describe('DownloadManager and a picture and a sound offered apart (docs/adr/0021
     return { site, picture, sound, pictureBytes, soundBytes };
   }
 
+  it('gives back to its site the places a busy host took, once it came with none refused (#579)', async () => {
+    const { site, picture, sound } = await pairOf('picture.mp4', 'sound.m4a', {
+      chunkBytes: 1024,
+      holdAfterBytes: 1024,
+    });
+    const busy = await host({ body: await fixture('picture.mp4'), status: 503 });
+    const link = (name: string) => `${site.url}?${name}`;
+    const downloads = await open({
+      pageReader: {
+        read: (url) =>
+          Promise.resolve({
+            title: 'Pair',
+            formats: [
+              pictureAt(url === link('refused') ? busy.url : picture.url),
+              soundAt(sound.url),
+            ],
+          }),
+        readTitle: () => Promise.resolve(undefined),
+      },
+    });
+    const [first] = downloads.add({ urls: [link('first')] });
+    const [refused] = downloads.add({ urls: [link('refused')] });
+    await until(() => statusOf(downloads, refused!.id) === DownloadStatus.Queued);
+
+    picture.release();
+    sound.release();
+    await until(() => statusOf(downloads, first!.id) === DownloadStatus.Completed);
+    await until(() => statusOf(downloads, refused!.id) === DownloadStatus.Failed);
+
+    const both = downloads.add({ urls: [link('second'), link('third')] });
+    expect(both.map(({ id }) => statusOf(downloads, id))).toEqual([
+      DownloadStatus.Downloading,
+      DownloadStatus.Downloading,
+    ]);
+  });
+
   it('joins a plain picture and sound into one mp4 under the title, their media as they were', async () => {
     const { site, picture, sound, pictureBytes, soundBytes } = await pairOf(
       'picture.mp4',
@@ -697,6 +733,35 @@ describe('DownloadManager and a picture and a sound offered apart (docs/adr/0021
 
     expect(downloads.find(added!.id).media).toEqual({ ext: 'mp4', height: 64 });
     expect(handlersOf(await readFile(join(downloadsFolder(), 'Disk.mp4')))).toEqual([
+      'vide',
+      'soun',
+    ]);
+  });
+
+  // What YouTube does at times (#577): the address answers its first byte, and refuses the rest.
+  it('reads the page again when the address of its sound is refused, and keeps the picture it has', async () => {
+    const site = await host({ body: page, contentType: 'text/html' });
+    const picture = await host({ body: await fixture('picture.mp4') });
+    const refusing = await host({ body: await fixture('sound.m4a'), refusesRanges: 403 });
+    const sound = await host({ body: await fixture('sound.m4a') });
+    let reads = 0;
+    const downloads = await open({
+      pageReader: reader(() => {
+        reads += 1;
+        return {
+          title: 'Refused once',
+          formats: [pictureAt(picture.url), soundAt(reads === 1 ? refusing.url : sound.url)],
+        };
+      }),
+    });
+
+    const [added] = downloads.add({ urls: [site.url] });
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
+
+    expect(reads).toBe(2);
+    const asked = picture.asked.filter(({ range }) => range !== 'bytes=0-0');
+    expect(new Set(asked.map(({ range }) => range)).size).toBe(asked.length);
+    expect(handlersOf(await readFile(join(downloadsFolder(), 'Refused once.mp4')))).toEqual([
       'vide',
       'soun',
     ]);
