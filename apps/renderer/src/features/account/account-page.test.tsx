@@ -1038,7 +1038,7 @@ describe('AccountPage', () => {
     it.each([
       ['GONE', 'This magnet is no longer on the AllDebrid account.'],
       ['NOT_FAILED', 'AllDebrid is already fetching this magnet, or has it ready.'],
-      ['IN_LIST', 'This magnet is already in Scia’s list.'],
+      ['IN_LIST', 'This magnet is in Scia’s list. Remove it there first.'],
       ['NOT_DONE', 'AllDebrid could not be asked just now. Try again in a moment.'],
     ] as const)(
       'says why the account did not change (%s), and offers it again',
@@ -1661,7 +1661,7 @@ describe('AccountPage', () => {
 
       await vi.waitFor(() => {
         expect(tell).toHaveBeenCalledExactlyOnceWith(
-          '2 of 5 were not deleted from AllDebrid, and stay selected. AllDebrid could not be asked just now. Try again in a moment.',
+          '2 of 5 were not deleted from AllDebrid. AllDebrid could not be asked just now. Try again in a moment.',
         );
       });
       expect(say).toHaveBeenCalledExactlyOnceWith('Deleted 3 from AllDebrid.');
@@ -1708,6 +1708,99 @@ describe('AccountPage', () => {
       await press('Start again');
 
       expect(restart).toHaveBeenCalledOnce();
+      // To a screen reader too, each of them.
+      for (const name of ['Start again', 'Delete']) {
+        expect(within(bar() ?? document.body).getByRole('button', { name })).toHaveAttribute(
+          'aria-disabled',
+          'true',
+        );
+      }
+    });
+
+    it('are left out of the bar while what was asked of them is not seen done', async () => {
+      const { say } = await open([lost, { ...lost, id: 11, name: 'Lost too' }]);
+      // The page asks again at once, and AllDebrid is slow to answer it.
+      vi.spyOn(api, 'accountMagnets').mockReturnValue(new Promise(() => undefined));
+      vi.spyOn(api, 'restartAccountMagnets').mockResolvedValue([{ id: 10, refusal: null }]);
+      const remove = vi
+        .spyOn(api, 'deleteAccountMagnets')
+        .mockReturnValue(new Promise(() => undefined));
+      await userEvent.click(screen.getByRole('button', { name: 'Start again Lost' }));
+      row('archive').focus();
+      await userEvent.keyboard('{Control>}a{/Control}');
+      await press('Delete 2 of 3');
+      await press('Delete 2 from AllDebrid');
+
+      expect(remove).toHaveBeenCalledExactlyOnceWith([11]);
+      expect(say).not.toHaveBeenCalled();
+    });
+
+    it('leave the way back to the rows to Tab, from what is beside them', async () => {
+      const { region } = await open(
+        Array.from({ length: 30 }, (_, n) => ({
+          ...holiday,
+          id: n + 100,
+          name: `Film ${String(n)}`,
+        })),
+      );
+      const button = within(region()).getByRole('button', { name: 'Download Film 3' });
+      act(() => {
+        button.focus();
+      });
+
+      act(() => {
+        within(region()).getByRole('button', { name: 'Show all 30' }).focus();
+      });
+
+      expect(screen.getAllByRole('row').filter((each) => each.tabIndex === 0)).toEqual([
+        button.closest('[role="row"]'),
+      ]);
+    });
+
+    it('that leave together hand the focus to the nearest one still there', async () => {
+      const magnets = Array.from({ length: 10 }, (_, n) => ({
+        ...holiday,
+        id: n + 100,
+        name: `Film ${String(n)}`,
+      }));
+      await open(magnets);
+      vi.spyOn(api, 'deleteAccountMagnets').mockImplementation((ids) => {
+        onAccount = onAccount.filter(({ id }) => !ids.includes(id));
+        row('Film 3').focus();
+        return Promise.resolve(ids.map((id) => ({ id, refusal: null })));
+      });
+      const user = userEvent.setup();
+      await user.click(within(row('Film 0')).getByText('Film 0'));
+      await user.keyboard('{Shift>}');
+      await user.click(within(row('Film 5')).getByText('Film 5'));
+      await user.keyboard('{/Shift}');
+      await press('Delete');
+      await press('Delete 6 from AllDebrid');
+
+      await vi.waitFor(() => {
+        expect(screen.queryByRole('row', { name: /^Film 3/ })).toBeNull();
+      });
+      expect(row('Film 6')).toHaveFocus();
+    });
+
+    it('that are all in Scia’s list are not deleted, and the Delete key says why', async () => {
+      const { tell } = await open(
+        [holiday, course],
+        new Map([
+          [7, 'magnet:m1'],
+          [9, 'magnet:m2'],
+        ]),
+      );
+      row('Holiday films').focus();
+      await userEvent.keyboard(' {Delete}');
+      expect(tell).toHaveBeenLastCalledWith(
+        'This magnet is in Scia’s list. Remove it there first.',
+      );
+      await userEvent.keyboard('{Shift>}{ArrowDown}{/Shift}{Delete}');
+
+      expect(tell).toHaveBeenLastCalledWith(
+        'These magnets are in Scia’s list. Remove them there first.',
+      );
     });
 
     it('are a hundred in as many presses as two, and never one that is not drawn', async () => {

@@ -290,12 +290,19 @@ const ACCOUNT_NOT_CHANGED: Readonly<Record<AccountMagnetRefusal, string>> = {
   [AccountMagnetRefusal.Gone]: `This magnet is no longer on the ${SERVICE_NAME.alldebrid} account.`,
   [AccountMagnetRefusal.NotFailed]: `${SERVICE_NAME.alldebrid} is already fetching this magnet, or has it ready.`,
   [AccountMagnetRefusal.NotReady]: `This magnet is not ready on ${SERVICE_NAME.alldebrid}.`,
-  [AccountMagnetRefusal.InList]: 'This magnet is already in Scia’s list.',
+  [AccountMagnetRefusal.InList]: 'This magnet is in Scia’s list. Remove it there first.',
   [AccountMagnetRefusal.NotDone]: `${SERVICE_NAME.alldebrid} could not be asked just now. Try again in a moment.`,
 };
 
 export function accountRefusalMessage(refusal: AccountMagnetRefusal): string {
   return ACCOUNT_NOT_CHANGED[refusal];
+}
+
+// Said at the Delete key when every row selected is one the page deletes nothing of.
+export function keptMessage(count: number): string {
+  return count === 1
+    ? ACCOUNT_NOT_CHANGED[AccountMagnetRefusal.InList]
+    : 'These magnets are in Scia’s list. Remove them there first.';
 }
 
 // Said under the field of the links to save on the account, of those it keeps, or in a notice once

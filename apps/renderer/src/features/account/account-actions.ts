@@ -100,8 +100,6 @@ export function refusedSentence(
   if (refused === 0) return null;
   if (done + refused === 1 && why !== null) return why;
   const few = `${formatCount(refused)} of ${formatCount(done + refused)}`;
-  return [
-    `${few} ${refused === 1 ? 'was' : 'were'} not ${NOT_DONE[action]}, and ${refused === 1 ? 'stays' : 'stay'} selected.`,
-    ...(why === null ? [] : [why]),
-  ].join(' ');
+  const said = `${few} ${refused === 1 ? 'was' : 'were'} not ${NOT_DONE[action]}.`;
+  return why === null ? said : `${said} ${why}`;
 }
