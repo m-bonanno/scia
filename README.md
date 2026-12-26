@@ -10,14 +10,14 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/m-bonanno/scia/releases"><b>Download</b></a> ·
+  <a href="https://github.com/m-bonanno/scia/releases/latest"><b>Download</b></a> ·
   <a href="docs/product/roadmap.md">Roadmap</a> ·
   <a href="https://github.com/m-bonanno/scia/issues/new?template=bug.yml">Report a bug</a> ·
   <a href="#support">Support</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/m-bonanno/scia/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/m-bonanno/scia?include_prereleases&sort=semver&label=release"></a>
+  <a href="https://github.com/m-bonanno/scia/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/m-bonanno/scia?sort=semver&label=release"></a>
   <a href="https://github.com/m-bonanno/scia/actions/workflows/release.yml"><img alt="The release pipeline on develop" src="https://img.shields.io/github/actions/workflow/status/m-bonanno/scia/release.yml?branch=develop&label=release%20pipeline"></a>
   <a href="LICENSE"><img alt="Licence: MIT" src="https://img.shields.io/github/license/m-bonanno/scia?label=licence"></a>
   <a href="https://github.com/sponsors/m-bonanno"><img alt="Sponsor on GitHub" src="https://img.shields.io/badge/sponsor-on%20GitHub-ea4aaa?logo=githubsponsors"></a>
@@ -34,9 +34,11 @@
 
 - ⚡ **Several connections at once** for any http or https link.
 - ⏯️ **Pause and resume**, also after Scia was closed and opened again.
-- 🚦 **A queue**: how many downloads at once, how many connections each, and one speed limit for all.
+- 🚦 **A queue**: how many downloads at once, how many connections each, and one speed limit for all. "Start now" on a queued download sends back the one started last.
+- 🔎 **Search** the list by name, and see one kind of file alone.
 - 🧹 **Clear completed**: every completed download off the list at once, its file left on the disk; a link's files only once all of them are completed.
-- ☑️ **Several rows at once**: select them with a click, Ctrl or Shift, a drag, or the keys — Space, Shift+↑ / ↓, Ctrl+A, Escape — then start, pause, resume, retry or remove them in one press; Ctrl+C copies their names. The list is one Tab stop, walked with the arrow keys.
+- 🗑️ **Move to trash**: a finished download's file goes to the system's trash, and its row leaves the list.
+- ☑️ **Several rows at once**: select them with a click, Ctrl or Shift, a drag, or the keys — Space, Shift+↑ / ↓, Ctrl+A, Escape — then start, pause, resume or retry them in one press, or remove them in two; Ctrl+C copies their names. The list is one Tab stop, walked with the arrow keys.
 
 ### Videos, services and albums
 
@@ -51,22 +53,22 @@
 - 🖥️ **The system tray**: close the window, and the downloads go on. Where the desktop draws no tray, as GNOME as installed, closing the window quits Scia, and the downloads go on at its next start.
 - 🔔 **Notifications** when a download completes or fails while you are in another window.
 - 🎨 **Ten colour themes**, each light and dark, following the system.
-- 🛡️ **Downloads marked as from the network**, and a second press to run a program (Windows).
+- 🛡️ **Downloads marked as from the network** (Windows), and a second press to run a program.
 - 🔄 **Updates itself** from this repository's releases, without stopping a download.
 
 > [!NOTE]
-> All of it is built and held by tests, and much of it is still to be seen by a person before the first stable release. That holds for the installed app, and for the real services and sites Scia reaches: a download through AllDebrid to its end, the real Bunkr, and a video read from a real site, whether a stream, a picture and its sound joined, or its title alone. On Linux, the AppImage and the `.deb` were tried by hand on one desktop (Pop!_OS, COSMIC) and are smoke-tested in CI on Ubuntu; other Linux desktops have not been seen. The browser extension that hands Scia links is neither tried in a browser nor published. What was seen of each feature, and how: [`docs/product/evidence.md`](docs/product/evidence.md). What is left and what comes next: [`docs/product/roadmap.md`](docs/product/roadmap.md).
+> All of it is held by tests, and most of it was seen in the running app, on Windows 11, on Linux (Pop!_OS, COSMIC) or on both. Other Linux desktops have not been seen: there, the AppImage and the `.deb` are tried by CI alone, on Ubuntu. The browser extension that hands Scia links is neither tried in a browser nor published. What was seen of each feature, how, and what was not: [`docs/product/evidence.md`](docs/product/evidence.md). What comes next: [`docs/product/roadmap.md`](docs/product/roadmap.md).
 
 ## Get it
 
-**There is no stable release yet.** Scia is in pre-release: take the newest `v1.0.0-beta.N` on the [Releases page](https://github.com/m-bonanno/scia/releases) that carries the package for your system: on Windows the installer, `Scia-Setup-<version>.exe`; on Linux the AppImage, `Scia.AppImage`, or the `.deb`, `Scia-<version>.deb`. A release shows its notes first, and its packages a few minutes later, once each has been installed and tried on a test machine. If that try fails, that system's package is missing from the release until a new one is built and passes it, or a later release brings one.
+Take the package for your system from the [latest release](https://github.com/m-bonanno/scia/releases/latest): on Windows the installer, `Scia-Setup-<version>.exe`; on Linux the AppImage, `Scia.AppImage`, or the `.deb`, `Scia-<version>.deb`. A release shows its notes first, and its packages a few minutes later, once each has been installed and tried on a test machine. If that try fails, that system's package is missing from the release until a new one is built and passes it, or a later release brings one.
 
 > [!WARNING]
 > The packages are not signed, so Windows warns before running the installer. Download them only from this repository's Releases page, and run them only if you trust them.
 
-- **Installed a pre-release?** Turn on "Beta versions" in Settings to keep getting updates. It is off by default, and until the first stable release there is nothing else to take.
+- **Betas.** "Beta versions" in Settings, off by default, also takes the versions that come before a stable one; each is on the [Releases page](https://github.com/m-bonanno/scia/releases). With it off, a beta you installed updates to the next stable release.
 - **Windows and Linux; macOS later.** On Linux (x64), on Ubuntu or Debian install the `.deb` with `sudo apt install ./Scia-<version>.deb`; elsewhere make the AppImage executable, `chmod +x Scia.AppImage`, and run it. Both update themselves, the `.deb` asking your password at each update. Where the system does not let the AppImage use Chromium's sandbox — Ubuntu 24.04 and later, by default — it does not start, says why and points to the `.deb`.
-- **Going back.** On Windows, from `v1.0.0-beta.26` on, an installer older than the Scia installed refuses to run over it; one released before has no such check. Uninstall Scia first: your downloads and settings stay. On Linux, apt names an older `.deb` a downgrade and asks before installing it, and an older AppImage simply replaces the file; going back on Linux has not been tried.
+- **Going back.** On Windows, from `v1.0.0-beta.26` on, an installer older than the Scia installed refuses to run over it; one released before has no such check. Uninstall Scia first: your downloads and settings stay. On Linux, apt names an older `.deb` a downgrade and asks before installing it, and an older AppImage simply replaces the file; going back on Linux has not been tried. An older Scia updates itself again when you quit it, and no setting turns that off.
 
 ### Build from source
 

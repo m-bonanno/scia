@@ -10,7 +10,7 @@ The owner reads every report, answers on it, and fixes what it shows in a releas
 
 ## Versions
 
-Scia has no stable release yet: only the latest `v1.0.0-beta.N` gets fixes. Once there is a stable release, the latest stable does.
+Only the latest stable release gets fixes. A beta gets them in the next one.
 
 ## What counts
 
@@ -25,4 +25,4 @@ What lets someone do through Scia what its rules say they cannot, for example:
 
 How Scia keeps each of these is in its [architecture decisions](./docs/adr/).
 
-Not a problem of Scia's: a site or a service that misbehaves on its own, and a file someone downloads on purpose. Scia keeps in its profile, on purpose, the extension's token and the direct links a service gave, for the next start ([ADR 0002](./docs/adr/0002-browser-extension-pairing.md), [ADR 0005](./docs/adr/0005-a-service-resolves-a-link.md)): whoever can read the profile can read those. A downloaded file carries its system's mark of having come from the network, and a program asks for a second press before it runs.
+Not a problem of Scia's: a site or a service that misbehaves on its own, and a file someone downloads on purpose. Scia keeps in its profile, on purpose, the extension's token and the direct links a service gave, for the next start ([ADR 0002](./docs/adr/0002-browser-extension-pairing.md), [ADR 0005](./docs/adr/0005-a-service-resolves-a-link.md)): whoever can read the profile can read those. On Windows a downloaded file carries the system's mark of having come from the network, and on every system a program asks for a second press before it runs.
