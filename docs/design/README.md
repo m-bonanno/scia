@@ -106,7 +106,7 @@ From #569 a failure is paler in dark Corallo and a selected row lighter in light
 
 From #206 Settings is in three sections, on cards. The eleven captures that show it were retaken with it by CI's E2E suite, from its run on the branch's head `0d50cbf` (run 51956516552), and read before they were committed: `settings.png`, `connect-with-a-code.png`, `a-notice-over-settings.png` and `an-api-key.png`, each with its light twin, `two-ways-to-connect.png`, `connect-a-service.png` and `a-notice-over-settings-720.png`. The key's form, which a script took before, is taken by `settings.e2e.test.ts` with the others.
 
-From #592 the account's magnets are on a page of their own: the four `the-account-magnets*.png` that the paragraphs above name are gone, and the four `the-alldebrid-page*.png` were taken by CI's E2E job, from its run @RUN@ on the change's head @HEAD@, and read before they were committed.
+From #592 the account's magnets are on a page of their own: the four `the-account-magnets*.png` that the paragraphs above name are gone, and the four `the-alldebrid-page*.png` were taken by CI's E2E job, from its run 51961178663 on the change's head 38b0778, and read before they were committed.
 
 From #133 the title bar names the version beside "Scia" (or offers an update there): the captures CI takes say `0.0.0` there, their build being no release.
 
