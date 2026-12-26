@@ -11,6 +11,8 @@ import {
   downloadSchema,
   errorEnvelopeSchema,
   type Integration,
+  type IntegrationLeft,
+  integrationLeftSchema,
   type IntegrationCode,
   integrationCodeSchema,
   type IntegrationId,
@@ -143,6 +145,8 @@ export const api = {
   updateSettings: (patch: SettingsPatch): Promise<Settings> =>
     request('/settings', settingsSchema, { method: 'PATCH', body: JSON.stringify(patch) }),
   integrations: (): Promise<Integration[]> => request('/integrations', z.array(integrationSchema)),
+  integrationLeft: (id: IntegrationId): Promise<IntegrationLeft> =>
+    request(`/integrations/${encodeURIComponent(id)}/left`, integrationLeftSchema),
   // The key goes to the engine and is never read back: no answer carries it.
   connectIntegration: (id: IntegrationId, apiKey: string): Promise<Integration> =>
     request(`/integrations/${encodeURIComponent(id)}`, integrationSchema, {

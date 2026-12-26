@@ -36,6 +36,27 @@ export const integrationSchema = z.object({
 });
 export type Integration = z.infer<typeof integrationSchema>;
 
+export const HostLimitUnit = { Bytes: 'bytes', Downloads: 'downloads' } as const;
+export type HostLimitUnit = (typeof HostLimitUnit)[keyof typeof HostLimitUnit];
+
+// A host whose links the service unlocks up to a daily limit, and what is left of it today.
+export const hostLimitSchema = z.object({
+  host: z.string(),
+  unit: z.enum(HostLimitUnit),
+  left: z.number().int().nonnegative(),
+  // The whole day's, when the service says it.
+  most: z.number().int().positive().nullable(),
+});
+export type HostLimit = z.infer<typeof hostLimitSchema>;
+
+// What the connected account has left, asked of the service at each request.
+export const integrationLeftSchema = z.object({
+  account: integrationAccountSchema,
+  // Null when the service did not say them: not that there are none.
+  limits: z.array(hostLimitSchema).nullable(),
+});
+export type IntegrationLeft = z.infer<typeof integrationLeftSchema>;
+
 // How long main waits, once it wrote a key, for what opens it to be on disk before it says the key
 // is kept (docs/adr/0023). The engine waits that long for main's answer to a write, beside its
 // bound for any answer.

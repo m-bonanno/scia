@@ -362,6 +362,13 @@ export function createApp(deps: AppDeps): Hono {
 
   app.get(`${API_PREFIX}/integrations`, async (c) => c.json({ data: await integrations.list() }));
 
+  // What the account has left, for its page (docs/adr/0032).
+  app.get(`${API_PREFIX}/integrations/:id/left`, async (c) => {
+    const id = c.req.param('id');
+    if (!isIntegrationId(id)) return fail(404, ApiErrorCode.NotFound, 'No such service.');
+    return c.json({ data: await integrations.left(id) });
+  });
+
   // The key comes in and never goes back out: no route answers it.
   app.put(`${API_PREFIX}/integrations/:id`, async (c) => {
     const id = c.req.param('id');

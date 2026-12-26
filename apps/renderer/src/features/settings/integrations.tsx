@@ -18,7 +18,7 @@ import { ConfirmButton } from '@/components/confirm-button.tsx';
 import { swallowHeldEnter } from '@/components/held-enter.ts';
 import { api, ApiError } from '@/lib/api.ts';
 import { bridge } from '@/lib/bridge.ts';
-import { formatDate, formatDuration, SEPARATOR } from '@/lib/format.ts';
+import { formatDuration } from '@/lib/format.ts';
 import {
   codeFailedMessage,
   codeNotGivenMessage,
@@ -103,14 +103,7 @@ function isSameService(one: { readonly id: string }, other: { readonly id: strin
 
 function accountLine(integration: Integration): string {
   if (!integration.connected) return 'Not connected';
-  const { account } = integration;
-  if (account === null) return 'Connected';
-  const premium = !account.premium
-    ? 'not premium'
-    : account.premiumUntil === null
-      ? 'premium'
-      : `premium until ${formatDate(account.premiumUntil)}`;
-  return [`Connected as ${account.name}`, premium].join(SEPARATOR);
+  return integration.account === null ? 'Connected' : `Connected as ${integration.account.name}`;
 }
 
 interface IntegrationRowProps {

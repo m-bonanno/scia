@@ -146,6 +146,9 @@ export interface AllDebridServerOptions {
   readonly accounts: Readonly<Record<string, SimulatedAccount>>;
   // The hosts the service unlocks links of, each with its domains.
   readonly hosts?: Readonly<Record<string, readonly string[]>>;
+  // The daily limit of a host, by its name, written into its entry as it stands: `quota`,
+  // `quotaMax`, `quotaType`, or whatever else an answer may hold.
+  readonly quotas?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
   // What it also lists to anyone besides its file hosts: sites of videos, shorteners of links.
   readonly streams?: readonly string[];
   readonly redirectors?: readonly string[];
@@ -356,7 +359,14 @@ export async function startAllDebridServer(
           .filter(([name]) => account.hosts?.includes(name) ?? true)
           .map(([name, domains]) => [
             name,
-            { name, type: 'premium', domains, regexps: [`${domains[0] ?? name}/.+`], status: true },
+            {
+              name,
+              type: 'premium',
+              domains,
+              regexps: [`${domains[0] ?? name}/.+`],
+              status: true,
+              ...options.quotas?.[name],
+            },
           ]),
       ),
     });

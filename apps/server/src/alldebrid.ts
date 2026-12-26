@@ -1,6 +1,8 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import {
   connectIntegrationSchema,
+  type HostLimit,
+  HostLimitUnit,
   type IntegrationAccount,
   integrationCodeSchema,
   IntegrationId,
@@ -150,6 +152,27 @@ const userSchema = z.object({
 const hostsSchema = z.object({
   hosts: z.record(z.string(), z.object({ domains: z.array(z.string()) })),
 });
+
+// The same hosts, each read on its own for its daily limit (https://docs.alldebrid.com, "Available
+// hosts"): `quota` is what is left today, in MB or in downloads. A host with none has no `quota`.
+const limitedHostsSchema = z.object({
+  hosts: z.union([z.record(z.string(), z.unknown()), z.array(z.unknown())]),
+});
+const amountSchema = z.union([
+  z.number(),
+  z
+    .string()
+    .regex(/^-?\d+$/)
+    .transform(Number),
+]);
+const limitedHostSchema = z.object({
+  name: z.string().min(1),
+  quota: amountSchema,
+  quotaMax: amountSchema.nullish().catch(null),
+  quotaType: z.enum(['traffic', 'nb_download']),
+});
+// Counted as Scia counts, so that the figure is the service's own.
+const MB = 1024 * 1024;
 
 // What the service lists to anyone: file hosts, and sites of videos and shorteners of links,
 // which are no file hosts and are not read.
@@ -419,6 +442,31 @@ export class AllDebrid {
     return Object.values(hosts).flatMap((host) =>
       host.domains.map((domain) => domain.toLowerCase()),
     );
+  }
+
+  // The hosts with a daily limit for this account, by name, and what is left of each today. One
+  // whose limit Scia cannot read is passed over, and stops nothing of the others.
+  async limits(apiKey: string): Promise<HostLimit[]> {
+    const { hosts } = await this.#ask(
+      '/v4.1/user/hosts',
+      apiKey,
+      limitedHostsSchema,
+      undefined,
+      undefined,
+    );
+    return Object.values(hosts)
+      .flatMap((entry): HostLimit[] => {
+        const read = limitedHostSchema.safeParse(entry);
+        if (!read.success) return [];
+        const { name, quota, quotaMax, quotaType } = read.data;
+        const unit = quotaType === 'traffic' ? HostLimitUnit.Bytes : HostLimitUnit.Downloads;
+        const amount = (said: number) =>
+          Math.round(Math.max(0, said) * (unit === HostLimitUnit.Bytes ? MB : 1));
+        const most = amount(quotaMax ?? 0);
+        const limit = { host: name, unit, left: amount(quota), most: most > 0 ? most : null };
+        return Number.isSafeInteger(limit.left) && Number.isSafeInteger(most) ? [limit] : [];
+      })
+      .sort((a, b) => a.host.localeCompare(b.host));
   }
 
   // The domains of the file hosts the service supports, as it lists them to anyone: no key is

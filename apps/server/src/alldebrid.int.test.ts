@@ -242,6 +242,52 @@ describe('AllDebrid', () => {
     expect(server.requests.at(-1)).toMatchObject({ method: 'GET', url: '/v4.1/user/hosts' });
   });
 
+  it('says what is left today at the hosts with a daily limit, by name, in bytes or in downloads', async () => {
+    const server = await serviceWith({
+      hosts: {
+        onefile: ['onefile.example'],
+        bighost: ['bighost.example'],
+        megafile: ['megafile.example'],
+        nolimit: ['nolimit.example'],
+      },
+      quotas: {
+        onefile: { quota: 12_288, quotaMax: 20_480, quotaType: 'traffic' },
+        // Written as text, as the service also writes its numbers.
+        megafile: { quota: '3', quotaMax: '10', quotaType: 'nb_download' },
+        // Below nothing is nothing left, and a day's limit it does not say is not one of zero.
+        bighost: { quota: -5, quotaType: 'traffic' },
+      },
+    });
+
+    expect(await clientOf(server).limits(KEY)).toEqual([
+      { host: 'bighost', unit: 'bytes', left: 0, most: null },
+      { host: 'megafile', unit: 'downloads', left: 3, most: 10 },
+      { host: 'onefile', unit: 'bytes', left: 12 * 1024 ** 3, most: 20 * 1024 ** 3 },
+    ]);
+  });
+
+  it.each([
+    ['of a kind it does not know', { quota: 5, quotaMax: 10, quotaType: 'credits' }],
+    ['of no kind', { quota: 5, quotaMax: 10 }],
+    ['that is not a number', { quota: 'plenty', quotaMax: 10, quotaType: 'traffic' }],
+    ['past what a number holds', { quota: 1e300, quotaMax: 10, quotaType: 'traffic' }],
+    ['that is nothing', { quota: null, quotaMax: null, quotaType: null }],
+  ])(
+    'passes over a limit %s, and takes nothing from the others nor from the domains',
+    async (_, odd) => {
+      const server = await serviceWith({
+        hosts: { odd: ['odd.example'], onefile: ['onefile.example'] },
+        quotas: { odd, onefile: { quota: 2, quotaMax: 4, quotaType: 'nb_download' } },
+      });
+      const client = clientOf(server);
+
+      expect(await client.limits(KEY)).toEqual([
+        { host: 'onefile', unit: 'downloads', left: 2, most: 4 },
+      ]);
+      expect(await client.domains(KEY)).toEqual(['odd.example', 'onefile.example']);
+    },
+  );
+
   it('lists the domains of the file hosts it supports to anyone, with no key, in lower case', async () => {
     const server = await serviceWith({
       hosts: { onefile: ['OneFile.example', '1f.example'], bighost: ['bighost.example'] },

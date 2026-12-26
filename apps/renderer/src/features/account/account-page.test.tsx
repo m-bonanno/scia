@@ -1,11 +1,12 @@
-import { type AccountMagnet, ApiErrorCode } from '@scia/contracts';
+import { type AccountMagnet, ApiErrorCode, type IntegrationLeft } from '@scia/contracts';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZodError } from 'zod';
 import { AccountPage } from './account-page.tsx';
 import { ACCOUNT_POLL_MS } from './use-account-magnets.ts';
 import { api, ApiError } from '@/lib/api.ts';
+import { NBSP } from '@/lib/format.ts';
 
 const MIB = 1024 * 1024;
 const holiday: AccountMagnet = {
@@ -41,6 +42,11 @@ const unavailable = () => new ApiError(502, ApiErrorCode.Unavailable, 'not answe
 
 const nowhere: ReadonlyMap<number, string> = new Map();
 
+const premium: IntegrationLeft = {
+  account: { name: 'ada', premium: true, premiumUntil: '2027-06-30T12:00:00.000Z' },
+  limits: [],
+};
+
 function page(inList = nowhere) {
   const spies = { tell: vi.fn(), onBack: vi.fn(), onShow: vi.fn() };
   const { rerender, unmount } = render(<AccountPage again={0} inList={inList} {...spies} />);
@@ -62,6 +68,9 @@ function visibility(state: DocumentVisibilityState) {
   document.dispatchEvent(new Event('visibilitychange'));
 }
 
+beforeEach(() => {
+  vi.spyOn(api, 'integrationLeft').mockResolvedValue(premium);
+});
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
@@ -753,5 +762,117 @@ describe('AccountPage', () => {
       expect(tell).toHaveBeenCalledWith('This magnet is no longer on the AllDebrid account.');
     });
     expect(download).not.toHaveAttribute('aria-disabled');
+  });
+
+  describe('what the account has left', () => {
+    const GIB = 1024 ** 3;
+    const holding = (left: IntegrationLeft) => {
+      vi.spyOn(api, 'accountMagnets').mockResolvedValue([holiday]);
+      vi.spyOn(api, 'integrationLeft').mockResolvedValue(left);
+      return page().region();
+    };
+
+    it.each([
+      [premium.account, 'Premium until Jun 30, 2027'],
+      [{ name: 'bob', premium: false, premiumUntil: null }, 'Not premium'],
+      [{ name: 'eve', premium: true, premiumUntil: null }, 'Premium'],
+    ])('says of the account %o: %s', async (account, said) => {
+      const region = holding({ account, limits: [] });
+
+      expect(await within(region).findByText(said)).toBeVisible();
+      expect(within(region).queryByText('Left today')).not.toBeInTheDocument();
+    });
+
+    it('says what is left at each host with a daily limit, the nearest its end first', async () => {
+      const region = holding({
+        ...premium,
+        limits: [
+          { host: 'bighost', unit: 'bytes', left: 20 * GIB, most: 20 * GIB },
+          { host: 'megafile', unit: 'downloads', left: 3, most: 10 },
+          { host: 'nomost', unit: 'downloads', left: 1, most: null },
+          { host: 'onefile', unit: 'bytes', left: 12 * GIB, most: 20 * GIB },
+          { host: 'spent', unit: 'bytes', left: 0, most: 20 * GIB },
+        ],
+      });
+
+      const limits = await within(region).findByRole('list', { name: 'Left today' });
+      expect(
+        within(limits)
+          .getAllByRole('listitem')
+          .map((item) => item.textContent),
+      ).toEqual([
+        'spent used up',
+        'megafile 3 of 10 downloads',
+        `onefile 12.0${NBSP}GB of 20.0${NBSP}GB`,
+        `bighost 20.0${NBSP}GB of 20.0${NBSP}GB`,
+        'nomost 1 download',
+      ]);
+    });
+
+    it('draws eight hosts, and the rest when it is asked for', async () => {
+      const region = holding({
+        ...premium,
+        limits: Array.from({ length: 12 }, (_, at) => ({
+          host: `host${String(at)}`,
+          unit: 'downloads' as const,
+          left: at + 1,
+          most: 20,
+        })),
+      });
+      const limits = await within(region).findByRole('list', { name: 'Left today' });
+      expect(within(limits).getAllByRole('listitem')).toHaveLength(8);
+
+      await userEvent.click(within(region).getByRole('button', { name: 'Show all 12' }));
+
+      expect(within(limits).getAllByRole('listitem')).toHaveLength(12);
+      expect(within(limits).getAllByRole('listitem')[8]).toHaveFocus();
+    });
+
+    it('waits for them a second at most before it draws the magnets, which would move', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      vi.spyOn(api, 'accountMagnets').mockResolvedValue([holiday]);
+      vi.spyOn(api, 'integrationLeft').mockReturnValue(new Promise(() => undefined));
+      const { region } = page();
+      await act(() => vi.advanceTimersByTimeAsync(900));
+      expect(within(region()).queryByText('Holiday films')).not.toBeInTheDocument();
+
+      await act(() => vi.advanceTimersByTimeAsync(100));
+
+      expect(within(region()).getByText('Holiday films')).toBeVisible();
+    });
+
+    it('draws the magnets without them when the service does not say, and asks again until it does', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      vi.spyOn(api, 'accountMagnets').mockImplementation(() => Promise.resolve([holiday]));
+      const left = vi.spyOn(api, 'integrationLeft').mockRejectedValue(unavailable());
+      const { region } = page();
+      expect(await within(region()).findByText('Holiday films')).toBeVisible();
+      expect(within(region()).queryByText(/Premium/)).not.toBeInTheDocument();
+
+      left.mockResolvedValue(premium);
+      await act(() => vi.advanceTimersByTimeAsync(ACCOUNT_POLL_MS));
+      expect(within(region()).getByText('Premium until Jun 30, 2027')).toBeVisible();
+      const asked = left.mock.calls.length;
+      await act(() => vi.advanceTimersByTimeAsync(3 * ACCOUNT_POLL_MS));
+
+      expect(left).toHaveBeenCalledTimes(asked);
+    });
+
+    it('asks again when Settings closes, and keeps what it said while that is not answered', async () => {
+      vi.spyOn(api, 'accountMagnets').mockResolvedValue([holiday]);
+      const left = vi
+        .spyOn(api, 'integrationLeft')
+        .mockResolvedValueOnce(premium)
+        .mockRejectedValue(unavailable());
+      const { region, settingsClosed } = page();
+      await within(region()).findByText('Premium until Jun 30, 2027');
+
+      settingsClosed();
+
+      await vi.waitFor(() => {
+        expect(left).toHaveBeenCalledTimes(2);
+      });
+      expect(within(region()).getByText('Premium until Jun 30, 2027')).toBeVisible();
+    });
   });
 });

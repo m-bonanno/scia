@@ -1,5 +1,11 @@
 import { join } from 'node:path';
-import { API_PREFIX, ApiErrorCode, DEFAULT_API_PORT, IntegrationId } from '@scia/contracts';
+import {
+  API_PREFIX,
+  ApiErrorCode,
+  DEFAULT_API_PORT,
+  IntegrationId,
+  integrationLeftSchema,
+} from '@scia/contracts';
 import type { Hono } from 'hono';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AllDebrid } from './alldebrid.ts';
@@ -18,6 +24,7 @@ const ORIGIN = `http://127.0.0.1:${String(DEFAULT_API_PORT)}`;
 // Made up: no account anywhere has these keys.
 const KEY = 'spec-key-0000000000000000';
 const PREMIUM_UNTIL = Date.UTC(2027, 5, 30, 12) / 1000;
+const PREMIUM_DAY = new Date(PREMIUM_UNTIL * 1000).toISOString();
 
 describe('the engine API, for the services Scia connects to', () => {
   let folder: Awaited<ReturnType<typeof scratchFolder>>;
@@ -51,6 +58,8 @@ describe('the engine API, for the services Scia connects to', () => {
         'blocked-key-0000000000000': { username: 'eve', refusal: 'AUTH_BLOCKED' },
         'banned-key-00000000000000': { username: 'mal', refusal: 'AUTH_USER_BANNED' },
       },
+      hosts: { onefile: ['onefile.example'] },
+      quotas: { onefile: { quota: 3, quotaMax: 10, quotaType: 'nb_download' } },
     });
     manager = await DownloadManager.open({
       source: silentSource,
@@ -115,7 +124,7 @@ describe('the engine API, for the services Scia connects to', () => {
         account: {
           name: 'ada',
           premium: true,
-          premiumUntil: new Date(PREMIUM_UNTIL * 1000).toISOString(),
+          premiumUntil: PREMIUM_DAY,
         },
         failure: null,
         keyNotRead: false,
@@ -256,6 +265,46 @@ describe('the engine API, for the services Scia connects to', () => {
     expect(await codeOf(put)).toBe(ApiErrorCode.NotFound);
     expect(removed.status).toBe(404);
   });
+  describe('what the account has left', () => {
+    const left = (token?: string) =>
+      call('/integrations/alldebrid/left', token === undefined ? {} : { token });
+
+    it('says until when it is premium and the hosts’ limits, to the app alone', async () => {
+      await connect(KEY);
+
+      const response = await left(APP_TOKEN);
+
+      expect(response.status).toBe(200);
+      const { data } = (await response.json()) as { data: unknown };
+      expect(integrationLeftSchema.parse(data)).toEqual({
+        account: { name: 'ada', premium: true, premiumUntil: PREMIUM_DAY },
+        limits: [{ host: 'onefile', unit: 'downloads', left: 3, most: 10 }],
+      });
+      expect((await left()).status).toBe(401);
+      expect((await left(EXTENSION_TOKEN)).status).toBe(403);
+    });
+
+    it('says the account also when the limits are not read', async () => {
+      await connect(KEY);
+      service.misbehave({ route: 'GET /v4.1/user/hosts', status: 503 });
+
+      const { data } = (await (await left(APP_TOKEN)).json()) as { data: unknown };
+
+      expect(data).toEqual({
+        account: { name: 'ada', premium: true, premiumUntil: PREMIUM_DAY },
+        limits: null,
+      });
+    });
+
+    it('answers 409 with no service connected, and 404 for one it does not know', async () => {
+      const none = await left(APP_TOKEN);
+
+      expect(none.status).toBe(409);
+      expect(await codeOf(none)).toBe(ApiErrorCode.ServiceNeeded);
+      expect((await call('/integrations/realdebrid/left', { token: APP_TOKEN })).status).toBe(404);
+    });
+  });
+
   describe("a code confirmed on the service's site", () => {
     const code = (
       method: string,

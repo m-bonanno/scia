@@ -2391,6 +2391,10 @@ describe('App', () => {
   describe('the page of the AllDebrid account (#592)', () => {
     beforeEach(() => {
       vi.spyOn(api, 'accountMagnets').mockResolvedValue([]);
+      vi.spyOn(api, 'integrationLeft').mockResolvedValue({
+        account: { name: 'ada', premium: true, premiumUntil: null },
+        limits: [],
+      });
     });
     const toList = () => screen.queryByRole('button', { name: 'Back to downloads' });
     const toPage = () => screen.queryByRole('button', { name: 'AllDebrid' });
