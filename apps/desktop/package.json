@@ -22,7 +22,7 @@
     "@scia/core": "*",
     "@scia/server": "*",
     "builder-util-runtime": "9.7.0",
-    "electron": "44.10.1",
+    "electron": "44.13.3",
     "electron-builder": "^26.18.0",
     "electron-log": "^5.4.4",
     "electron-updater": "6.8.11",

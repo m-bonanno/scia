@@ -34,7 +34,7 @@ export function waiter({
 
 // What starts Scia again once this process has ended (ADR 0029, amended by #422). An AppImage's
 // executable runs inside the mount its runtime made, which ends with this process; Electron's
-// relauncher is the app's own helper, inside that mount (Electron 44.10.1,
+// relauncher is the app's own helper, inside that mount (Electron 44.13.3,
 // shell/browser/relauncher.cc, RelaunchApp: CHILD_PROCESS_EXE), and through it a restart to
 // update started nothing (#422). So an AppImage is started again from its own file (APPIMAGE, the
 // file an update replaced in place) by a waiter of the system's own, from outside the mount.
