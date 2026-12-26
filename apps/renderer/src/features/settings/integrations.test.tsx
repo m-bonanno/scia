@@ -770,7 +770,7 @@ describe('IntegrationsSection', () => {
       expect(service.getByText(/The code works for 10\smin\.$/)).toBeInTheDocument();
       // Said to who does not see it: by a live region, and by the button the focus lands on.
       expect(
-        service.getByText(
+        await service.findByText(
           'Enter the code ABCD on alldebrid.com/pin. Waiting for you to confirm it on AllDebrid…',
         ),
       ).toHaveAttribute('aria-live', 'polite');
