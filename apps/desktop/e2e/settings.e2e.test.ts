@@ -83,7 +83,26 @@ describe('the real app, with what Settings says', () => {
     expect(await edgeOf(tip, 'bottom')).toBeLessThanOrEqual(await edgeOf(change, 'top'));
   });
 
-  // ViraUI draws the sheet's edge at its top alone, and the system drops the ground that tells the rest.
+  // In a dark theme its shadow is black on near-black, and ViraUI's own edge a faint line at its top (#608).
+  it("has a line in the theme's border on every side of the sheet", async () => {
+    const { page } = await run.launch(await run.profile());
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.getByRole('button', { name: 'Settings' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Settings' });
+    await sheet.waitFor();
+
+    const { width, colour, border } = await sheet.evaluate((each) => {
+      const { borderWidth, borderColor } = getComputedStyle(each);
+      const probe = each.appendChild(document.createElement('i'));
+      probe.style.color = 'var(--border)';
+      return { width: borderWidth, colour: borderColor, border: getComputedStyle(probe).color };
+    });
+
+    expect(width).toBe('1px');
+    expect(colour).toBe(border);
+  });
+
+  // The system drops the ground that tells the sheet from the page.
   it('has an edge on every side of the sheet in high contrast', async () => {
     const { page } = await run.launch(await run.profile());
     await page.emulateMedia({ forcedColors: 'active' });

@@ -192,7 +192,7 @@ The default theme is Corallo, the owner's own: coral on near-black, or on light 
 
 ## Elevation & Depth
 
-No shadows, but for ViraUI's own under what opens above the page. Depth is tone: `background`, `surface` on it, `tonal` on both. Settings opens on the page's own ground, its cards on it as the list's are, over the page, which ViraUI scales down a little, dims and blurs, the ground of the window's own buttons with it; a notice is `tonal`, and a menu and the update's question are `surface` with an edge. What opens above the page is opaque.
+No shadows, but for ViraUI's own under what opens above the page. Depth is tone: `background`, `surface` on it, `tonal` on both. Settings opens on the page's own ground with a line in `border` all around, for on a dark ground its shadow is not seen, its cards on it as the list's are, over the page, which ViraUI scales down a little, dims and blurs, the ground of the window's own buttons with it; a notice is `tonal`, and a menu and the update's question are `surface` with an edge. What opens above the page is opaque.
 
 ## Shapes
 
