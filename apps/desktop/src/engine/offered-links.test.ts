@@ -25,6 +25,7 @@ const aDownload = (id: string) => ({
   media: null,
   timeline: null,
   group: null,
+  accountMagnet: null,
   createdAt: '2026-11-21T10:00:00.000Z',
   completedAt: null,
 });
