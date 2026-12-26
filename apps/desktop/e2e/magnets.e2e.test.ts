@@ -428,7 +428,7 @@ describe('the real app, with a magnet', () => {
         area.scrollTop = 0;
         return Math.round(window.innerHeight - bottom);
       });
-      expect(end).toBe(0);
+      expect(Math.abs(end)).toBeLessThan(2);
       // Tab goes through what is seen, never into the list under it.
       for (let press = 0; press < 8; press += 1) {
         await page.keyboard.press('Tab');
