@@ -304,6 +304,25 @@ export function accountRefusalMessage(refusal: AccountMagnetRefusal): string {
   return ACCOUNT_NOT_CHANGED[refusal];
 }
 
+// Said under the field of the links to save on the account, of those it keeps (#595).
+export function linksNotSavedMessage(count: number): string {
+  return count === 1
+    ? `${SERVICE_NAME.alldebrid} did not save this link.`
+    : `${SERVICE_NAME.alldebrid} did not save these ${String(count)} links.`;
+}
+
+// Said when a saved link was not deleted, or the ask to save one gave no answer about it.
+export function savedLinksMessage(error: unknown): string {
+  const code = error instanceof ApiError ? error.code : null;
+  if (code === ApiErrorCode.NotPremium) {
+    return `${SERVICE_NAME.alldebrid} keeps links for premium accounts only.`;
+  }
+  if (code === ApiErrorCode.Unavailable) {
+    return `${SERVICE_NAME.alldebrid} could not be asked just now. Try again in a moment.`;
+  }
+  return (code === null ? undefined : accountRefused(code)?.text) ?? errorMessage(error);
+}
+
 // Said of a service that is connected, when it last answered with a refusal or not at all.
 const SERVICE_TROUBLE: Readonly<Record<ServiceFailure, (service: string) => string>> = {
   [ServiceFailure.KeyRefused]: (service) =>

@@ -249,6 +249,58 @@ describe('the real app, with a magnet', () => {
     expect(await account.getByRole('listitem').count()).toBe(1);
   });
 
+  it('downloads a link saved on the account, saves others without downloading them, and deletes one (#595)', async () => {
+    const profile = await run.profile();
+    const host = run.keep(await startRangeServer({ body: randomBytes(KIB) }));
+    const [saved = '', other = '', refused = ''] = ['saved.zip', 'other.zip', 'refused.zip'].map(
+      (name) => host.url.replace(/sample\.bin$/, name),
+    );
+    const service = run.keep(
+      await startAllDebridServer({
+        accounts: { [KEY]: { username: 'ada', premiumUntil: PREMIUM_UNTIL } },
+        saved: [{ link: saved, filename: 'saved.zip', size: KIB, date: 1_700_000_000 }],
+        unsavable: [refused],
+      }),
+    );
+    const { page } = await run.launch(profile, { args: [`--alldebrid-api=${service.api}`] });
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await page.getByRole('button', { name: 'Use an API key' }).click();
+    await page.getByLabel('AllDebrid API key').fill(KEY);
+    await page.getByRole('button', { name: 'Connect', exact: true }).click();
+    await page.getByRole('button', { name: 'Disconnect' }).waitFor();
+    await page.getByRole('button', { name: 'Close' }).click();
+    await page.getByRole('button', { name: 'AllDebrid', exact: true }).click();
+    const account = page.getByRole('region', { name: 'AllDebrid' });
+
+    // Escape in the field closes it alone: the page is still there.
+    await account.getByRole('button', { name: 'Save links' }).click();
+    const field = account.getByRole('textbox', { name: 'Links to save on AllDebrid' });
+    await field.press('Escape');
+    await field.waitFor({ state: 'detached' });
+    await page.keyboard.press('Enter');
+    await field.fill(`${refused} ${other}`);
+    await field.press('Enter');
+    await account.getByText('AllDebrid did not save this link.').waitFor();
+    expect(await field.inputValue()).toBe(refused);
+    await field.fill('');
+    await account.getByRole('list', { name: 'Saved links 2' }).waitFor();
+
+    await account.getByRole('button', { name: 'Download saved.zip' }).click();
+    await account.getByRole('button', { name: 'Show saved.zip' }).click();
+    await rowOf(page, 'saved.zip').getByRole('button', { name: 'Show in folder' }).waitFor();
+    // Saved, and not downloaded: the list has the one asked for.
+    expect(await drawnCompleted(page)).toBe(1);
+    expect(host.asked.some(({ link }) => link === '/other.zip')).toBe(false);
+
+    await page.getByRole('button', { name: 'AllDebrid', exact: true }).click();
+    const row = account.getByRole('listitem').filter({ hasText: 'saved.zip' });
+    await row.getByText('In Scia’s list').waitFor();
+    await row.getByRole('button', { name: 'Delete saved.zip' }).click();
+    await row.getByRole('button', { name: 'Delete from AllDebrid saved.zip' }).click();
+    await account.getByRole('list', { name: 'Saved links 1' }).waitFor();
+    await row.waitFor({ state: 'detached' });
+  });
+
   it('takes the place of the list, also enlarged twice, and gives it back as it was', async () => {
     const profile = await run.profile();
     const host = run.keep(await startRangeServer({ body: randomBytes(KIB) }));
@@ -557,6 +609,20 @@ describe('the real app, with a magnet', () => {
             },
           },
           onTheAccount: [lecture ?? '', holiday ?? '', concert ?? '', course ?? ''],
+          saved: [
+            {
+              link: 'https://onefile.example/atlas',
+              filename: 'atlas-of-the-coast.zip',
+              size: 48 * MIB,
+              date: 1_700_000_000,
+            },
+            {
+              link: 'https://videos.example/watch?v=1',
+              filename: '',
+              size: 0,
+              date: 1_699_000_000,
+            },
+          ],
         }),
       );
       const scia = await run.launch(profile, { args: [`--alldebrid-api=${service.api}`] });
@@ -586,6 +652,13 @@ describe('the real app, with a magnet', () => {
       expect(await widths()).toEqual({ page: 1040, window: 1040, scrolled: 0 });
       await capture(scia, 'dark', 'the-alldebrid-page.png', true);
       await capture(scia, 'light', 'the-alldebrid-page-light.png', true);
+      await account.getByRole('button', { name: 'Save links' }).click();
+      await account.getByRole('textbox', { name: 'Links to save on AllDebrid' }).waitFor();
+      await account.getByRole('list', { name: 'Saved links 2' }).scrollIntoViewIfNeeded();
+      await capture(scia, 'dark', 'the-alldebrid-page-saved-links.png', true);
+      await capture(scia, 'light', 'the-alldebrid-page-saved-links-light.png', true);
+      await page.keyboard.press('Escape');
+      await account.getByRole('heading', { level: 1 }).scrollIntoViewIfNeeded();
       await windowOf(scia, 640, 420);
       expect(await widths()).toEqual({ page: 640, window: 640, scrolled: 0 });
       await capture(scia, 'dark', 'the-alldebrid-page-narrow.png', true);

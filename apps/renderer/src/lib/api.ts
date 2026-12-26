@@ -17,12 +17,14 @@ import {
   integrationLeftSchema,
   type IntegrationCode,
   integrationCodeSchema,
-  type IntegrationId,
+  IntegrationId,
   integrationSchema,
   type Magnet,
   magnetSchema,
   type RowsActed,
   rowsActedSchema,
+  type SavedLink,
+  savedLinkSchema,
   type Settings,
   type SettingsPatch,
   settingsSchema,
@@ -73,6 +75,8 @@ function actOnList(path: string, ids: readonly string[]): Promise<RowsActed> {
   return request(path, rowsActedSchema, { method: 'POST', body: JSON.stringify({ ids }) });
 }
 
+const savedLinksPath = `/integrations/${IntegrationId.AllDebrid}/links`;
+
 function changeAccount(
   change: 'delete' | 'restart',
   ids: readonly number[],
@@ -105,6 +109,12 @@ export const api = {
     changeAccount('delete', ids),
   restartAccountMagnets: (ids: readonly number[]): Promise<AccountMagnetActed[]> =>
     changeAccount('restart', ids),
+  // The links saved on the account (#595).
+  savedLinks: (): Promise<SavedLink[]> => request(savedLinksPath, z.array(savedLinkSchema)),
+  saveLink: (link: string): Promise<void> =>
+    request(savedLinksPath, null, { method: 'POST', body: JSON.stringify({ link }) }),
+  deleteSavedLinks: (links: readonly string[]): Promise<void> =>
+    request(`${savedLinksPath}/delete`, null, { method: 'POST', body: JSON.stringify({ links }) }),
   retryMagnet: (id: string): Promise<Magnet> =>
     request(`/magnets/${encodeURIComponent(id)}/retry`, magnetSchema, { method: 'POST' }),
   removeMagnet: (id: string): Promise<void> =>

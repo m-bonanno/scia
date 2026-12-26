@@ -8,8 +8,8 @@ interface HeldFocus {
   readonly onBlur: (event: FocusEvent) => void;
 }
 
-// What names the row of a magnet in the page, whichever group it is in.
-export const itemOf = (id: number) => `magnet-${String(id)}`;
+// What names a row in the page, whichever group it is in.
+export const itemOf = (kind: 'magnet' | 'link', id: number | string) => `${kind}-${String(id)}`;
 
 // A row's main button; the other is its Delete.
 const MAIN = 'data-main';

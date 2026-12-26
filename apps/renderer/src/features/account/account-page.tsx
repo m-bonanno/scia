@@ -1,4 +1,3 @@
-import type { AccountMagnet } from '@scia/contracts';
 import { MagnetStage } from '@scia/core';
 import { Button, Stack, Text, Title } from '@viraui/react';
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react';
@@ -8,9 +7,12 @@ import { formatCount } from '@/lib/format.ts';
 import { SERVICE_NAME } from '@/lib/messages.ts';
 import { limitLine, nearestItsEndFirst, premiumLine } from './account-left.ts';
 import { AccountMagnetRow } from './account-magnet-row.tsx';
+import { SaveLinks } from './save-links.tsx';
+import { SavedLinkRow } from './saved-link-row.tsx';
 import { useAccountLeft } from './use-account-left.ts';
 import { type AccountRead, useAccountMagnets } from './use-account-magnets.ts';
 import { itemOf, useHeldFocus } from './use-held-focus.ts';
+import { useSavedLinks } from './use-saved-links.ts';
 
 const SERVICE = SERVICE_NAME.alldebrid;
 
@@ -37,22 +39,37 @@ interface AccountPageProps {
   readonly again: number;
   // The row of the list that a magnet of the account is in, by the service's id of it.
   readonly inList: ReadonlyMap<number, string>;
+  // The row of the list that a link was added as, by the link.
+  readonly linksInList: ReadonlyMap<string, string>;
   // Leads to a row of the list, by its key.
   readonly onShow: (rowKey: string) => void;
   readonly onBack: () => void;
   readonly tell: (text: string) => void;
+  // Said by the region that says what happens in the list, for what the page draws nothing of.
+  readonly say: (text: string) => void;
 }
 
 // Newest first, as the downloads are; one the service gives no date for, last.
-function newestFirst(magnets: readonly AccountMagnet[]): AccountMagnet[] {
-  return [...magnets].sort((a, b) => (b.addedAt ?? '').localeCompare(a.addedAt ?? ''));
+function newestFirst<T>(items: readonly T[], dateOf: (item: T) => string | null): T[] {
+  return [...items].sort((a, b) => (dateOf(b) ?? '').localeCompare(dateOf(a) ?? ''));
 }
 
 // What is on the connected AllDebrid account (docs/adr/0032-the-alldebrid-page.md): the list says
 // what Scia is doing, the page what the account holds.
-export function AccountPage({ again, inList, onShow, onBack, tell }: AccountPageProps): ReactNode {
+export function AccountPage({
+  again,
+  inList,
+  linksInList,
+  onShow,
+  onBack,
+  tell,
+  say,
+}: AccountPageProps): ReactNode {
   const { read, busy, take, remove, restart } = useAccountMagnets(again, tell);
   const { left, asking } = useAccountLeft(again, read);
+  const saved = useSavedLinks(again, read, tell, say);
+  const [saving, setSaving] = useState(false);
+  const saveButton = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const { deleting, ...focus } = useHeldFocus(heading);
   const headingId = useId();
@@ -70,13 +87,29 @@ export function AccountPage({ again, inList, onShow, onBack, tell }: AccountPage
 
   const onDelete = useCallback(
     (id: number) => {
-      deleting(itemOf(id));
+      deleting(itemOf('magnet', id));
       remove(id);
     },
     [deleting, remove],
   );
+  const { remove: removeLink } = saved;
+  const onDeleteLink = useCallback(
+    (link: string) => {
+      deleting(itemOf('link', link));
+      removeLink(link);
+    },
+    [deleting, removeLink],
+  );
+  const onShowLink = useCallback(
+    (rowKey: string | undefined) => {
+      if (rowKey === undefined) onBack();
+      else onShow(rowKey);
+    },
+    [onBack, onShow],
+  );
 
-  const magnets = drawn ? newestFirst(read.magnets ?? []) : [];
+  const magnets = drawn ? newestFirst(read.magnets ?? [], ({ addedAt }) => addedAt) : [];
+  const links = drawn ? newestFirst(saved.links ?? [], ({ savedAt }) => savedAt) : [];
   const limits = left?.limits ?? null;
   return (
     <Stack
@@ -101,11 +134,32 @@ export function AccountPage({ again, inList, onShow, onBack, tell }: AccountPage
                     {premiumLine(left.account)}
                   </Text>
                 )}
+                <Button
+                  ref={saveButton}
+                  className="at-end"
+                  size="s"
+                  variant="secondary"
+                  aria-expanded={saving}
+                  onClick={() => {
+                    setSaving(!saving);
+                  }}
+                >
+                  Save links
+                </Button>
               </Stack>
               <Text size="s" tone="muted" trim={false} render={<p role="status" />}>
                 {unanswered && slow ? `Asking ${SERVICE}…` : stateOf(read)}
               </Text>
             </Stack>
+            {saving && (
+              <SaveLinks
+                onSave={saved.save}
+                opener={saveButton}
+                onClose={() => {
+                  setSaving(false);
+                }}
+              />
+            )}
             {limits === null && !asking && read.trouble === null && (
               <Text size="s" tone="muted" hPadding="m" trim={false} render={<p />}>
                 {SERVICE} did not say what the account has left today. Scia asks again soon.
@@ -149,6 +203,34 @@ export function AccountPage({ again, inList, onShow, onBack, tell }: AccountPage
                 )
               );
             })}
+            {links.length > 0 && (
+              <Group
+                title={`Saved links ${formatCount(links.length)}`}
+                count={links.length}
+                first={FIRST_DRAWN}
+              >
+                {links.map((each) => {
+                  const listedAt = linksInList.get(each.link);
+                  return (
+                    <SavedLinkRow
+                      key={each.link}
+                      saved={each}
+                      listed={listedAt !== undefined || saved.taken.has(each.link)}
+                      listedAt={listedAt}
+                      busy={saved.busy.has(each.link)}
+                      onTake={saved.take}
+                      onDelete={onDeleteLink}
+                      onShow={onShowLink}
+                    />
+                  );
+                })}
+              </Group>
+            )}
+            {saved.failed && read.trouble === null && (
+              <Text size="s" tone="muted" hPadding="m" trim={false} render={<p />}>
+                {SERVICE} did not say which links are saved there. Scia asks again soon.
+              </Text>
+            )}
           </Stack>
         </Stack>
       </ScrollRoom>

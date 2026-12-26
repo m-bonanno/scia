@@ -10,5 +10,10 @@ export function shownName(download: Download): string {
   if (download.status !== DownloadStatus.Ready || download.kind !== FileKind.Other) {
     return download.fileName;
   }
-  return download.url.replace(/^https?:\/\/(www\.)?/i, '');
+  return addressOf(download.url);
+}
+
+// A link as its site is called, without what every link begins with.
+export function addressOf(url: string): string {
+  return url.replace(/^https?:\/\/(www\.)?/i, '');
 }

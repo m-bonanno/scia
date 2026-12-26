@@ -13,6 +13,16 @@ export type Added =
   | { readonly taken: true }
   | { readonly taken: false; readonly refusal: string | null; readonly left: string | null };
 
+interface LinksFieldProps {
+  readonly onSend: (pasted: Pasted) => Promise<Added>;
+  readonly inputRef: RefObject<HTMLInputElement | null>;
+  readonly label: string;
+  readonly placeholder: string;
+  readonly buttonLabel: (pasted: Pasted) => string;
+  // Whether what is pasted holds anything it sends.
+  readonly takes: (pasted: Pasted) => boolean;
+}
+
 interface AddBarProps {
   readonly onAdd: (pasted: Pasted) => Promise<Added>;
   readonly inputRef: RefObject<HTMLInputElement | null>;
@@ -28,13 +38,34 @@ function buttonLabel({ links, magnets }: Pasted): string {
 }
 
 export function AddBar({ onAdd, inputRef, takesMagnets }: AddBarProps): ReactNode {
+  return (
+    <LinksField
+      onSend={onAdd}
+      inputRef={inputRef}
+      label="Links to download"
+      placeholder={takesMagnets ? 'Paste links or magnets' : 'Paste one or more links'}
+      buttonLabel={buttonLabel}
+      takes={({ links, magnets }) => links.length + magnets.length > 0}
+    />
+  );
+}
+
+// A field of one or more links and the button that sends them, which keeps what was not taken.
+export function LinksField({
+  onSend,
+  inputRef,
+  label,
+  placeholder,
+  buttonLabel,
+  takes,
+}: LinksFieldProps): ReactNode {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   // What the field holds now: an answer about text it no longer holds is not said under it.
   const holds = useRef('');
   const pasted = pastedIn(text);
-  const nothing = pasted.links.length === 0 && pasted.magnets.length === 0;
+  const nothing = !takes(pasted);
 
   const edit = (value: string) => {
     holds.current = value;
@@ -47,7 +78,7 @@ export function AddBar({ onAdd, inputRef, takesMagnets }: AddBarProps): ReactNod
     if (nothing || busy) return;
     setBusy(true);
     const sent = text;
-    void onAdd(pasted)
+    void onSend(pasted)
       .then((added) => {
         // What was typed after the text sent, while its links were on their way, is kept after
         // what the engine left of it, and a failed add never clears what was typed.
@@ -71,8 +102,8 @@ export function AddBar({ onAdd, inputRef, takesMagnets }: AddBarProps): ReactNod
         onChange={(event) => {
           edit(event.target.value);
         }}
-        aria-label="Links to download"
-        placeholder={takesMagnets ? 'Paste links or magnets' : 'Paste one or more links'}
+        aria-label={label}
+        placeholder={placeholder}
         autoFocus
         spellCheck={false}
         autoComplete="off"
