@@ -26,6 +26,7 @@ import { activityOf, downloadActivity, unfinished } from './engine/download-acti
 import { chooseDownloadFolder, oneAtATime } from './engine/download-folder.ts';
 import {
   completedDownloadPath,
+  fileToOpen,
   groupFolderPath,
   isFile,
   isFolder,
@@ -600,7 +601,7 @@ async function boot(): Promise<void> {
   });
   window.answer(BridgeChannel.OpenDownload, async (id) => {
     const failure = await shell.openPath(
-      await completedDownloadPath(id, engine(), ENGINE_ANSWER_LIMIT_MS),
+      await fileToOpen(id, engine(), ENGINE_ANSWER_LIMIT_MS, isFile),
     );
     if (failure !== '') throw new Error(failure);
   });
