@@ -16,6 +16,7 @@ What it adds:
 - That link unlocked again when it expires on the way.
 - A file host's folder, or a protector's or a shortener's link, opened into its files through AllDebrid's redirector: a row with every file ticked, and the files left ticked downloaded into a folder named after the link (#181).
 - A pasted magnet fetched by the service, its files downloaded in their folders — a magnet of one file straight into the download folder (#150). The field names magnets while the service is connected.
+- A `.torrent` file dropped on the window, or chosen from the page below, fetched as a magnet is (#597).
 - The account's magnets on a page of their own, in three groups: ready, being fetched, failed. A ready one is downloaded from there (#592), a failed one started again, and any that is not in Scia's list deleted from the account, at a second press (#594); several rows of the page at once, the saved links too (#596). "Remove" in the list leaves the account as it is.
 - Until when the account is premium, and what is left today at each file host AllDebrid limits by the day, in traffic or in downloads: said at the top of that page, asked when it opens, when Settings closes, and every five minutes while it is shown (#593).
 - The links saved on the account, on that page: downloaded as if pasted, deleted at a second press, and saved from a field of its own, which downloads nothing (#595). They are asked for when the page opens, when Settings closes, and after a change made there. A link saved there stays when it is downloaded.

@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { hashOfTorrent } from './torrent.ts';
 
 // The service's own words for its refusals, as its documentation lists them
 // (https://docs.alldebrid.com, "All errors").
@@ -33,6 +34,7 @@ const MESSAGES: Readonly<Record<string, string>> = {
   MUST_BE_PREMIUM: 'You must be premium to process this link',
   PIN_EXPIRED: 'The pin has expired',
   MAGNET_INVALID_URI: 'Magnet is not valid',
+  MAGNET_INVALID_FILE: 'File is not a valid torrent',
   MAGNET_INVALID_ID: 'This magnet ID does not exists or is invalid',
   MAGNET_PROCESSING: 'Magnet is processing or completed',
   USER_LINK_MISSING: 'No link provided',
@@ -56,6 +58,7 @@ const ROUTES: readonly string[] = [
   'GET /v4.1/pin/get',
   'POST /v4/pin/check',
   'POST /v4/magnet/upload',
+  'POST /v4/magnet/upload/file',
   'POST /v4.1/magnet/status',
   'POST /v4/magnet/files',
   'POST /v4/magnet/delete',
@@ -114,6 +117,9 @@ export interface SimulatedMagnet {
   readonly fails?: boolean;
   // Refused when it is sent, with this code of the service's.
   readonly error?: string;
+  // The whole request its .torrent file is sent in is refused: with this code of the service's, or
+  // with this HTTP status and a page of the front before it.
+  readonly uploadRefused?: string | number;
   // What the service calls it when it is sent, before it has read the torrent: "noname".
   readonly nameAtUpload?: string;
   // Its files are answered, this many times, with a code of the service's that Scia does not know.
@@ -207,6 +213,13 @@ export interface AllDebridServerOptions {
   readonly port?: number;
 }
 
+export interface SentFile {
+  readonly field: string;
+  readonly name: string;
+  readonly type: string;
+  readonly bytes: Buffer;
+}
+
 export interface SimulatedRequest {
   readonly method: string;
   // Path and query, as received.
@@ -216,6 +229,8 @@ export interface SimulatedRequest {
   readonly form: Readonly<Record<string, string>>;
   // Every value of a field sent more than once (`magnets[]`, `id[]`), in order.
   readonly lists: Readonly<Record<string, readonly string[]>>;
+  // The files of a form that carries some (`files[]`), in order.
+  readonly files?: readonly SentFile[];
   readonly userAgent: string | undefined;
 }
 
@@ -259,11 +274,36 @@ function refuse(response: ServerResponse, status: number, code: string): void {
   });
 }
 
-async function formOf(request: IncomingMessage): Promise<URLSearchParams> {
-  if (request.method !== 'POST') return new URLSearchParams();
+async function formOf(
+  request: IncomingMessage,
+): Promise<{ readonly params: URLSearchParams; readonly files: readonly SentFile[] }> {
+  const params = new URLSearchParams();
+  if (request.method !== 'POST') return { params, files: [] };
   const chunks: Buffer[] = [];
   for await (const chunk of request) chunks.push(chunk as Buffer);
-  return new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
+  const body = Buffer.concat(chunks);
+  const type = request.headers['content-type'] ?? '';
+  if (!type.startsWith('multipart/form-data')) {
+    return { params: new URLSearchParams(body.toString('utf8')), files: [] };
+  }
+  // One character a byte, so that a file is cut out as it came.
+  const boundary = /boundary=(?:"([^"]+)"|([^;]+))/.exec(type);
+  const parts = body.toString('latin1').split(`--${boundary?.[1] ?? boundary?.[2] ?? ''}`);
+  const files = parts.flatMap((part): SentFile[] => {
+    const at = part.indexOf('\r\n\r\n');
+    const head = part.slice(0, at);
+    const name = /filename="([^"]*)"/.exec(head)?.[1];
+    if (at === -1 || name === undefined) return [];
+    return [
+      {
+        field: /[; ]name="([^"]*)"/.exec(head)?.[1] ?? '',
+        name,
+        type: /content-type: *(\S+)/i.exec(head)?.[1] ?? '',
+        bytes: Buffer.from(part.slice(at + 4, -2), 'latin1'),
+      },
+    ];
+  });
+  return { params, files };
 }
 
 function listsOf(params: URLSearchParams): Record<string, string[]> {
@@ -533,24 +573,56 @@ export async function startAllDebridServer(
             },
           };
         }
-        // The same torrent sent again is the same magnet, as the service has it once.
-        const id =
-          [...sent].find(([, each]) => each.hash === hash)?.[0] ??
-          (() => {
-            nextMagnet += 1;
-            sent.set(nextMagnet, { hash, left: known?.fetchingPolls ?? 0 });
-            return nextMagnet;
-          })();
-        const left = sent.get(id)?.left ?? 0;
         return {
           magnet:
             options.rewriteUploads === true ? `magnet:?xt=urn:btih:${hash.toUpperCase()}` : magnet,
-          hash,
-          name: known?.nameAtUpload ?? known?.name ?? 'noname',
-          size: known?.size ?? 0,
-          ready: known !== undefined && left === 0 && known.fails !== true,
-          id,
+          ...takenIn(hash),
         };
+      }),
+    });
+  }
+
+  // The same torrent sent again is the same magnet, as the service has it once.
+  function takenIn(hash: string) {
+    const known = options.magnets?.[hash];
+    const id =
+      [...sent].find(([, each]) => each.hash === hash)?.[0] ??
+      (() => {
+        nextMagnet += 1;
+        sent.set(nextMagnet, { hash, left: known?.fetchingPolls ?? 0 });
+        return nextMagnet;
+      })();
+    const left = sent.get(id)?.left ?? 0;
+    return {
+      hash,
+      name: known?.nameAtUpload ?? known?.name ?? 'noname',
+      size: known?.size ?? 0,
+      ready: known !== undefined && left === 0 && known.fails !== true,
+      id,
+    };
+  }
+
+  function uploadFiles(response: ServerResponse, files: readonly SentFile[]): void {
+    const refusal = files
+      .map(({ bytes }) => options.magnets?.[hashOfTorrent(bytes) ?? '']?.uploadRefused)
+      .find((each) => each !== undefined);
+    if (typeof refusal === 'number') {
+      response.writeHead(refusal, { 'content-type': 'text/html' }).end('<h1>No</h1>');
+      return;
+    }
+    if (refusal !== undefined) {
+      refuse(response, 200, refusal);
+      return;
+    }
+    succeed(response, {
+      files: files.map(({ name: file, bytes }) => {
+        const hash = hashOfTorrent(bytes);
+        const code = hash === undefined ? 'MAGNET_INVALID_FILE' : options.magnets?.[hash]?.error;
+        if (hash === undefined || code !== undefined) {
+          const message = Object.hasOwn(MESSAGES, code ?? '') ? MESSAGES[code ?? ''] : '';
+          return { file, error: { code, message } };
+        }
+        return { file, ...takenIn(hash) };
       }),
     });
   }
@@ -662,7 +734,7 @@ export async function startAllDebridServer(
   }
 
   const server = createServer((request, response) => {
-    void formOf(request).then(async (params) => {
+    void formOf(request).then(async ({ params, files }) => {
       const form = Object.fromEntries(params);
       const lists = listsOf(params);
       const url = new URL(request.url ?? '/', 'http://simulated');
@@ -673,6 +745,7 @@ export async function startAllDebridServer(
         userAgent: request.headers['user-agent'],
         form,
         lists,
+        ...(files.length === 0 ? {} : { files }),
       });
       const route = `${request.method ?? ''} ${url.pathname}`;
       const applies = misbehaviour?.route === undefined || misbehaviour.route === route;
@@ -719,6 +792,13 @@ export async function startAllDebridServer(
       } else if (route === 'POST /v4/magnet/upload') {
         if (!isPremium(account)) refuse(response, 200, 'MAGNET_MUST_BE_PREMIUM');
         else uploadMagnets(response, lists['magnets[]'] ?? []);
+      } else if (route === 'POST /v4/magnet/upload/file') {
+        if (!isPremium(account)) refuse(response, 200, 'MAGNET_MUST_BE_PREMIUM');
+        else
+          uploadFiles(
+            response,
+            files.filter(({ field }) => field === 'files[]'),
+          );
       } else if (route === 'POST /v4.1/magnet/status') {
         magnetStatuses(response);
       } else if (route === 'POST /v4/magnet/files') {

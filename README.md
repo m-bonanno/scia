@@ -43,7 +43,7 @@
 ### Videos, services and albums
 
 - 🎬 **The video a page plays**, read by yt-dlp: one file, an HLS stream, or a picture and its sound joined into one mp4. An Instagram post that is a picture downloads its picture, and one of several pictures and videos downloads them all into a folder.
-- 🔗 **AllDebrid**, connected with a code or a key: file hosts' links and folders, magnets, and the magnets of your account.
+- 🔗 **AllDebrid**, connected with a code or a key: file hosts' links and folders, magnets and `.torrent` files, and the magnets of your account.
 - 🖼️ **Bunkr albums**, every file into a folder named after the album.
 - 📂 **A link of several files is one row**: a magnet, the files chosen from a host's folder or an album, opened into its files when you want them, and paused, resumed, retried or removed as one.
 - 📋 **Links to files and videos you copy**, once "Take links from the clipboard" is on in Settings, wait in the list as "Ready": a video's page under its title. On a Wayland desktop, a link copied while another window is in use is taken with `wl-clipboard` installed: apt installs it with the `.deb`, and the AppImage uses your system's. Without it, on GNOME (Ubuntu's own desktop), which lets no app do this, and on KDE Plasma 6.5 or later with a `wl-clipboard` older than 2.3, as on Ubuntu 26.04, the last link you copied is taken once you are back in Scia.
@@ -86,7 +86,7 @@ npm run dist    # build the installer for this system
 
 Scia downloads from the hosts of the links you give it, and from the servers those lead to for the files themselves. Beyond them, it reaches only these:
 
-- **AllDebrid**, once you connect it in Settings. Its key is kept where the system protects it. Scia sends it file hosts' links and folders, protectors' and shorteners' links, and magnets, and no other link of yours; their files come from its servers. Connecting with a code asks it for a code, with no key, then every five seconds whether you confirmed it on its site. Otherwise, with no service connected, Scia asks it only for its public list of file hosts, with no key and nothing of your links.
+- **AllDebrid**, once you connect it in Settings. Its key is kept where the system protects it. Scia sends it file hosts' links and folders, protectors' and shorteners' links, magnets and `.torrent` files, and no other link of yours; their files come from its servers. Connecting with a code asks it for a code, with no key, then every five seconds whether you confirmed it on its site. Otherwise, with no service connected, Scia asks it only for its public list of file hosts, with no key and nothing of your links.
 - **yt-dlp**, shipped with Scia, reads a video's page on its site, and whatever that site's reader asks in turn. Scia downloads the video from the servers its answer names. With the clipboard on, a video's page you copy is read for its title at once, even if you never start it.
 - **Bunkr**, read by a reader of Scia's own: its pages, the API of its download page, its signing service, and the file servers the API names.
 - **GitHub**, for Scia's updates and yt-dlp's.

@@ -7,6 +7,7 @@ import {
   type IntegrationId,
   type Magnet,
   type Settings,
+  TORRENT_MOST_BYTES,
 } from '@scia/contracts';
 import { DownloadFailure, DownloadStatus, FileKind } from '@scia/core';
 import { act, createEvent, fireEvent, render, screen, within } from '@testing-library/react';
@@ -85,6 +86,27 @@ afterEach(() => {
   delete window.scia;
   delete document.documentElement.dataset.theme;
 });
+
+const aMagnet: Magnet = {
+  id: 'm1',
+  name: 'Holiday films',
+  status: 'sending',
+  totalBytes: null,
+  downloadedBytes: 0,
+  bytesPerSecond: 0,
+  failure: null,
+  accountMagnet: null,
+  createdAt: '2026-11-21T12:00:00.000Z',
+};
+
+// Files let go over the window, as the system hands them to the page.
+function dropped(...files: File[]): Event {
+  const drop = createEvent.drop(document.body, {
+    dataTransfer: { types: ['Files'], files, getData: () => '' },
+  });
+  fireEvent(document.body, drop);
+  return drop;
+}
 
 describe('App', () => {
   it('has a heading for its main area, which Settings’ stand under', () => {
@@ -2151,6 +2173,117 @@ describe('App', () => {
     });
   });
 
+  describe('files dropped on the window (#597)', () => {
+    const notices = () => screen.queryByRole('list', { name: 'Notices' })?.textContent ?? '';
+
+    it('are sent one a request, whatever the case of their ending, and are kept from the browser', async () => {
+      const add = vi.spyOn(api, 'addTorrent').mockResolvedValue(aMagnet);
+      render(<App />);
+      await userEvent.click(screen.getByRole('button', { name: /^Completed/ }));
+
+      const drop = dropped(new File(['one'], 'a.torrent'), new File(['two'], 'B.TORRENT'));
+
+      expect(drop.defaultPrevented).toBe(true);
+      await vi.waitFor(() => {
+        expect(add).toHaveBeenCalledTimes(2);
+      });
+      const sent = await Promise.all(add.mock.calls.map(([file]) => file.text()));
+      expect(sent).toEqual(['one', 'two']);
+      // What was added is in sight.
+      await vi.waitFor(() => {
+        expect(screen.getByRole('button', { name: /^All/ })).toHaveAttribute(
+          'aria-pressed',
+          'true',
+        );
+      });
+      expect(notices()).toBe('');
+    });
+
+    // A drag the page takes over a field is one the field does not get.
+    it('are let over the page, and left to the field with the link dragged with them', () => {
+      render(<App />);
+      const isTaken = (target: HTMLElement, ...types: string[]) => {
+        const over = createEvent.dragOver(target, { dataTransfer: { types } });
+        fireEvent(target, over);
+        return over.defaultPrevented;
+      };
+      const field = screen.getByRole('textbox', { name: 'Links to download' });
+
+      expect(isTaken(field, 'Files')).toBe(true);
+      expect(isTaken(document.body, 'text/uri-list', 'Files')).toBe(true);
+      expect(isTaken(field, 'text/uri-list', 'Files')).toBe(false);
+      expect(isTaken(field, 'text/uri-list')).toBe(false);
+    });
+
+    // An image dragged from a page of the web is a file and its address at once.
+    it('are not looked at when a link is dragged with them, unless one is a .torrent file', async () => {
+      const add = vi.spyOn(api, 'addTorrent').mockResolvedValue(aMagnet);
+      render(<App />);
+      const withItsLink = (file: File) => {
+        const drop = createEvent.drop(document.body, {
+          dataTransfer: {
+            types: ['text/uri-list', 'Files'],
+            files: [file],
+            getData: () => 'https://example.com/photo.jpg',
+          },
+        });
+        fireEvent(document.body, drop);
+        return drop;
+      };
+
+      expect(withItsLink(new File(['x'], 'photo.jpg')).defaultPrevented).toBe(false);
+      expect(withItsLink(new File(['x'], 'film.torrent')).defaultPrevented).toBe(true);
+
+      await vi.waitFor(() => {
+        expect(add).toHaveBeenCalledOnce();
+      });
+      expect(notices()).toBe('');
+    });
+
+    it('that Scia does not take are each said, and stop none of the others', async () => {
+      const add = vi
+        .spyOn(api, 'addTorrent')
+        .mockRejectedValueOnce(new ApiError(422, ApiErrorCode.NotATorrent, 'no'))
+        .mockResolvedValue(aMagnet);
+      const large = new File(['x'], 'large.torrent');
+      vi.spyOn(large, 'size', 'get').mockReturnValue(TORRENT_MOST_BYTES + 1);
+      render(<App />);
+
+      dropped(
+        new File(['x'], 'photo.jpg'),
+        new File(['x'], 'renamed.torrent'),
+        large,
+        new File(['x'], 'film.torrent'),
+      );
+
+      await vi.waitFor(() => {
+        expect(notices()).toContain('2 of the 4 files are not .torrent files.');
+      });
+      expect(notices()).toContain(
+        '1 of the 4 files is larger than 10.0\u00a0MB, the most Scia takes.',
+      );
+      expect(add).toHaveBeenCalledTimes(2);
+    });
+
+    it('are asked for no more once the engine does not answer, which is said', async () => {
+      const add = vi.spyOn(api, 'addTorrent').mockRejectedValue(new Error('no answer'));
+      render(<App />);
+
+      dropped(new File(['x'], 'a.torrent'), new File(['x'], 'b.torrent'));
+
+      await vi.waitFor(() => {
+        expect(notices()).toContain('Scia’s engine is not responding.');
+      });
+      expect(add).toHaveBeenCalledOnce();
+    });
+
+    it('leave a text dragged from elsewhere to the browser', () => {
+      render(<App />);
+
+      expect(fireEvent.drop(document.body, { dataTransfer: { types: ['text/plain'] } })).toBe(true);
+    });
+  });
+
   describe('links that open into several files (#181)', () => {
     const bundle: Bundle = {
       id: 'b1',
@@ -2571,6 +2704,21 @@ describe('App', () => {
         expect(page()).not.toBeInTheDocument();
       });
       expect(button).toHaveFocus();
+    });
+
+    it('gives the list back at a .torrent file taken, and stays for one that is not (#597)', async () => {
+      await openPage();
+      const add = vi.spyOn(api, 'addTorrent').mockResolvedValue(aMagnet);
+      dropped(new File(['x'], 'notes.txt'));
+      expect(await screen.findByText('This file is not a .torrent file.')).toBeInTheDocument();
+      expect(page()).toBeInTheDocument();
+
+      dropped(new File(['x'], 'film.torrent'));
+
+      await vi.waitFor(() => {
+        expect(page()).not.toBeInTheDocument();
+      });
+      expect(add).toHaveBeenCalledOnce();
     });
 
     it('leaves the focus in the field when what was typed there lands', async () => {

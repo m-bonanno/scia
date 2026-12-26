@@ -28,6 +28,8 @@ export const MagnetFailure = {
   // The service listed its files in a way Scia does not take: too many, too deep, or not links.
   // Asking again would bring the same list.
   Unreadable: 'MAGNET_UNREADABLE',
+  // The .torrent file it was added by is no longer where Scia kept it (#597).
+  TorrentLost: 'TORRENT_LOST',
   // A key it refuses, a network it does not serve, an account that is not premium, no service
   // connected, a service that cannot be asked.
   ...ServiceFailure,
@@ -36,9 +38,18 @@ export const MagnetFailure = {
 } as const;
 export type MagnetFailure = (typeof MagnetFailure)[keyof typeof MagnetFailure];
 
+// BEP 9: a magnet writes the 160 bits of its hash as 40 hex digits, or as 32 letters of base32.
+const BASE32 = 'abcdefghijklmnopqrstuvwxyz234567';
+const IN_BASE32 = /^[a-z2-7]{32}$/;
+
 // The torrent a magnet names, however it was written: the same hash is the same magnet.
 export function hashOfMagnet(magnet: string): string {
-  return /xt=urn:btih:([0-9a-z]+)/i.exec(magnet)?.[1]?.toLowerCase() ?? magnet;
+  const hash = /xt=urn:btih:([0-9a-z]+)/i.exec(magnet)?.[1]?.toLowerCase();
+  if (hash === undefined) return magnet;
+  if (!IN_BASE32.test(hash)) return hash;
+  let bits = 0n;
+  for (const letter of hash) bits = bits * 32n + BigInt(BASE32.indexOf(letter));
+  return bits.toString(16).padStart(40, '0');
 }
 
 // The folders a magnet's file lands in, under the download folder: the magnet's own, then the

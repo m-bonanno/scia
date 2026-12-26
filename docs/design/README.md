@@ -120,6 +120,8 @@ From #595 the links saved on the account are on the AllDebrid page: its four cap
 
 From #596 the rows of the AllDebrid page are selected as the list's are: its six captures were retaken, and the two `the-alldebrid-page-selected*.png` taken, by CI's E2E files, from their run 51973706069 on the change's commit dcfcfe7, and read before they were committed.
 
+From #597 the AllDebrid page has "Add .torrent files" beside "Save links": the six of its captures that show its heading were retaken, by CI's E2E files, from their run 51977796082 on the change's commit b93ede4, and read before they were committed.
+
 From #133 the title bar names the version beside "Scia" (or offers an update there): the captures CI takes say `0.0.0` there, their build being no release.
 
 **The captures CI does not take** were all retaken for #156 on 26 December 2026, from released betas, and looked at one by one. Until then each waited there for `v1.0.0` (the owner, 24 November 2026).

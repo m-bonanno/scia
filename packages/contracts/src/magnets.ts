@@ -3,9 +3,9 @@ import { z } from 'zod';
 
 const byteCount = z.number().int().nonnegative();
 
-// A magnet in the list (#137), from the moment it is pasted to the moment its files are
-// downloads: then it leaves the list, and its files are there instead. The magnet itself is in no
-// answer: it names the person's torrent, and is theirs.
+// A magnet in the list (#137), or a .torrent file (#597), from the moment it is added to the
+// moment its files are downloads: then it leaves the list, and its files are there instead. The
+// magnet itself is in no answer: it names the person's torrent, and is theirs.
 export const magnetSchema = z.object({
   id: z.string(),
   // The service's id of it, as its account lists it; none before the service took it.
@@ -21,6 +21,9 @@ export const magnetSchema = z.object({
   createdAt: z.iso.datetime(),
 });
 export type Magnet = z.infer<typeof magnetSchema>;
+
+// The most bytes of a .torrent file Scia takes (#597): one of a hundred thousand files has fewer.
+export const TORRENT_MOST_BYTES = 10 * 1024 * 1024;
 
 // A magnet of the connected service's account, as the service lists it (#138): also one added on
 // its site or by another application. Its id is the service's.

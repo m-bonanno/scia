@@ -55,10 +55,11 @@ async function request<T>(
   path: string,
   schema: z.ZodType<T> | null,
   init: RequestInit = {},
+  type = 'application/json',
 ): Promise<T> {
   const response = await fetch(`${API_PREFIX}${path}`, {
     ...init,
-    headers: { 'content-type': 'application/json', ...authorization() },
+    headers: { 'content-type': type, ...authorization() },
   });
   if (!response.ok) {
     const envelope = errorEnvelopeSchema.safeParse(await response.json().catch(() => null));
@@ -99,6 +100,14 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ magnets }),
     }),
+  // A .torrent file, its bytes alone: what it is called stays on this side (#597).
+  addTorrent: (file: Blob): Promise<Magnet> =>
+    request(
+      '/magnets/torrents',
+      magnetSchema,
+      { method: 'POST', body: file },
+      'application/x-bittorrent',
+    ),
   // The magnets of the connected service's account (#138).
   accountMagnets: (): Promise<AccountMagnet[]> =>
     request('/magnets/account', z.array(accountMagnetSchema)),

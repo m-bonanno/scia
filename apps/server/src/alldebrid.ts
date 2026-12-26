@@ -43,6 +43,9 @@ export const DELAYED_LIMIT_MS = PREPARE_LIMIT_SECONDS * 1000;
 // The service takes 12 requests a second and 600 a minute from an account: what is asked one by
 // one, for as many as a person chose, starts this often at most.
 const CHANGE_EVERY_MS = 110;
+// A .torrent file goes up a person's line, slower than an answer comes down: ten megabytes take
+// this long at less than a megabit a second.
+const UPLOAD_LIMIT_MS = 120_000;
 // How many times in a row a link's request is made while the service cannot be asked.
 const ATTEMPTS = 3;
 
@@ -228,23 +231,31 @@ const DelayedStatus = { Processing: 1, Ready: 2 } as const;
 
 const refusalSchema = z.object({ code: z.coerce.string() });
 
+const takenSchema = z.object({
+  id: z.number().int().positive(),
+  name: z.string(),
+  size: z.coerce.number().int().nonnegative(),
+  ready: z.boolean(),
+});
+
 const uploadSchema = z.object({
   magnets: z.array(
     z.union([
       z.object({ magnet: z.string(), error: refusalSchema }),
-      z.object({
+      takenSchema.extend({
         magnet: z.string(),
         hash: z
           .string()
           .transform((hash) => hash.toLowerCase())
           .optional(),
-        id: z.number().int().positive(),
-        name: z.string(),
-        size: z.coerce.number().int().nonnegative(),
-        ready: z.boolean(),
       }),
     ]),
   ),
+});
+
+// One file a request, so its answer is the first.
+const uploadedFileSchema = z.object({
+  files: z.tuple([z.union([z.object({ error: refusalSchema }), takenSchema])]),
 });
 
 const magnetStateSchema = z.object({
@@ -308,10 +319,10 @@ const confirmationSchema = z.object({
   apikey: z.string().nullish(),
 });
 
-// What the service says of one magnet it was sent: taken, with its id, or refused.
-export type SentMagnet =
+// What the service says of one magnet, or one .torrent file, it was sent: taken, with its id, or
+// refused.
+export type Sent =
   | {
-      readonly magnet: string;
       readonly taken: {
         readonly id: number;
         readonly name: string;
@@ -319,7 +330,8 @@ export type SentMagnet =
         readonly ready: boolean;
       };
     }
-  | { readonly magnet: string; readonly failure: MagnetFailure };
+  | { readonly failure: MagnetFailure };
+export type SentMagnet = { readonly magnet: string } & Sent;
 
 // Where a magnet of the account is.
 export type MagnetState =
@@ -404,6 +416,7 @@ export interface AllDebridOptions {
   readonly delayedLimitMs?: number;
   readonly retryDelayMs?: (attempt: number) => number;
   readonly changeEveryMs?: number;
+  readonly uploadLimitMs?: number;
 }
 
 function refused(failure: ServiceFailure | UnlockFailure, message: string, code?: string) {
@@ -422,6 +435,15 @@ function formBody(form: Readonly<Record<string, string | readonly string[]>>): U
     for (const each of typeof value === 'string' ? [value] : value) body.append(name, each);
   }
   return body;
+}
+
+function sentOf(
+  said: { readonly error: { readonly code: string } } | z.infer<typeof takenSchema>,
+): Sent {
+  if ('error' in said) {
+    return { failure: MAGNET_FAILURE_OF.get(said.error.code) ?? MagnetFailure.Unavailable };
+  }
+  return { taken: { id: said.id, name: said.name, size: said.size, ready: said.ready } };
 }
 
 function isHttpAddress(value: string | null | undefined): value is string {
@@ -586,17 +608,42 @@ export class AllDebrid {
         answer.magnets.find((each) => 'hash' in each && each.hash === hashOfMagnet(magnet)) ??
         answer.magnets[index];
       if (said === undefined) return { magnet, failure: MagnetFailure.Unavailable };
-      if ('error' in said) {
-        return {
-          magnet,
-          failure: MAGNET_FAILURE_OF.get(said.error.code) ?? MagnetFailure.Unavailable,
-        };
-      }
-      return {
-        magnet,
-        taken: { id: said.id, name: said.name, size: said.size, ready: said.ready },
-      };
+      return { magnet, ...sentOf(said) };
     });
+  }
+
+  // A .torrent file for the account to fetch (https://docs.alldebrid.com, "Upload torrent"), named
+  // by its hash: the service is told no name of a file of the person's. Sent once, as a magnet is.
+  async uploadTorrent(
+    apiKey: string,
+    hash: string,
+    bytes: Uint8Array<ArrayBuffer>,
+    signal?: AbortSignal,
+  ): Promise<Sent> {
+    const form = new FormData();
+    form.append(
+      'files[]',
+      new Blob([bytes], { type: 'application/x-bittorrent' }),
+      `${hash}.torrent`,
+    );
+    await this.#inItsTurn();
+    signal?.throwIfAborted();
+    try {
+      const { files } = await this.#ask(
+        '/v4/magnet/upload/file',
+        apiKey,
+        uploadedFileSchema,
+        form,
+        signal,
+        this.#options.uploadLimitMs ?? UPLOAD_LIMIT_MS,
+      );
+      return sentOf(files[0]);
+    } catch (error) {
+      const code = error instanceof ServiceError ? (error.code ?? '') : '';
+      // A request refused whole is its one file refused, but where it is every magnet.
+      const failure = MAGNETS_REFUSED.has(code) ? undefined : MAGNET_FAILURE_OF.get(code);
+      return failure === undefined ? asMagnetsRefusal(error) : { failure };
+    }
   }
 
   // Where every magnet of the account is (https://docs.alldebrid.com, "Get Status"), in one
@@ -857,7 +904,7 @@ export class AllDebrid {
     path: string,
     apiKey: string | undefined,
     schema: z.ZodType<T>,
-    form: Readonly<Record<string, string | readonly string[]>> | undefined,
+    form: Readonly<Record<string, string | readonly string[]>> | FormData | undefined,
     signal: AbortSignal | undefined,
     limitMs = this.#options.answerLimitMs ?? ANSWER_LIMIT_MS,
   ): Promise<T> {
@@ -865,7 +912,9 @@ export class AllDebrid {
     let body: unknown;
     try {
       const response = await fetch(`${this.#options.api}${path}`, {
-        ...(form === undefined ? {} : { method: 'POST', body: formBody(form) }),
+        ...(form === undefined
+          ? {}
+          : { method: 'POST', body: form instanceof FormData ? form : formBody(form) }),
         headers: {
           ...(apiKey === undefined ? {} : { authorization: `Bearer ${apiKey}` }),
           accept: 'application/json',

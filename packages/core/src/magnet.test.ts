@@ -6,6 +6,15 @@ describe('hashOfMagnet', () => {
     expect(hashOfMagnet(`magnet:?dn=x&xt=urn:btih:${'A'.repeat(40)}&tr=y`)).toBe('a'.repeat(40));
   });
 
+  it('gives one hash however the magnet writes it, in 40 digits or in 32 letters', () => {
+    const hash = '842783e3005495d5d1637f5364b59343c7844707';
+    const letters = 'QQTYHYYAKSK5LULDP5JWJNMTIPDYIRYH';
+
+    expect(hashOfMagnet(`magnet:?xt=urn:btih:${letters}`)).toBe(hash);
+    expect(hashOfMagnet(`magnet:?xt=urn:btih:${letters.toLowerCase()}`)).toBe(hash);
+    expect(hashOfMagnet(`magnet:?xt=urn:btih:${'A'.repeat(32)}`)).toBe('0'.repeat(40));
+  });
+
   it('gives the magnet itself when it names no hash', () => {
     expect(hashOfMagnet('magnet:?dn=x')).toBe('magnet:?dn=x');
   });

@@ -25,10 +25,12 @@ import {
   settingsPatchSchema,
   SNAPSHOT_EVENT,
   startBundleSchema,
+  TORRENT_MOST_BYTES,
 } from '@scia/contracts';
 import type { Theme } from '@scia/contracts/theme';
 import { isServiceFailure, ServiceFailure, UnlockFailure } from '@scia/core';
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { streamSSE } from 'hono/streaming';
 import { type DownloadManager, ManagerError, ManagerRefusal } from './download-manager.ts';
 import { CodeConflictError, type Integrations, KeyNotKeptError } from './integrations.ts';
@@ -236,6 +238,20 @@ export function createApp(deps: AppDeps): Hono {
     if (!parsed.success) return fail(400, ApiErrorCode.InvalidRequest, 'Give one or more magnets.');
     return c.json({ data: manager.addMagnets(parsed.data.magnets) }, 201);
   });
+
+  // A .torrent file, its bytes the body, for the connected service to fetch (#597): one a request,
+  // so that one refused stops none of the others. Its name is not asked: no address holds it.
+  app.post(
+    `${API_PREFIX}/magnets/torrents`,
+    bodyLimit({
+      maxSize: TORRENT_MOST_BYTES,
+      onError: () => fail(413, ApiErrorCode.TorrentTooLarge, 'The file is too large.'),
+    }),
+    async (c) => {
+      const { magnet, added } = await manager.addTorrent(new Uint8Array(await c.req.arrayBuffer()));
+      return c.json({ data: magnet }, added ? 201 : 200);
+    },
+  );
 
   // The magnets of the connected service's account, for the page that shows them (#138, #592).
   app.get(`${API_PREFIX}/magnets/account`, async (c) =>
@@ -500,6 +516,9 @@ export function createApp(deps: AppDeps): Hono {
     if (error instanceof ManagerError) {
       if (error.refusal === ManagerRefusal.NotFound) {
         return fail(404, ApiErrorCode.NotFound, error.message);
+      }
+      if (error.refusal === ManagerRefusal.NotATorrent) {
+        return fail(422, ApiErrorCode.NotATorrent, error.message);
       }
       return error.refusal === ManagerRefusal.Invalid
         ? fail(400, ApiErrorCode.InvalidRequest, error.message)

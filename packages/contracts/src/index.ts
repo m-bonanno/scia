@@ -38,6 +38,9 @@ export const ApiErrorCode = {
   NotPremium: UnlockFailure.NotPremium,
   // The service does not save this link on the account.
   LinkRefused: UnlockFailure.LinkRefused,
+  // A file given as a .torrent that is none, and one past the most bytes of one.
+  NotATorrent: 'NOT_A_TORRENT',
+  TorrentTooLarge: 'TORRENT_TOO_LARGE',
 } as const;
 export type ApiErrorCode = (typeof ApiErrorCode)[keyof typeof ApiErrorCode];
 
