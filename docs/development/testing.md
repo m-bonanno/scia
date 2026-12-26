@@ -161,3 +161,13 @@ A virtual machine with Windows 11, on the owner's computer, in which a release i
 3. Sends the machine's mouse and keys, not the page's protocol, and captures the screen for each thing the line asks for. The session that runs it, or a person, looks at each capture, and reads `logs/main.log`.
 4. Downloads from a local host, as above, but for a line that asks for a real site: there, a public page, and an album the owner picked (#266). No key and no account of a person's is typed there: a line that asks for one stays with the owner.
 5. Is written in [evidence.md](../product/evidence.md) with the beta, Windows' build and what was not seen. A line seen in part stays open.
+
+### A desktop of its own on Linux
+
+What COSMIC draws and a hand does on Linux — a notification, the tray, a press, a held key — is seen in a second COSMIC desktop inside the first, never in the owner's: `Xwayland` as a window, and in it, under `dbus-run-session`, `cosmic-comp` with `COSMIC_BACKEND=x11`, `cosmic-notifications` and `cosmic-panel`. `xdotool` moves its mouse and presses its keys, `ffmpeg -f x11grab` takes the captures, and a session looks at each.
+
+- `HOME`, `XDG_RUNTIME_DIR` and the `XDG_*_HOME` folders are new and empty, so that the profile, the clipboard and the keyring are never the owner's.
+- What a COSMIC session leaves in the environment is unset, `X_PRIVILEGED_WAYLAND_SOCKET`, `PANEL_NOTIFICATIONS_FD` and `COSMIC_PANEL_*`: with them the panel starts no tray, and Scia quits at the close.
+- GTK's settings say dark or light as the desktop does, or Electron starts either way by chance.
+- A `.deb`'s program is run unpacked and never updates itself there: its installer would ask for the password of the real system. The AppImage updates itself in the new `HOME`.
+- What was started is ended by its process id, never by its name: the owner's own programs carry the same names.

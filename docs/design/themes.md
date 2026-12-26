@@ -18,7 +18,7 @@ Selected text is not a token: it is `accent-foreground` on `accent`, in every th
 
 A paused bar has a tone of its own, `paused` (the owner, #58). In 17 of the 20 variants it is the hue of the secondary text, darkened until it is darker than the accent and still 3:1 or more on its track: about 3.2:1 on the dark tracks, and 1.8:1 under the accent on the light ones, 1.5:1 in Corallo. Black Tie light, Earth dark and Wood Floor dark keep the paused bar they had, the secondary text's own tone, lighter than the accent: there, a tone darker than the accent could differ from it by 1.29:1, 1.16:1 and 1.34:1 at most, less than the lighter one does (1.62:1, 1.60:1 and 1.46:1). The row's "Paused" says the rest. The spec holds the tone at 3:1 on the track, and its order against the accent in each variant, the three exceptions written as a list. A ready or a queued bar stays `muted-foreground`.
 
-Captures of the themes, from the real app: [`themes/`](./themes/); Corallo and Black Tie are in the captures of [`README.md`](./README.md).
+Captures of the themes, from the real app: [`themes/`](./themes/); Corallo is in the captures of [`README.md`](./README.md).
 
 ## Corallo
 
