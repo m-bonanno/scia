@@ -118,6 +118,7 @@ export class DownloadTask {
   #syncsBegun = 0;
   #coveredBy = 0;
   #syncFailed = false;
+  #refused = false;
 
   constructor(options: TaskOptions) {
     this.#options = options;
@@ -142,6 +143,11 @@ export class DownloadTask {
           : [{ start: 0, end: total, downloaded: Math.min(this.#wholeBytes, total) }],
       downloadedBytes: this.#wholeBytes,
     };
+  }
+
+  // Whether its host, busy, refused any of its connections.
+  get refused(): boolean {
+    return this.#refused;
   }
 
   // What the newest sync that has ended found on the disk: what progress() said as it began. The
@@ -252,19 +258,21 @@ export class DownloadTask {
   }
 
   async #runConnections(file: FileHandle, signal: AbortSignal): Promise<void> {
-    const failure = new AbortController();
-    const stop = AbortSignal.any([signal, failure.signal]);
+    const over = new AbortController();
+    const stop = AbortSignal.any([signal, over.signal]);
     let cause: Error | undefined;
     let going = Math.max(1, this.#options.connections);
     const connections = Array.from({ length: going }, async () => {
       try {
         await this.#connection(file, stop);
+        // Those that wait to ask a busy host again have nothing left to ask.
+        if (isComplete(this.#segments)) over.abort();
       } catch (error) {
         // A host that takes fewer connections refuses this one: its range is left to the others.
         if (stop.aborted || (going > 1 && isBusy(error))) return;
         // The first connection out of attempts ends the others: the download failed as one.
         cause = toError(error);
-        failure.abort();
+        over.abort();
       } finally {
         going -= 1;
       }
@@ -278,14 +286,25 @@ export class DownloadTask {
   }
 
   async #connection(file: FileHandle, signal: AbortSignal): Promise<void> {
+    let refusals = 0;
     for (;;) {
       const index = this.#claim();
       if (index === undefined) return;
+      const before = this.#segment(index).downloaded;
       try {
         await this.#fetchSegment(index, file, signal);
+        refusals = 0;
+        continue;
+      } catch (error) {
+        if (signal.aborted || !isBusy(error)) throw error;
+        this.#refused = true;
+        refusals = this.#segment(index).downloaded > before ? 1 : refusals + 1;
+        if (refusals >= MAX_ATTEMPTS) throw error;
       } finally {
         this.#claimed.delete(index);
       }
+      // Its range is nobody's while it waits: a connection the host serves takes it (#579).
+      await sleep(this.#retryDelayMs(refusals), undefined, { signal });
     }
   }
 
@@ -326,6 +345,7 @@ export class DownloadTask {
         throw new RemoteError(DownloadFailure.Incomplete, true, 'The host closed the range early.');
       } catch (error) {
         if (signal.aborted || !(error instanceof RemoteError) || !error.retryable) throw error;
+        if (isBusy(error)) throw error;
         failures = this.#segment(index).downloaded > before ? 1 : failures + 1;
         if (failures >= MAX_ATTEMPTS) throw error;
         await sleep(this.#retryDelayMs(failures), undefined, { signal });

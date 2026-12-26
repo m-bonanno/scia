@@ -88,6 +88,28 @@ describe('downloads of a host that takes few connections at once (#579)', () => 
     full.release();
   });
 
+  it('starts them together again once one came with no connection refused', async () => {
+    const server = await host({ body: randomBytes(MIB), holdAfterBytes: 64 * 1024 });
+    const link = (name: string) => `${server.url}?${name}`;
+    // One link the host answers with a 503 whatever happens: the host itself is not busy.
+    await (await fetch(link('dead'), { headers: { range: 'bytes=0-0' } })).arrayBuffer();
+    server.expireLinks(503);
+    const downloads = await open();
+    const [first] = downloads.add({ urls: [link('first')] });
+    const [dead] = downloads.add({ urls: [link('dead')] });
+    await until(() => statusOf(downloads, dead!.id) === DownloadStatus.Queued);
+
+    server.release();
+    await until(() => statusOf(downloads, first!.id) === DownloadStatus.Completed);
+    await until(() => statusOf(downloads, dead!.id) === DownloadStatus.Failed);
+
+    const both = downloads.add({ urls: [link('second'), link('third')] });
+    expect(both.map(({ id }) => statusOf(downloads, id))).toEqual([
+      DownloadStatus.Downloading,
+      DownloadStatus.Downloading,
+    ]);
+  });
+
   it('fails a download refused with none other of its host under way', async () => {
     const full = await host({ body: randomBytes(MIB), status: 503 });
     const downloads = await open();

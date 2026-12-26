@@ -16,7 +16,10 @@ export function nextToStart(queue: readonly QueueEntry[], maxConcurrent: number)
 }
 
 // The downloads sent back first, the last sent back at the head (#492), then the list's own order.
-export function queueOrder(queue: readonly QueueEntry[], ahead: readonly string[]): QueueEntry[] {
+export function queueOrder<Entry extends QueueEntry>(
+  queue: readonly Entry[],
+  ahead: readonly string[],
+): Entry[] {
   const byId = new Map(queue.map((entry) => [entry.id, entry]));
   const first = ahead.flatMap((id) => byId.get(id) ?? []);
   const placed = new Set(first);

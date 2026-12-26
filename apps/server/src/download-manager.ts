@@ -473,7 +473,8 @@ export class DownloadManager {
   // The downloads sent back to make room for one started now, the last sent back first: the head
   // of the queue, before the list's order (#492). In memory only: a restart queues in list order.
   #ahead: string[] = [];
-  // The hosts whose downloads start one at a time, until the engine stops (#579).
+  // The hosts whose downloads start one at a time, each until one of them comes with no connection
+  // refused (#579).
   readonly #crowded = new Set<string>();
   // The starts asked now, one at a time.
   #startingNow: Promise<unknown> = Promise.resolve();
@@ -1743,7 +1744,7 @@ export class DownloadManager {
       this.#crowded.size === 0
         ? order
         : oneAtATime(
-            order.map(({ id, status }) => ({ id, status, host: hostOf(this.#record(id)) })),
+            order.map((record) => ({ id: record.id, status: record.status, host: hostOf(record) })),
             this.#crowded,
           );
     for (const id of nextToStart(waiting, this.#settings.maxConcurrentDownloads)) {
@@ -1964,6 +1965,9 @@ export class DownloadManager {
         throw fromSite ? ofTheSitesLink(error) : error;
       });
       await this.#finish(record);
+      if (running.task instanceof DownloadTask && !running.task.refused) {
+        this.#crowded.delete(hostOf(record));
+      }
     } catch (error) {
       if (running.task !== undefined) this.#keepProgress(record, running.task);
       this.#settle(record, running, error);
@@ -2293,7 +2297,7 @@ export class DownloadManager {
   }
 
   // Refused by a busy host while another download of that host is under way: it waits for it, and
-  // from now on the host's downloads start one at a time (#579). Alone and refused, it fails.
+  // the host's downloads start one at a time (#579). Alone and refused, it fails.
   #crowdedOut(record: DownloadRecord, error: unknown): boolean {
     if (!isBusy(error)) return false;
     const host = hostOf(record);

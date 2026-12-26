@@ -83,6 +83,19 @@ describe('DownloadTask against a real HTTP host', () => {
     },
   );
 
+  // Without it, the one connection served would end its ranges and leave: the last of the others
+  // out of its attempts would then fail a file whose host was serving it (#579).
+  it('brings the ranges of the connections its host refused while they wait to ask again', async () => {
+    const { url } = await host({ atOnce: 1, chunkDelayMs: 2 });
+
+    // Longer than the spec from the second refusal: the first may be the served connection's own,
+    // asking again before its host has let go of the request it ended.
+    const retryDelayMs = (attempt: number) => (attempt === 1 ? 20 : 60_000);
+    await task(url, { retryDelayMs }).run(new AbortController().signal);
+
+    expect(Buffer.compare(await readFile(partPath), body)).toBe(0);
+  });
+
   it('fails with what the host answered when it refuses every connection', async () => {
     const { url, ranges } = await host({ status: 503 });
 
