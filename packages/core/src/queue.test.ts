@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DownloadStatus } from './download.ts';
-import { nextToStart, queueOrder, sendBackFor } from './queue.ts';
+import { nextToStart, oneAtATime, queueOrder, sendBackFor } from './queue.ts';
 
 describe('nextToStart', () => {
   it('fills the free slots in the order of the queue', () => {
@@ -174,5 +174,44 @@ describe('sendBackFor', () => {
       start: [],
       sendBack: [],
     });
+  });
+});
+
+describe('oneAtATime', () => {
+  const entry = (id: string, host: string, status: DownloadStatus) => ({ id, host, status });
+  const crowded = new Set(['full.test']);
+  const waiting = (queue: readonly { id: string; host: string; status: DownloadStatus }[]) =>
+    oneAtATime(queue, crowded)
+      .filter(({ status }) => status === DownloadStatus.Queued)
+      .map(({ id }) => id);
+
+  it('leaves out the waiting downloads of a crowded host while one of them runs', () => {
+    expect(
+      waiting([
+        entry('a', 'full.test', DownloadStatus.Downloading),
+        entry('b', 'full.test', DownloadStatus.Queued),
+        entry('c', 'other.test', DownloadStatus.Queued),
+        entry('d', 'other.test', DownloadStatus.Queued),
+      ]),
+    ).toEqual(['c', 'd']);
+  });
+
+  it('keeps the first of them once none runs, in the order of the queue', () => {
+    expect(
+      waiting([
+        entry('a', 'full.test', DownloadStatus.Failed),
+        entry('b', 'full.test', DownloadStatus.Queued),
+        entry('c', 'full.test', DownloadStatus.Queued),
+      ]),
+    ).toEqual(['b']);
+  });
+
+  it('keeps what runs, so that the free places are still counted', () => {
+    const queue = [
+      entry('a', 'full.test', DownloadStatus.Downloading),
+      entry('b', 'full.test', DownloadStatus.Downloading),
+    ];
+
+    expect(oneAtATime(queue, crowded)).toEqual(queue);
   });
 });

@@ -134,6 +134,42 @@ describe('DownloadManager and a picture and a sound offered apart (docs/adr/0021
     return { site, picture, sound, pictureBytes, soundBytes };
   }
 
+  it('gives back to its site the places a busy host took, once it came with none refused (#579)', async () => {
+    const { site, picture, sound } = await pairOf('picture.mp4', 'sound.m4a', {
+      chunkBytes: 1024,
+      holdAfterBytes: 1024,
+    });
+    const busy = await host({ body: await fixture('picture.mp4'), status: 503 });
+    const link = (name: string) => `${site.url}?${name}`;
+    const downloads = await open({
+      pageReader: {
+        read: (url) =>
+          Promise.resolve({
+            title: 'Pair',
+            formats: [
+              pictureAt(url === link('refused') ? busy.url : picture.url),
+              soundAt(sound.url),
+            ],
+          }),
+        readTitle: () => Promise.resolve(undefined),
+      },
+    });
+    const [first] = downloads.add({ urls: [link('first')] });
+    const [refused] = downloads.add({ urls: [link('refused')] });
+    await until(() => statusOf(downloads, refused!.id) === DownloadStatus.Queued);
+
+    picture.release();
+    sound.release();
+    await until(() => statusOf(downloads, first!.id) === DownloadStatus.Completed);
+    await until(() => statusOf(downloads, refused!.id) === DownloadStatus.Failed);
+
+    const both = downloads.add({ urls: [link('second'), link('third')] });
+    expect(both.map(({ id }) => statusOf(downloads, id))).toEqual([
+      DownloadStatus.Downloading,
+      DownloadStatus.Downloading,
+    ]);
+  });
+
   it('joins a plain picture and sound into one mp4 under the title, their media as they were', async () => {
     const { site, picture, sound, pictureBytes, soundBytes } = await pairOf(
       'picture.mp4',

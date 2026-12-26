@@ -98,6 +98,11 @@ export class PairTask {
     );
   }
 
+  // Whether a host, busy, refused any of the connections of either.
+  get refused(): boolean {
+    return this.#picture.refused || this.#sound.refused;
+  }
+
   progress(): { readonly segments: Segment[]; readonly downloadedBytes: number } {
     return this.#both(this.#picture.progress(), this.#sound.progress());
   }

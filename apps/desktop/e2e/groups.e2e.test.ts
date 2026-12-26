@@ -73,7 +73,9 @@ describe('the real app, with a link that opens into several files (#214)', () =>
     await retry.waitFor();
     const trash = group.getByRole('button', { name: 'Move to trash', exact: true });
     const question = group.getByRole('button', { name: 'Trash 2, delete 1 unfinished' });
-    await trash.waitFor();
+    // At rest: with the last file in, the row's line becomes the failure's whole sentence, and
+    // moves the actions under it.
+    await group.getByText('2 of 3 done', { exact: true }).waitFor({ state: 'attached' });
 
     // The smallest window at 200 %: beside four actions the words had 14 px, a letter a line. At
     // 560 px there is room for the actions beside the words, and none for the question.
