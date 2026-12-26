@@ -117,6 +117,9 @@ export interface SimulatedMagnet {
   readonly fails?: boolean;
   // Refused when it is sent, with this code of the service's.
   readonly error?: string;
+  // The whole request its .torrent file is sent in is refused: with this code of the service's, or
+  // with this HTTP status and a page of the front before it.
+  readonly uploadRefused?: string | number;
   // What the service calls it when it is sent, before it has read the torrent: "noname".
   readonly nameAtUpload?: string;
   // Its files are answered, this many times, with a code of the service's that Scia does not know.
@@ -600,6 +603,17 @@ export async function startAllDebridServer(
   }
 
   function uploadFiles(response: ServerResponse, files: readonly SentFile[]): void {
+    const refusal = files
+      .map(({ bytes }) => options.magnets?.[hashOfTorrent(bytes) ?? '']?.uploadRefused)
+      .find((each) => each !== undefined);
+    if (typeof refusal === 'number') {
+      response.writeHead(refusal, { 'content-type': 'text/html' }).end('<h1>No</h1>');
+      return;
+    }
+    if (refusal !== undefined) {
+      refuse(response, 200, refusal);
+      return;
+    }
     succeed(response, {
       files: files.map(({ name: file, bytes }) => {
         const hash = hashOfTorrent(bytes);

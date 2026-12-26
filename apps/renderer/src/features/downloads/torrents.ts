@@ -14,9 +14,11 @@ export interface TorrentsSent {
   readonly error: unknown;
 }
 
+const isNamedTorrent = (file: File) => file.name.toLowerCase().endsWith(EXTENSION);
+
 // The engine reads what is in a file; what is not named as one, a folder too, is not read at all.
 function refusalOf(file: File): Refused | undefined {
-  if (!file.name.toLowerCase().endsWith(EXTENSION)) return ApiErrorCode.NotATorrent;
+  if (!isNamedTorrent(file)) return ApiErrorCode.NotATorrent;
   return file.size > TORRENT_MOST_BYTES ? ApiErrorCode.TorrentTooLarge : undefined;
 }
 
@@ -61,8 +63,11 @@ export function useFilesDropped(onFiles: (files: readonly File[]) => Promise<voi
     };
     const onDrop = (event: DragEvent) => {
       if (!holdsFiles(event)) return;
-      event.preventDefault();
       const files = [...(event.dataTransfer?.files ?? [])];
+      // An image dragged from a page of the web is a file and its address: the address is meant.
+      const link = event.dataTransfer?.getData('text/uri-list') ?? '';
+      if (/^https?:/i.test(link) && !files.some(isNamedTorrent)) return;
+      event.preventDefault();
       if (files.length > 0) void onFiles(files);
     };
     window.addEventListener('dragover', onDragOver);

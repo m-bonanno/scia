@@ -1546,6 +1546,18 @@ describe('AccountPage', () => {
       expect(onAddTorrents).toHaveBeenCalledExactlyOnceWith([film, film]);
     });
 
+    it('open one window at a double click, and at Enter held down', async () => {
+      vi.spyOn(api, 'accountMagnets').mockResolvedValue([]);
+      const { region } = page();
+      const opened = answering(() => undefined);
+      const button = within(region()).getByRole('button', { name: 'Add .torrent files' });
+
+      await userEvent.dblClick(button);
+
+      expect(opened).toHaveBeenCalledOnce();
+      expect(fireEvent.keyDown(button, { key: 'Enter', repeat: true })).toBe(false);
+    });
+
     it('are none when the window is closed without one', async () => {
       vi.spyOn(api, 'accountMagnets').mockResolvedValue([]);
       const { region, onAddTorrents } = page();

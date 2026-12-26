@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { titleOfVideo } from '@scia/core';
 
 // What a .torrent file says of itself (#597): its name, when it has one, and its hash, the SHA-1
 // of the bytes of its `info`, which a magnet of the same torrent carries.
@@ -18,6 +19,9 @@ const LIST = 0x6c;
 const DICTIONARY = 0x64;
 const END = 0x65;
 const COLON = 0x3a;
+
+const INFO = Buffer.from('info');
+const NAME = Buffer.from('name');
 
 interface Span {
   readonly start: number;
@@ -63,19 +67,22 @@ function endOf(
 }
 
 export function readTorrent(bytes: Uint8Array): TorrentFile | null {
-  const textOf = ({ start, end }: Span) => new TextDecoder().decode(bytes.subarray(start, end));
+  // By its bytes: a file can hold a million keys.
+  const isKey = ({ start, end }: Span, key: Buffer) =>
+    end - start === key.length && key.equals(bytes.subarray(start, end));
   if (bytes[0] !== DICTIONARY) return null;
   let info: Span | undefined;
   const whole = endOf(bytes, 0, 0, (key, value) => {
-    if (textOf(key) === 'info') info = value;
+    if (isKey(key, INFO)) info = value;
   });
   if (whole === null || info === undefined || bytes[info.start] !== DICTIONARY) return null;
   let name: string | null = null;
   endOf(bytes, info.start, 0, (key, value) => {
-    if (textOf(key) !== 'name') return;
+    if (!isKey(key, NAME)) return;
     const said = stringAt(bytes, value.start);
-    const text = said === null ? '' : textOf(said).trim();
-    if (text !== '') name = text;
+    if (said === null) return;
+    // Written by a stranger, as the title of a page's video is, and as long as they please.
+    name = titleOfVideo(new TextDecoder().decode(bytes.subarray(said.start, said.end))) ?? null;
   });
   const { start, end } = info;
   return { name, hash: createHash('sha1').update(bytes.subarray(start, end)).digest('hex') };

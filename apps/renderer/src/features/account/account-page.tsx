@@ -6,6 +6,7 @@ import { flushSync } from 'react-dom';
 import { type Trail, useStillRows, type View } from '@/app/still-rows.ts';
 import { useFocusHandedOn } from '@/components/focus-handed-on.ts';
 import { InGrid } from '@/components/in-grid.ts';
+import { useOnePress } from '@/components/one-press.ts';
 import { ScrollRoom } from '@/components/scroll-room.tsx';
 import { ActionBar, type SelectionBarHandle } from '@/features/downloads/action-bar.tsx';
 import { actionLabel } from '@/features/downloads/bar-actions.ts';
@@ -108,6 +109,7 @@ export function AccountPage({
   const { take: takeLinks, remove: removeLinks } = saved;
   const [saving, setSaving] = useState(false);
   const saveButton = useRef<HTMLButtonElement>(null);
+  const addPress = useOnePress();
   const heading = useRef<HTMLHeadingElement>(null);
   const { deleting, ...focus } = useHeldFocus(heading);
   const headingId = useId();
@@ -345,7 +347,9 @@ export function AccountPage({
                 <Button
                   size="s"
                   variant="secondary"
-                  onClick={() => {
+                  onKeyDown={addPress.onKeyDown}
+                  onClick={(event) => {
+                    if (addPress.sawTheOneBefore(event)) return;
                     void chooseTorrents().then((files) =>
                       files.length > 0 ? onAddTorrents(files) : undefined,
                     );

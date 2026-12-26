@@ -129,7 +129,8 @@ export const magnetRecordSchema = z.object({
   status: z.enum(MagnetStatus),
   totalBytes: z.number().nullable(),
   downloadedBytes: z.number(),
-  failure: z.enum(MagnetFailure).nullable(),
+  // One of a later version, which this one cannot say, is none: the row stays.
+  failure: z.enum(MagnetFailure).nullable().catch(null),
   // The folder downloads went to when it was pasted: its files go there.
   directory: z.string(),
   createdAt: z.string(),

@@ -556,10 +556,8 @@ export class DownloadManager {
       groups,
     );
     manager.#schedule();
-    // Nothing waits on it: a file added meanwhile is taken after it.
-    void deps.torrents?.sweep(
-      new Set((state?.magnets ?? []).flatMap(({ torrent }) => (torrent === null ? [] : [torrent]))),
-    );
+    // What an engine that ended before it took them off left; nothing waits on it.
+    manager.#tidyTorrents();
     // A magnet waited for when the engine stopped is waited for again, never sent again.
     manager.#magnetWatch.wake();
     // A link that was being opened is asked about again; one whose files wait for a choice waits.
@@ -791,6 +789,10 @@ export class DownloadManager {
     return { magnet: this.#magnetView(record), added: true };
   }
 
+  #tidyTorrents(): void {
+    void this.#deps.torrents?.tidy(() => new Set(this.#magnets.map(({ torrent }) => torrent)));
+  }
+
   #torrents(): TorrentFiles {
     if (this.#deps.torrents === undefined) throw new Error('No folder keeps .torrent files.');
     return this.#deps.torrents;
@@ -815,13 +817,7 @@ export class DownloadManager {
     const gone = new Set(leaving);
     this.#magnets = this.#magnets.filter((record) => !gone.has(record));
     for (const record of leaving) this.#magnetWatch.forget(record.id);
-    // Not one a row added again since needs.
-    const torrents = leaving.flatMap(({ torrent }) =>
-      torrent === null || this.#magnets.some((record) => record.torrent === torrent)
-        ? []
-        : [torrent],
-    );
-    if (torrents.length > 0) void this.#deps.torrents?.remove(torrents);
+    if (leaving.some(({ torrent }) => torrent !== null)) this.#tidyTorrents();
   }
 
   // Scia stops waiting for it; the service keeps it, as anything the account added elsewhere.
@@ -875,7 +871,7 @@ export class DownloadManager {
 
   #retryMagnetRecord(record: MagnetRecord): void {
     // One taken from the account has nothing to send: the service is asked about it again.
-    if (record.magnet === null && record.torrent === null) {
+    if (record.magnet === null && record.torrent === null && record.serviceId !== null) {
       record.status = MagnetStatus.Fetching;
     } else {
       record.status = MagnetStatus.Sending;
