@@ -10,6 +10,7 @@ import {
   EVENTS_KEEP_ALIVE_MS,
   type CodeConnectFailed,
   type IntegrationId,
+  TORRENT_MOST_BYTES,
 } from '@scia/contracts';
 import { app, BrowserWindow, clipboard, dialog, Notification, shell } from 'electron';
 import log from 'electron-log/main';
@@ -50,6 +51,7 @@ import {
   offerToEngine,
   sentNotice,
 } from './engine/offered-links.ts';
+import { readOpened, torrentsIn, withoutTorrents } from './engine/opened-torrents.ts';
 import { Quit } from './engine/quit.ts';
 import { RememberedTheme } from './engine/remembered-theme.ts';
 import { RestartPolicy } from './engine/restart-policy.ts';
@@ -109,9 +111,17 @@ if (launch.userDataDir !== undefined) {
   app.setPath('userData', launch.userDataDir);
 }
 
+// The .torrent files a person opened with Scia from the system (docs/adr/0033), until the page takes
+// them.
+const opened = torrentsIn(process.argv.slice(1), process.cwd());
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
+  // Heard from here, not from boot, which waits before it listens: Electron tells it once.
+  app.on('second-instance', (_event, argv, folder) => {
+    opened.push(...torrentsIn(argv.slice(1), folder));
+  });
   void app.whenReady().then(boot);
 }
 
@@ -473,7 +483,7 @@ async function boot(): Promise<void> {
     const start = relaunchOf({
       appImage,
       appImageFile: process.env.APPIMAGE,
-      args: process.argv.slice(1),
+      args: [...withoutTorrents(process.argv.slice(1), process.cwd()), ...opened],
       pid: process.pid,
     });
     log.info('relaunch_asked', { by: start.by });
@@ -576,8 +586,13 @@ async function boot(): Promise<void> {
     },
     installs: (askedByPerson) => updates?.atQuit({ askedByPerson }) ?? Promise.resolve(false),
     stopEngine: () => supervisor.stop(),
-    // A restart the person was granted starts Scia again, by the installer or by itself.
-    finish: async (install) => (await updates?.finish(install)) === true,
+    // A restart the person was granted starts Scia again, by the installer or by itself. So does a
+    // file opened while Scia quits: nothing is installed then, or the installer would end that Scia.
+    finish: async (install) => {
+      const waiting = opened.length > 0;
+      if (waiting) log.info('torrents_waiting', { count: opened.length, install });
+      return (await updates?.finish(install && !waiting)) === true || waiting;
+    },
     relaunch,
     exit: () => {
       app.exit(0);
@@ -600,10 +615,16 @@ async function boot(): Promise<void> {
     log.info('electron_quit_held');
   });
 
-  // Starting Scia again brings the window back, also while it starts, when the window says so.
+  // Starting Scia again brings the window back, also while it starts, when the window says so. The
+  // page asks for the files it was started with, those of this start as it loads.
   app.on('second-instance', () => {
-    log.info('second_instance');
+    log.info('second_instance', { torrents: opened.length });
     openWindow();
+    window.tell(BridgeChannel.TorrentsOpened);
+  });
+  window.answer(BridgeChannel.TakeOpenedTorrent, async () => {
+    const path = isQuitting() ? undefined : opened.shift();
+    return path === undefined ? null : readOpened(path, TORRENT_MOST_BYTES);
   });
 
   window.answer(BridgeChannel.RevealDownload, async (id) => {

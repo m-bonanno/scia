@@ -696,6 +696,8 @@ describe('IntegrationsSection', () => {
         themeChanged: vi.fn(async () => undefined),
         openCodePage,
         openSupportPage: vi.fn(async () => undefined),
+        takeOpenedTorrent: vi.fn(async () => null),
+        onTorrentsOpened: vi.fn(() => () => undefined),
         updateOffered: vi.fn(async () => null),
         onUpdateChanged: vi.fn(() => () => undefined),
         restartToUpdate: vi.fn(async () => 'nothing'),
