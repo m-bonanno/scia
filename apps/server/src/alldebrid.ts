@@ -628,15 +628,22 @@ export class AllDebrid {
     );
     await this.#inItsTurn();
     signal?.throwIfAborted();
-    const { files } = await this.#ask(
-      '/v4/magnet/upload/file',
-      apiKey,
-      uploadedFileSchema,
-      form,
-      signal,
-      this.#options.uploadLimitMs ?? UPLOAD_LIMIT_MS,
-    ).catch(asMagnetsRefusal);
-    return sentOf(files[0]);
+    try {
+      const { files } = await this.#ask(
+        '/v4/magnet/upload/file',
+        apiKey,
+        uploadedFileSchema,
+        form,
+        signal,
+        this.#options.uploadLimitMs ?? UPLOAD_LIMIT_MS,
+      );
+      return sentOf(files[0]);
+    } catch (error) {
+      const code = error instanceof ServiceError ? (error.code ?? '') : '';
+      // A request refused whole is its one file refused, but where it is every magnet.
+      const failure = MAGNETS_REFUSED.has(code) ? undefined : MAGNET_FAILURE_OF.get(code);
+      return failure === undefined ? asMagnetsRefusal(error) : { failure };
+    }
   }
 
   // Where every magnet of the account is (https://docs.alldebrid.com, "Get Status"), in one

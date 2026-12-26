@@ -28,6 +28,13 @@ describe('readTorrent', () => {
     }
   });
 
+  it('cuts a name longer than any row shows, as the row goes to the page at every change', () => {
+    const name = readTorrent(bytes(`d4:infod4:name9000000:${'x'.repeat(9_000_000)}ee`))?.name;
+
+    expect(name).toMatch(/^x+…$/);
+    expect(name).toHaveLength(200);
+  });
+
   it('is nothing for what is not a torrent', () => {
     for (const text of [
       '',
@@ -52,13 +59,15 @@ describe('readTorrent', () => {
     }
   });
 
-  it('gives up on one nested without end, or of numbers without end, as fast as on any other', () => {
+  it('reads one nested without end, of numbers without end or of a million entries as fast as any other', () => {
     const deep = bytes(`d4:info${'l'.repeat(5_000_000)}`);
     const long = bytes(`d4:infod4:name${'1'.repeat(5_000_000)}`);
+    const entries = bytes(`d4:infod${'4:abcd0:'.repeat(1_200_000)}ee`);
     const started = performance.now();
 
     expect(readTorrent(deep)).toBeNull();
     expect(readTorrent(long)).toBeNull();
+    expect(readTorrent(entries)).toMatchObject({ name: null });
     expect(performance.now() - started).toBeLessThan(1000);
   });
 });

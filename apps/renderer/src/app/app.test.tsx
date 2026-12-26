@@ -101,7 +101,9 @@ const aMagnet: Magnet = {
 
 // Files let go over the window, as the system hands them to the page.
 function dropped(...files: File[]): Event {
-  const drop = createEvent.drop(document.body, { dataTransfer: { types: ['Files'], files } });
+  const drop = createEvent.drop(document.body, {
+    dataTransfer: { types: ['Files'], files, getData: () => '' },
+  });
   fireEvent(document.body, drop);
   return drop;
 }
@@ -2193,6 +2195,31 @@ describe('App', () => {
           'aria-pressed',
           'true',
         );
+      });
+      expect(notices()).toBe('');
+    });
+
+    // An image dragged from a page of the web is a file and its address at once.
+    it('are not looked at when a link is dragged with them, unless one is a .torrent file', async () => {
+      const add = vi.spyOn(api, 'addTorrent').mockResolvedValue(aMagnet);
+      render(<App />);
+      const withItsLink = (file: File) => {
+        const drop = createEvent.drop(document.body, {
+          dataTransfer: {
+            types: ['text/uri-list', 'Files'],
+            files: [file],
+            getData: () => 'https://example.com/photo.jpg',
+          },
+        });
+        fireEvent(document.body, drop);
+        return drop;
+      };
+
+      expect(withItsLink(new File(['x'], 'photo.jpg')).defaultPrevented).toBe(false);
+      expect(withItsLink(new File(['x'], 'film.torrent')).defaultPrevented).toBe(true);
+
+      await vi.waitFor(() => {
+        expect(add).toHaveBeenCalledOnce();
       });
       expect(notices()).toBe('');
     });

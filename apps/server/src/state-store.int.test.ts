@@ -279,7 +279,10 @@ describe('JsonStateStore against a real folder', () => {
       createdAt: '2026-12-01T00:00:00.000Z',
     };
     const hash = 'a'.repeat(40);
-    const magnets = [magnet, ...['../state', hash].map((torrent) => ({ ...magnet, torrent }))];
+    const magnets = [
+      magnet,
+      ...['../state', hash].map((torrent) => ({ ...magnet, torrent, failure: 'OF_A_LATER_SCIA' })),
+    ];
     await writeFile(
       path,
       JSON.stringify({ version: 1, settings: settingsOf(), downloads: [], magnets }),
@@ -288,6 +291,7 @@ describe('JsonStateStore against a real folder', () => {
     const state = await new JsonStateStore(path).load();
 
     expect(state?.magnets.map(({ torrent }) => torrent)).toEqual([null, null, hash]);
+    expect(state?.magnets.map(({ failure }) => failure)).toEqual([null, null, null]);
   });
 
   describe('the size each request of a page’s video asks (#421)', () => {

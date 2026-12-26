@@ -7,8 +7,7 @@ const EXTENSION = '.torrent';
 
 // The .torrent files of the magnets in the list (#597), each by its hash, kept until its row
 // leaves: Retry sends it again. Beside the state and not in it, which is written whole at every
-// change. One thing at a time, in the order asked: a file added again just after its row was
-// removed is not taken off with it.
+// change. One thing at a time, in the order asked.
 export class TorrentFiles {
   readonly #folder: string;
   readonly #logger: Logger;
@@ -47,27 +46,20 @@ export class TorrentFiles {
     return this.#next(() => readFile(this.#pathOf(hash)));
   }
 
-  // One that cannot be taken off now is taken off at the next start.
-  async remove(hashes: readonly string[]): Promise<void> {
+  // Takes off the disk the files no row of the list names. `named` is asked once the folder is
+  // read: a torrent added while this waited for its turn keeps its file. One that cannot be taken
+  // off now is taken off the next time.
+  async tidy(named: () => ReadonlySet<string | null>): Promise<void> {
     await this.#next(async () => {
-      for (const hash of hashes) {
-        await rm(this.#pathOf(hash), { force: true }).catch((error: unknown) => {
+      const names = await readdir(this.#folder).catch(() => []);
+      const kept = named();
+      for (const name of names) {
+        if (!name.endsWith(EXTENSION) || kept.has(name.slice(0, -EXTENSION.length))) continue;
+        await rm(join(this.#folder, name), { force: true }).catch((error: unknown) => {
           this.#logger.warn('torrent_not_removed', { error: describeFailure(error) });
         });
       }
     });
-  }
-
-  // At a start: the files no row of the state names, left by an engine that ended before it had
-  // taken them off.
-  async sweep(kept: ReadonlySet<string>): Promise<void> {
-    const names = await readdir(this.#folder).catch(() => []);
-    await this.remove(
-      names
-        .filter((name) => name.endsWith(EXTENSION))
-        .map((name) => name.slice(0, -EXTENSION.length))
-        .filter((hash) => !kept.has(hash)),
-    );
   }
 
   async close(): Promise<void> {

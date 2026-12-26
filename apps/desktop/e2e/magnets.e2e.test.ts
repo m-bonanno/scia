@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { readdir, readFile } from 'node:fs/promises';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { startAllDebridServer } from '@scia/server/testing/alldebrid-server.ts';
 import { startRangeServer } from '@scia/server/testing/range-server.ts';
@@ -36,6 +36,24 @@ const MIB = 1024 * KIB;
 const KEY = 'e2e-made-up-key-0123456789';
 const PREMIUM_UNTIL = 4_102_444_800;
 const HASH = '842783e3005495d5d1637f5364b59343c7844707';
+
+// Files of the disk let go over a control, as the system's own drag gives them to the browser;
+// with the address an image dragged from a page of the web has too.
+async function dropOnto(target: Locator, files: string[], address?: string): Promise<void> {
+  const box = await target.boundingBox();
+  if (box === null) throw new Error('Nothing is drawn to drop onto.');
+  const protocol = await target.page().context().newCDPSession(target.page());
+  const data = {
+    files,
+    items: address === undefined ? [] : [{ mimeType: 'text/uri-list', data: address }],
+    dragOperationsMask: 1,
+  };
+  const at = { x: box.x + box.width / 2, y: box.y + box.height / 2, data };
+  for (const type of ['dragEnter', 'dragOver', 'drop'] as const) {
+    await protocol.send('Input.dispatchDragEvent', { type, ...at });
+  }
+  await protocol.detach();
+}
 
 describe('the real app, with a magnet', () => {
   const run = useRun();
@@ -141,18 +159,19 @@ describe('the real app, with a magnet', () => {
     const address = page.url();
     const [first, second] = torrents;
 
-    // As the system hands them to the page: a file of another kind among them.
-    await page.evaluate(
-      ([name, bytes]) => {
-        const files = new DataTransfer();
-        files.items.add(new File(['<h1>Elsewhere</h1>'], 'page.html', { type: 'text/html' }));
-        files.items.add(new File([new Uint8Array(bytes)], `${name}.torrent`));
-        const drop = { bubbles: true, cancelable: true, dataTransfer: files };
-        document.body.dispatchEvent(new DragEvent('dragover', drop));
-        document.body.dispatchEvent(new DragEvent('drop', drop));
-      },
-      [first?.name ?? '', [...(first?.bytes ?? [])]] as const,
-    );
+    const field = page.getByRole('textbox', { name: 'Links to download' });
+    const [image, web, torrent] = ['photo.png', 'page.html', 'first.torrent'].map((name) =>
+      join(profile.path, name),
+    ) as [string, string, string];
+    await writeFile(image, 'not an image');
+    await writeFile(web, '<h1>Elsewhere</h1>');
+    await writeFile(torrent, first?.bytes ?? '');
+
+    // An image of a page of the web: its address goes in the field, as it does with any link.
+    await dropOnto(field, [image], 'https://example.com/photo.png');
+    await until(async () => (await field.inputValue()).includes('https://example.com/photo.png'));
+    await field.fill('');
+    await dropOnto(page.getByRole('banner'), [web, torrent]);
     await page.getByText('1 of the 2 files is not a .torrent file.').waitFor();
     await until(() => allCompleted(page), 60_000);
 
