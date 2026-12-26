@@ -21,6 +21,7 @@ import { IntegrationsSection } from './integrations.tsx';
 import { SettingNumber } from './setting-number.tsx';
 import { SettingRow } from './setting-row.tsx';
 import { SettingSwitch } from './setting-switch.tsx';
+import { SettingsSection } from './settings-section.tsx';
 import { SpeedLimit } from './speed-limit.tsx';
 import { SupportScia } from './support-scia.tsx';
 import { ThemeChoice } from './theme-choice.tsx';
@@ -29,7 +30,7 @@ import { type KeptServices, useKeptServices } from './use-kept-services.ts';
 // The title bar's 40 px stay the window's, whose own buttons are there on Windows: the sheet ends
 // 8 px above the window's bottom, and at its tallest 8 px below the bar.
 const TALLEST = 'calc(100dvh - 3.5rem)';
-const WIDTH = '30rem';
+const WIDTH = '32rem';
 
 interface SettingsContentProps {
   readonly onError: (error: unknown) => void;
@@ -187,43 +188,19 @@ function SettingsContent({
         ref={body}
         tabIndex={-1}
         // More between its sections than between the rows of one.
-        rowGap="xl"
+        rowGap="l"
         hPadding="m"
         vPadding="s"
         style={{ outline: 'none' }}
       >
         {settings !== null && (
-          <Stack rowGap="m" render={<section />}>
-            <SettingNumber
-              label="Simultaneous downloads"
-              hint="The others wait in the queue for their turn."
-              value={settings.maxConcurrentDownloads}
-              {...SETTINGS_LIMITS.maxConcurrentDownloads}
-              onChange={(maxConcurrentDownloads) =>
-                change('maxConcurrentDownloads', maxConcurrentDownloads)
-              }
-            />
-            <SettingNumber
-              label="Connections per download"
-              hint="More connections, more speed, as far as the server allows."
-              value={settings.connectionsPerDownload}
-              {...SETTINGS_LIMITS.connectionsPerDownload}
-              onChange={(connectionsPerDownload) =>
-                change('connectionsPerDownload', connectionsPerDownload)
-              }
-            />
-            <SpeedLimit
-              value={settings.speedLimitBytesPerSecond}
-              onChange={(speedLimitBytesPerSecond) => {
-                void change('speedLimitBytesPerSecond', speedLimitBytesPerSecond);
-              }}
-            />
+          <SettingsSection title="Downloads">
             <SettingRow
               label={<span id={folderLabelId}>Download folder</span>}
               below={
                 <>
                   {/* Written right to left, the box cuts a long path at its start, so that the
-                      name just chosen shows (#40); the path inside keeps its own order. */}
+                        name just chosen shows (#40); the path inside keeps its own order. */}
                   <Text
                     render={<output id={folderPathId} />}
                     dir="rtl"
@@ -244,7 +221,7 @@ function SettingsContent({
               }
             >
               {/* Its one word is told what it changes by the setting beside it, and by the refusal
-                  while there is one. */}
+                    while there is one. */}
               {shell !== undefined && (
                 <Button
                   size="s"
@@ -260,35 +237,63 @@ function SettingsContent({
                 </Button>
               )}
             </SettingRow>
-            <ThemeChoice
-              value={settings.theme}
-              onChange={(theme) => {
-                void change('theme', theme);
+            <SettingNumber
+              label="Simultaneous downloads"
+              hint="The others wait in the queue for their turn."
+              value={settings.maxConcurrentDownloads}
+              {...SETTINGS_LIMITS.maxConcurrentDownloads}
+              onChange={(maxConcurrentDownloads) =>
+                change('maxConcurrentDownloads', maxConcurrentDownloads)
+              }
+            />
+            <SettingNumber
+              label="Connections per download"
+              hint="More is faster, if the server allows it."
+              value={settings.connectionsPerDownload}
+              {...SETTINGS_LIMITS.connectionsPerDownload}
+              onChange={(connectionsPerDownload) =>
+                change('connectionsPerDownload', connectionsPerDownload)
+              }
+            />
+            <SpeedLimit
+              value={settings.speedLimitBytesPerSecond}
+              onChange={(speedLimitBytesPerSecond) => {
+                void change('speedLimitBytesPerSecond', speedLimitBytesPerSecond);
               }}
             />
             {/* Main reads the clipboard: a browser tab has no main to do it. */}
             {shell !== undefined && (
               <SettingSwitch
                 label="Take links from the clipboard"
-                hint="Links to files and videos you copy appear in the list, ready to start."
+                hint="Copied links to files and videos wait in the list."
                 value={settings.watchClipboard}
                 onChange={(watchClipboard) => {
                   void change('watchClipboard', watchClipboard);
                 }}
               />
             )}
-          </Stack>
+          </SettingsSection>
         )}
         <IntegrationsSection services={services} onError={onError} />
-        {settings !== null && updatesItself && (
-          <SettingSwitch
-            label="Beta versions"
-            hint="Also update to versions still being tried. Scia updates itself when you quit it."
-            value={settings.betaUpdates}
-            onChange={(betaUpdates) => {
-              void change('betaUpdates', betaUpdates);
-            }}
-          />
+        {settings !== null && (
+          <SettingsSection title="App">
+            <ThemeChoice
+              value={settings.theme}
+              onChange={(theme) => {
+                void change('theme', theme);
+              }}
+            />
+            {updatesItself && (
+              <SettingSwitch
+                label="Beta versions"
+                hint="Also update to versions still being tried. Scia updates itself when you quit it."
+                value={settings.betaUpdates}
+                onChange={(betaUpdates) => {
+                  void change('betaUpdates', betaUpdates);
+                }}
+              />
+            )}
+          </SettingsSection>
         )}
         <Stack
           direction="row"
@@ -297,6 +302,8 @@ function SettingsContent({
           vAlign="center"
           columnGap="m"
           rowGap="xs"
+          // Between the edges of the rows above.
+          hPadding="m"
         >
           <Text size="s" tone="muted">
             Scia {shell?.version ?? 'development'}

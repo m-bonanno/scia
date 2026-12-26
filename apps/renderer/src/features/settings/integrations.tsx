@@ -5,7 +5,6 @@ import {
   IntegrationCodeStatus,
 } from '@scia/contracts';
 import { Button, SROnly, Stack, Text, Textfield } from '@viraui/react';
-import { Unplug } from 'lucide-react';
 import {
   type ReactNode,
   type SubmitEvent,
@@ -28,6 +27,7 @@ import {
   SERVICE_NAME,
   serviceTroubleMessage,
 } from '@/lib/messages.ts';
+import { SettingsSection } from './settings-section.tsx';
 import type { KeptServices } from './use-kept-services.ts';
 
 interface IntegrationsSectionProps {
@@ -41,8 +41,6 @@ export function IntegrationsSection({
   services: { integrations, setIntegrations, left, setLeft },
   onError,
 }: IntegrationsSectionProps): ReactNode {
-  const titleId = useId();
-
   useEffect(() => {
     let current = true;
     api
@@ -58,15 +56,7 @@ export function IntegrationsSection({
 
   if (integrations === null) return null;
   return (
-    <Stack rowGap="m" render={<section aria-labelledby={titleId} />}>
-      <Stack rowGap="s">
-        <Text size="s" weight="semibold" render={<h3 id={titleId} />}>
-          Integrations
-        </Text>
-        <Text size="s" tone="muted" render={<p />}>
-          Services Scia can use. Each is connected once, with your account.
-        </Text>
-      </Stack>
+    <SettingsSection title="Integrations">
       <Stack rowGap="m" hPadding={[0, 0]} expandChildren render={<ul />}>
         {integrations.map((integration) => (
           <IntegrationRow
@@ -89,9 +79,12 @@ export function IntegrationsSection({
           />
         ))}
       </Stack>
-    </Stack>
+    </SettingsSection>
   );
 }
+
+// Another word than the one at rest, or a screen reader would not hear that it asks.
+const DISCONNECT_NOW = 'Disconnect now';
 
 // While a code waits to be confirmed on the service's site, the engine is asked this often what
 // became of it: the engine itself asks the service every five seconds.
@@ -379,17 +372,14 @@ function IntegrationRow({
     // Most presses here move the focus — to the code's buttons, to Cancel, back to the row:
     // Enter held on one would press the next (#136).
     <Stack ref={row} rowGap="m" expandChildren onKeyDown={swallowHeldEnter} render={<li />}>
-      {/* With the page enlarged the ways to connect go under the name; "Disconnect" is an icon and
-          stays beside it. */}
-      <Stack
-        direction="row"
-        wrap={!integration.connected}
-        hAlign="space-between"
-        vAlign="center"
-        columnGap="m"
-        rowGap="s"
-      >
-        <Stack rowGap="s" minWidth="0">
+      {/* With the page enlarged the ways to connect, and "Disconnect", go under the name. */}
+      <Stack direction="row" wrap hAlign="space-between" vAlign="center" columnGap="m" rowGap="s">
+        <Stack
+          rowGap="s"
+          minWidth="0"
+          // What the service said of the account wraps beside "Disconnect", not above it.
+          className={integration.connected ? 'row-words' : ''}
+        >
           <Text size="s" weight="semibold" render={<p />}>
             {name}
           </Text>
@@ -405,13 +395,13 @@ function IntegrationRow({
         {integration.connected ? (
           <ConfirmButton
             ref={takeFocus('disconnect')}
-            label="Disconnect"
+            shape="word"
             // The key is removed from this computer: it asks once more.
-            confirmLabel="Disconnect"
+            confirmLabel={DISCONNECT_NOW}
             destructive
             onConfirm={disconnect}
           >
-            <Unplug aria-hidden="true" />
+            Disconnect
           </ConfirmButton>
         ) : (
           mode === 'idle' && (
@@ -449,20 +439,20 @@ function IntegrationRow({
           as the ways to connect are, only while none is open or being asked for: its failure would be
           said by the key's field or the code, and its success would leave the focus on nothing. */}
       {integration.keyNotRead && (
-        <Stack direction="row" hAlign="space-between" vAlign="center" columnGap="m">
-          <Text size="s" tone="danger" render={<p />}>
+        <Stack direction="row" wrap hAlign="space-between" vAlign="center" columnGap="m" rowGap="s">
+          <Text size="s" tone="danger" className="row-words" render={<p />}>
             Scia could not read back the key it kept for {name}. Connect it again.
           </Text>
           {mode === 'idle' && !asking && (
             <ConfirmButton
               ref={takeFocus('disconnect')}
-              label="Disconnect"
+              shape="word"
               // The key Scia cannot read is removed from this computer: it asks once more.
-              confirmLabel="Disconnect"
+              confirmLabel={DISCONNECT_NOW}
               destructive
               onConfirm={disconnect}
             >
-              <Unplug aria-hidden="true" />
+              Disconnect
             </ConfirmButton>
           )}
         </Stack>

@@ -340,3 +340,9 @@ The roadmap gave these without a date; the issue holds it.
 ## 26 December 2026
 
 - On Linux a link copied while Scia is not in use came only once Scia's window was back, with no notification (seen by the owner on `v1.0.0-beta.101`, COSMIC), asked whether it is changed before or after `v1.0.0`: "Prima della 1.0.0" (#583).
+- #206, Settings divided into sections, asked one by one with its pictures:
+  - the structure: "Sì, una colonna" — one column, a card for each section, over tabs and over a wider sheet of two columns.
+  - the sections: "Sì, tre sezioni (Recommended)" — Downloads, with the folder first, Integrations, App; the version and "Support Scia" under them, outside the cards.
+  - when: "Sì, prima della v1.0.0 (Recommended)".
+  - the words: "Sì, accorciali (Recommended)" — the hints of the connections and of the clipboard made shorter, the sentence under Integrations taken away; the others stay.
+  - the rest, listed and confirmed together, "Sì, confermo": the sheet on the page's ground and its cards on `surface`, 512 px wide, and "Disconnect" in words, which still asks.

@@ -6,7 +6,7 @@ import { startAllDebridServer } from '@scia/server/testing/alldebrid-server.ts';
 import { startRangeServer } from '@scia/server/testing/range-server.ts';
 import type { ElectronApplication, Locator, Page } from 'playwright-core';
 import { describe, expect, it } from 'vitest';
-import { allCompleted, choose, paste, rowOf, until, useRun } from './scia.ts';
+import { allCompleted, choose, paste, rowOf, tokenOf, until, useRun } from './scia.ts';
 import { captureTo, scrollToEnd, viewportOf } from './under-notices.ts';
 
 const KIB = 1024;
@@ -306,7 +306,7 @@ describe('the real app, with what Settings says', () => {
   });
   // WCAG 2.2, 1.4.11: at rest and empty, the key's field is drawn by its placeholder alone —
   // its boundary is held to no ratio — so the placeholder is held at the contrast of text (#66).
-  it("draws the key's field at rest with a placeholder at the contrast of text", async () => {
+  it("draws the key's field at rest with a placeholder at the contrast of text, on a card of the sheet (#206)", async () => {
     const profile = await run.profile();
     const scia = await run.launch(profile);
     const { page } = scia;
@@ -329,10 +329,17 @@ describe('the real app, with what Settings says', () => {
           variant,
         ),
       );
-      const { placeholder, ground } = await field.evaluate((element) => ({
-        placeholder: getComputedStyle(element, '::placeholder').color,
-        ground: getComputedStyle(element.closest('[role="dialog"]') ?? element).backgroundColor,
-      }));
+      const { placeholder, ground, sheet } = await field.evaluate((element) => {
+        const groundOf = (selector: string) =>
+          getComputedStyle(element.closest(selector) ?? element).backgroundColor;
+        return {
+          placeholder: getComputedStyle(element, '::placeholder').color,
+          ground: groundOf('section > div'),
+          sheet: groundOf('[role="dialog"]'),
+        };
+      });
+      expect(ground, variant).toBe(await tokenOf(page, '--surface'));
+      expect(sheet, variant).toBe(await tokenOf(page, '--background'));
       expect(contrast(placeholder, ground), variant).toBeGreaterThanOrEqual(4.5);
     }
   });

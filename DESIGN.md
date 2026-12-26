@@ -153,8 +153,8 @@ The default theme is Corallo, the owner's own: coral on near-black, or on light 
 
 ### Neutral
 
-- **Background** (`background`): the page.
-- **Surface** (`surface`; a card selected or under the pointer, `surface-hover`): a row's card, the add field, Settings and its menus.
+- **Background** (`background`): the page, and the sheet of Settings.
+- **Surface** (`surface`; a card selected or under the pointer, `surface-hover`): a row's card, the add field, a card of Settings, a menu.
 - **Tonal** (`tonal`): a bar's track, a row's tile, a notice.
 - **Text** (`foreground`, `muted-foreground`): the name, and what is said of it.
 - A field's boundary is ViraUI's `--global-contrast`. `border` is given to ViraUI, and nothing the page draws today wears it.
@@ -177,7 +177,7 @@ The default theme is Corallo, the owner's own: coral on near-black, or on light 
 - **Title** (500, 27px): the heading of Settings, ViraUI's own.
 - **Row name** (500, 14px): the name of a download.
 - **Body** (400, 14px): a row's line, the text of the add field, hints, notices.
-- **Label** (500, 14px; 600 on the name of a setting): buttons, filters, settings. A menu's value and a number are 14px, 400; the add field's "Download" is 16px, 500.
+- **Label** (500, 14px; 600 on the name of a setting and, muted, on the heading of a section): buttons, filters, settings. A menu's value and a number are 14px, 400; the add field's "Download" is 16px, 500.
 - **Small** (400, 12px): the version, the lines of the account's panel.
 - **Code** (monospace, 600, 22px, tracking 0.1em): the code that connects a service.
 
@@ -188,11 +188,11 @@ The default theme is Corallo, the owner's own: coral on near-black, or on light 
 - The window opens at 1040 by 720 and is never smaller than 640 by 420. There is one breakpoint of the window, the account's panel's, below: every other part answers to its own width. A line of controls wraps or keeps its icons alone, a folder's row, and one whose sentence wraps, puts its actions under its words, and the title bar puts the limit under the speed, then cuts the version, then gives up the limit and at last the version, or beside an update the speed.
 - One column, at most 768px wide and centred, with 24px at its sides. The field and the filters stay; the list scrolls under them, the scroll bar in the margin beside it, so that the rows stay as wide as the field. A press on a scroll bar's track goes to that point, as ViraUI's does. The list keeps 96px clear of the notices: with the page enlarged, or three notices in the smallest window, the field and the filters scroll away.
 - The account's panel stands beside the list, which narrows; in a page narrower than 40rem it takes the whole width, and closing it gives the list back.
-- Spacing is ViraUI's scale, 2, 4, 8, 16, 24 and 32px: 8px between cards, and between a tile, its text and the bar; 16px inside a card, between the field and the filters, and between the rows of Settings; 32px between its sections.
+- Spacing is ViraUI's scale, 2, 4, 8, 16, 24 and 32px: 8px between cards, and between a tile, its text and the bar; 16px inside a card, between the field and the filters, and between the rows of Settings; 24px between its sections.
 
 ## Elevation & Depth
 
-No shadows, but for ViraUI's own under what opens above the page. Depth is tone: `background`, `surface` on it, `tonal` on both. Settings opens over the page, which ViraUI scales down a little, dims and blurs, the ground of the window's own buttons with it; a notice is `tonal`, and a menu and the update's question are `surface` with an edge. What opens above the page is opaque.
+No shadows, but for ViraUI's own under what opens above the page. Depth is tone: `background`, `surface` on it, `tonal` on both. Settings opens on the page's own ground, its cards on it as the list's are, over the page, which ViraUI scales down a little, dims and blurs, the ground of the window's own buttons with it; a notice is `tonal`, and a menu and the update's question are `surface` with an edge. What opens above the page is opaque.
 
 ## Shapes
 
@@ -227,7 +227,7 @@ A card with a 36px tile of the file's kind, the name, one line of state, its act
 
 ### Settings
 
-A sheet from the bottom of the window, 480px wide, that stops 8px below the title bar and scrolls past that. Each setting is a row: its name and what it does on the left, its control on the right — a number typed or moved by one, a menu, a switch, or "Change…" beside the folder.
+A sheet from the bottom of the window, 512px wide, that stops 8px below the title bar and scrolls past that. One column of three sections, each a heading and the card that holds its rows: Downloads (the folder, the two numbers, the speed limit, the clipboard), Integrations (the services), App (the theme, the betas). Scia's version and "Support Scia" close it, outside the cards. Each setting is a row: its name and what it does on the left, its control on the right — a number typed or moved by one, a menu, a switch, or "Change…" beside the folder.
 
 ### Notices
 
