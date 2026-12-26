@@ -43,7 +43,7 @@
 ### Videos, services and albums
 
 - 🎬 **The video a page plays**, read by yt-dlp: one file, an HLS stream, or a picture and its sound joined into one mp4. An Instagram post that is a picture downloads its picture, and one of several pictures and videos downloads them all into a folder.
-- 🔗 **AllDebrid**, connected with a code or a key: file hosts' links and folders, magnets and `.torrent` files, and the magnets of your account.
+- 🔗 **AllDebrid**, connected with a code or a key: file hosts' links and folders, magnets and `.torrent` files — dropped on the window, or opened with Scia from the file manager, where the installer and the `.deb` add it to "Open with" and leave your torrent client as it is — and the magnets of your account.
 - 🖼️ **Bunkr albums**, every file into a folder named after the album.
 - 📂 **A link of several files is one row**: a magnet, the files chosen from a host's folder or an album, opened into its files when you want them, and paused, resumed, retried or removed as one.
 - 📋 **Links to files and videos you copy**, once "Take links from the clipboard" is on in Settings, wait in the list as "Ready": a video's page under its title. On a Wayland desktop, a link copied while another window is in use is taken with `wl-clipboard` installed: apt installs it with the `.deb`, and the AppImage uses your system's. Without it, on GNOME (Ubuntu's own desktop), which lets no app do this, and on KDE Plasma 6.5 or later with a `wl-clipboard` older than 2.3, as on Ubuntu 26.04, the last link you copied is taken once you are back in Scia.
