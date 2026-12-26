@@ -1908,9 +1908,11 @@ export class DownloadManager {
   }
 
   // The address a page gave for its video is refused, as one that expired is and as YouTube
-  // refuses at times one it has just given (#577): the page is read for another, once a run.
+  // refuses at times one it has just given (#577): the page is read for another, once a run. Not
+  // for an item of a post: every item of a post refused would read the whole post again.
   #refusedVideo(record: DownloadRecord, error: unknown): boolean {
     return (
+      record.postItem === null &&
       record.video !== null &&
       record.video.source !== null &&
       error instanceof RemoteError &&
