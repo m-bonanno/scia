@@ -364,14 +364,14 @@ describe('the colours the themes give ViraUI', () => {
 
   // The owner, #606: a theme changes the colours, never the shape of what is drawn.
   it('come with the same corners in every theme', () => {
-    const corners = (name: string) => sheet(name).match(/--(?:radius|corner)-[\w-]+(?=:)/g) ?? [];
+    const corners = (name: string) => sheet(name).match(/--(?:radius|corner)-[^;]+/g) ?? [];
 
     expect(corners('vira-theme.css')).toEqual([
-      '--radius-xs',
-      '--radius-s',
-      '--radius-m',
-      '--radius-l',
-      '--corner-shape',
+      '--radius-xs: 0.375rem',
+      '--radius-s: 0.75rem',
+      '--radius-m: 1.125rem',
+      '--radius-l: 2.25rem',
+      '--corner-shape: round',
     ]);
     expect([...corners('themes.css'), ...corners('vira-corallo.css')]).toEqual([]);
   });
