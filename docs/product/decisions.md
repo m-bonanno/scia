@@ -380,3 +380,4 @@ The roadmap gave these without a date; the issue holds it.
   - other debrid services: "Solo AllDebrid".
   - when: "Prima della v1.0.0", in seven steps (#592 to #598).
 - #606, looking at Settings in Black Tie on `v1.0.0-beta.109`: Corallo's round corners in every theme, "uniformiamo". A theme changes the colours, Corallo alone the letters too. It changes, for the corners alone, the decision of #550 that the other nine stay as they were, and "Forme Vira" of #548.
+- #608, the sheet of Settings, which in a dark theme does not look raised over the page, asked with pictures: "B. Bordo visibile (Recommended)" — a thin line in the theme's `border` all around, in both variants, over ViraUI's fainter one on every side, over a sheet one tone lighter in the dark themes, and over leaving it.

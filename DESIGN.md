@@ -157,7 +157,7 @@ The default theme is Corallo, the owner's own: coral on near-black, or on light 
 - **Surface** (`surface`; a card selected or under the pointer, `surface-hover`): a row's card, the add field, a card of Settings, a menu.
 - **Tonal** (`tonal`): a bar's track, a row's tile, a notice.
 - **Text** (`foreground`, `muted-foreground`): the name, and what is said of it.
-- A field's boundary is ViraUI's `--global-contrast`. `border` is given to ViraUI, and nothing the page draws today wears it.
+- A field's boundary is ViraUI's `--global-contrast`. `border` is given to ViraUI, and one line of the page wears it: the one around Settings.
 - **Ring** (`ring`): the focus outline.
 
 ### States
@@ -192,7 +192,7 @@ The default theme is Corallo, the owner's own: coral on near-black, or on light 
 
 ## Elevation & Depth
 
-No shadows, but for ViraUI's own under what opens above the page. Depth is tone: `background`, `surface` on it, `tonal` on both. Settings opens on the page's own ground, its cards on it as the list's are, over the page, which ViraUI scales down a little, dims and blurs, the ground of the window's own buttons with it; a notice is `tonal`, and a menu and the update's question are `surface` with an edge. What opens above the page is opaque.
+No shadows, but for ViraUI's own under what opens above the page. Depth is tone: `background`, `surface` on it, `tonal` on both. Settings opens on the page's own ground with a line in `border` all around, for on a dark ground its shadow is not seen, its cards on it as the list's are, over the page, which ViraUI scales down a little, dims and blurs, the ground of the window's own buttons with it; a notice is `tonal`, and a menu and the update's question are `surface` with an edge. What opens above the page is opaque.
 
 ## Shapes
 
@@ -227,7 +227,7 @@ A card with a 36px tile of the file's kind, the name, one line of state, its act
 
 ### Settings
 
-A sheet from the bottom of the window, 512px wide, that stops 8px below the title bar and scrolls past that. One column of three sections, each a heading and the card that holds its rows: Downloads (the folder, the two numbers, the speed limit, the clipboard), Integrations (the services), App (the theme, the betas). Scia's version and "Support Scia" close it, outside the cards. Each setting is a row: its name and what it does on the left, its control on the right — a number typed or moved by one, a menu, a switch, or "Change…" beside the folder.
+A sheet from the bottom of the window, 512px wide inside the line around it, that stops 8px below the title bar and scrolls past that. One column of three sections, each a heading and the card that holds its rows: Downloads (the folder, the two numbers, the speed limit, the clipboard), Integrations (the services), App (the theme, the betas). Scia's version and "Support Scia" close it, outside the cards. Each setting is a row: its name and what it does on the left, its control on the right — a number typed or moved by one, a menu, a switch, or "Change…" beside the folder.
 
 ### Notices
 

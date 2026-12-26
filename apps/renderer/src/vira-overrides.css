@@ -145,17 +145,15 @@
     scroll-margin-block: var(--space-s);
   }
 
-  /* Settings stands on the page's ground, and its cards on it, as the list's (#206). ViraUI's sheet
-     has one ground, written on it, and no prop for another; the update's question keeps it. */
+  /* Settings stands on the page's ground, and its cards on it, as the list's (#206), with a line all
+     around: on a dark ground its shadow is not seen (#608). ViraUI's sheet has one ground and an edge
+     at its top alone, and no prop for others. The update's question, a dialog too, keeps its own. */
   [role='dialog']:has(.room-under-notices) {
     background: var(--background);
+    border: 1px solid var(--border);
   }
-  /* The sheet and its cards are grounds, which the system drops: the sheet, with ViraUI's edge at its
-     top alone, would run into the page, and a heading would be read as one more setting. */
+  /* Its cards are grounds, which the system drops: a heading would be read as one more setting. */
   @media (forced-colors: active) {
-    [role='dialog']:has(.room-under-notices) {
-      border-width: 1px;
-    }
     .room-under-notices section > :last-child {
       outline: 1px solid;
     }
