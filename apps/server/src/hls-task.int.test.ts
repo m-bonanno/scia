@@ -208,9 +208,11 @@ describe('HlsTask against a real HTTP host', () => {
   });
 
   // A stream whose init segment and pieces are ranges of one file, and that file's bytes.
-  // `past`: how many bytes the last piece's range goes past the end of the file.
+  // `past`: how many bytes the last piece's range goes past the end of the file. `tail`: what the
+  // file has after the last piece.
   async function rangesOfOneFile(
     past = 0,
+    tail = Buffer.alloc(0),
   ): Promise<{ readonly site: string; readonly whole: Buffer }> {
     const parts = await Promise.all(
       ['init.mp4', 'segment0.m4s', 'segment1.m4s', 'segment2.m4s'].map((name) =>
@@ -220,7 +222,7 @@ describe('HlsTask against a real HTTP host', () => {
     const [init, a, b, c] = parts as [Buffer, Buffer, Buffer, Buffer];
     const site = join(folder.path, 'site');
     await cp(join(FIXTURES, 'fmp4'), site, { recursive: true });
-    await writeFile(join(site, 'all.mp4'), Buffer.concat(parts));
+    await writeFile(join(site, 'all.mp4'), Buffer.concat([...parts, tail]));
     await writeFile(
       join(site, 'ranges.m3u8'),
       [
@@ -260,13 +262,34 @@ describe('HlsTask against a real HTTP host', () => {
     expect(Buffer.compare(await output(), whole)).toBe(0);
   });
 
-  it('keeps of a piece that came longer than its range the bytes of the range, asked once', async () => {
+  it('asks again for a short piece also when the host will not say how long its file is', async () => {
     const { site, whole } = await rangesOfOneFile();
-    server = await startFolderServer({ root: site, missesRange: { by: -10, times: Infinity } });
+    server = await startFolderServer({ root: site, missesRange: { by: 10, times: 1 } });
+    const refusing: HlsTaskOptions['source'] = {
+      probe: () => Promise.reject(new RemoteError(DownloadFailure.HttpStatus, false, 'Refused.')),
+      open: (...asked) => source.open(...asked),
+    };
 
-    await task(`${server.url}/ranges.m3u8`).run(new AbortController().signal);
+    await task(`${server.url}/ranges.m3u8`, { source: refusing }).run(new AbortController().signal);
 
     expect(Buffer.compare(await output(), whole)).toBe(0);
+  });
+
+  it('keeps of a piece that came longer than its range the bytes of the range, asked once and read no further', async () => {
+    const TAIL = 16 * 1024 * 1024;
+    const { site, whole } = await rangesOfOneFile(0, Buffer.alloc(TAIL));
+    server = await startFolderServer({ root: site, missesRange: { by: -TAIL, times: Infinity } });
+    let read = 0;
+
+    await task(`${server.url}/ranges.m3u8`, {
+      onBytes: (count) => {
+        read += count;
+      },
+    }).run(new AbortController().signal);
+
+    expect(Buffer.compare(await output(), whole)).toBe(0);
+    // A read or two of each piece, not the file's tail.
+    expect(read).toBeLessThan(TAIL / 8);
     // The three pieces and the init segment.
     expect(server.asked.filter((path) => path === '/all.mp4')).toHaveLength(4);
   });

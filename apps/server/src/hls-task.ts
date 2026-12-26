@@ -295,12 +295,10 @@ export class HlsTask {
         }
         if (range !== null && size < range.end - range.start) {
           // Less than the range is a whole piece only where the file ends before the range does.
-          const { totalBytes } = await this.#options.source.probe(
-            url,
-            this.#options.headers,
-            signal,
-          );
-          if (range.start + size !== totalBytes) {
+          const file = await this.#options.source
+            .probe(url, this.#options.headers, signal)
+            .catch(() => null);
+          if (range.start + size !== file?.totalBytes) {
             throw new RemoteError(DownloadFailure.Incomplete, true, 'The piece came short.');
           }
         }
