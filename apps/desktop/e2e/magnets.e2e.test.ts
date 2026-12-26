@@ -166,6 +166,59 @@ describe('the real app, with a magnet', () => {
     await expect(until(() => statusAsked() > asked, 7000)).rejects.toThrow();
   });
 
+  it('deletes a magnet of the account at the second press and never at one, and starts a failed one again (#594)', async () => {
+    const profile = await run.profile();
+    const lost = '0'.repeat(40);
+    const files = [{ n: 'film.mkv', s: KIB, l: 'https://alldebrid.com/f/film' }];
+    const service = run.keep(
+      await startAllDebridServer({
+        accounts: { [KEY]: { username: 'ada', premiumUntil: PREMIUM_UNTIL } },
+        magnets: {
+          [HASH]: { name: 'Concert', size: KIB, files },
+          [lost]: { name: 'Lost', size: KIB, files, fails: true },
+        },
+        onTheAccount: [HASH, lost],
+      }),
+    );
+    const changed = () =>
+      service.requests
+        .map((request) => request.url)
+        .filter((url) => url === '/v4/magnet/delete' || url === '/v4/magnet/restart');
+    const { page } = await run.launch(profile, { args: [`--alldebrid-api=${service.api}`] });
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await page.getByRole('button', { name: 'Use an API key' }).click();
+    await page.getByLabel('AllDebrid API key').fill(KEY);
+    await page.getByRole('button', { name: 'Connect', exact: true }).click();
+    await page.getByRole('button', { name: 'Disconnect' }).waitFor();
+    await page.getByRole('button', { name: 'Close' }).click();
+    await page.getByRole('button', { name: 'AllDebrid', exact: true }).click();
+    const account = page.getByRole('region', { name: 'AllDebrid' });
+
+    await account.getByRole('button', { name: 'Start again Lost' }).click();
+    await account
+      .getByRole('list', { name: 'Magnets being fetched 1' })
+      .getByText('Lost')
+      .waitFor();
+    expect(changed()).toEqual(['/v4/magnet/restart']);
+
+    // A double click asks, and does not answer; the focus gone elsewhere takes the question back.
+    await account.getByRole('button', { name: 'Delete Concert' }).dblclick();
+    const question = account.getByRole('button', { name: 'Delete from AllDebrid Concert' });
+    await question.waitFor();
+    await account.getByRole('button', { name: 'Download Concert' }).focus();
+    await question.waitFor({ state: 'detached' });
+    expect(changed()).toEqual(['/v4/magnet/restart']);
+
+    await account.getByRole('button', { name: 'Delete Concert' }).focus();
+    await page.keyboard.press('Enter');
+    await question.waitFor();
+    await page.keyboard.press('Enter');
+    await account.getByText('Concert').waitFor({ state: 'detached' });
+
+    expect(changed()).toEqual(['/v4/magnet/restart', '/v4/magnet/delete']);
+    expect(await account.getByRole('listitem').count()).toBe(1);
+  });
+
   it('takes the place of the list, also enlarged twice, and gives it back as it was', async () => {
     const profile = await run.profile();
     const host = run.keep(await startRangeServer({ body: randomBytes(KIB) }));

@@ -141,10 +141,11 @@
       }
     }
   }
-  /* A sentence that wraps, or a folder's name, is never squeezed to a letter: where the row has no
-     room for it beside its actions and the widest of their questions, they go under it (#564). The
-     row's width says so, never what the actions hold, and the line that asks stays the first: a
-     question would leave the pointer that asked it (#32). */
+  /* A sentence that wraps, or a name beside many or wide actions — a folder's, a magnet's of the
+     account — is never squeezed to a letter: where the row has no room for it beside its actions
+     and the widest of their questions, they go under it (#564). The row's width says so, never what
+     the actions hold, and the line that asks stays the first: a question would leave the pointer
+     that asked it (#32). In the list what asks comes last, in the account's rows first. */
   .row-words {
     flex: 1 1 0;
   }
@@ -154,10 +155,11 @@
     }
   }
   @container (width < 32rem) {
-    [aria-expanded] ~ .row-words {
+    [aria-expanded] ~ .row-words,
+    .over-actions {
       flex-basis: calc(100% - 6rem);
     }
-    .row-words ~ .at-end {
+    .row-words:not(.over-actions) ~ .at-end {
       flex-wrap: wrap-reverse;
     }
   }

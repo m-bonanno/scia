@@ -42,56 +42,65 @@ export const AccountMagnetRow = memo(function AccountMagnetRow({
     [MagnetStage.Fetching]: null,
   }[magnet.stage];
   return (
-    <Surface
-      {...cardLook(false)}
-      render={<Stack direction="row" vAlign="center" columnGap="s" render={<li />} />}
-    >
-      <div data-tile="none" aria-hidden="true">
-        <Magnet size={18} />
-      </div>
-      <Stack className="takes-room">
-        <CutText id={nameId} weight={500} dir="auto">
-          {magnet.name}
-        </CutText>
-        <CutText tone={failed ? 'danger' : 'muted'}>
-          {listed ? 'In Scia’s list' : accountMagnetLine(magnet)}
-        </CutText>
-      </Stack>
-      {/* What Scia does with a magnet is on its row in the list: here it is only shown the way. */}
-      {!listed && (
-        <ConfirmButton
-          label="Delete"
-          of={nameId}
-          confirmLabel={`Delete from ${SERVICE_NAME.alldebrid}`}
-          destructive
-          busy={busy}
-          onConfirm={() => {
-            onDelete(magnet.id);
-          }}
+    <Surface {...cardLook(false)} render={<Stack enableContainer render={<li />} />}>
+      <Stack direction="row" wrap vAlign="center" columnGap="s" rowGap="xs">
+        <div data-tile="none" aria-hidden="true">
+          <Magnet size={18} />
+        </div>
+        <Stack className="row-words over-actions" minWidth="0">
+          <CutText id={nameId} weight={500} dir="auto">
+            {magnet.name}
+          </CutText>
+          <CutText tone={failed ? 'danger' : 'muted'}>
+            {listed ? 'In Scia’s list' : accountMagnetLine(magnet)}
+          </CutText>
+        </Stack>
+        <Stack
+          className="at-end"
+          direction="row"
+          wrap
+          hAlign="end"
+          vAlign="center"
+          columnGap="s"
+          rowGap="2xs"
         >
-          <Trash2 aria-hidden="true" />
-        </ConfirmButton>
-      )}
-      {/* One element whatever the press made of it: the focus stays where it was, and the rest of a
+          {/* What Scia does with a magnet is on its row in the list: here it is only shown the way. */}
+          {!listed && (
+            <ConfirmButton
+              label="Delete"
+              of={nameId}
+              confirmLabel={`Delete from ${SERVICE_NAME.alldebrid}`}
+              destructive
+              busy={busy}
+              onConfirm={() => {
+                onDelete(magnet.id);
+              }}
+            >
+              <Trash2 aria-hidden="true" />
+            </ConfirmButton>
+          )}
+          {/* One element whatever the press made of it: the focus stays where it was, and the rest of a
           double click on Download does not press Show. */}
-      {(listed || act !== null) && (
-        <Button
-          size="s"
-          variant="secondary"
-          id={buttonId}
-          // By the name drawn beside it, whose tooltip then opens for the button too.
-          aria-labelledby={`${buttonId} ${nameId}`}
-          aria-disabled={busy && !listed ? true : undefined}
-          onKeyDown={press.onKeyDown}
-          onClick={(event) => {
-            if (press.sawTheOneBefore(event)) return;
-            if (listed) onShow(listedAt);
-            else if (!busy) act?.press(magnet.id);
-          }}
-        >
-          {listed ? 'Show' : act?.word}
-        </Button>
-      )}
+          {(listed || act !== null) && (
+            <Button
+              size="s"
+              variant="secondary"
+              id={buttonId}
+              // By the name drawn beside it, whose tooltip then opens for the button too.
+              aria-labelledby={`${buttonId} ${nameId}`}
+              aria-disabled={busy && !listed ? true : undefined}
+              onKeyDown={press.onKeyDown}
+              onClick={(event) => {
+                if (press.sawTheOneBefore(event)) return;
+                if (listed) onShow(listedAt);
+                else if (!busy) act?.press(magnet.id);
+              }}
+            >
+              {listed ? 'Show' : act?.word}
+            </Button>
+          )}
+        </Stack>
+      </Stack>
     </Surface>
   );
 });
