@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import {
+  AccountMagnetRefusal,
   connectIntegrationSchema,
   type HostLimit,
   HostLimitUnit,
@@ -105,6 +106,15 @@ const MAGNET_FAILURE_OF: ReadonlyMap<string, MagnetFailure> = new Map<string, Ma
   ['MAGNET_UPLOAD_FAILED', MagnetFailure.Failed],
   ['MAGNET_FILE_UPLOAD_FAILED', MagnetFailure.Failed],
   ['MAGNET_INTERNAL_ERROR', MagnetFailure.Failed],
+]);
+
+// Why the account does not change for a magnet (https://docs.alldebrid.com, "Delete", "Restart").
+const ACCOUNT_REFUSAL_OF: ReadonlyMap<string, AccountMagnetRefusal> = new Map<
+  string,
+  AccountMagnetRefusal
+>([
+  ['MAGNET_INVALID_ID', AccountMagnetRefusal.Gone],
+  ['MAGNET_PROCESSING', AccountMagnetRefusal.NotFailed],
 ]);
 
 // What refuses every magnet of a request — an upload, or the account's list — said as itself;
@@ -602,6 +612,30 @@ export class AllDebrid {
         },
       ];
     });
+  }
+
+  // Deletes a magnet from the account, or starts a failed one again. Asked once: a deletion whose
+  // answer was lost, asked again, would be told that there is no such magnet.
+  async changeMagnet(
+    apiKey: string,
+    change: 'delete' | 'restart',
+    id: number,
+  ): Promise<AccountMagnetRefusal | null> {
+    try {
+      await this.#ask(
+        `/v4/magnet/${change}`,
+        apiKey,
+        z.unknown(),
+        { id: String(id) },
+        undefined,
+      ).catch(asMagnetsRefusal);
+      return null;
+    } catch (error) {
+      const code = error instanceof ServiceError ? (error.code ?? '') : '';
+      const refusal = ACCOUNT_REFUSAL_OF.get(code);
+      if (refusal === undefined) throw error;
+      return refusal;
+    }
   }
 
   // The files of ready magnets, with their folders (https://docs.alldebrid.com, "Get Files and

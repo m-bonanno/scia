@@ -1,11 +1,12 @@
 import { randomBytes } from 'node:crypto';
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { IntegrationId } from '@scia/contracts';
+import { AccountMagnetRefusal, IntegrationId } from '@scia/contracts';
 import {
   DownloadStatus,
   MagnetFailure,
   MagnetStage,
+  ServiceFailure,
   MagnetStatus,
   UnlockFailure,
 } from '@scia/core';
@@ -948,6 +949,107 @@ describe('a magnet that goes through a service', () => {
       ]);
       await until(() => allSettled(again));
       expect(alldebrid.requests.filter((r) => r.url === '/v4/magnet/upload')).toEqual([]);
+    });
+
+    describe('changed there (#594)', () => {
+      const LECTURE = 'd'.repeat(40);
+      const changes = (of: AllDebridServer) =>
+        of.requests
+          .filter((request) => /\/magnet\/(delete|restart)$/.test(request.url))
+          .map((request) => [request.url, request.form.id]);
+      const threeOnTheAccount = () =>
+        serviceWith({
+          magnets: {
+            [HASH]: holiday({ fetchingPolls: 0 }),
+            [CONCERT]: holiday({ name: 'Concert', fetchingPolls: 1000 }),
+            [LECTURE]: holiday({ name: 'Lecture', fetchingPolls: 0, fails: true }),
+          },
+          onTheAccount: [HASH, CONCERT, LECTURE],
+        });
+      async function idsOf(scia: DownloadManager): Promise<[number, number, number]> {
+        const id = (name: string) => listed.find((each) => each.name === name)?.id ?? 0;
+        const listed = await scia.accountMagnets();
+        return [id('Holiday films'), id('Concert'), id('Lecture')];
+      }
+
+      it('deletes magnets from the account, one question each, and says which was already gone', async () => {
+        const alldebrid = await threeOnTheAccount();
+        const scia = await open(await connected(alldebrid));
+        const [ready, fetching, failed] = await idsOf(scia);
+
+        expect(await scia.deleteAccountMagnets([ready, 424_242, failed, ready])).toEqual([
+          { id: ready, refusal: null },
+          { id: 424_242, refusal: AccountMagnetRefusal.Gone },
+          { id: failed, refusal: null },
+        ]);
+
+        expect((await scia.accountMagnets()).map((magnet) => magnet.id)).toEqual([fetching]);
+        expect(changes(alldebrid)).toEqual([
+          ['/v4/magnet/delete', String(ready)],
+          ['/v4/magnet/delete', '424242'],
+          ['/v4/magnet/delete', String(failed)],
+        ]);
+      });
+
+      it('starts a failed magnet again, and says which is not one', async () => {
+        const alldebrid = await threeOnTheAccount();
+        const scia = await open(await connected(alldebrid));
+        const [ready, fetching, failed] = await idsOf(scia);
+
+        expect(await scia.restartAccountMagnets([ready, fetching, failed])).toEqual([
+          { id: ready, refusal: AccountMagnetRefusal.NotFailed },
+          { id: fetching, refusal: AccountMagnetRefusal.NotFailed },
+          { id: failed, refusal: null },
+        ]);
+
+        expect((await scia.accountMagnets()).find((magnet) => magnet.id === failed)?.stage).toBe(
+          MagnetStage.Fetching,
+        );
+      });
+
+      it('leaves alone a magnet with a row in the list, waiting or its files, until the row goes', async () => {
+        const alldebrid = await threeOnTheAccount();
+        const scia = await open(await connected(alldebrid));
+        const [ready] = await idsOf(scia);
+        alldebrid.misbehave({ silent: true, route: 'POST /v4/magnet/files' });
+        await scia.addAccountMagnet(ready);
+        const inList = [{ id: ready, refusal: AccountMagnetRefusal.InList }];
+
+        expect(await scia.deleteAccountMagnets([ready])).toEqual(inList);
+        alldebrid.misbehave(undefined);
+        await until(() => allDone(scia));
+        expect(await scia.deleteAccountMagnets([ready])).toEqual(inList);
+        expect(changes(alldebrid)).toEqual([]);
+
+        scia.clearCompleted();
+        expect(await scia.deleteAccountMagnets([ready])).toEqual([{ id: ready, refusal: null }]);
+      });
+
+      it('says the service could not be asked, once, and of the rest when some were changed before', async () => {
+        const alldebrid = await threeOnTheAccount();
+        const scia = await open(await connected(alldebrid));
+        const [ready, fetching, failed] = await idsOf(scia);
+        alldebrid.misbehave({ status: 503 });
+
+        await expect(scia.deleteAccountMagnets([ready, failed])).rejects.toMatchObject({
+          failure: ServiceFailure.Unavailable,
+        });
+        // Never twice: an answer lost on the way back may be of a magnet that was deleted.
+        expect(changes(alldebrid)).toHaveLength(1);
+
+        // The first answered late, and the service gone by the second.
+        alldebrid.misbehave({ slowMs: 300, times: 1 });
+        const asked = scia.deleteAccountMagnets([ready, fetching, failed]);
+        await until(() => changes(alldebrid).length === 2);
+        alldebrid.misbehave({ error: 'MAINTENANCE' });
+
+        expect(await asked).toEqual([
+          { id: ready, refusal: null },
+          { id: fetching, refusal: AccountMagnetRefusal.NotDone },
+          { id: failed, refusal: AccountMagnetRefusal.NotDone },
+        ]);
+        expect(changes(alldebrid)).toHaveLength(3);
+      });
     });
 
     it('says an account that is not premium is not, when it is asked for its magnets', async () => {

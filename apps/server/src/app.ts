@@ -2,6 +2,8 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import {
+  type AccountMagnetActed,
+  accountMagnetIdsSchema,
   addDownloadsSchema,
   addMagnetsSchema,
   API_PREFIX,
@@ -227,6 +229,28 @@ export function createApp(deps: AppDeps): Hono {
   app.get(`${API_PREFIX}/magnets/account`, async (c) =>
     c.json({ data: await ofTheAccount(() => manager.accountMagnets()) }),
   );
+
+  // Magnets taken off the account, or started again there (#594): each named one's answer. Before
+  // the route of one magnet, whose `:id` would take these words.
+  const changesAccount: Readonly<
+    Record<string, (ids: readonly number[]) => Promise<AccountMagnetActed[]>>
+  > = {
+    delete: (ids) => manager.deleteAccountMagnets(ids),
+    restart: (ids) => manager.restartAccountMagnets(ids),
+  };
+  for (const [change, act] of Object.entries(changesAccount)) {
+    app.post(`${API_PREFIX}/magnets/account/${change}`, async (c) => {
+      const parsed = accountMagnetIdsSchema.safeParse(await c.req.json().catch(() => null));
+      if (!parsed.success) {
+        return fail(
+          400,
+          ApiErrorCode.InvalidRequest,
+          'Magnets of the account are named by their numbers.',
+        );
+      }
+      return c.json({ data: await ofTheAccount(() => act(parsed.data.ids)) });
+    });
+  }
 
   app.post(`${API_PREFIX}/magnets/account/:id`, async (c) => {
     const given = c.req.param('id');

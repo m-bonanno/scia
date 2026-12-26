@@ -5,6 +5,8 @@ import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import {
   type AccountMagnet,
+  type AccountMagnetActed,
+  AccountMagnetRefusal,
   type Bundle,
   type CodeConnectFailed,
   type Download,
@@ -1343,6 +1345,50 @@ export class DownloadManager {
     this.#changed();
     this.#magnetWatch.wake();
     return this.#magnetView(record);
+  }
+
+  deleteAccountMagnets(ids: readonly number[]): Promise<AccountMagnetActed[]> {
+    return this.#changeAccount('deleted', ids, (id) => this.#magnetService().deleteMagnet(id));
+  }
+
+  restartAccountMagnets(ids: readonly number[]): Promise<AccountMagnetActed[]> {
+    return this.#changeAccount('restarted', ids, (id) => this.#magnetService().restartMagnet(id));
+  }
+
+  // One after the other, as the service takes them. A magnet with a row in the list is left as it
+  // is: Scia is waiting for it, or its files are there. A service that cannot be asked is the
+  // answer to them all, unless it changed some before.
+  async #changeAccount(
+    done: 'deleted' | 'restarted',
+    ids: readonly number[],
+    change: (id: number) => Promise<AccountMagnetRefusal | null>,
+  ): Promise<AccountMagnetActed[]> {
+    const acted: AccountMagnetActed[] = [];
+    let trouble: unknown;
+    for (const id of new Set(ids)) {
+      let refusal: AccountMagnetRefusal | null = AccountMagnetRefusal.NotDone;
+      if (this.#hasAccountMagnet(id)) refusal = AccountMagnetRefusal.InList;
+      else if (trouble === undefined) {
+        try {
+          refusal = await change(id);
+        } catch (error) {
+          if (!(error instanceof ServiceError)) throw error;
+          trouble = error;
+        }
+      }
+      acted.push({ id, refusal });
+    }
+    const count = acted.filter(({ refusal }) => refusal === null).length;
+    if (trouble !== undefined && count === 0) throw trouble as Error;
+    this.#deps.logger.info('account_magnets_changed', { done, count, of: acted.length });
+    return acted;
+  }
+
+  #hasAccountMagnet(id: number): boolean {
+    return (
+      this.#magnets.some((record) => record.serviceId === id) ||
+      this.#records.some((record) => record.accountMagnet === id)
+    );
   }
 
   #magnetService(): MagnetService {

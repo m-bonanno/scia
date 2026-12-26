@@ -2,6 +2,7 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import {
+  type AccountMagnetRefusal,
   type CodeConnectFailed,
   CodeConnectFailure,
   type Integration,
@@ -490,6 +491,14 @@ export class Integrations implements LinkResolver, MagnetService {
     signal?: AbortSignal,
   ): Promise<Map<number, MagnetFile[] | MagnetFailure>> {
     return this.#deps.alldebrid.magnetFiles(this.#keyForMagnets(), ids, signal);
+  }
+
+  async deleteMagnet(id: number): Promise<AccountMagnetRefusal | null> {
+    return this.#deps.alldebrid.changeMagnet(this.#keyForMagnets(), 'delete', id);
+  }
+
+  async restartMagnet(id: number): Promise<AccountMagnetRefusal | null> {
+    return this.#deps.alldebrid.changeMagnet(this.#keyForMagnets(), 'restart', id);
   }
 
   // A magnet goes through a service or nowhere: Scia is not a torrent client.
