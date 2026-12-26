@@ -91,15 +91,13 @@ describe('the real app, with what Settings says', () => {
     const sheet = page.getByRole('dialog', { name: 'Settings' });
     await sheet.waitFor();
 
-    const { width, colour, border } = await sheet.evaluate((each) => {
+    const [width, colour] = await sheet.evaluate((each) => {
       const { borderWidth, borderColor } = getComputedStyle(each);
-      const probe = each.appendChild(document.createElement('i'));
-      probe.style.color = 'var(--border)';
-      return { width: borderWidth, colour: borderColor, border: getComputedStyle(probe).color };
+      return [borderWidth, borderColor];
     });
 
     expect(width).toBe('1px');
-    expect(colour).toBe(border);
+    expect(colour).toBe(await tokenOf(page, '--border'));
   });
 
   // The system drops the ground that tells the sheet from the page.
