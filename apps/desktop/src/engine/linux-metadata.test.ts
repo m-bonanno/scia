@@ -66,16 +66,11 @@ describe('what a software centre shows for Scia on Linux', () => {
     );
   });
 
-  // The one entry that names a type of file: Scia's own, in the menu, would sort before other
-  // programs' and be taken as theirs (docs/adr/0033).
-  it('offers Scia for .torrent files by an entry of its own, out of the menu and last by its name', () => {
-    const name = 'zz-scia-torrent.desktop';
-    const entry = readFileSync(join(desktopDir, 'build', 'linux', name), 'utf8');
-
-    expect(deb).toContain(`- build/linux/${name}=/usr/share/applications/${name}`);
-    expect(entry).toMatch(/^MimeType=application\/x-bittorrent;$/m);
-    expect(entry).toMatch(/^NoDisplay=true$/m);
-    expect(builderConfig).not.toMatch(/^\s*(mimeTypes|fileAssociations|MimeType):/m);
+  // A desktop where the person chose no program for a type takes one of those that name it, each by
+  // an order of its own (docs/adr/0033): Scia names none that a file has.
+  it('names no type of file but one of its own, which no file has', () => {
+    expect(field(linux, 'mimeTypes')).toBe('[application/x-scia]');
+    expect(builderConfig).not.toMatch(/bittorrent|^\s*fileAssociations:/m);
   });
 
   it('says in the metainfo what the control file says', () => {

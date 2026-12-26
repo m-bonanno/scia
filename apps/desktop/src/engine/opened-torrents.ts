@@ -34,6 +34,18 @@ export function withoutTorrents(args: readonly string[], folder: string): string
   return args.filter((argument) => torrentsIn([argument], folder).length === 0);
 }
 
+// The end of a quit during which files may have been opened: with one, the update waiting for that
+// quit is not installed, as its installer would end the Scia that starts with the file. Answers
+// whether Scia is owed a start.
+export async function finishWithOpened(
+  install: boolean,
+  isOneOpened: () => boolean,
+  finish: (install: boolean) => Promise<boolean>,
+): Promise<boolean> {
+  const owed = await finish(install && !isOneOpened());
+  return owed || isOneOpened();
+}
+
 // The bytes of an opened file for the page, which hands them on as it does those of a dropped one:
 // of a file larger than `most` one byte more than that, by which the page refuses it, and none of
 // one that cannot be read.

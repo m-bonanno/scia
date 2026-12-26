@@ -84,14 +84,17 @@ export function useFilesDropped(onFiles: (files: readonly File[]) => Promise<voi
   }, [onFiles]);
 }
 
-// Files opened with Scia from the system (#598): main reads them, one an ask until none waits — as
-// the page loads, and each time main says that some were opened. They are given on as files, which
-// the page then treats as dropped ones: main read no more of a file than tells it is too large, and
-// nothing of one it could not read.
-export function useFilesOpened(onFiles: (files: readonly File[]) => Promise<void>): void {
+// Files opened with Scia from the system (#598): main reads them, one an ask until none waits —
+// whenever the engine is reached, as main gives each once, and each time main says that some were
+// opened. They are given on as files, which the page then treats as dropped ones: main read no more
+// of a file than tells it is too large, and nothing of one it could not read.
+export function useFilesOpened(
+  reached: boolean,
+  onFiles: (files: readonly File[]) => Promise<void>,
+): void {
   useEffect(() => {
     const shell = bridge();
-    if (shell === undefined) return undefined;
+    if (shell === undefined || !reached) return undefined;
     const take = async () => {
       const files: File[] = [];
       for (;;) {
@@ -103,7 +106,7 @@ export function useFilesOpened(onFiles: (files: readonly File[]) => Promise<void
     };
     void take();
     return shell.onTorrentsOpened(() => void take());
-  }, [onFiles]);
+  }, [reached, onFiles]);
 }
 
 // Held while their window is open: nothing else refers to them, and one collected is never answered.

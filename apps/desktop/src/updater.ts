@@ -49,9 +49,12 @@ class SciaNsisUpdater extends NsisUpdater {
 }
 
 class SciaDebUpdater extends DebUpdater {
-  constructor(app?: AppAdapter) {
+  readonly #relaunch: () => void;
+
+  constructor(relaunch: () => void, app?: AppAdapter) {
     super(undefined, app);
     this.stagingUserIdPromise.value = Promise.resolve(NO_STAGING_ID);
+    this.#relaunch = relaunch;
   }
 
   // Not `installerPath`, which LinuxUpdater escapes for a shell (#455).
@@ -80,7 +83,7 @@ class SciaDebUpdater extends DebUpdater {
       this.dispatchError(error instanceof Error ? error : new Error(String(error)));
       return false;
     }
-    if (options.isForceRunAfter) this.app.relaunch();
+    if (options.isForceRunAfter) this.#relaunch();
     return true;
   }
 }
@@ -142,7 +145,7 @@ type SciaUpdater = (NsisUpdater | DebUpdater | AppImageUpdater) & {
 
 const UPDATER_OF_KIND: Readonly<Record<UpdaterKind, (deps: UpdaterDeps) => SciaUpdater>> = {
   [UpdaterKind.Nsis]: ({ app }) => new SciaNsisUpdater(app),
-  [UpdaterKind.Deb]: ({ app }) => new SciaDebUpdater(app),
+  [UpdaterKind.Deb]: ({ app, relaunch }) => new SciaDebUpdater(relaunch, app),
   [UpdaterKind.AppImage]: ({ app, relaunch }) => new SciaAppImageUpdater(relaunch, app),
 };
 

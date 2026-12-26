@@ -328,7 +328,7 @@ export function App(): ReactNode {
     [report, tell, showAdded],
   );
   useFilesDropped(addTorrents);
-  useFilesOpened(addTorrents);
+  useFilesOpened(reached, addTorrents);
 
   // A link on the clipboard is a download one keystroke away: Ctrl+V anywhere but in a field.
   useEffect(() => {

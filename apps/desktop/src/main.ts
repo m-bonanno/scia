@@ -51,7 +51,12 @@ import {
   offerToEngine,
   sentNotice,
 } from './engine/offered-links.ts';
-import { readOpened, torrentsIn, withoutTorrents } from './engine/opened-torrents.ts';
+import {
+  finishWithOpened,
+  readOpened,
+  torrentsIn,
+  withoutTorrents,
+} from './engine/opened-torrents.ts';
 import { Quit } from './engine/quit.ts';
 import { RememberedTheme } from './engine/remembered-theme.ts';
 import { RestartPolicy } from './engine/restart-policy.ts';
@@ -587,10 +592,14 @@ async function boot(): Promise<void> {
     },
     installs: (askedByPerson) => updates?.atQuit({ askedByPerson }) ?? Promise.resolve(false),
     stopEngine: () => supervisor.stop(),
-    // A restart the person was granted starts Scia again, by the installer or by itself. So does a
-    // file opened while Scia quits: nothing is installed then, or the installer would end that Scia.
-    finish: async (install) =>
-      (await updates?.finish(install && !openedAtQuit)) === true || openedAtQuit,
+    // A restart the person was granted starts Scia again, by the installer or by itself, and so does
+    // a file opened while Scia quits.
+    finish: (install) =>
+      finishWithOpened(
+        install,
+        () => openedAtQuit,
+        async (toInstall) => (await updates?.finish(toInstall)) === true,
+      ),
     relaunch,
     exit: () => {
       app.exit(0);

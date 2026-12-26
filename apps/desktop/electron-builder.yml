@@ -98,6 +98,9 @@ linux:
   synopsis: 'A download manager: any link, over several connections, resumable'
   description: Paste a link, and Scia fetches it over several connections, resumes it if it breaks, and asks nothing else of you.
   artifactName: ${productName}-${version}.${ext}
+  # A type no file has, never .torrent's (docs/adr/0033): a desktop takes a program that names a type
+  # as its own where the person chose none. COSMIC offers for any file every program that names one.
+  mimeTypes: [application/x-scia]
 
 # electron-updater replaces an AppImage in place only when its file name holds no version
 # (electron-updater 6.8.11, out/AppImageUpdater.js:86-93): a launcher keeps pointing at it.
@@ -117,5 +120,3 @@ deb:
     # space in COSMIC's installer (#434). The last --description fpm is given wins.
     - "--description=A download manager: any link, over several connections, resumable\nPaste a link, and Scia fetches it over several connections, resumes it if it breaks, and asks nothing else of you."
     - build/linux/app.scia.desktop.metainfo.xml=/usr/share/metainfo/app.scia.desktop.metainfo.xml
-    # Scia offered for .torrent files (docs/adr/0033).
-    - build/linux/zz-scia-torrent.desktop=/usr/share/applications/zz-scia-torrent.desktop

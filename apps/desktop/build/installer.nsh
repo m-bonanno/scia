@@ -474,8 +474,12 @@ FunctionEnd
   !insertmacro sciaProgramsChanged
 !macroend
 
+; Not by the uninstaller an update runs before it installs: one that then fails leaves Scia
+; installed, and a person who chose Scia for these files keeps it.
 !macro customUnInstall
-  DeleteRegKey SHELL_CONTEXT "${SCIA_TORRENT_KEY}"
-  DeleteRegValue SHELL_CONTEXT "${SCIA_TORRENT_PROGRAMS}" "${SCIA_TORRENT_TYPE}"
-  !insertmacro sciaProgramsChanged
+  ${IfNot} ${isUpdated}
+    DeleteRegKey SHELL_CONTEXT "${SCIA_TORRENT_KEY}"
+    DeleteRegValue SHELL_CONTEXT "${SCIA_TORRENT_PROGRAMS}" "${SCIA_TORRENT_TYPE}"
+    !insertmacro sciaProgramsChanged
+  ${EndIf}
 !macroend

@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { torrentsIn, withoutTorrents } from './opened-torrents.ts';
+import { finishWithOpened, torrentsIn, withoutTorrents } from './opened-torrents.ts';
 
 const folder = resolve('downloads');
 const film = resolve(folder, 'Holiday films.torrent');
@@ -36,5 +36,37 @@ describe('the .torrent files Scia was started with (#598)', () => {
     const args = ['--port=0', film, pathToFileURL(film).href, '--user-data-dir=/tmp/a.torrent'];
 
     expect(withoutTorrents(args, folder)).toEqual(['--port=0', '--user-data-dir=/tmp/a.torrent']);
+  });
+});
+
+describe('a quit with an update to install (#598)', () => {
+  const quitting = async (
+    during: 'nothing opened' | 'one opened before' | 'one opened meanwhile',
+  ) => {
+    const installed: boolean[] = [];
+    let opened = during === 'one opened before';
+    const owed = await finishWithOpened(
+      true,
+      () => opened,
+      async (install) => {
+        installed.push(install);
+        opened ||= during === 'one opened meanwhile';
+        return false;
+      },
+    );
+    return { installed, owed };
+  };
+
+  it('installs it, and owes no start, with no file opened during it', async () => {
+    expect(await quitting('nothing opened')).toEqual({ installed: [true], owed: false });
+  });
+
+  // Its installer would end the Scia started with the file.
+  it('installs nothing and owes a start for a file opened during it', async () => {
+    expect(await quitting('one opened before')).toEqual({ installed: [false], owed: true });
+  });
+
+  it('owes a start for a file opened while it was being installed', async () => {
+    expect(await quitting('one opened meanwhile')).toEqual({ installed: [true], owed: true });
   });
 });

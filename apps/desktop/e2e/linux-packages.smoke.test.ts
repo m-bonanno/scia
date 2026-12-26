@@ -1,16 +1,6 @@
 import { execFile, spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import {
-  access,
-  mkdtemp,
-  open,
-  readdir,
-  readFile,
-  rm,
-  stat,
-  unlink,
-  writeFile,
-} from 'node:fs/promises';
+import { access, mkdtemp, open, readdir, readFile, rm, stat, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
@@ -51,9 +41,6 @@ const DEB_DESKTOP_FILE = '/usr/share/applications/scia.desktop';
 // control file's synopsis (src/engine/linux-metadata.test.ts holds them equal to the yml).
 const METAINFO = join(import.meta.dirname, '..', 'build', 'linux', 'app.scia.desktop.metainfo.xml');
 const DEB_METAINFO = '/usr/share/metainfo/app.scia.desktop.metainfo.xml';
-// The entry that offers Scia for .torrent files, and one of a torrent client there before it.
-const TORRENT_ENTRY = 'zz-scia-torrent.desktop';
-const CLIENT_ENTRY = 'another-client.desktop';
 // apt resolves the .deb's dependencies on a cold runner: tens of seconds, at times more.
 const APT_LIMIT_MS = 300_000;
 const REMOVE_LIMIT_MS = 120_000;
@@ -82,17 +69,9 @@ async function expectShippedYtDlp(resources: string): Promise<void> {
   expect(stdout.trim()).toBe(YT_DLP_VERSION);
 }
 
-// What opens a .torrent file, as a desktop with no choice of the person's asks GLib: the program it
-// takes, and every one it knows (docs/adr/0033).
-async function torrentPrograms(): Promise<{ taken: string | undefined; known: string[] }> {
-  const { stdout } = await run('gio', ['mime', 'application/x-bittorrent'], {
-    env: { PATH: process.env.PATH, HOME: process.env.HOME, LC_ALL: 'C' },
-  });
-  return {
-    taken: /^Default application.*: (\S+)$/m.exec(stdout)?.[1],
-    known: [...new Set([...stdout.matchAll(/^\s+(\S+\.desktop)$/gm)].map(([, name]) => name!))],
-  };
-}
+// What GLib says opens a .torrent file: the program a desktop takes, and every one that names the
+// type (docs/adr/0033).
+const torrentPrograms = async () => (await run('gio', ['mime', 'application/x-bittorrent'])).stdout;
 
 // The command of a .desktop entry's `Exec=` line, without the field codes a launcher fills in.
 function execOf(desktopEntry: string): string[] {
@@ -246,8 +225,7 @@ describe.skipIf(process.platform !== 'linux')('the Linux packages, run and insta
       expect(desktopFile).toBeDefined();
       const entry = await readFile(join(root, desktopFile!), 'utf8');
       expect(execOf(entry)).not.toContain('--no-sandbox');
-      // A desktop the AppImage is added to would make Scia the program of what this named.
-      expect(entry).not.toMatch(/^MimeType=/m);
+      expect(entry).toMatch(/^MimeType=application\/x-scia;$/m);
     } finally {
       await rm(into, { recursive: true, force: true });
     }
@@ -390,28 +368,19 @@ describe.skipIf(process.platform !== 'linux')('the Linux packages, run and insta
     await run('sudo', ['apt-get', 'install', '-y', 'desktop-file-utils', 'libglib2.0-bin'], {
       timeout: APT_LIMIT_MS,
     });
-    const client = join(tmpdir(), CLIENT_ENTRY);
-    await writeFile(
-      client,
-      '[Desktop Entry]\nType=Application\nName=Another client\nExec=/bin/true %U\nMimeType=application/x-bittorrent;\n',
-    );
-    await run('sudo', ['install', '-m', '644', client, `/usr/share/applications/${CLIENT_ENTRY}`]);
+    const programs = await torrentPrograms();
+
     await run('sudo', ['apt-get', 'install', '-y', resolve(DEB!)], { timeout: APT_LIMIT_MS });
 
     expect(await debInstalled()).toBe(true);
     exe = execOf(await readFile(DEB_DESKTOP_FILE, 'utf8'));
     expect(exe).toEqual([join(DEB_DIR, 'scia')]);
     await expectShippedYtDlp(join(DEB_DIR, 'resources'));
-  });
-
-  it('is offered for .torrent files, and taken by default only when it is the one program', async () => {
-    await run('desktop-file-validate', [`/usr/share/applications/${TORRENT_ENTRY}`]);
-    expect(await readFile(DEB_DESKTOP_FILE, 'utf8')).not.toMatch(/^MimeType=/m);
-
-    expect(await torrentPrograms()).toEqual({
-      taken: CLIENT_ENTRY,
-      known: [CLIENT_ENTRY, TORRENT_ENTRY],
-    });
+    // A program a person may choose for a .torrent file, and that no desktop takes by itself.
+    const entry = await readFile(DEB_DESKTOP_FILE, 'utf8');
+    expect(entry).toMatch(/^Exec=.* %U$/m);
+    expect(entry).toMatch(/^MimeType=application\/x-scia;$/m);
+    expect(await torrentPrograms()).toBe(programs);
   });
 
   it('gives a software centre the name, the words and the section of Scia', async () => {
@@ -454,7 +423,6 @@ describe.skipIf(process.platform !== 'linux')('the Linux packages, run and insta
     await run('sudo', ['apt-get', 'remove', '-y', 'scia'], { timeout: APT_LIMIT_MS });
 
     await until(async () => !(await exists(DEB_DIR)), REMOVE_LIMIT_MS);
-    expect((await torrentPrograms()).known).toEqual([CLIENT_ENTRY]);
     expect(await exists(join(profile!.path, 'engine', 'state.json'))).toBe(true);
   });
 });
