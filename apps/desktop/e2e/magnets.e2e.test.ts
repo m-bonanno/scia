@@ -733,7 +733,7 @@ describe('the real app, with a magnet', () => {
       // The presses above scrolled to the rows.
       const heading = account.getByRole('heading', { level: 1 });
       await heading.focus();
-      await heading.scrollIntoViewIfNeeded();
+      await account.getByRole('list', { name: 'Left today' }).scrollIntoViewIfNeeded();
       await capture(scia, 'dark', 'the-alldebrid-page.png', true);
       await capture(scia, 'light', 'the-alldebrid-page-light.png', true);
       await account.getByRole('treegrid', { name: 'Saved links 2' }).scrollIntoViewIfNeeded();
