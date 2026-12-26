@@ -86,7 +86,7 @@ afterEach(() => {
 });
 
 describe('App', () => {
-  it('has a heading for its main area, which the panel’s and Settings’ stand under', () => {
+  it('has a heading for its main area, which Settings’ stand under', () => {
     render(<App />);
 
     expect(
@@ -1965,6 +1965,7 @@ describe('App', () => {
       downloadedBytes: 100,
       bytesPerSecond: 0,
       failure: null,
+      accountMagnet: null,
       createdAt: '2026-11-21T12:00:00.000Z',
     };
 
@@ -2178,6 +2179,7 @@ describe('App', () => {
           downloadedBytes: 0,
           bytesPerSecond: 0,
           failure: null,
+          accountMagnet: null,
           createdAt: '2026-11-23T12:10:00.000Z',
         },
       ];
@@ -2386,21 +2388,32 @@ describe('App', () => {
     });
   });
 
-  describe('the magnets of the account (#138)', () => {
+  describe('the page of the AllDebrid account (#592)', () => {
     beforeEach(() => {
       vi.spyOn(api, 'accountMagnets').mockResolvedValue([]);
     });
-    const toggle = () => screen.queryByRole('button', { name: 'AllDebrid magnets' });
+    const toList = () => screen.queryByRole('button', { name: 'Back to downloads' });
+    const toPage = () => screen.queryByRole('button', { name: 'AllDebrid' });
+    const page = () => screen.queryByRole('region', { name: 'AllDebrid' });
+    const list = () => screen.getByRole('treegrid', { name: 'Downloads' });
+    // Out of sight and out of reach, laid out all the same: what `styles.css` does of `inert`.
+    const isCovered = () => list().closest('[inert]') !== null;
+    async function openPage(): Promise<HTMLElement> {
+      vi.spyOn(api, 'integrations').mockResolvedValue([alldebrid(true)]);
+      live.downloads = [aDownload({ id: 'd1' }), aDownload({ id: 'd2', fileName: 'song.mp3' })];
+      render(<App />);
+      const button = await screen.findByRole('button', { name: 'AllDebrid' });
+      await userEvent.click(button);
+      expect(page()).toBeInTheDocument();
+      return button;
+    }
 
-    it('offers them only while AllDebrid is connected, in a panel closed at first', async () => {
+    it('offers it only while AllDebrid is connected, the list shown first', async () => {
       vi.spyOn(api, 'integrations').mockResolvedValue([alldebrid(true)]);
       render(<App />);
 
-      await vi.waitFor(() => {
-        expect(toggle()).toBeInTheDocument();
-      });
-      expect(toggle()).toHaveAttribute('aria-expanded', 'false');
-      expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+      expect(await screen.findByRole('button', { name: 'AllDebrid' })).toBeInTheDocument();
+      expect(page()).not.toBeInTheDocument();
       expect(api.accountMagnets).not.toHaveBeenCalled();
     });
 
@@ -2410,25 +2423,29 @@ describe('App', () => {
       await vi.waitFor(() => {
         expect(api.integrations).toHaveBeenCalled();
       });
-      expect(toggle()).not.toBeInTheDocument();
+      expect(toPage()).not.toBeInTheDocument();
     });
 
-    it('opens the panel at its button, and closes it there or at Escape, the focus back on the button', async () => {
-      vi.spyOn(api, 'integrations').mockResolvedValue([alldebrid(true)]);
-      render(<App />);
-      const button = await vi.waitFor(() => toggle() ?? Promise.reject(new Error('no button')));
+    it('takes the place of the list, which stays as it was, and gives it back at its button or at Escape', async () => {
+      const button = await openPage();
 
-      await userEvent.click(button);
-      const panel = screen.getByRole('complementary', { name: 'AllDebrid magnets' });
-      expect(button).toHaveAttribute('aria-expanded', 'true');
-      expect(button).toHaveAttribute('aria-controls', panel.id);
+      expect(isCovered()).toBe(true);
+      expect(screen.getByRole('heading', { level: 1, name: 'AllDebrid' })).toHaveFocus();
+      expect(button).toHaveAccessibleName('Back to downloads');
+      // The field is above both.
+      expect(screen.getByLabelText('Links to download').closest('[inert]')).toBeNull();
+      const before = list();
       await userEvent.keyboard('{Escape}');
 
-      expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+      expect(page()).not.toBeInTheDocument();
+      expect(isCovered()).toBe(false);
+      expect(list()).toBe(before);
+      expect(button).toHaveAccessibleName('AllDebrid');
       expect(button).toHaveFocus();
       await userEvent.click(button);
       await userEvent.click(button);
-      expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+      expect(page()).not.toBeInTheDocument();
+      expect(button).toHaveFocus();
     });
 
     // A code confirmed once Settings closed connects AllDebrid with nobody in Settings (#146): the
@@ -2447,12 +2464,12 @@ describe('App', () => {
       rerender(<App />);
 
       await vi.waitFor(() => {
-        expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+        expect(toPage()).toBeInTheDocument();
       });
       expect(integrations).toHaveBeenCalledTimes(2);
     });
 
-    it('learns again whether AllDebrid is connected when Settings closes, and folds the panel away when it is not', async () => {
+    it('learns again whether AllDebrid is connected when Settings closes, and brings the list back when it is not', async () => {
       const integrations = vi.spyOn(api, 'integrations').mockResolvedValue([alldebrid(false)]);
       render(<App />);
       await vi.waitFor(() => {
@@ -2466,9 +2483,8 @@ describe('App', () => {
           name: 'Close dialog',
         }),
       );
-      const button = await vi.waitFor(() => toggle() ?? Promise.reject(new Error('no button')));
-      await userEvent.click(button);
-      expect(screen.getByRole('complementary')).toBeInTheDocument();
+      await userEvent.click(await screen.findByRole('button', { name: 'AllDebrid' }));
+      expect(page()).toBeInTheDocument();
 
       integrations.mockResolvedValue([alldebrid(false)]);
       await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
@@ -2478,11 +2494,12 @@ describe('App', () => {
         }),
       );
       await vi.waitFor(() => {
-        expect(toggle()).not.toBeInTheDocument();
+        expect(toList()).not.toBeInTheDocument();
       });
-      expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+      expect(toPage()).not.toBeInTheDocument();
+      expect(page()).not.toBeInTheDocument();
 
-      // Connected again: the panel is closed, as at first.
+      // Connected again: the list is shown, as at first.
       integrations.mockResolvedValue([alldebrid(true)]);
       await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
       await userEvent.click(
@@ -2491,81 +2508,126 @@ describe('App', () => {
         }),
       );
       await vi.waitFor(() => {
-        expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+        expect(toPage()).toBeInTheDocument();
       });
-      expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+      expect(page()).not.toBeInTheDocument();
     });
 
-    it('opens the panel once, and closes it once, however long Enter is held', async () => {
+    it('goes to the page once, and back once, however long Enter is held', async () => {
       vi.spyOn(api, 'integrations').mockResolvedValue([alldebrid(true)]);
       render(<App />);
-      const button = await vi.waitFor(() => toggle() ?? Promise.reject(new Error('no button')));
+      const button = await screen.findByRole('button', { name: 'AllDebrid' });
 
       button.focus();
       await userEvent.keyboard('{Enter>4/}');
-      const panel = screen.getByRole('complementary', { name: 'AllDebrid magnets' });
-      expect(button).toHaveAttribute('aria-expanded', 'true');
+      expect(page()).toBeInTheDocument();
 
-      within(panel).getByRole('button', { name: 'Close' }).focus();
+      button.focus();
       await userEvent.keyboard('{Enter>4/}');
-
-      expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
-      expect(button).toHaveAttribute('aria-expanded', 'false');
+      expect(page()).not.toBeInTheDocument();
       expect(button).toHaveFocus();
-
-      // Closed at its own button, which keeps the focus: the repeats do not open it again.
-      await userEvent.click(button);
-      button.focus();
-      await userEvent.keyboard('{Enter>4/}');
-      expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
     });
 
-    // What `styles.css` does in a page with no room for both, which the E2E suite measures.
-    describe('over the list, in a narrow page (#569)', () => {
-      beforeEach(async () => {
+    it('gives the list back at Ctrl+F, the search open and focused', async () => {
+      await openPage();
+
+      await userEvent.keyboard('{Control>}f{/Control}');
+
+      expect(page()).not.toBeInTheDocument();
+      expect(screen.getByRole('searchbox', { name: 'Search downloads' })).toHaveFocus();
+    });
+
+    it('gives the list back at an add that lands, the focus on the button of the page', async () => {
+      const button = await openPage();
+      const add = vi.spyOn(api, 'addDownloads').mockRejectedValue(new Error('no answer'));
+      await userEvent.paste('https://example.com/a.zip');
+      await vi.waitFor(() => {
+        expect(add).toHaveBeenCalledOnce();
+      });
+      expect(page()).toBeInTheDocument();
+
+      add.mockResolvedValue([]);
+      await userEvent.paste('https://example.com/a.zip');
+
+      await vi.waitFor(() => {
+        expect(page()).not.toBeInTheDocument();
+      });
+      expect(button).toHaveFocus();
+    });
+
+    it('leaves the focus in the field when what was typed there lands', async () => {
+      await openPage();
+      vi.spyOn(api, 'addDownloads').mockResolvedValue([]);
+      const field = screen.getByLabelText('Links to download');
+
+      await userEvent.type(field, 'https://example.com/a.zip{Enter}');
+
+      await vi.waitFor(() => {
+        expect(page()).not.toBeInTheDocument();
+      });
+      expect(field).toHaveFocus();
+    });
+
+    describe('Show, on a magnet in the list', () => {
+      const magnet = {
+        id: 7,
+        name: 'Holiday films',
+        stage: 'ready' as const,
+        totalBytes: 24 * MIB,
+        downloadedBytes: 24 * MIB,
+        bytesPerSecond: 0,
+        addedAt: null,
+      };
+      const rowOf = (key: string) => document.querySelector(`[data-row="${key}"]`);
+      async function pageWith(...downloads: Download[]) {
+        vi.spyOn(api, 'accountMagnets').mockResolvedValue([magnet]);
         vi.spyOn(api, 'integrations').mockResolvedValue([alldebrid(true)]);
-        vi.spyOn(api, 'addDownloads').mockRejectedValue(new Error('no answer'));
-        render(
-          <>
-            <style>{'main:has(+ aside) { visibility: hidden; }'}</style>
-            <App />
-          </>,
+        live.downloads = downloads;
+        render(<App />);
+        return {
+          show: async () => {
+            await userEvent.click(await screen.findByRole('button', { name: 'AllDebrid' }));
+            await userEvent.click(
+              await screen.findByRole('button', { name: 'Show Holiday films' }),
+            );
+          },
+        };
+      }
+
+      it('leads to its row, focused', async () => {
+        const { show } = await pageWith(
+          aDownload({ id: 'd1', accountMagnet: 7 }),
+          aDownload({ id: 'd2' }),
         );
-        await userEvent.click(await screen.findByRole('button', { name: 'AllDebrid magnets' }));
-        expect(screen.queryByRole('main')).not.toBeInTheDocument();
+
+        await show();
+
+        expect(page()).not.toBeInTheDocument();
+        expect(rowOf('download:d1')).toHaveFocus();
       });
 
-      it('gives the list back at Ctrl+F, the search open and focused', async () => {
-        await userEvent.keyboard('{Control>}f{/Control}');
+      it('leaves the filter and the search that show the row, and lifts those that hide it', async () => {
+        const { show } = await pageWith(
+          aDownload({ id: 'd1', fileName: 'beach.mkv', accountMagnet: 7 }),
+          aDownload({ id: 'd2', fileName: 'song.mp3' }),
+        );
+        const search = async (text: string) => {
+          await userEvent.keyboard('{Control>}f{/Control}');
+          const field = screen.getByRole('searchbox', { name: 'Search downloads' });
+          await userEvent.clear(field);
+          await userEvent.type(field, text);
+        };
 
-        expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
-        expect(screen.getByRole('searchbox', { name: 'Search downloads' })).toHaveFocus();
-      });
+        await search('beach');
+        await show();
+        expect(rowOf('download:d1')).toHaveFocus();
+        expect(rowOf('download:d2')).not.toBeInTheDocument();
 
-      it('takes the focus of what it comes to cover as the page is enlarged', () => {
-        screen.getByLabelText('Links to download').focus();
-
-        fireEvent(window, new Event('resize'));
-
-        expect(toggle()).toHaveFocus();
-      });
-
-      it('gives the list back at an add that lands, the focus on the button of the panel', async () => {
-        vi.mocked(api.addDownloads).mockResolvedValue([]);
-        await userEvent.paste('https://example.com/a.zip');
-
-        await vi.waitFor(() => {
-          expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
-        });
-        expect(toggle()).toHaveFocus();
-      });
-
-      it('hands the focus of the last notice dismissed to the button of the panel, not to the field', async () => {
-        await userEvent.paste('https://example.com/a.zip');
-        (await screen.findByRole('button', { name: 'Dismiss' })).focus();
-        await userEvent.keyboard('{Enter}');
-
-        expect(toggle()).toHaveFocus();
+        await search('song');
+        expect(rowOf('download:d1')).not.toBeInTheDocument();
+        await show();
+        expect(rowOf('download:d1')).toHaveFocus();
+        expect(rowOf('download:d2')).toBeInTheDocument();
       });
     });
 
@@ -2575,7 +2637,7 @@ describe('App', () => {
         .spyOn(api, 'accountMagnets')
         .mockRejectedValue(new ApiError(422, ApiErrorCode.KeyRefused, 'refused'));
       render(<App />);
-      await userEvent.click(await vi.waitFor(() => toggle() ?? Promise.reject(new Error('none'))));
+      await userEvent.click(await screen.findByRole('button', { name: 'AllDebrid' }));
       await vi.waitFor(() => {
         expect(asked).toHaveBeenCalledTimes(1);
       });
@@ -2621,7 +2683,7 @@ describe('App', () => {
         await Promise.resolve();
       });
 
-      expect(toggle()).not.toBeInTheDocument();
+      expect(toPage()).not.toBeInTheDocument();
     });
   });
 
@@ -2941,19 +3003,16 @@ describe('App', () => {
         expect(selectedRows()).toEqual([]);
       });
 
-      it("closes the account's panel at Escape in it, the selection kept", async () => {
+      it("goes back from the account's page at Escape in it, the selection kept", async () => {
         vi.spyOn(api, 'accountMagnets').mockResolvedValue([]);
         vi.spyOn(api, 'integrations').mockResolvedValue([alldebrid(true)]);
         twoSelected();
-        const toggle = await screen.findByRole('button', { name: 'AllDebrid magnets' });
-        await userEvent.click(toggle);
-        expect(
-          screen.getByRole('complementary', { name: 'AllDebrid magnets' }),
-        ).toBeInTheDocument();
+        await userEvent.click(await screen.findByRole('button', { name: 'AllDebrid' }));
+        expect(screen.getByRole('region', { name: 'AllDebrid' })).toBeInTheDocument();
 
         await userEvent.keyboard('{Escape}');
 
-        expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+        expect(screen.queryByRole('region', { name: 'AllDebrid' })).not.toBeInTheDocument();
         expect(selectedRows()).toEqual(['download:p2', 'download:p1']);
       });
 
@@ -3219,6 +3278,7 @@ describe('App', () => {
             downloadedBytes: 100,
             bytesPerSecond: 0,
             failure: 'MAGNET_FAILED',
+            accountMagnet: null,
             createdAt: '2026-11-21T12:00:00.000Z',
           },
         ];
@@ -3254,6 +3314,7 @@ describe('App', () => {
             downloadedBytes: 100,
             bytesPerSecond: 0,
             failure: null,
+            accountMagnet: null,
             createdAt: '2026-11-21T12:00:00.000Z',
           },
         ];
@@ -3324,6 +3385,7 @@ describe('App', () => {
             downloadedBytes: 100,
             bytesPerSecond: 0,
             failure: 'MAGNET_FAILED',
+            accountMagnet: null,
             createdAt: '2026-11-21T12:00:00.000Z',
           },
         ];
@@ -3435,6 +3497,7 @@ describe('what the status region says of the list (#336)', () => {
     downloadedBytes: 100,
     bytesPerSecond: 0,
     failure: null,
+    accountMagnet: null,
     createdAt: '2026-11-21T12:00:00.000Z',
   };
   beforeEach(() => {

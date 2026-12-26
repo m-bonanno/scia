@@ -20,6 +20,7 @@ const magnet = (id: string, overrides: Partial<Magnet> = {}): Magnet => ({
   downloadedBytes: 0,
   bytesPerSecond: 0,
   failure: null,
+  accountMagnet: null,
   createdAt: '2026-11-21T12:00:00.000Z',
   ...overrides,
 });

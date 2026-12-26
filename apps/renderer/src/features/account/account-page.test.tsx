@@ -3,7 +3,8 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ZodError } from 'zod';
-import { ACCOUNT_POLL_MS, AccountMagnets } from './account-magnets.tsx';
+import { AccountPage } from './account-page.tsx';
+import { ACCOUNT_POLL_MS } from './use-account-magnets.ts';
 import { api, ApiError } from '@/lib/api.ts';
 
 const MIB = 1024 * 1024;
@@ -15,7 +16,6 @@ const holiday: AccountMagnet = {
   downloadedBytes: 24 * MIB,
   bytesPerSecond: 0,
   addedAt: '2026-11-20T12:00:00.000Z',
-  inScia: false,
 };
 const concert: AccountMagnet = {
   ...holiday,
@@ -28,6 +28,7 @@ const concert: AccountMagnet = {
 };
 const taken = {
   id: 'm1',
+  accountMagnet: 7,
   name: 'Holiday films',
   status: 'fetching' as const,
   totalBytes: null,
@@ -38,12 +39,21 @@ const taken = {
 };
 const unavailable = () => new ApiError(502, ApiErrorCode.Unavailable, 'not answering');
 
-function panel(tell = vi.fn(), onClose = vi.fn()) {
-  render(<AccountMagnets id="account-magnets" again={0} onClose={onClose} tell={tell} />);
+const nowhere: ReadonlyMap<number, string> = new Map();
+
+function page(inList = nowhere) {
+  const spies = { tell: vi.fn(), onBack: vi.fn(), onShow: vi.fn() };
+  const { rerender, unmount } = render(<AccountPage again={0} inList={inList} {...spies} />);
   return {
-    tell,
-    onClose,
-    region: () => screen.getByRole('complementary', { name: 'AllDebrid magnets' }),
+    ...spies,
+    unmount,
+    region: () => screen.getByRole('region', { name: 'AllDebrid' }),
+    settingsClosed: () => {
+      rerender(<AccountPage again={1} inList={inList} {...spies} />);
+    },
+    listed: (now: ReadonlyMap<number, string>) => {
+      rerender(<AccountPage again={0} inList={now} {...spies} />);
+    },
   };
 }
 
@@ -57,54 +67,107 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('AccountMagnets', () => {
-  it('draws nothing while it first asks, then every magnet of the account, newest first', async () => {
+describe('AccountPage', () => {
+  it('says nothing while it first asks, but that it is asking once that takes a second', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     let answer: (magnets: AccountMagnet[]) => void = () => undefined;
     vi.spyOn(api, 'accountMagnets').mockReturnValue(
       new Promise((resolve) => {
         answer = resolve;
       }),
     );
-    const { region } = panel();
+    const { region } = page();
+    const status = within(region()).getByRole('status');
 
     expect(within(region()).queryByRole('list')).not.toBeInTheDocument();
-    expect(region()).not.toHaveTextContent(/could not|No magnets/);
+    expect(status).toHaveTextContent(/^$/);
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(status).toHaveTextContent('Asking AllDebrid…');
     await act(async () => {
-      answer([holiday, concert]);
+      answer([holiday]);
       await Promise.resolve();
     });
 
+    expect(status).toHaveTextContent(/^$/);
+  });
+
+  it('draws the magnets in three groups, each with its count and newest first, and no empty one', async () => {
+    const course = { ...holiday, id: 9, name: 'Course', addedAt: '2026-11-22T12:00:00.000Z' };
+    const lost = { ...holiday, id: 10, name: 'Lost', stage: 'failed' as const };
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.spyOn(api, 'accountMagnets')
+      .mockResolvedValueOnce([holiday, concert, lost, course])
+      .mockResolvedValue([concert]);
+    const { region } = page();
+    await within(region()).findByText('Holiday films');
+    const groups = () =>
+      within(region())
+        .getAllByRole('list')
+        .map((list) => [
+          within(region()).getAllByRole('heading', { level: 2 })[
+            within(region()).getAllByRole('list').indexOf(list)
+          ]?.textContent,
+          ...within(list)
+            .getAllByRole('listitem')
+            .map((row) => row.querySelector('[dir="auto"]')?.textContent),
+        ]);
+
+    expect(groups()).toEqual([
+      ['Ready magnets 2', 'Course', 'Holiday films'],
+      ['Magnets being fetched 1', 'Concert'],
+      ['Failed magnets 1', 'Lost'],
+    ]);
+    expect(within(region()).getByRole('list', { name: 'Ready magnets 2' })).toBeVisible();
+
+    await act(() => vi.advanceTimersByTimeAsync(ACCOUNT_POLL_MS));
+    expect(groups()).toEqual([['Magnets being fetched 1', 'Concert']]);
+  });
+
+  it('draws the first 20 of a group, and all of them at its button, the focus on the first new one', async () => {
+    const many = Array.from({ length: 1000 }, (_, index) => ({
+      ...holiday,
+      id: index + 1,
+      name: `Film ${String(index + 1)}`,
+      addedAt: null,
+    }));
+    vi.spyOn(api, 'accountMagnets').mockResolvedValue(many);
+    const { region } = page();
+    const all = await within(region()).findByRole('button', { name: 'Show all 1,000' });
+    expect(within(region()).getAllByRole('listitem')).toHaveLength(20);
+
+    await userEvent.click(all);
+
     const rows = within(region()).getAllByRole('listitem');
-    expect(rows[0]).toHaveTextContent('Concert');
-    expect(rows[1]).toHaveTextContent('Holiday films');
-    expect(rows[1]).toHaveTextContent(/Ready · 24\.0\sMB/);
+    expect(rows).toHaveLength(1000);
+    expect(rows[20]).toHaveFocus();
+    expect(all).not.toBeInTheDocument();
   });
 
   it('has its tooltip on a name and a line that may be cut', async () => {
     vi.spyOn(api, 'accountMagnets').mockResolvedValue([holiday]);
-    const { region } = panel();
+    const { region } = page();
 
     const name = await within(region()).findByText('Holiday films');
     expect(name).toHaveAttribute('data-tip', '');
-    expect(within(region()).getByText(/^Ready · /)).toHaveAttribute('data-tip', '');
+    expect(within(region()).getByText(/^24\.0\sMB$/)).toHaveAttribute('data-tip', '');
     // The name's opens for its button too: a tip is found by what names the control.
     const download = within(region()).getByRole('button', { name: 'Download Holiday films' });
     expect(download.getAttribute('aria-labelledby')?.split(' ')).toContain(name.id);
   });
 
-  it('takes the focus to its heading when it opens, and closes at Escape', async () => {
+  it('takes the focus to its heading when it opens, and goes back at Escape', async () => {
     vi.spyOn(api, 'accountMagnets').mockResolvedValue([]);
-    const { region, onClose } = panel();
+    const { region, onBack } = page();
 
-    expect(within(region()).getByRole('heading', { name: 'AllDebrid magnets' })).toHaveFocus();
+    expect(within(region()).getByRole('heading', { name: 'AllDebrid' })).toHaveFocus();
     await userEvent.keyboard('{Escape}');
 
-    expect(onClose).toHaveBeenCalledOnce();
+    expect(onBack).toHaveBeenCalledOnce();
   });
 
   it('says the account has no magnets', async () => {
     vi.spyOn(api, 'accountMagnets').mockResolvedValue([]);
-    const { region } = panel();
+    const { region } = page();
 
     expect(
       await within(region()).findByText(
@@ -118,7 +181,7 @@ describe('AccountMagnets', () => {
     vi.spyOn(api, 'accountMagnets')
       .mockResolvedValueOnce([holiday])
       .mockRejectedValue(unavailable());
-    const { region } = panel();
+    const { region } = page();
     await within(region()).findByText('Holiday films');
 
     await act(() => vi.advanceTimersByTimeAsync(ACCOUNT_POLL_MS));
@@ -136,7 +199,7 @@ describe('AccountMagnets', () => {
     vi.spyOn(api, 'accountMagnets')
       .mockRejectedValueOnce(unavailable())
       .mockRejectedValue(new ApiError(409, ApiErrorCode.ServiceNeeded, 'none'));
-    const { region } = panel();
+    const { region } = page();
 
     expect(
       await within(region()).findByText(
@@ -152,7 +215,7 @@ describe('AccountMagnets', () => {
   it('asks again at its pace while the window is visible, never while it is hidden, and at once when it shows', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const asked = vi.spyOn(api, 'accountMagnets').mockResolvedValue([holiday]);
-    panel();
+    page();
     await vi.waitFor(() => {
       expect(asked).toHaveBeenCalledTimes(1);
     });
@@ -175,9 +238,7 @@ describe('AccountMagnets', () => {
   it('asks nothing more once it is closed', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const asked = vi.spyOn(api, 'accountMagnets').mockResolvedValue([holiday]);
-    render(
-      <AccountMagnets id="account-magnets" again={0} onClose={vi.fn()} tell={vi.fn()} />,
-    ).unmount();
+    page().unmount();
 
     await act(() => vi.advanceTimersByTimeAsync(ACCOUNT_POLL_MS * 3));
 
@@ -187,7 +248,7 @@ describe('AccountMagnets', () => {
   it('takes a ready magnet into the list at its Download, once however often it is pressed', async () => {
     vi.spyOn(api, 'accountMagnets').mockResolvedValue([holiday, concert]);
     const take = vi.spyOn(api, 'addAccountMagnet').mockReturnValue(new Promise(() => undefined));
-    const { region } = panel();
+    const { region } = page();
     const download = await within(region()).findByRole('button', {
       name: 'Download Holiday films',
     });
@@ -199,32 +260,22 @@ describe('AccountMagnets', () => {
     expect(take).toHaveBeenCalledExactlyOnceWith(7);
     expect(download).toHaveAttribute('aria-disabled', 'true');
     expect(download).toHaveFocus();
-    expect(within(region()).getByText(/In Scia’s list/)).toBeVisible();
     // Only a ready one is offered.
     expect(within(region()).getAllByRole('button', { name: /^Download/ })).toHaveLength(1);
   });
 
-  it('offers Download again once a read made after the press says the magnet left the list', async () => {
+  it('offers Download again once a read made after the press finds the magnet nowhere in the list', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const asked = vi.spyOn(api, 'accountMagnets').mockResolvedValue([holiday]);
-    vi.spyOn(api, 'addAccountMagnet').mockResolvedValue({
-      id: 'm1',
-      name: 'Holiday films',
-      status: 'fetching',
-      totalBytes: null,
-      downloadedBytes: 0,
-      bytesPerSecond: 0,
-      failure: null,
-      createdAt: '2026-11-21T12:00:00.000Z',
-    });
-    const { region } = panel();
+    vi.spyOn(api, 'addAccountMagnet').mockResolvedValue(taken);
+    const { region } = page();
     const download = await within(region()).findByRole('button', {
       name: 'Download Holiday films',
     });
     await userEvent.click(download);
     expect(download).toHaveAttribute('aria-disabled', 'true');
 
-    // Its files arrived: the magnet left Scia's list, and the service still has it.
+    // Removed from Scia's list at once, before its row was heard of.
     await act(() => vi.advanceTimersByTimeAsync(ACCOUNT_POLL_MS));
 
     await vi.waitFor(() => {
@@ -236,7 +287,7 @@ describe('AccountMagnets', () => {
   it('hands the focus to its heading when the row that held it leaves', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.spyOn(api, 'accountMagnets').mockResolvedValueOnce([holiday]).mockResolvedValue([]);
-    const { region } = panel();
+    const { region } = page();
     (await within(region()).findByRole('button', { name: 'Download Holiday films' })).focus();
 
     await act(() => vi.advanceTimersByTimeAsync(ACCOUNT_POLL_MS));
@@ -244,14 +295,14 @@ describe('AccountMagnets', () => {
     await within(region()).findByText(
       'No magnets on the AllDebrid account. A magnet pasted in Scia is added to it.',
     );
-    expect(within(region()).getByRole('heading', { name: 'AllDebrid magnets' })).toHaveFocus();
+    expect(within(region()).getByRole('heading', { name: 'AllDebrid' })).toHaveFocus();
   });
 
   // The window losing the activation blurs the focused control and leaves it the document's focus.
   it('hands the focus to its heading when the row that held it leaves while the window is in the background', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.spyOn(api, 'accountMagnets').mockResolvedValueOnce([holiday]).mockResolvedValue([]);
-    const { region } = panel();
+    const { region } = page();
     const download = await within(region()).findByRole('button', {
       name: 'Download Holiday films',
     });
@@ -261,7 +312,7 @@ describe('AccountMagnets', () => {
     await act(() => vi.advanceTimersByTimeAsync(ACCOUNT_POLL_MS));
 
     await within(region()).findByText(/No magnets on the AllDebrid account/);
-    expect(within(region()).getByRole('heading', { name: 'AllDebrid magnets' })).toHaveFocus();
+    expect(within(region()).getByRole('heading', { name: 'AllDebrid' })).toHaveFocus();
   });
 
   describe('what went wrong, each cause in its own words', () => {
@@ -295,9 +346,7 @@ describe('AccountMagnets', () => {
         const asked = vi
           .spyOn(api, 'accountMagnets')
           .mockRejectedValue(new ApiError(422, code, 'refused'));
-        const { rerender } = render(
-          <AccountMagnets id="account-magnets" again={0} onClose={vi.fn()} tell={vi.fn()} />,
-        );
+        const { settingsClosed } = page();
 
         await vi.waitFor(() => {
           expect(screen.getByRole('status')).toHaveTextContent(sentence);
@@ -309,9 +358,7 @@ describe('AccountMagnets', () => {
         });
         await act(() => vi.advanceTimersByTimeAsync(ACCOUNT_POLL_MS * 2));
         expect(asked).toHaveBeenCalledTimes(1);
-        rerender(
-          <AccountMagnets id="account-magnets" again={1} onClose={vi.fn()} tell={vi.fn()} />,
-        );
+        settingsClosed();
         await vi.waitFor(() => {
           expect(asked).toHaveBeenCalledTimes(2);
         });
@@ -326,7 +373,7 @@ describe('AccountMagnets', () => {
           .mockResolvedValueOnce([holiday])
           .mockRejectedValueOnce(new ApiError(422, code, 'refused'))
           .mockResolvedValue([holiday, concert]);
-        const { region } = panel();
+        const { region } = page();
         await within(region()).findByText('Holiday films');
 
         await act(() => vi.advanceTimersByTimeAsync(ACCOUNT_POLL_MS));
@@ -345,7 +392,7 @@ describe('AccountMagnets', () => {
     it.each(refusals)('says %s when Download meets it', async (code, sentence) => {
       vi.spyOn(api, 'accountMagnets').mockResolvedValue([holiday]);
       vi.spyOn(api, 'addAccountMagnet').mockRejectedValue(new ApiError(422, code, 'refused'));
-      const { region, tell } = panel();
+      const { region, tell } = page();
 
       await userEvent.click(
         await within(region()).findByRole('button', { name: 'Download Holiday films' }),
@@ -362,7 +409,7 @@ describe('AccountMagnets', () => {
         .spyOn(api, 'accountMagnets')
         .mockResolvedValueOnce([holiday])
         .mockRejectedValue(new TypeError('Failed to fetch'));
-      const { region } = panel();
+      const { region } = page();
       await within(region()).findByText('Holiday films');
 
       await act(() => vi.advanceTimersByTimeAsync(ACCOUNT_POLL_MS * 2));
@@ -377,7 +424,7 @@ describe('AccountMagnets', () => {
       const asked = vi
         .spyOn(api, 'accountMagnets')
         .mockRejectedValue(new ApiError(500, ApiErrorCode.InternalError, 'failed'));
-      panel();
+      page();
 
       await vi.waitFor(() => {
         expect(screen.getByRole('status')).toHaveTextContent(
@@ -418,12 +465,8 @@ describe('AccountMagnets', () => {
           .spyOn(api, 'accountMagnets')
           .mockReturnValueOnce(first.promise)
           .mockReturnValueOnce(second.promise);
-        const { rerender } = render(
-          <AccountMagnets id="account-magnets" again={0} onClose={vi.fn()} tell={vi.fn()} />,
-        );
-        rerender(
-          <AccountMagnets id="account-magnets" again={1} onClose={vi.fn()} tell={vi.fn()} />,
-        );
+        const { settingsClosed } = page();
+        settingsClosed();
         expect(asked).toHaveBeenCalledTimes(1);
 
         await act(async () => {
@@ -460,7 +503,7 @@ describe('AccountMagnets', () => {
         }),
       )
       .mockResolvedValue([holiday]);
-    panel();
+    page();
 
     act(() => {
       visibility('hidden');
@@ -480,7 +523,7 @@ describe('AccountMagnets', () => {
       .mockRejectedValue(new ZodError([]));
     vi.spyOn(api, 'addAccountMagnet').mockRejectedValue(unavailable());
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    const { region, tell } = panel();
+    const { region, tell } = page();
 
     await userEvent.click(
       await within(region()).findByRole('button', { name: 'Download Holiday films' }),
@@ -506,7 +549,7 @@ describe('AccountMagnets', () => {
         answer = resolve;
       }),
     );
-    const { region } = panel();
+    const { region } = page();
     const status = within(region()).getByRole('status');
 
     expect(status).toHaveTextContent('');
@@ -522,7 +565,7 @@ describe('AccountMagnets', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.spyOn(api, 'accountMagnets').mockResolvedValue([holiday]);
     vi.spyOn(api, 'addAccountMagnet').mockReturnValue(new Promise(() => undefined));
-    const { region } = panel();
+    const { region } = page();
     await userEvent.click(
       await within(region()).findByRole('button', { name: 'Download Holiday films' }),
     );
@@ -546,7 +589,7 @@ describe('AccountMagnets', () => {
       )
       .mockResolvedValue([holiday]);
     const take = vi.spyOn(api, 'addAccountMagnet').mockReturnValue(new Promise(() => undefined));
-    const { region } = panel();
+    const { region } = page();
     const download = await within(region()).findByRole('button', {
       name: 'Download Holiday films',
     });
@@ -574,7 +617,7 @@ describe('AccountMagnets', () => {
       }),
     );
     asked.mockResolvedValue([holiday]);
-    panel();
+    page();
     // Shown again while its first ask is on its way: no second ask beside it.
     act(() => {
       visibility('hidden');
@@ -610,7 +653,7 @@ describe('AccountMagnets', () => {
           readLate = resolve;
         }),
       )
-      .mockResolvedValue([{ ...holiday, inScia: true }]);
+      .mockResolvedValue([holiday]);
     let settle: () => void = () => undefined;
     vi.spyOn(api, 'addAccountMagnet').mockReturnValue(
       new Promise((resolve) => {
@@ -619,7 +662,7 @@ describe('AccountMagnets', () => {
         };
       }),
     );
-    const { region } = panel();
+    const { region } = page();
     const download = await within(region()).findByRole('button', {
       name: 'Download Holiday films',
     });
@@ -642,7 +685,7 @@ describe('AccountMagnets', () => {
   it('leaves the focus on the page when the row that held it leaves after a click sent it there', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.spyOn(api, 'accountMagnets').mockResolvedValueOnce([holiday]).mockResolvedValue([]);
-    const { region } = panel();
+    const { region } = page();
     (await within(region()).findByRole('button', { name: 'Download Holiday films' })).focus();
 
     await userEvent.click(within(region()).getByText('Holiday films'));
@@ -652,18 +695,46 @@ describe('AccountMagnets', () => {
     expect(document.body).toHaveFocus();
   });
 
-  it('offers nothing for a magnet already in the list', async () => {
-    vi.spyOn(api, 'accountMagnets').mockResolvedValue([{ ...holiday, inScia: true }]);
-    const take = vi.spyOn(api, 'addAccountMagnet');
-    const { region } = panel();
+  it('says that a magnet is in the list, with no numbers, and leads to its row at Show', async () => {
+    vi.spyOn(api, 'accountMagnets').mockResolvedValue([holiday, concert]);
+    const { region, onShow } = page(
+      new Map([
+        [7, 'group:g1'],
+        [8, 'magnet:m2'],
+      ]),
+    );
+    const show = await within(region()).findByRole('button', { name: 'Show Holiday films' });
+    const rows = within(region()).getAllByRole('listitem');
+
+    expect(rows.map((row) => row.textContent)).toEqual([
+      'Holiday filmsIn Scia’s listShow',
+      'ConcertIn Scia’s listShow',
+    ]);
+    await userEvent.click(show);
+
+    expect(onShow).toHaveBeenCalledExactlyOnceWith('group:g1');
+  });
+
+  it('turns Download into Show once the list has the magnet, the focus kept, and presses it once', async () => {
+    vi.spyOn(api, 'accountMagnets').mockResolvedValue([holiday]);
+    const take = vi.spyOn(api, 'addAccountMagnet').mockResolvedValue(taken);
+    const { region, listed, onShow } = page();
     const download = await within(region()).findByRole('button', {
       name: 'Download Holiday films',
     });
 
-    fireEvent.click(download);
+    download.focus();
+    fireEvent.click(download, { detail: 1 });
+    listed(new Map([[7, 'magnet:m1']]));
+    // The rest of a double click, and of an Enter held down.
+    fireEvent.click(download, { detail: 2 });
+    expect(fireEvent.keyDown(download, { key: 'Enter', repeat: true })).toBe(false);
 
-    expect(download).toHaveAttribute('aria-disabled', 'true');
-    expect(take).not.toHaveBeenCalled();
+    expect(download).toHaveAccessibleName('Show Holiday films');
+    expect(download).toHaveFocus();
+    expect(download).not.toHaveAttribute('aria-disabled');
+    expect(take).toHaveBeenCalledOnce();
+    expect(onShow).not.toHaveBeenCalled();
   });
 
   it('says why a magnet was not taken, and offers it again', async () => {
@@ -671,7 +742,7 @@ describe('AccountMagnets', () => {
     vi.spyOn(api, 'addAccountMagnet').mockRejectedValue(
       new ApiError(404, ApiErrorCode.NotFound, 'gone'),
     );
-    const { region, tell } = panel();
+    const { region, tell } = page();
     const download = await within(region()).findByRole('button', {
       name: 'Download Holiday films',
     });

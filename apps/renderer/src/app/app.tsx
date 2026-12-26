@@ -12,10 +12,12 @@ import {
   useState,
 } from 'react';
 import { createPortal, flushSync } from 'react-dom';
-import { Button, SROnly, Stack } from '@viraui/react';
+import { Button, Grid, SROnly, Stack } from '@viraui/react';
 import { Play } from 'lucide-react';
+import { useFocusHandedOn } from '@/components/focus-handed-on.ts';
 import { ScrollRoom } from '@/components/scroll-room.tsx';
-import { AccountMagnets } from '@/features/account/account-magnets.tsx';
+import { AccountPage } from '@/features/account/account-page.tsx';
+import { rowsByMagnet } from '@/features/account/rows-by-magnet.ts';
 import { type Added, AddBar } from '@/features/downloads/add-bar.tsx';
 import { type Pasted, pastedIn } from '@/features/downloads/pasted.ts';
 import { ClearCompleted } from '@/features/downloads/clear-completed.tsx';
@@ -77,8 +79,6 @@ import { tellMainTheTheme, wearTheme } from '@/lib/theme.ts';
 import { type Trail, useStillRows, type View } from './still-rows.ts';
 import { TitleBar } from './title-bar.tsx';
 
-const PANEL_ID = 'account-magnets';
-
 // What the engine answers a press of the bar: how many it acted on, and of a removal how many
 // unfinished downloads it deleted.
 interface Answer {
@@ -99,12 +99,6 @@ function askByKind(
 
 function isTextField(target: EventTarget | null): boolean {
   return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
-}
-
-// Laid out under the account's panel, where the page has no room for both (`styles.css`): it takes
-// no focus.
-function isCovered(element: Element | null): boolean {
-  return element !== null && getComputedStyle(element).visibility === 'hidden';
 }
 
 function inBatches(items: readonly string[]): string[][] {
@@ -140,13 +134,14 @@ export function App(): ReactNode {
   const [settingsLayer, setSettingsLayer] = useState<SettingsLayer | null>(null);
   // "Downloads at once" as the engine last said it: the bar's Start now counts what it can start.
   const [maxConcurrent, setMaxConcurrent] = useState<number | null>(null);
-  // Whether AllDebrid is connected, from the last ask: it offers the panel of its magnets, and the
+  // Whether AllDebrid is connected, from the last ask: it offers the page of its account, and the
   // field names magnets.
   const [connected, setConnected] = useState(false);
-  const [panelOpen, setPanelOpen] = useState(false);
-  // Each close of Settings, where a key may have been mended: the panel asks again at once.
+  // The page of the account, in the list's place (docs/adr/0032-the-alldebrid-page.md).
+  const [accountOpen, setAccountOpen] = useState(false);
+  // Each close of Settings, where a key may have been mended: the page asks again at once.
   const [settingsClosed, setSettingsClosed] = useState(0);
-  const panelToggle = useRef<HTMLButtonElement>(null);
+  const accountToggle = useRef<HTMLButtonElement>(null);
   const connectedAsks = useRef(0);
 
   const report = useCallback(
@@ -220,38 +215,34 @@ export function App(): ReactNode {
         if (ask !== connectedAsks.current) return;
         const on = integrations.some((integration) => integration.connected);
         setConnected(on);
-        if (!on) setPanelOpen(false);
+        if (!on) setAccountOpen(false);
       })
       // An engine that did not answer: what was learned last stands, and the notice that the
       // engine is not responding says the rest.
       .catch(() => undefined);
   }, []);
 
-  const closePanel = useCallback(() => {
-    setPanelOpen(false);
-    panelToggle.current?.focus();
-  }, []);
-
-  // The list is wanted where the panel lies over it: drawn at once, or it could not take a focus. A
-  // focus the panel held goes to its button.
-  const uncover = useCallback(() => {
-    if (!isCovered(field.current)) return;
+  // Drawn at once: the list takes no focus while the account's page is in its place.
+  const showList = useCallback(() => {
     flushSync(() => {
-      setPanelOpen(false);
+      setAccountOpen(false);
     });
-    if (document.activeElement === document.body) panelToggle.current?.focus();
   }, []);
+  // A disconnection takes the button with the page.
+  const accountPage = useFocusHandedOn(() => {
+    (accountToggle.current ?? field.current)?.focus();
+  });
 
-  // The page enlarged with the panel open: before the list it now covers lets go of the focus.
-  useEffect(() => {
-    const onResize = () => {
-      if (isCovered(document.activeElement)) panelToggle.current?.focus();
-    };
-    window.addEventListener('resize', onResize);
+  // With the page enlarged, where the list is left is also how far the page around it is scrolled.
+  const pageRoom = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const area = pageRoom.current;
+    if (!accountOpen || area === null) return undefined;
+    const left = area.scrollTop;
     return () => {
-      window.removeEventListener('resize', onResize);
+      area.scrollTop = left;
     };
-  }, []);
+  }, [accountOpen]);
 
   // The limit the title bar names and the theme the page wears are the engine's: read when the
   // engine is reached, and again whenever it comes back, in one series with Settings' reads and
@@ -311,7 +302,7 @@ export function App(): ReactNode {
       const all = links.length + magnets.length;
       // What was added is seen: a search or a kind could hide it, and its name is not known yet.
       if (refused.length < all) {
-        uncover();
+        showList();
         setFilter((current) => (current === Filter.Completed ? Filter.All : current));
         setSearchText('');
         setKind(null);
@@ -321,7 +312,7 @@ export function App(): ReactNode {
       if (refused.length === 0) return { taken: true };
       return { taken: false, refusal, left: refused.length < all ? refused.join(' ') : null };
     },
-    [report, tell, uncover],
+    [report, tell, showList],
   );
 
   // A link on the clipboard is a download one keystroke away: Ctrl+V anywhere but in a field.
@@ -346,14 +337,14 @@ export function App(): ReactNode {
       // An open menu has the keys, as Settings has.
       const inMenu = event.target instanceof Element && event.target.closest('[role="menu"]');
       if (settingsOpen || inMenu) return;
-      uncover();
+      showList();
       searchField.current?.open();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [settingsOpen, uncover]);
+  }, [settingsOpen, showList]);
 
   // Main moves the finished files of the ids to the system's trash, and says what it refused: the
   // rows it refused stay (#491). Undefined in a browser tab.
@@ -607,7 +598,7 @@ export function App(): ReactNode {
     [actions, report, say],
   );
   // What takes a focus left on nothing.
-  const home = () => (isCovered(field.current) ? panelToggle.current : field.current);
+  const home = () => field.current;
   const shell = bridge();
   const bytesPerSecond = live.downloads.reduce((sum, download) => sum + download.bytesPerSecond, 0);
   const hasReady = live.downloads.some((download) => download.status === DownloadStatus.Ready);
@@ -676,18 +667,9 @@ export function App(): ReactNode {
   const askRemove = useCallback(() => {
     selectionBar.current?.askRemove();
   }, []);
-  // The bar leaves the page with the focus in it — "Select none", Escape, its Remove: read as it
-  // leaves, and the focus goes to the filter in use, drawn again in the same change.
-  const barLeftFocused = useRef(false);
-  const barHolder = useCallback((node: HTMLDivElement | null) => {
-    if (node === null) return undefined;
-    return () => {
-      if (node.contains(document.activeElement)) barLeftFocused.current = true;
-    };
-  }, []);
-  useLayoutEffect(() => {
-    if (!barLeftFocused.current) return;
-    barLeftFocused.current = false;
+  // The bar leaves with the focus in it — "Select none", Escape, its Remove: the filter in use,
+  // drawn again in the same change, takes it.
+  const barHolder = useFocusHandedOn(() => {
     filterTabs.current?.focus();
   });
 
@@ -695,6 +677,22 @@ export function App(): ReactNode {
   useLayoutEffect(() => {
     if (selecting && document.activeElement === document.body) searchField.current?.fold();
   }, [selecting]);
+
+  // Where each magnet of the account is in the list, for its page to say and to lead to.
+  const inList = useMemo(
+    () => rowsByMagnet(live.downloads, live.magnets),
+    [live.downloads, live.magnets],
+  );
+  const showRow = (key: string) => {
+    flushSync(() => {
+      setAccountOpen(false);
+      if (rows.some((row) => row.key === key)) return;
+      setFilter(Filter.All);
+      setSearchText('');
+      setKind(null);
+    });
+    document.querySelector<HTMLElement>(`[data-row="${CSS.escape(key)}"]`)?.focus();
+  };
 
   // How tall the notices are, for the room every area that scrolls beneath them keeps under its
   // end (`room-under-notices` in styles.css). Settings, drawn outside this element, is told on its own.
@@ -731,15 +729,13 @@ export function App(): ReactNode {
         onOpenSettings={() => {
           setSettingsOpen(true);
         }}
-        magnetsToggleRef={panelToggle}
+        accountToggleRef={accountToggle}
         {...(connected
           ? {
-              magnets: {
-                open: panelOpen,
-                panelId: PANEL_ID,
+              account: {
+                open: accountOpen,
                 onToggle: () => {
-                  if (panelOpen) closePanel();
-                  else setPanelOpen(true);
+                  setAccountOpen(!accountOpen);
                 },
               },
             }
@@ -759,205 +755,224 @@ export function App(): ReactNode {
           )
         }
       />
-      <Stack className="takes-room" direction="row">
-        {/* With the page enlarged the list keeps a row's height, and what is above it scrolls away
+      {/* With the page enlarged the list keeps a row's height, and what is above it scrolls away
             (#537); at the smallest window three notices ask for it too. `useStillRows` alone keeps the
             rows where they are, so the browser's own anchoring is off. */}
-        <main className="takes-room">
-          <ScrollRoom className="page-room" scrollbarOverlay={false}>
-            <Stack fullHeight hAlign="center">
-              <SROnly render={<h1 />}>Downloads</SROnly>
-              {/* Inside Settings while it is open: a modal dialog leaves the rest of the page out of
+      <main className="takes-room">
+        <ScrollRoom areaRef={pageRoom} className="page-room" scrollbarOverlay={false}>
+          <Stack fullHeight hAlign="center">
+            {/* Inside Settings while it is open: a modal dialog leaves the rest of the page out of
               reach of a screen reader, this region with it (#336). */}
-              {settingsOpen && settingsLayer !== null
-                ? createPortal(statusRegion, settingsLayer.element)
-                : statusRegion}
-              <Stack
-                enableContainer
-                fullWidth
-                maxWidth="48rem"
-                hPadding="l"
-                vPadding="m"
-                rowGap="m"
-              >
-                <AddBar
-                  onAdd={(pasted) => add(pasted, true)}
-                  inputRef={field}
-                  takesMagnets={connected}
-                />
-                <Stack
-                  ref={lineAbove}
-                  className="filters-line"
-                  direction="row"
-                  wrap
-                  vAlign="center"
-                  columnGap="s"
-                  rowGap="s"
-                  data-kind={kind ?? undefined}
-                  onBlur={(event) => searchField.current?.lineBlurred(event)}
-                >
-                  {selecting ? (
-                    <div ref={barHolder} className="contents">
-                      <SelectionBar
-                        ref={selectionBar}
-                        actions={barActions(selection.selected, liveRows, maxConcurrent)}
-                        onStart={(ids) => {
-                          actOnSelected('start', [api.startMany(ids)]);
-                        }}
-                        onStartNow={(ids) => {
-                          actOnSelected('startNow', [api.startNowMany(ids)]);
-                        }}
-                        onPause={(ids) => {
-                          actOnSelected('pause', [api.pauseMany(ids)]);
-                        }}
-                        onResume={(ids) => {
-                          actOnSelected('resume', [api.resumeMany(ids)]);
-                        }}
-                        onRetry={(ids) => {
-                          actOnSelected(
-                            'retry',
-                            askByKind(ids, {
-                              downloads: api.retryMany,
-                              magnets: api.retryMagnets,
-                              bundles: api.retryBundles,
-                            }),
-                          );
-                        }}
-                        onRemove={(ids) => {
-                          actOnSelected(
-                            'remove',
-                            askByKind(ids, {
-                              downloads: api.removeMany,
-                              magnets: (ids) =>
-                                removing(removedByPerson.current, ids, api.removeMagnets(ids)),
-                              bundles: (ids) =>
-                                removing(removedByPerson.current, ids, api.removeBundles(ids)),
-                            }),
-                          );
-                        }}
-                        onTrash={trashFiles}
-                        onSelectNone={selection.none}
-                        names={() =>
-                          namesOf(
-                            rows,
-                            selection.selected,
-                            namesByRow({
-                              entries: visible,
-                              magnets: shownMagnets,
-                              bundles: shownBundles,
-                            }),
-                          )
-                        }
-                        onCopied={copied}
-                      />
-                    </div>
-                  ) : (
-                    <FilterTabs
-                      ref={filterTabs}
-                      filter={filter}
-                      counts={counts}
-                      onChange={setFilter}
-                    />
-                  )}
-                  {!selecting && (hasReady || completedAll > 0) && (
-                    <Stack direction="row" columnGap="xs">
-                      {hasReady && (
-                        <Button
-                          size="s"
-                          variant="flat"
-                          addon={<Play aria-hidden="true" />}
-                          className="folds"
-                          data-tip="Start all"
-                          onClick={() => {
-                            api.startReady().catch(report);
-                          }}
-                        >
-                          <span className="word">Start all</span>
-                        </Button>
-                      )}
-                      {/* Last, so that beside the filters it stays put when "Start all" leaves; and
-                      the second click of a burst that it slides under only makes it ask. */}
-                      {completedAll > 0 && (
-                        <ClearCompleted
-                          count={completedAll}
-                          onClear={() => {
-                            api.clearCompleted().catch(report);
-                          }}
-                          onLeaveFocused={focusFilter}
+            {settingsOpen && settingsLayer !== null
+              ? createPortal(statusRegion, settingsLayer.element)
+              : statusRegion}
+            <Stack enableContainer fullWidth maxWidth="48rem" hPadding="l" vPadding="m">
+              <AddBar
+                onAdd={(pasted) => add(pasted, true)}
+                inputRef={field}
+                takesMagnets={connected}
+              />
+            </Stack>
+            {/* The list and the account's page, one in the place of the other. The list stays laid
+              out under it, out of sight and out of reach (`styles.css`), and comes back as it was. */}
+            <Grid
+              className="takes-room views"
+              templateRows="minmax(0, 1fr)"
+              templateColumns="minmax(0, 1fr)"
+            >
+              <Grid.Item row="1" column="1" inert={accountOpen}>
+                <Stack fullHeight hAlign="center">
+                  <SROnly render={<h1 />}>Downloads</SROnly>
+                  <Stack
+                    enableContainer
+                    fullWidth
+                    maxWidth="48rem"
+                    hPadding="l"
+                    vPadding={[0, 'm']}
+                  >
+                    <Stack
+                      ref={lineAbove}
+                      className="filters-line"
+                      direction="row"
+                      wrap
+                      vAlign="center"
+                      columnGap="s"
+                      rowGap="s"
+                      data-kind={kind ?? undefined}
+                      onBlur={(event) => searchField.current?.lineBlurred(event)}
+                    >
+                      {selecting ? (
+                        <div ref={barHolder} className="contents">
+                          <SelectionBar
+                            ref={selectionBar}
+                            actions={barActions(selection.selected, liveRows, maxConcurrent)}
+                            onStart={(ids) => {
+                              actOnSelected('start', [api.startMany(ids)]);
+                            }}
+                            onStartNow={(ids) => {
+                              actOnSelected('startNow', [api.startNowMany(ids)]);
+                            }}
+                            onPause={(ids) => {
+                              actOnSelected('pause', [api.pauseMany(ids)]);
+                            }}
+                            onResume={(ids) => {
+                              actOnSelected('resume', [api.resumeMany(ids)]);
+                            }}
+                            onRetry={(ids) => {
+                              actOnSelected(
+                                'retry',
+                                askByKind(ids, {
+                                  downloads: api.retryMany,
+                                  magnets: api.retryMagnets,
+                                  bundles: api.retryBundles,
+                                }),
+                              );
+                            }}
+                            onRemove={(ids) => {
+                              actOnSelected(
+                                'remove',
+                                askByKind(ids, {
+                                  downloads: api.removeMany,
+                                  magnets: (ids) =>
+                                    removing(removedByPerson.current, ids, api.removeMagnets(ids)),
+                                  bundles: (ids) =>
+                                    removing(removedByPerson.current, ids, api.removeBundles(ids)),
+                                }),
+                              );
+                            }}
+                            onTrash={trashFiles}
+                            onSelectNone={selection.none}
+                            names={() =>
+                              namesOf(
+                                rows,
+                                selection.selected,
+                                namesByRow({
+                                  entries: visible,
+                                  magnets: shownMagnets,
+                                  bundles: shownBundles,
+                                }),
+                              )
+                            }
+                            onCopied={copied}
+                          />
+                        </div>
+                      ) : (
+                        <FilterTabs
+                          ref={filterTabs}
+                          filter={filter}
+                          counts={counts}
+                          onChange={setFilter}
                         />
                       )}
+                      {!selecting && (hasReady || completedAll > 0) && (
+                        <Stack direction="row" columnGap="xs">
+                          {hasReady && (
+                            <Button
+                              size="s"
+                              variant="flat"
+                              addon={<Play aria-hidden="true" />}
+                              className="folds"
+                              data-tip="Start all"
+                              onClick={() => {
+                                api.startReady().catch(report);
+                              }}
+                            >
+                              <span className="word">Start all</span>
+                            </Button>
+                          )}
+                          {/* Last, so that beside the filters it stays put when "Start all" leaves; and
+                      the second click of a burst that it slides under only makes it ask. */}
+                          {completedAll > 0 && (
+                            <ClearCompleted
+                              count={completedAll}
+                              onClear={() => {
+                                api.clearCompleted().catch(report);
+                              }}
+                              onLeaveFocused={focusFilter}
+                            />
+                          )}
+                        </Stack>
+                      )}
+                      {/* Drawn while rows are selected too: it says why the list is short (#489). */}
+                      <Stack
+                        className="at-end"
+                        direction="row"
+                        hAlign="end"
+                        vAlign="center"
+                        columnGap="s"
+                      >
+                        <KindMenu ref={kindMenu} kind={kind} onChange={setKind} />
+                        <SearchField
+                          ref={searchField}
+                          text={searchText}
+                          onText={setSearchText}
+                          flexible={!selecting}
+                        />
+                      </Stack>
                     </Stack>
-                  )}
-                  {/* Drawn while rows are selected too: it says why the list is short (#489). */}
-                  <Stack
-                    className="at-end"
-                    direction="row"
-                    hAlign="end"
-                    vAlign="center"
-                    columnGap="s"
+                  </Stack>
+                  <ScrollRoom
+                    areaRef={scroller}
+                    className="list-room room-under-notices"
+                    // A press on the empty area around the list selects none; one on its scroll bar, which
+                    // lies outside what scrolls, scrolls only. The list says itself what a press inside it
+                    // does.
+                    onPointerDown={(event) => {
+                      if (event.button !== 0 || !(event.target instanceof Element)) return;
+                      if (event.target.closest('[role="treegrid"]') !== null) return;
+                      if (scroller.current?.contains(event.target) === true) selection.none();
+                    }}
                   >
-                    <KindMenu ref={kindMenu} kind={kind} onChange={setKind} />
-                    <SearchField
-                      ref={searchField}
-                      text={searchText}
-                      onText={setSearchText}
-                      flexible={!selecting}
-                    />
-                  </Stack>
+                    <Stack hAlign="center">
+                      <Stack fullWidth maxWidth="48rem" hPadding="l" vPadding={['xs', 'xl']}>
+                        {live.connection !== Connection.Connecting && (
+                          <DownloadList
+                            entries={visible}
+                            magnets={shownMagnets}
+                            bundles={shownBundles}
+                            filter={filter}
+                            actions={rowActions}
+                            groupActions={groupActions}
+                            expanded={expanded}
+                            onToggle={toggleGroup}
+                            magnetActions={magnetActions}
+                            bundleActions={bundleActions}
+                            onEmptied={focusFilter}
+                            selection={selection}
+                            onAskRemove={askRemove}
+                            onCopied={copied}
+                            scroller={scroller}
+                            narrowed={{ text: searchText.trim(), kind, otherTab }}
+                            onClearSearch={() => {
+                              setSearchText('');
+                              searchField.current?.open();
+                            }}
+                            onShowAllKinds={() => {
+                              setKind(null);
+                              kindMenu.current?.focus();
+                            }}
+                          />
+                        )}
+                      </Stack>
+                    </Stack>
+                  </ScrollRoom>
                 </Stack>
-              </Stack>
-              <ScrollRoom
-                areaRef={scroller}
-                className="list-room room-under-notices"
-                // A press on the empty area around the list selects none; one on its scroll bar, which
-                // lies outside what scrolls, scrolls only. The list says itself what a press inside it
-                // does.
-                onPointerDown={(event) => {
-                  if (event.button !== 0 || !(event.target instanceof Element)) return;
-                  if (event.target.closest('[role="treegrid"]') !== null) return;
-                  if (scroller.current?.contains(event.target) === true) selection.none();
-                }}
-              >
-                <Stack hAlign="center">
-                  <Stack fullWidth maxWidth="48rem" hPadding="l" vPadding={['xs', 'xl']}>
-                    {live.connection !== Connection.Connecting && (
-                      <DownloadList
-                        entries={visible}
-                        magnets={shownMagnets}
-                        bundles={shownBundles}
-                        filter={filter}
-                        actions={rowActions}
-                        groupActions={groupActions}
-                        expanded={expanded}
-                        onToggle={toggleGroup}
-                        magnetActions={magnetActions}
-                        bundleActions={bundleActions}
-                        onEmptied={focusFilter}
-                        selection={selection}
-                        onAskRemove={askRemove}
-                        onCopied={copied}
-                        scroller={scroller}
-                        narrowed={{ text: searchText.trim(), kind, otherTab }}
-                        onClearSearch={() => {
-                          setSearchText('');
-                          searchField.current?.open();
-                        }}
-                        onShowAllKinds={() => {
-                          setKind(null);
-                          kindMenu.current?.focus();
-                        }}
-                      />
-                    )}
-                  </Stack>
-                </Stack>
-              </ScrollRoom>
-            </Stack>
-          </ScrollRoom>
-        </main>
-        {panelOpen && (
-          <AccountMagnets id={PANEL_ID} again={settingsClosed} onClose={closePanel} tell={tell} />
-        )}
-      </Stack>
+              </Grid.Item>
+              {accountOpen && (
+                <Grid.Item ref={accountPage} row="1" column="1">
+                  <AccountPage
+                    again={settingsClosed}
+                    inList={inList}
+                    onShow={showRow}
+                    onBack={showList}
+                    tell={tell}
+                  />
+                </Grid.Item>
+              )}
+            </Grid>
+          </Stack>
+        </ScrollRoom>
+      </main>
       <SettingsDialog
         ref={setSettingsLayer}
         open={settingsOpen}

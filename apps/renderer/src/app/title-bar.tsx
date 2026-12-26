@@ -1,5 +1,5 @@
 import { SROnly, Stack, Text } from '@viraui/react';
-import { ArrowDown, Magnet, Settings } from 'lucide-react';
+import { ArrowDown, ArrowLeft, CloudDownload, Settings } from 'lucide-react';
 import type { ReactNode, Ref } from 'react';
 import { swallowHeldEnter } from '@/components/held-enter.ts';
 import { IconButton } from '@/components/icon-button.tsx';
@@ -13,13 +13,9 @@ interface TitleBarProps {
   // Shown beside the speed while it is on: why the downloads go no faster.
   readonly speedLimitBytesPerSecond: number | null;
   readonly onOpenSettings: () => void;
-  // The panel of the account's magnets: offered only while AllDebrid is connected (#138).
-  readonly magnets?: {
-    readonly open: boolean;
-    readonly panelId: string;
-    readonly onToggle: () => void;
-  };
-  readonly magnetsToggleRef?: Ref<HTMLButtonElement> | undefined;
+  // The page of the account, or the list again: offered only while AllDebrid is connected (#592).
+  readonly account?: { readonly open: boolean; readonly onToggle: () => void };
+  readonly accountToggleRef?: Ref<HTMLButtonElement> | undefined;
   // Beside the name: the version, and an update to restart for (`UpdateOffer`).
   readonly beside?: ReactNode;
 }
@@ -30,8 +26,8 @@ export function TitleBar({
   bytesPerSecond,
   speedLimitBytesPerSecond,
   onOpenSettings,
-  magnets,
-  magnetsToggleRef,
+  account,
+  accountToggleRef,
   beside,
 }: TitleBarProps): ReactNode {
   return (
@@ -71,19 +67,17 @@ export function TitleBar({
             )}
           </Text>
         )}
-        {magnets !== undefined && (
+        {account !== undefined && (
           <IconButton
-            {...(magnetsToggleRef === undefined ? {} : { ref: magnetsToggleRef })}
-            label={`${SERVICE_NAME.alldebrid} magnets`}
+            {...(accountToggleRef === undefined ? {} : { ref: accountToggleRef })}
+            label={account.open ? 'Back to downloads' : SERVICE_NAME.alldebrid}
             className="no-drag"
-            variant={magnets.open ? 'secondary' : 'flat'}
-            aria-expanded={magnets.open}
-            aria-controls={magnets.open ? magnets.panelId : undefined}
-            // Pressed, it moves the focus into the panel or back: a held Enter would press on.
+            variant={account.open ? 'secondary' : 'flat'}
+            // Pressed, it moves the focus into the page or back: a held Enter would press on.
             onKeyDown={swallowHeldEnter}
-            onClick={magnets.onToggle}
+            onClick={account.onToggle}
           >
-            <Magnet aria-hidden="true" />
+            {account.open ? <ArrowLeft aria-hidden="true" /> : <CloudDownload aria-hidden="true" />}
           </IconButton>
         )}
         <IconButton label="Settings" className="no-drag" onClick={onOpenSettings}>

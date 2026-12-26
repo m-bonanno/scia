@@ -74,6 +74,7 @@ describe('a queued download started now (#492)', () => {
       nameKept: false,
       group: null,
       postItem: null,
+      accountMagnet: null,
       createdAt: '2026-12-08T10:00:00.000Z',
       completedAt: null,
     });

@@ -101,6 +101,8 @@ export const downloadSchema = z.object({
   timeline: timelineSchema.nullable(),
   // The id of the group of files its link opened into (#214); null for a download added alone.
   group: z.string().nullable(),
+  // The magnet of the service's account it is a file of, by the service's id (#592).
+  accountMagnet: z.number().int().positive().nullable(),
   createdAt: z.string(),
   completedAt: z.string().nullable(),
 });

@@ -82,7 +82,7 @@ describe('the real app, its window in the background (#335)', () => {
     expect(await focused(scia)).toMatch(/^button In progress/);
   });
 
-  it('hands the focus of a magnet that leaves the account to the panel’s heading', async () => {
+  it('hands the focus of a magnet that leaves the account to the heading of the account’s page', async () => {
     const profile = await run.profile();
     const service = run.keep(
       await startAllDebridServer({
@@ -105,9 +105,9 @@ describe('the real app, its window in the background (#335)', () => {
     await page.getByRole('button', { name: 'Connect', exact: true }).click();
     await page.getByRole('button', { name: 'Disconnect' }).waitFor();
     await page.getByRole('button', { name: 'Close' }).click();
-    await page.getByRole('button', { name: 'AllDebrid magnets' }).click();
-    const panel = page.getByRole('complementary', { name: 'AllDebrid magnets' });
-    const download = panel.getByRole('button', { name: 'Download Concert' });
+    await page.getByRole('button', { name: 'AllDebrid', exact: true }).click();
+    const account = page.getByRole('region', { name: 'AllDebrid' });
+    const download = account.getByRole('button', { name: 'Download Concert' });
     await download.waitFor();
     await toFront(scia);
     await download.focus();
@@ -116,6 +116,6 @@ describe('the real app, its window in the background (#335)', () => {
     service.forgetMagnets();
     await download.waitFor({ state: 'detached', timeout: 15_000 });
 
-    expect(await focused(scia)).toBe('h2 AllDebrid magnets');
+    expect(await focused(scia)).toBe('h1 AllDebrid');
   });
 });

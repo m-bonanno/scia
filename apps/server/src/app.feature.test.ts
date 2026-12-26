@@ -966,7 +966,6 @@ describe('the engine API', () => {
             downloadedBytes: 100,
             bytesPerSecond: 0,
             addedAt: '2023-11-14T22:13:20.000Z',
-            inScia: false,
           },
           {
             id: 8,
@@ -976,7 +975,6 @@ describe('the engine API', () => {
             downloadedBytes: 0,
             bytesPerSecond: 0,
             addedAt: null,
-            inScia: false,
           },
         ]);
       });
@@ -1009,7 +1007,11 @@ describe('the engine API', () => {
         const taken = await take('7');
 
         expect(taken.status).toBe(201);
-        expect(await dataOf(taken)).toMatchObject({ name: 'Holiday films', status: 'fetching' });
+        expect(await dataOf(taken)).toMatchObject({
+          name: 'Holiday films',
+          status: 'fetching',
+          accountMagnet: 7,
+        });
         expect((await take('7')).status).toBe(409);
         expect((await take('8')).status).toBe(409);
         expect((await take('9')).status).toBe(404);
@@ -1018,13 +1020,6 @@ describe('the engine API', () => {
           expect(refused.status, id).toBe(400);
           expect(await codeOf(refused)).toBe(ApiErrorCode.InvalidRequest);
         }
-        const listed = await dataOf<{ id: number; inScia: boolean }[]>(
-          await ask(on, '/magnets/account', { token: APP_TOKEN }),
-        );
-        expect(listed.map((each) => [each.id, each.inScia])).toEqual([
-          [7, true],
-          [8, false],
-        ]);
       });
     });
   });

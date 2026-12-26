@@ -408,8 +408,8 @@ describe('the real app, with what Settings says', () => {
     await scia.app.evaluate(({ BrowserWindow }) => {
       BrowserWindow.getAllWindows()[0]?.restore();
     });
-    // The page heard it in the engine's events: the account's magnets are offered.
-    await scia.page.getByRole('button', { name: 'AllDebrid magnets' }).waitFor();
+    // The page heard it in the engine's events: the account's page is offered.
+    await scia.page.getByRole('button', { name: 'AllDebrid', exact: true }).waitFor();
     await scia.page.getByRole('button', { name: 'Settings' }).click();
     await scia.page.getByText(/^Connected as ada/).waitFor();
     expect(await profile.log()).not.toContain(KEY);
@@ -434,7 +434,7 @@ describe('the real app, with what Settings says', () => {
 
     service.confirmCode(code, KEY);
 
-    await page.getByRole('button', { name: 'AllDebrid magnets' }).waitFor();
+    await page.getByRole('button', { name: 'AllDebrid', exact: true }).waitFor();
     await until(async () => (await profile.log()).includes('service_connected_heard'));
     // Read once Settings has said it too: the log has had every moment to say a notification.
     await page.getByRole('button', { name: 'Settings' }).click();

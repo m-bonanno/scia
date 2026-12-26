@@ -1,7 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { access, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { startAllDebridServer } from '@scia/server/testing/alldebrid-server.ts';
 import { type RangeServer, startRangeServer } from '@scia/server/testing/range-server.ts';
 import { DownloadStatus } from '@scia/core';
 import type { Page } from 'playwright-core';
@@ -26,8 +25,6 @@ import { captureTo, scrollToEnd, viewportOf } from './under-notices.ts';
 
 const KIB = 1024;
 const MIB = 1024 * KIB;
-// Made up, as every key of a spec.
-const KEY = 'e2e-made-up-key-0123456789';
 const PART_SUFFIX = '.scia';
 
 const rowsOf = (page: Page) => page.getByRole('treegrid', { name: 'Downloads' }).getByRole('row');
@@ -639,18 +636,13 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
     expect(scrollTop, 'The first match, shown whole').toBe(0);
   });
 
-  it('wraps the bar holding every action at 640 × 720 with the account’s panel open, cutting and overlapping nothing', async () => {
+  it('wraps the bar holding every action at 640 × 720 enlarged twice, cutting and overlapping nothing', async () => {
     const profile = await run.profile();
     const host = run.keep(await startRangeServer({ body: randomBytes(256 * KIB) }));
     const gone = run.keep(await startRangeServer({ body: Buffer.alloc(0), status: 404 }));
     const running = await slowHost(run, 'running.bin');
     const resting = await slowHost(run, 'resting.bin');
-    const service = run.keep(
-      await startAllDebridServer({
-        accounts: { [KEY]: { username: 'ada', premiumUntil: 4_102_444_800 } },
-      }),
-    );
-    const scia = await run.launch(profile, { args: [`--alldebrid-api=${service.api}`] });
+    const scia = await run.launch(profile);
     const { app, page } = scia;
     // The system's clipboard answered in main, as clipboard.e2e does: a link to a file copied while
     // the switch is on is a ready row (a `.bin` is no file kind the engine knows, and is left out).
@@ -660,12 +652,6 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
       clipboard.has = (format) =>
         Promise.resolve(format === 'text/plain' && (copied.sciaCopied ?? '') !== '');
     });
-    await page.getByRole('button', { name: 'Settings' }).click();
-    await page.getByRole('button', { name: 'Use an API key' }).click();
-    await page.getByLabel('AllDebrid API key').fill(KEY);
-    await page.getByRole('button', { name: 'Connect', exact: true }).click();
-    await page.getByRole('button', { name: 'Disconnect' }).waitFor();
-    await page.getByRole('button', { name: 'Close' }).click();
     await page.getByRole('button', { name: 'Settings' }).click();
     const watch = page.getByRole('switch', { name: 'Take links from the clipboard' });
     await watch.click();
@@ -686,8 +672,7 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
     await paste(page, running.url);
     await arrived(page, 'running.bin');
     await windowOf(scia, 640, 720);
-    await page.getByRole('button', { name: 'AllDebrid magnets' }).press('Enter');
-    await page.getByRole('complementary', { name: 'AllDebrid magnets' }).waitFor();
+    await enlarged(scia, 2);
 
     await pressName(page, 'running.bin');
     await page.keyboard.press('Control+A');
@@ -742,7 +727,7 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
     expect(inside, `Every child inside the bar: ${printed}`).toBe(true);
     expect(overlapping, `No two children overlap: ${printed}`).toEqual([]);
     expect(laid.scrollWidth, `Nothing cut: ${printed}`).toBeLessThanOrEqual(laid.clientWidth);
-    expect(laid.page, `The page as wide as the window: ${printed}`).toBe(640);
+    expect(laid.page, `The page as wide as the window: ${printed}`).toBe(320);
 
     // Pressed once the bar is measured, whose labels it changes: the ready row leaves "Ready".
     const readyNow = async () =>

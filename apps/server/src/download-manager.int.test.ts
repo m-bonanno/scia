@@ -172,6 +172,7 @@ describe('DownloadManager', () => {
       nameKept: false,
       group: 'course',
       postItem: null,
+      accountMagnet: null,
       createdAt: '2026-11-30T10:00:00.000Z',
       completedAt: null,
       ...patch,
@@ -874,6 +875,7 @@ describe('DownloadManager', () => {
       nameKept: false,
       group,
       postItem: null,
+      accountMagnet: null,
       createdAt: '2026-11-30T10:00:00.000Z',
       completedAt: '2026-11-30T10:01:00.000Z',
     });
