@@ -3,9 +3,9 @@ import { z } from 'zod';
 
 const byteCount = z.number().int().nonnegative();
 
-// A magnet in the list (#137), or a .torrent file (#597), from the moment it is added to the moment its files are
-// downloads: then it leaves the list, and its files are there instead. The magnet itself is in no
-// answer: it names the person's torrent, and is theirs.
+// A magnet in the list (#137), or a .torrent file (#597), from the moment it is added to the
+// moment its files are downloads: then it leaves the list, and its files are there instead. The
+// magnet itself is in no answer: it names the person's torrent, and is theirs.
 export const magnetSchema = z.object({
   id: z.string(),
   // The service's id of it, as its account lists it; none before the service took it.

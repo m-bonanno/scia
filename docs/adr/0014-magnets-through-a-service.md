@@ -97,3 +97,20 @@ Point 3 is amended for a magnet whose tree lists **one file**:
 A magnet of two files or more is as point 3 says. A link that opens into one file was already that download, in the download folder itself (ADR 0025): the two now agree.
 
 The field names magnets only while a service is connected (the owner, #150): its placeholder says "Paste links or magnets" then, and "Paste one or more links" otherwise, as the page last learned it — when the engine is reached and whenever Settings closes, as the panel of the account's magnets does (ADR 0016).
+
+## Amendment — a `.torrent` file is another way in (2026-12-26, #597)
+
+The owner, 26 December 2026 (#591): a `.torrent` file dropped anywhere on the window, or chosen from a button of the AllDebrid page ([ADR 0032](./0032-the-alldebrid-page.md)), goes to AllDebrid as a pasted magnet does. Opening one from the system is #598's.
+
+Scia is still not a torrent client: of the file it reads the name and the hash of its `info`, and nothing in it is contacted.
+
+The team's:
+
+- **The row is a magnet's.** Its name is the torrent's until AllDebrid says one, and points 2 to 5 hold for it. A torrent already in the list is one row, whichever way it came: the hash of a file is the hash a magnet names.
+- **The engine reads the file, not the page** (`torrent-file.ts`): the page looks at the ending and the size alone, and sends the bytes, `POST /magnets/torrents`, one file a request, with the app's token. So a file Scia does not take stops none of the others. One that is not a torrent is `422 NOT_A_TORRENT`; one over 10 MB is `413 TORRENT_TOO_LARGE`. The parser is a few lines of Scia's: a dependency for two fields would be one more reader of hostile files to keep up with. It holds nesting and lengths to bounds.
+- **The file is kept until its row leaves**, as `torrents/<hash>.torrent` in the engine's folder: Retry, and a restart before AllDebrid took it, send it again. `state.json` names it by its hash and holds none of it, as the whole of it is written at every change. It is on the disk before its row is. A file no row names is removed at the next start. A row whose file is gone fails `TORRENT_LOST`, and says to add it again.
+- **Sent one a request** (`POST /v4/magnet/upload/file`, https://docs.alldebrid.com, "Upload torrent", read on 26 December 2026), within the pace that changes of the account keep: a hundred files of ten megabytes are not one request. AllDebrid's refusals are the ones it has for a magnet.
+- **AllDebrid is told the hash as the file's name**, not the name the person's file has. No log says either: a line has the size, or a count.
+- **A file dropped on the window opens nothing**, whatever it is: without this Chromium leaves the page for it. Main already refused such a move; now none is asked.
+
+Not chosen: a magnet made of the file's hash and trackers, which would need no upload. A torrent from a private tracker is not found by its hash.
