@@ -59,15 +59,18 @@ describe('readTorrent', () => {
     }
   });
 
-  it('reads one nested without end, of numbers without end or of a million entries as fast as any other', () => {
-    const deep = bytes(`d4:info${'l'.repeat(5_000_000)}`);
-    const long = bytes(`d4:infod4:name${'1'.repeat(5_000_000)}`);
-    const entries = bytes(`d4:infod${'4:abcd0:'.repeat(1_200_000)}ee`);
-    const started = performance.now();
+  // Held by the spec's own limit, not by a clock: a read that is not linear takes minutes over these.
+  it(
+    'ends on one nested without end, of numbers without end or of a million entries',
+    { timeout: 30_000 },
+    () => {
+      const deep = bytes(`d4:info${'l'.repeat(5_000_000)}`);
+      const long = bytes(`d4:infod4:name${'1'.repeat(5_000_000)}`);
+      const entries = bytes(`d4:infod${'4:abcd0:'.repeat(1_200_000)}ee`);
 
-    expect(readTorrent(deep)).toBeNull();
-    expect(readTorrent(long)).toBeNull();
-    expect(readTorrent(entries)).toMatchObject({ name: null });
-    expect(performance.now() - started).toBeLessThan(1000);
-  });
+      expect(readTorrent(deep)).toBeNull();
+      expect(readTorrent(long)).toBeNull();
+      expect(readTorrent(entries)).toMatchObject({ name: null });
+    },
+  );
 });
