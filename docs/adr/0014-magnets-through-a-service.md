@@ -116,3 +116,9 @@ The team's:
 - **An older Scia installed over this one** (Linux, [ADR 0027](./0027-scia-on-linux-its-packages-and-their-sandbox.md)) does not know `torrent`: it leaves such a row "Sending", and drops the field as it writes the state. This one, back, says that the file of such a row is gone. A row failed `TORRENT_LOST` is a word the older one cannot read, and it loses the magnets it was waiting for, as its state of magnets has always done; from now on such a word costs its row the reason alone.
 
 Not chosen: a magnet made of the file's hash and trackers, which would need no upload. A torrent from a private tracker is not found by its hash.
+
+## Amendment — the torrent's own folder is the magnet's (2026-12-26, #615)
+
+Seen with a real account on `v1.0.0-beta.111`: AllDebrid's tree starts with the torrent's own folder for some magnets of several files, and not for others. Scia made a folder of the magnet's name, then that one inside it, `Sintel/Sintel/`.
+
+Point 3 is amended: when every file of the tree is under one folder of the magnet's name, that folder is the magnet's, and is not made again. One of that name that holds only some of the files, or one of another name, stays where the tree puts it. What was already downloaded stays where it is.

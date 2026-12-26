@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hashOfMagnet, magnetFolders } from './magnet.ts';
+import { hashOfMagnet, isUnderMagnetFolder, magnetFolders } from './magnet.ts';
 
 describe('hashOfMagnet', () => {
   it('reads the hash of the torrent wherever it stands, in lower case', () => {
@@ -17,6 +17,20 @@ describe('hashOfMagnet', () => {
 
   it('gives the magnet itself when it names no hash', () => {
     expect(hashOfMagnet('magnet:?dn=x')).toBe('magnet:?dn=x');
+  });
+});
+
+describe('isUnderMagnetFolder', () => {
+  it("tells the torrent's own folder, which holds every file, from the folders inside it", () => {
+    expect(isUnderMagnetFolder('Sintel', [['Sintel'], ['Sintel', 'Subtitles']])).toBe(true);
+  });
+
+  it('leaves alone a folder of that name that holds only some of the files', () => {
+    expect(isUnderMagnetFolder('Sintel', [[], ['Sintel']])).toBe(false);
+  });
+
+  it('leaves alone a folder of another name, though every file is under it', () => {
+    expect(isUnderMagnetFolder('Season 1', [['Disc 1'], ['Disc 1', 'Extras']])).toBe(false);
   });
 });
 
