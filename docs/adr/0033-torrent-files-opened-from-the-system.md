@@ -30,6 +30,7 @@ Until now the page never gave Scia a file, and main read none of the person's: t
 
 - On Linux a double click opens Scia only once the person made it the program of these files: by "Always use" in the "Open with" of GNOME and KDE. COSMIC has no such choice for a program that does not name the type; there it is `xdg-mime default scia.desktop application/x-bittorrent`, once, and "Open with" lists Scia without it.
 - On a Windows with no other program for these files, Windows asks which to use, or takes the one it knows, Scia: not seen.
+  - _Seen on 26 December 2026, on `v1.0.0-beta.111` (#613):_ Windows takes Scia by itself. The files wear Scia's icon, and a double click opens one in Scia.
 - With no service connected the file is a row that waits, and says to connect one, as a dropped file is.
 - The files wait in memory until the page takes them: a session that ends before that loses them, and they are opened again by hand.
 - The words of "Open with" are the system's, and so is where it lists Scia.

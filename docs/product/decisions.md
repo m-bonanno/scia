@@ -376,6 +376,8 @@ The roadmap gave these without a date; the issue holds it.
   - Settings keeps the connection alone, "Solo la connessione": the end of premium and the quotas go to the page.
   - what is deleted on the account asks with a second press on its own button, "Secondo clic sul pulsante". Remove in the list still touches nothing there, "Resta com'è" ([ADR 0014](../adr/0014-magnets-through-a-service.md)).
   - a `.torrent` file also by a double click on it, "Anche con doppio clic sul file", Scia offered by the system and never made its default: "Scia offerta, mai imposta".
+    - asked again once built: on Linux Scia does not name these files as its own, "va bene così, non dichiararla su Linux". There "Open with" lists it, and on COSMIC a double click takes one `xdg-mime default` command ([ADR 0033](../adr/0033-torrent-files-opened-from-the-system.md)).
+    - told that a Windows with no other program for these files takes Scia by itself (seen on `v1.0.0-beta.111`): "Va bene così".
   - links are saved from a button of the page, "Pulsante nella pagina", never from the field above.
   - other debrid services: "Solo AllDebrid".
   - when: "Prima della v1.0.0", in seven steps (#592 to #598).
