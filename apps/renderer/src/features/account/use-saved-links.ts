@@ -80,10 +80,13 @@ export function useSavedLinks(
     (link: string) => {
       ask(
         link,
-        api.deleteSavedLinks([link]).then(() => {
-          setGone((before) => new Set(before).add(link));
-          askAgain();
-        }),
+        api
+          .deleteSavedLinks([link])
+          .then(() => {
+            setGone((before) => new Set(before).add(link));
+          })
+          // Also with no answer: it may be deleted all the same.
+          .finally(askAgain),
         savedLinksMessage,
       );
     },
@@ -105,13 +108,13 @@ export function useSavedLinks(
             continue;
           }
           left.push(...links.slice(index));
-          refusal = savedLinksMessage(error);
+          refusal = `${left.length === 1 ? 'The link was' : `${countOf(left.length, 'link')} were`} not saved. ${savedLinksMessage(error)}`;
           break;
         }
       }
+      if (links.length > 0) askAgain();
       const saved = links.length - left.length;
       if (saved > 0) {
-        askAgain();
         say(`Saved ${countOf(saved, 'link')} on ${SERVICE_NAME.alldebrid}.`);
       }
       refusal ??=

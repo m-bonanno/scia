@@ -10,6 +10,7 @@ import {
   isServiceSite,
   type SavedLink,
 } from '@scia/contracts';
+import { httpUrl } from '@scia/contracts/links';
 import {
   BundleFailure,
   hashOfMagnet,
@@ -669,8 +670,10 @@ export class AllDebrid {
     const saved = new Map<string, SavedLink>();
     for (const entry of Object.values(links)) {
       const read = savedLinkSchema.safeParse(entry);
-      if (!read.success || !isHttpAddress(read.data.link)) continue;
+      if (!read.success) continue;
       const { link, filename, size, date } = read.data;
+      // As the page takes it, to the letter: one it refuses would hide all the others.
+      if (httpUrl.safeParse(link).data !== link) continue;
       saved.set(link, {
         link,
         name: filename === undefined || filename === '' ? null : filename,
@@ -704,6 +707,7 @@ export class AllDebrid {
   }
 
   async deleteSavedLinks(apiKey: string, links: readonly string[]): Promise<void> {
+    await this.#inItsTurn();
     await this.#ask('/v4/user/links/delete', apiKey, z.unknown(), { 'links[]': links }, undefined);
   }
 

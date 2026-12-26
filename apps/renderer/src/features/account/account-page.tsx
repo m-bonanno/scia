@@ -154,6 +154,7 @@ export function AccountPage({
             {saving && (
               <SaveLinks
                 onSave={saved.save}
+                tell={tell}
                 opener={saveButton}
                 onClose={() => {
                   setSaving(false);

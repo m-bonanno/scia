@@ -304,11 +304,10 @@ export function accountRefusalMessage(refusal: AccountMagnetRefusal): string {
   return ACCOUNT_NOT_CHANGED[refusal];
 }
 
-// Said under the field of the links to save on the account, of those it keeps (#595).
+// Said under the field of the links to save on the account, of those it keeps, or in a notice once
+// that field is closed (#595).
 export function linksNotSavedMessage(count: number): string {
-  return count === 1
-    ? `${SERVICE_NAME.alldebrid} did not save this link.`
-    : `${SERVICE_NAME.alldebrid} did not save these ${String(count)} links.`;
+  return `${SERVICE_NAME.alldebrid} did not save ${count === 1 ? 'the link' : `${String(count)} links`}.`;
 }
 
 // Said when a saved link was not deleted, or the ask to save one gave no answer about it.

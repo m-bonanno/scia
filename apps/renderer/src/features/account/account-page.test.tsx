@@ -1349,8 +1349,8 @@ describe('AccountPage', () => {
       ).toHaveFocus();
     });
 
-    it('say why one was not deleted, and keep it', async () => {
-      saved(archive);
+    it('say why one was not deleted, and keep it while AllDebrid has it', async () => {
+      const read = saved(archive);
       vi.spyOn(api, 'deleteSavedLinks').mockRejectedValue(unavailable());
       const { region, tell } = page();
       const button = await within(region()).findByRole('button', { name: 'Delete archive.zip' });
@@ -1363,6 +1363,16 @@ describe('AccountPage', () => {
         );
       });
       expect(await rows(region())).toHaveLength(1);
+
+      // Deleted there, and only the answer lost.
+      read.mockResolvedValue([]);
+      const again = within(region()).getByRole('button', { name: 'Delete archive.zip' });
+      await userEvent.click(again);
+      await userEvent.click(again);
+
+      await vi.waitFor(() => {
+        expect(within(region()).queryByText('archive.zip')).not.toBeInTheDocument();
+      });
     });
 
     it('are saved from a field of their own, one a request and none downloaded', async () => {
@@ -1399,17 +1409,14 @@ describe('AccountPage', () => {
       await userEvent.paste('https://a.example/1 https://a.example/2 https://a.example/3');
       await userEvent.keyboard('{Enter}');
 
-      expect(await within(region()).findByText('AllDebrid did not save this link.')).toBeVisible();
+      expect(await within(region()).findByText('AllDebrid did not save the link.')).toBeVisible();
       expect(field).toHaveValue('https://a.example/2');
       expect(say).toHaveBeenCalledExactlyOnceWith('Saved 2 links on AllDebrid.');
     });
 
     it('not asked for once AllDebrid stopped answering stay in the field with the one it did not answer', async () => {
-      saved();
-      const save = vi
-        .spyOn(api, 'saveLink')
-        .mockResolvedValueOnce(undefined)
-        .mockRejectedValue(unavailable());
+      const read = saved();
+      const save = vi.spyOn(api, 'saveLink').mockRejectedValue(unavailable());
       const { region } = page();
       const field = await openField(region());
       await userEvent.click(field);
@@ -1418,11 +1425,66 @@ describe('AccountPage', () => {
 
       expect(
         await within(region()).findByText(
-          'AllDebrid could not be asked just now. Try again in a moment.',
+          '3 links were not saved. AllDebrid could not be asked just now. Try again in a moment.',
         ),
       ).toBeVisible();
-      expect(field).toHaveValue('https://a.example/2 https://a.example/3');
-      expect(save).toHaveBeenCalledTimes(2);
+      expect(field).toHaveValue('https://a.example/1 https://a.example/2 https://a.example/3');
+      expect(save).toHaveBeenCalledOnce();
+      // It may be there all the same, its answer lost.
+      expect(read).toHaveBeenCalledTimes(2);
+    });
+
+    it('leave in the field what was typed while the others were on their way', async () => {
+      saved();
+      const { promise, resolve } = Promise.withResolvers<undefined>();
+      vi.spyOn(api, 'saveLink').mockReturnValue(promise);
+      const { region, say } = page();
+      const field = await openField(region());
+      await userEvent.type(field, 'https://a.example/1{Enter}');
+      await userEvent.type(field, ' https://a.example/2');
+
+      resolve(undefined);
+
+      await vi.waitFor(() => {
+        expect(say).toHaveBeenCalledExactlyOnceWith('Saved 1 link on AllDebrid.');
+      });
+      expect(field).toHaveValue('https://a.example/2');
+      expect(field).toHaveFocus();
+    });
+
+    it('leave alone a field opened again meanwhile', async () => {
+      saved();
+      const { promise, resolve } = Promise.withResolvers<undefined>();
+      vi.spyOn(api, 'saveLink').mockReturnValue(promise);
+      const { region, say } = page();
+      await userEvent.type(await openField(region()), 'https://a.example/1{Enter}');
+      await userEvent.keyboard('{Escape}');
+      const field = await openField(region());
+      await userEvent.type(field, 'https://a.example/2');
+
+      resolve(undefined);
+
+      await vi.waitFor(() => {
+        expect(say).toHaveBeenCalledOnce();
+      });
+      // The first field closes in the turn after.
+      await act(() => new Promise((done) => setTimeout(done, 0)));
+      expect(within(region()).getByRole('textbox')).toHaveValue('https://a.example/2');
+    });
+
+    it('not saved once their field is closed are said in a notice', async () => {
+      saved();
+      const { promise, reject } = Promise.withResolvers<undefined>();
+      vi.spyOn(api, 'saveLink').mockReturnValue(promise);
+      const { region, tell } = page();
+      await userEvent.type(await openField(region()), 'https://a.example/1{Enter}');
+      await userEvent.keyboard('{Escape}');
+
+      reject(new ApiError(422, ApiErrorCode.LinkRefused, 'no'));
+
+      await vi.waitFor(() => {
+        expect(tell).toHaveBeenCalledExactlyOnceWith('AllDebrid did not save the link.');
+      });
     });
 
     it('have a field that Escape closes alone, the page still there', async () => {
@@ -1451,6 +1513,13 @@ describe('AccountPage', () => {
 
       expect(await within(region()).findByText(/^Magnets are not saved/)).toBeVisible();
       expect(field).toHaveValue(magnet);
+
+      await userEvent.clear(field);
+      await userEvent.paste(magnet);
+      expect(within(region()).queryByText(/^Magnets are not saved/)).not.toBeInTheDocument();
+      await userEvent.keyboard('{Enter}');
+
+      expect(await within(region()).findByText(/^Magnets are not saved/)).toBeVisible();
     });
   });
 });

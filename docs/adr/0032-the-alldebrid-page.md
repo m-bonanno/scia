@@ -61,6 +61,7 @@ The team's:
 
 - **A saved link is a bookmark.** It stays on the account once downloaded, and can be deleted while its download is in Scia's list: nothing of Scia's goes through it, unlike a magnet.
 - It is "In Scia's list" when a download there was added by the same link. A link that opened into several files is known in the list by its files alone: the page says it is in the list until it is closed, and offers Download again when it is opened next.
-- The links are asked for when the page opens, when Settings closes and after a change made there, not every five seconds: nothing about them moves by itself.
+- The links are asked for when the page opens, when Settings closes and after a change made there, also one with no answer, which AllDebrid may have made all the same; not every five seconds: nothing about them moves by itself.
 - `GET` and `POST /integrations/:id/links`, and `POST /integrations/:id/links/delete`: the link is in the body, never in an address, and none is written in the log. One link a request when saving, so that one AllDebrid does not take is told from the others and stays in the field.
 - A magnet is not a link AllDebrid saves: it stays in the field, which says so.
+- What was typed while the others were on their way stays in the field. Of links not saved once their field is closed, a notice says how many and why.

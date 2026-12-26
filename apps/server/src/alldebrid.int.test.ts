@@ -1146,7 +1146,15 @@ describe('AllDebrid', () => {
 
     it('passes over one that is no web address, and says once one saved twice', async () => {
       const server = await serviceWith({
-        saved: [{ link: ONE }, { link: 'javascript:alert(1)' }, { filename: 'x' }, { link: ONE }],
+        saved: [
+          { link: ONE },
+          { link: 'javascript:alert(1)' },
+          { filename: 'x' },
+          { link: ONE },
+          // What the page would refuse, and every other link with it, or would name another way.
+          { link: 'https:/one-slash.example/x' },
+          { link: ' https://spaced.example/x' },
+        ],
       });
 
       expect((await clientOf(server).savedLinks(KEY)).map(({ link }) => link)).toEqual([ONE]);
@@ -1197,7 +1205,11 @@ describe('AllDebrid', () => {
       });
       const started = performance.now();
 
-      await Promise.all([1, 2, 3].map((n) => client.saveLink(KEY, `${ONE}/${String(n)}`)));
+      await Promise.all([
+        client.saveLink(KEY, `${ONE}/1`),
+        client.saveLink(KEY, `${ONE}/2`),
+        client.deleteSavedLinks(KEY, [ONE]),
+      ]);
 
       expect(performance.now() - started).toBeGreaterThanOrEqual(119);
     });

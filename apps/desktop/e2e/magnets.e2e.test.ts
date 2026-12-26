@@ -280,7 +280,7 @@ describe('the real app, with a magnet', () => {
     await page.keyboard.press('Enter');
     await field.fill(`${refused} ${other}`);
     await field.press('Enter');
-    await account.getByText('AllDebrid did not save this link.').waitFor();
+    await account.getByText('AllDebrid did not save the link.').waitFor();
     expect(await field.inputValue()).toBe(refused);
     await field.fill('');
     await account.getByRole('list', { name: 'Saved links 2' }).waitFor();

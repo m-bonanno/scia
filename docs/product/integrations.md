@@ -18,7 +18,7 @@ What it adds:
 - A pasted magnet fetched by the service, its files downloaded in their folders — a magnet of one file straight into the download folder (#150). The field names magnets while the service is connected.
 - The account's magnets on a page of their own, in three groups: ready, being fetched, failed. A ready one is downloaded from there (#592), a failed one started again, and any that is not in Scia's list deleted from the account, at a second press (#594). "Remove" in the list leaves the account as it is.
 - Until when the account is premium, and what is left today at each file host AllDebrid limits by the day, in traffic or in downloads: said at the top of that page, asked when it opens, when Settings closes, and every five minutes while it is shown (#593).
-- The links saved on the account, on that page: downloaded as if pasted, deleted at a second press, and saved from a field of its own, which downloads nothing (#595). A link saved there stays when it is downloaded.
+- The links saved on the account, on that page: downloaded as if pasted, deleted at a second press, and saved from a field of its own, which downloads nothing (#595). They are asked for when the page opens, when Settings closes, and after a change made there. A link saved there stays when it is downloaded.
 - A magnet copied to the clipboard sent at once.
 - With no service connected, its public list of file hosts says which links need one.
 
