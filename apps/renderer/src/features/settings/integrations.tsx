@@ -378,7 +378,7 @@ function IntegrationRow({
           rowGap="s"
           minWidth="0"
           // What the service said of the account wraps beside "Disconnect", not above it.
-          className={integration.connected ? 'row-words' : ''}
+          className={integration.connected ? 'row-words' : undefined}
         >
           <Text size="s" weight="semibold" render={<p />}>
             {name}

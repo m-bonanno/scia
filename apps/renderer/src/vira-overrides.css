@@ -150,6 +150,12 @@
   [role='dialog']:has(.room-under-notices) {
     background: var(--background);
   }
+  /* A card is a ground, which the system drops: a heading would be read as one more setting. */
+  @media (forced-colors: active) {
+    .room-under-notices section > :last-child {
+      outline: 1px solid;
+    }
+  }
   /* A list open in the sheet has the sheet's room, not the window's: it stays below the title bar,
      where the window's own buttons are. Not without a list: the notices may stand higher. */
   [role='dialog']:has([role='listbox']) {

@@ -345,4 +345,4 @@ The roadmap gave these without a date; the issue holds it.
   - the sections: "Sì, tre sezioni (Recommended)" — Downloads, with the folder first, Integrations, App; the version and "Support Scia" under them, outside the cards.
   - when: "Sì, prima della v1.0.0 (Recommended)".
   - the words: "Sì, accorciali (Recommended)" — the hints of the connections and of the clipboard made shorter, the sentence under Integrations taken away; the others stay.
-  - the rest, listed and confirmed together, "Sì, confermo": the sheet on the page's ground and its cards on `surface`, 512 px wide, and "Disconnect" in words, which still asks.
+  - the rest, listed and confirmed together, "Sì, confermo": the sheet on the page's ground and its cards on `surface`, 512 px wide, and "Disconnect" in words, which still asks. Told before it that at the window's default size the sheet still scrolls, and that the betas, the version and "Support Scia" end under its edge.
