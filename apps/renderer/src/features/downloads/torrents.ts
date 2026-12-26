@@ -58,6 +58,11 @@ export function useFilesDropped(onFiles: (files: readonly File[]) => Promise<voi
     const holdsFiles = (event: DragEvent) => event.dataTransfer?.types.includes('Files') === true;
     const onDragOver = (event: DragEvent) => {
       if (!holdsFiles(event)) return;
+      // The browser puts an address dropped on a field in it only when the page left the drag to it.
+      const holdsLink = event.dataTransfer?.types.includes('text/uri-list') === true;
+      const isOverField =
+        event.target instanceof Element && event.target.closest('input, textarea') !== null;
+      if (holdsLink && isOverField) return;
       event.preventDefault();
       if (event.dataTransfer !== null) event.dataTransfer.dropEffect = 'copy';
     };

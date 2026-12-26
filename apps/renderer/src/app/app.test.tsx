@@ -2207,6 +2207,22 @@ describe('App', () => {
       expect(notices()).toBe('');
     });
 
+    // A drag the page takes over a field is one the field does not get.
+    it('are let over the page, and left to the field with the link dragged with them', () => {
+      render(<App />);
+      const isTaken = (target: HTMLElement, ...types: string[]) => {
+        const over = createEvent.dragOver(target, { dataTransfer: { types } });
+        fireEvent(target, over);
+        return over.defaultPrevented;
+      };
+      const field = screen.getByRole('textbox', { name: 'Links to download' });
+
+      expect(isTaken(field, 'Files')).toBe(true);
+      expect(isTaken(document.body, 'text/uri-list', 'Files')).toBe(true);
+      expect(isTaken(field, 'text/uri-list', 'Files')).toBe(false);
+      expect(isTaken(field, 'text/uri-list')).toBe(false);
+    });
+
     // An image dragged from a page of the web is a file and its address at once.
     it('are not looked at when a link is dragged with them, unless one is a .torrent file', async () => {
       const add = vi.spyOn(api, 'addTorrent').mockResolvedValue(aMagnet);
