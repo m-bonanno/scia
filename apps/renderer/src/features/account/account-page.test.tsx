@@ -1111,5 +1111,111 @@ describe('AccountPage', () => {
         expect(within(region()).getByRole('heading', { name: 'AllDebrid' })).toHaveFocus();
       });
     });
+
+    it('passes a row with no Delete by, when it hands the focus of a deleted one on', async () => {
+      const three = [
+        holiday,
+        { ...holiday, id: 8, name: 'Second' },
+        { ...holiday, id: 9, name: 'Third' },
+      ];
+      let left: AccountMagnet[] = three;
+      vi.spyOn(api, 'accountMagnets').mockImplementation(() => Promise.resolve(left));
+      vi.spyOn(api, 'deleteAccountMagnets').mockImplementation(([id]) => {
+        left = left.filter((magnet) => magnet.id !== id);
+        return Promise.resolve([{ id: id ?? 0, refusal: null }]);
+      });
+      const { region } = page(new Map([[8, 'd1']]));
+      (await button(region(), 'Delete Holiday films')).focus();
+
+      await userEvent.keyboard('{Enter}');
+      await userEvent.keyboard('{Enter}');
+
+      await vi.waitFor(() => {
+        expect(within(region()).getByRole('button', { name: 'Delete Third' })).toHaveFocus();
+      });
+    });
+
+    // The press that answers the question must not land on another magnet's Delete.
+    it('follows a magnet that changes group with its focus, and asks again there', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      const other: AccountMagnet = { ...concert, id: 9, name: 'Other' };
+      onTheAccount(concert, other);
+      const remove = vi.spyOn(api, 'deleteAccountMagnets');
+      const { region } = page();
+      (await button(region(), 'Delete Concert')).focus();
+      await user.keyboard('{Enter}');
+
+      onTheAccount({ ...concert, stage: 'ready' }, other);
+      await act(() => vi.advanceTimersByTimeAsync(ACCOUNT_POLL_MS));
+      expect(within(region()).getByRole('button', { name: 'Delete Concert' })).toHaveFocus();
+      await user.keyboard('{Enter}');
+
+      expect(remove).not.toHaveBeenCalled();
+      expect(await button(region(), 'Delete from AllDebrid Concert')).toHaveFocus();
+    });
+
+    it('hands the focus of a magnet that left by itself to the heading, never to another Delete', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      onTheAccount(holiday, { ...holiday, id: 9, name: 'Other' });
+      const { region } = page();
+      (await button(region(), 'Delete Holiday films')).focus();
+
+      onTheAccount({ ...holiday, id: 9, name: 'Other' });
+      await act(() => vi.advanceTimersByTimeAsync(ACCOUNT_POLL_MS));
+
+      expect(within(region()).queryByText('Holiday films')).not.toBeInTheDocument();
+      expect(within(region()).getByRole('heading', { name: 'AllDebrid' })).toHaveFocus();
+    });
+
+    it('leaves the focus on the row of a magnet started again, which has nothing more to press there', async () => {
+      onTheAccount(lost);
+      vi.spyOn(api, 'restartAccountMagnets').mockImplementation(([id]) => {
+        onTheAccount({ ...lost, stage: 'fetching' });
+        return Promise.resolve([{ id: id ?? 0, refusal: null }]);
+      });
+      const { region } = page();
+      (await button(region(), 'Start again Lost')).focus();
+      await userEvent.keyboard('{Enter}');
+
+      await within(region()).findByText('Magnets being fetched 1');
+      expect(within(region()).getByRole('listitem')).toHaveFocus();
+      // Free with the read that showed it, not a turn later.
+      expect(await button(region(), 'Delete Lost')).not.toHaveAttribute('aria-disabled', 'true');
+    });
+
+    it('reads the account again at once also when the answer was lost', async () => {
+      const listed = onTheAccount(holiday);
+      vi.spyOn(api, 'deleteAccountMagnets').mockImplementation(() => {
+        onTheAccount();
+        return Promise.reject(unavailable());
+      });
+      const { region, tell } = page();
+      const deleting = await button(region(), 'Delete Holiday films');
+      expect(listed).toHaveBeenCalledTimes(1);
+      await userEvent.click(deleting);
+      await userEvent.click(deleting);
+
+      await within(region()).findByText(/No magnets on the AllDebrid account/);
+      expect(tell).toHaveBeenCalledOnce();
+    });
+
+    it('goes on asking once an ask of its own is answered after a refusal that stopped it', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      const listed = onTheAccount(holiday);
+      const { region } = page();
+      const deleting = await button(region(), 'Delete Holiday films');
+      listed.mockRejectedValueOnce(new ApiError(422, ApiErrorCode.KeyRefused, 'refused'));
+      await act(() => vi.advanceTimersByTimeAsync(ACCOUNT_POLL_MS));
+      vi.spyOn(api, 'deleteAccountMagnets').mockResolvedValue([{ id: 7, refusal: 'NOT_DONE' }]);
+      await user.click(deleting);
+      await user.click(deleting);
+      const asked = listed.mock.calls.length;
+
+      await act(() => vi.advanceTimersByTimeAsync(ACCOUNT_POLL_MS + 100));
+
+      expect(listed.mock.calls.length).toBeGreaterThan(asked);
+    });
   });
 });

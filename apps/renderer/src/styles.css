@@ -141,11 +141,10 @@
       }
     }
   }
-  /* A sentence that wraps, or a name beside many or wide actions — a folder's, a magnet's of the
-     account — is never squeezed to a letter: where the row has no room for it beside its actions
-     and the widest of their questions, they go under it (#564). The row's width says so, never what
-     the actions hold, and the line that asks stays the first: a question would leave the pointer
-     that asked it (#32). In the list what asks comes last, in the account's rows first. */
+  /* A sentence that wraps, or a folder's name, is never squeezed to a letter: where the row has no
+     room for it beside its actions and the widest of their questions, they go under it (#564). The
+     row's width says so, never what the actions hold, and the line that asks stays the first: a
+     question would leave the pointer that asked it (#32). */
   .row-words {
     flex: 1 1 0;
   }
@@ -155,12 +154,24 @@
     }
   }
   @container (width < 32rem) {
-    [aria-expanded] ~ .row-words,
-    .over-actions {
+    [aria-expanded] ~ .row-words {
       flex-basis: calc(100% - 6rem);
     }
-    .row-words:not(.over-actions) ~ .at-end {
+    .row-words ~ .at-end {
       flex-wrap: wrap-reverse;
+    }
+  }
+  /* A row of the account's page has its Delete alone beside its name while the service fetches a
+     magnet: nothing is left beside the name there, or the question would go under it by itself. */
+  @container (width < 32rem) {
+    .over-actions {
+      flex-basis: calc(100% - 3rem);
+    }
+  }
+  @container (width < 20rem) {
+    .over-actions ~ .at-end {
+      flex-flow: column nowrap;
+      align-items: end;
     }
   }
   /* What ends a line of controls, whatever stands before it. */

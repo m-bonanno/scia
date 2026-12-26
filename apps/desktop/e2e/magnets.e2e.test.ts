@@ -184,7 +184,8 @@ describe('the real app, with a magnet', () => {
       service.requests
         .map((request) => request.url)
         .filter((url) => url === '/v4/magnet/delete' || url === '/v4/magnet/restart');
-    const { page } = await run.launch(profile, { args: [`--alldebrid-api=${service.api}`] });
+    const scia = await run.launch(profile, { args: [`--alldebrid-api=${service.api}`] });
+    const { page } = scia;
     await page.getByRole('button', { name: 'Settings' }).click();
     await page.getByRole('button', { name: 'Use an API key' }).click();
     await page.getByLabel('AllDebrid API key').fill(KEY);
@@ -208,6 +209,35 @@ describe('the real app, with a magnet', () => {
     await account.getByRole('button', { name: 'Download Concert' }).focus();
     await question.waitFor({ state: 'detached' });
     expect(changed()).toEqual(['/v4/magnet/restart']);
+
+    // The question neither moves away from the pointer that asked it nor changes the row's height,
+    // or the press that answers it would land elsewhere: a magnet with two buttons, and one alone.
+    await windowOf(scia, 640, 420);
+    for (const factor of [1, 1.5, 2]) {
+      if (factor !== 1) await enlarged(scia, factor);
+      for (const name of ['Concert', 'Lost']) {
+        const row = account.getByRole('listitem').filter({ hasText: name });
+        const heightOf = () => row.evaluate((each) => each.getBoundingClientRect().height);
+        const asking = row.getByRole('button', { name: `Delete ${name}`, exact: true });
+        await asking.scrollIntoViewIfNeeded();
+        const before = await heightOf();
+        await asking.evaluate((button: HTMLElement) => {
+          const { left, top, width, height } = button.getBoundingClientRect();
+          Object.assign(window, { pressedAt: [left + width / 2, top + height / 2] });
+          button.focus();
+        });
+        await page.keyboard.press('Enter');
+        const asked = row.getByRole('button', { name: `Delete from AllDebrid ${name}` });
+        await asked.waitFor();
+        const underPointer = await asked.evaluate((button) => {
+          const [x = 0, y = 0] = (window as unknown as { pressedAt: number[] }).pressedAt;
+          return button.contains(document.elementFromPoint(x, y));
+        });
+
+        expect(underPointer, `${name}, enlarged ${String(factor)} times`).toBe(true);
+        expect(await heightOf(), `${name}, enlarged ${String(factor)} times`).toBe(before);
+      }
+    }
 
     await account.getByRole('button', { name: 'Delete Concert' }).focus();
     await page.keyboard.press('Enter');

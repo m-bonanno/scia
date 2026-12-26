@@ -78,6 +78,7 @@ export function useAccountMagnets(again: number, tell: (text: string) => void): 
       try {
         const magnets = await api.accountMagnets();
         if (isStopped()) return;
+        paused = false;
         setRead({ magnets, trouble: null });
         setBusy(
           (before) =>
@@ -119,54 +120,52 @@ export function useAccountMagnets(again: number, tell: (text: string) => void): 
 
   // What was asked of a magnet of the account: refused, it says why and the magnet is free again.
   const ask = useCallback(
-    (id: number, request: Promise<string | null>) => {
+    async (id: number, request: Promise<string | null>) => {
       setBusy((before) => new Map(before).set(id, null));
-      void request
-        .catch((error: unknown) => accountMagnetMessage(error))
-        .then((refusal) => {
-          setBusy((before) => {
-            const now = new Map(before);
-            if (refusal === null) now.set(id, asks.current);
-            else now.delete(id);
-            return now;
-          });
-          if (refusal !== null) tell(refusal);
-        });
+      const refusal = await request.catch((error: unknown) => accountMagnetMessage(error));
+      const settledAt = asks.current;
+      setBusy((before) => {
+        const now = new Map(before);
+        if (refusal === null) now.set(id, settledAt);
+        else now.delete(id);
+        return now;
+      });
+      if (refusal !== null) tell(refusal);
     },
     [tell],
   );
   const take = useCallback(
     (id: number) => {
-      ask(
+      void ask(
         id,
         api.addAccountMagnet(id).then(() => null),
       );
     },
     [ask],
   );
-  // The account is another after these, also when it had changed already: it is read again at once.
+  // The account may be another whatever the answer, and also with none: it is read again at once.
   const change = useCallback(
-    (id: number, changed: Promise<AccountMagnetActed[]>) => {
-      ask(
+    async (id: number, changed: Promise<AccountMagnetActed[]>) => {
+      await ask(
         id,
         changed.then(([acted]) => {
-          askNow.current();
           const refusal = acted?.refusal ?? null;
           return refusal === null ? null : accountRefusalMessage(refusal);
         }),
       );
+      askNow.current();
     },
     [ask],
   );
   const remove = useCallback(
     (id: number) => {
-      change(id, api.deleteAccountMagnets([id]));
+      void change(id, api.deleteAccountMagnets([id]));
     },
     [change],
   );
   const restart = useCallback(
     (id: number) => {
-      change(id, api.restartAccountMagnets([id]));
+      void change(id, api.restartAccountMagnets([id]));
     },
     [change],
   );

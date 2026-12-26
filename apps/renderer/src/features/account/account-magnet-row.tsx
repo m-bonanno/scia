@@ -9,6 +9,7 @@ import { useOnePress } from '@/components/one-press.ts';
 import { cardLook } from '@/features/downloads/row-place.ts';
 import { SERVICE_NAME } from '@/lib/messages.ts';
 import { accountMagnetLine } from './account-magnet-line.ts';
+import { itemOf } from './use-held-focus.ts';
 
 interface AccountMagnetRowProps {
   readonly magnet: AccountMagnet;
@@ -42,7 +43,10 @@ export const AccountMagnetRow = memo(function AccountMagnetRow({
     [MagnetStage.Fetching]: null,
   }[magnet.stage];
   return (
-    <Surface {...cardLook(false)} render={<Stack enableContainer render={<li />} />}>
+    <Surface
+      {...cardLook(false)}
+      render={<Stack enableContainer render={<li data-item={itemOf(magnet.id)} />} />}
+    >
       <Stack direction="row" wrap vAlign="center" columnGap="s" rowGap="xs">
         <div data-tile="none" aria-hidden="true">
           <Magnet size={18} />
@@ -86,6 +90,7 @@ export const AccountMagnetRow = memo(function AccountMagnetRow({
               size="s"
               variant="secondary"
               id={buttonId}
+              data-main
               // By the name drawn beside it, whose tooltip then opens for the button too.
               aria-labelledby={`${buttonId} ${nameId}`}
               aria-disabled={busy && !listed ? true : undefined}

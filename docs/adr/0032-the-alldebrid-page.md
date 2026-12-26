@@ -43,10 +43,10 @@ The owner's, of the same day (#591):
 
 - **"Delete" on the page takes a magnet off the AllDebrid account**, at a second press on the button, which then says "Delete from AllDebrid". "Remove" in Scia's list still leaves the account as it is ([ADR 0014](./0014-magnets-through-a-service.md), point 5): the list is Scia's, the page is the account's.
 - **A failed magnet has "Start again"**, which asks AllDebrid to fetch it once more, at one press: nothing is lost by it.
-- **A magnet in Scia's list is not deleted from the page**, only shown the way to: its files may still be on their way, and whether AllDebrid goes on serving them once the magnet is gone is not known. The engine refuses it too.
+- **A magnet in Scia's list is not deleted from the page**, only shown the way to: its files may still be on their way, and whether AllDebrid goes on serving them once the magnet is gone is not known. The engine refuses it too. Files added by a Scia older than this page name no magnet: theirs is offered Delete, as it is offered Download, and the engine cannot tell.
 
 The team's:
 
 - `POST /magnets/account/delete` and `/restart` take `{ ids }` and answer what became of each, so that several rows (#596) are one request to the engine. AllDebrid is asked one magnet at a time: its documentation takes a list of them for a restart alone, and says nothing of what a list half refused answers.
 - Neither is asked twice by itself. A request whose answer was lost may have been obeyed, and the account, read again at once, says so.
-- A row that leaves under the focus hands it to the same button of the row now in its place, so that several are deleted without looking for the focus.
+- The focus of a magnet the person deleted goes to the next Delete of its group, so that several are deleted without looking for it. A magnet that changed group keeps the focus, on the same button, where it went; one that left by itself gives it to the heading. A press on its way never lands on another magnet.
