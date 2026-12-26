@@ -110,6 +110,8 @@ From #592 the account's magnets are on a page of their own: the four `the-accoun
 
 From #593 the AllDebrid page says until when the account is premium and what is left today at its hosts, and Settings says whose account it is alone: the four `the-alldebrid-page*.png`, `settings.png` and `settings-light.png` were retaken by CI's E2E suite, from its run 51963083873 on the change's commit e8f7fa2, and read before they were committed. The other captures of Settings show no connected account, and are as they were.
 
+From #594 the AllDebrid page deletes a magnet and starts a failed one again: the four `the-alldebrid-page*.png` were retaken by CI's E2E files, from their run 51966387482 on the change's commit d829f25, and read before they were committed.
+
 From #133 the title bar names the version beside "Scia" (or offers an update there): the captures CI takes say `0.0.0` there, their build being no release.
 
 **The captures CI does not take** were all retaken for #156 on 26 December 2026, from released betas, and looked at one by one. Until then each waited there for `v1.0.0` (the owner, 24 November 2026).
