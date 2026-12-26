@@ -310,6 +310,7 @@ describe('the real app, with a magnet', () => {
     const service = run.keep(
       await startAllDebridServer({
         accounts: { [KEY]: { username: 'ada', premiumUntil: PREMIUM_UNTIL } },
+        hosts: { alldebrid: ['alldebrid.com'] },
         magnets: Object.fromEntries(
           hashes.map((hash, n) => [
             hash,
@@ -419,15 +420,15 @@ describe('the real app, with a magnet', () => {
       expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('H1');
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(640 / factor);
       // The list under it, taller where the page is enlarged, leaves no room below: scrolled to its
-      // end, the page ends with the window, but for its own margin.
+      // end, the room of its rows ends with the window.
       const end = await account.evaluate((section) => {
         const area = section.closest('.page-room > *') ?? section;
         area.scrollTop = area.scrollHeight;
-        const { bottom } = section.getBoundingClientRect();
+        const bottom = section.lastElementChild?.getBoundingClientRect().bottom ?? 0;
         area.scrollTop = 0;
         return Math.round(window.innerHeight - bottom);
       });
-      expect(end).toBeLessThan(10);
+      expect(end).toBe(0);
       // Tab goes through what is seen, never into the list under it.
       for (let press = 0; press < 8; press += 1) {
         await page.keyboard.press('Tab');

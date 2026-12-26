@@ -139,9 +139,9 @@ export function useRowGrid({ rows, selection, onAskRemove, scroller }: RowGridOp
   const drawnStop = stopShown ? stop : rows[0];
   const onFocus = (event: FocusEvent<HTMLElement>) => {
     const row = event.target.closest<HTMLElement>('[role="row"]');
-    if (row === null) return;
-    setStop(row.dataset.row ?? null);
-    setInControl(event.target !== row);
+    // Beside the rows, as on the account's page, Tab finds them again.
+    setInControl(row !== null && event.target !== row);
+    if (row !== null) setStop(row.dataset.row ?? null);
   };
   const onBlur = (event: FocusEvent<HTMLElement>) => {
     if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)))

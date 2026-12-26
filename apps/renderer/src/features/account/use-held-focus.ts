@@ -14,22 +14,18 @@ const ROW = '[data-row]';
 const MAIN = 'data-main';
 const DELETE = `button:not([${MAIN}])`;
 
-// The group of a row, and the row's place there.
-interface Place {
-  readonly list: Element;
-  readonly row: number;
-}
-
-function placeOf(element: Element): Place | null {
+// The other rows of a row's group, the nearest one after it first, then those before it.
+function besides(element: Element): readonly Element[] {
   const row = element.closest(ROW);
-  const list = row?.parentElement;
-  return row && list ? { list, row: [...list.children].indexOf(row) } : null;
+  const rows = [...(row?.parentElement?.children ?? [])];
+  const at = row === null ? 0 : rows.indexOf(row);
+  return [...rows.slice(at + 1), ...rows.slice(0, at).reverse()];
 }
 
 // What the focus goes to when `from` left the page, but for the heading.
 function heirOf(
   from: Element,
-  place: Place | null,
+  others: readonly Element[],
   deleted: ReadonlySet<string>,
 ): HTMLElement | null | undefined {
   const key = from.closest<HTMLElement>(ROW)?.dataset.row;
@@ -41,10 +37,11 @@ function heirOf(
     // The row itself when it has no such button any more: a press there does nothing.
     return (same === null ? null : row.querySelector<HTMLElement>(same)) ?? row;
   }
-  if (!deleted.has(key) || !place?.list.isConnected) return null;
-  const rows = [...place.list.querySelectorAll<HTMLElement>(ROW)];
-  return [...rows.slice(place.row), ...rows.slice(0, place.row).reverse()]
-    .map((each) => (onRow ? each : each.querySelector<HTMLElement>(DELETE)))
+  if (!deleted.has(key)) return null;
+  // Several leave together: those that went with it are passed over.
+  return others
+    .filter((each) => each.isConnected)
+    .map((each) => (onRow ? (each as HTMLElement) : each.querySelector<HTMLElement>(DELETE)))
     .find((each) => each !== null);
 }
 
@@ -55,13 +52,13 @@ function heirOf(
 // focus that went elsewhere has let go already.
 export function useHeldFocus(heading: RefObject<HTMLElement | null>): HeldFocus {
   const held = useRef<Element | null>(null);
-  const place = useRef<Place | null>(null);
+  const others = useRef<readonly Element[]>([]);
   const deleted = useRef(new Set<string>());
 
   useLayoutEffect(() => {
     if (held.current === null) return;
-    if (held.current.isConnected) place.current = placeOf(held.current);
-    else (heirOf(held.current, place.current, deleted.current) ?? heading.current)?.focus();
+    if (held.current.isConnected) others.current = besides(held.current);
+    else (heirOf(held.current, others.current, deleted.current) ?? heading.current)?.focus();
   });
 
   return {
@@ -70,7 +67,7 @@ export function useHeldFocus(heading: RefObject<HTMLElement | null>): HeldFocus 
     }, []),
     onFocus: (event) => {
       held.current = event.target;
-      place.current = placeOf(event.target);
+      others.current = besides(event.target);
     },
     onBlur: (event) => {
       if (isWindowBlur(event)) return;

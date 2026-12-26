@@ -13,7 +13,7 @@ import { copyNames } from '@/features/downloads/copied-names.ts';
 import { isPressAround, useRowGrid } from '@/features/downloads/use-row-grid.ts';
 import { useSelection } from '@/features/downloads/use-selection.ts';
 import { formatCount } from '@/lib/format.ts';
-import { SERVICE_NAME } from '@/lib/messages.ts';
+import { keptMessage, SERVICE_NAME } from '@/lib/messages.ts';
 import {
   type AccountAction,
   accountActions,
@@ -160,8 +160,16 @@ export function AccountPage({
   const { selected } = selection;
   const selecting = selected.size > 0;
   const chosen = groups.flatMap(({ items }) => items.filter(({ key }) => selected.has(key)));
-  const actions = accountActions(chosen);
   const [acting, setActing] = useState(false);
+  // Without the rows a press of their own is on its way for, or answered and not seen done yet. The
+  // bar's own are on their way too, and stay in its words until it is answered.
+  const actions = accountActions(
+    acting
+      ? chosen
+      : chosen.filter(({ magnet, saved: link }) =>
+          magnet === undefined ? !saved.busy.has(link.link) : !busy.has(magnet.id),
+        ),
+  );
   const bar = useRef<SelectionBarHandle>(null);
   const barHolder = useFocusHandedOn(() => {
     heading.current?.focus();
@@ -177,7 +185,8 @@ export function AccountPage({
     rows: rows.map(({ key }) => key),
     selection,
     onAskRemove: () => {
-      bar.current?.askRemove();
+      if (actions.kept > 0 && countOn(actions.remove) === 0) tell(keptMessage(actions.kept));
+      else bar.current?.askRemove();
     },
     scroller,
   });
@@ -203,13 +212,9 @@ export function AccountPage({
     },
     [ask, tell],
   );
-  // A press on the bar, but for the rows a press of their own is on its way for.
   const askSelected = (action: AccountAction, named: OnAccount) => {
     setActing(true);
-    void ask(action, {
-      magnets: named.magnets.filter((id) => !busy.has(id)),
-      links: named.links.filter((link) => !saved.busy.has(link)),
-    }).then((outcome) => {
+    void ask(action, named).then((outcome) => {
       setActing(false);
       const done = doneSentence(action, outcome.done);
       const refused = refusedSentence(action, outcome);
