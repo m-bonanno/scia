@@ -738,6 +738,15 @@ describe('the real app, with a magnet', () => {
       await account.getByRole('treegrid', { name: 'Saved links 2' }).scrollIntoViewIfNeeded();
       await capture(scia, 'dark', 'the-alldebrid-page-saved-links.png', true);
       await capture(scia, 'light', 'the-alldebrid-page-saved-links-light.png', true);
+      await account.getByRole('row').first().focus();
+      await page.keyboard.press('Control+A');
+      await page.keyboard.press('Delete');
+      const bar = account.getByRole('toolbar', { name: 'Selected on AllDebrid' });
+      await bar.getByRole('button', { name: 'Delete 5, not the 1 in Scia’s list' }).waitFor();
+      await account.getByRole('list', { name: 'Left today' }).scrollIntoViewIfNeeded();
+      await capture(scia, 'dark', 'the-alldebrid-page-selected.png', true);
+      await capture(scia, 'light', 'the-alldebrid-page-selected-light.png', true);
+      await bar.getByRole('button', { name: 'Select none' }).click();
       await windowOf(scia, 640, 420);
       await account.getByRole('button', { name: 'Save links' }).click();
       await account.getByRole('textbox', { name: 'Links to save on AllDebrid' }).waitFor();
