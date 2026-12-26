@@ -650,16 +650,19 @@ describe('the real app, with a magnet', () => {
         (await limits.allTextContents()).map((said) => said.replaceAll('\u00a0', ' ')),
       ).toEqual(['megafile used up', 'onefile 3 of 10 downloads', 'bighost 12.0 GB of 20.0 GB']);
       expect(await widths()).toEqual({ page: 1040, window: 1040, scrolled: 0 });
+      // The presses above scrolled to the rows.
+      const heading = account.getByRole('heading', { level: 1 });
+      await heading.focus();
+      await heading.scrollIntoViewIfNeeded();
       await capture(scia, 'dark', 'the-alldebrid-page.png', true);
       await capture(scia, 'light', 'the-alldebrid-page-light.png', true);
-      await account.getByRole('button', { name: 'Save links' }).click();
-      await account.getByRole('textbox', { name: 'Links to save on AllDebrid' }).waitFor();
       await account.getByRole('list', { name: 'Saved links 2' }).scrollIntoViewIfNeeded();
       await capture(scia, 'dark', 'the-alldebrid-page-saved-links.png', true);
       await capture(scia, 'light', 'the-alldebrid-page-saved-links-light.png', true);
-      await page.keyboard.press('Escape');
-      await account.getByRole('heading', { level: 1 }).scrollIntoViewIfNeeded();
       await windowOf(scia, 640, 420);
+      await account.getByRole('button', { name: 'Save links' }).click();
+      await account.getByRole('textbox', { name: 'Links to save on AllDebrid' }).waitFor();
+      await heading.scrollIntoViewIfNeeded();
       expect(await widths()).toEqual({ page: 640, window: 640, scrolled: 0 });
       await capture(scia, 'dark', 'the-alldebrid-page-narrow.png', true);
       await capture(scia, 'light', 'the-alldebrid-page-narrow-light.png', true);
