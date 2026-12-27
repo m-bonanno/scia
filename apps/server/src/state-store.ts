@@ -181,14 +181,32 @@ export const groupRecordSchema = z.object({
 });
 export type GroupRecord = z.infer<typeof groupRecordSchema>;
 
+export const DEFAULT_SETTINGS = {
+  maxConcurrentDownloads: 3,
+  connectionsPerDownload: 8,
+  speedLimitBytesPerSecond: null,
+  theme: DEFAULT_THEME,
+  // The stables only: the betas are for whoever turns them on (the owner, #82).
+  betaUpdates: false,
+  watchClipboard: false,
+} as const;
+
 // A setting added after a state was written is read with its default, and so is one whose
 // stored value the bounds of today refuse: the file loads with its downloads, it is not set
 // aside as unreadable for one setting.
 const storedSettingsSchema = settingsSchema.extend({
-  speedLimitBytesPerSecond: settingsSchema.shape.speedLimitBytesPerSecond.catch(null),
-  theme: settingsSchema.shape.theme.catch(DEFAULT_THEME),
-  betaUpdates: settingsSchema.shape.betaUpdates.catch(false),
-  watchClipboard: settingsSchema.shape.watchClipboard.catch(false),
+  maxConcurrentDownloads: settingsSchema.shape.maxConcurrentDownloads.catch(
+    DEFAULT_SETTINGS.maxConcurrentDownloads,
+  ),
+  connectionsPerDownload: settingsSchema.shape.connectionsPerDownload.catch(
+    DEFAULT_SETTINGS.connectionsPerDownload,
+  ),
+  speedLimitBytesPerSecond: settingsSchema.shape.speedLimitBytesPerSecond.catch(
+    DEFAULT_SETTINGS.speedLimitBytesPerSecond,
+  ),
+  theme: settingsSchema.shape.theme.catch(DEFAULT_SETTINGS.theme),
+  betaUpdates: settingsSchema.shape.betaUpdates.catch(DEFAULT_SETTINGS.betaUpdates),
+  watchClipboard: settingsSchema.shape.watchClipboard.catch(DEFAULT_SETTINGS.watchClipboard),
 });
 
 export const stateSchema = z.object({

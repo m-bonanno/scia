@@ -309,6 +309,27 @@ describe('JsonStateStore against a real folder', () => {
     expect(existsSync(`${path}.unreadable`)).toBe(false);
   });
 
+  it('reads a setting past the bounds of today with its default, and keeps the others and the list (#642)', async () => {
+    const path = join(folder.path, 'state.json');
+    const kept = settingsOf();
+    for (const [setting, value, read] of [
+      ['maxConcurrentDownloads', 1000, 3],
+      ['connectionsPerDownload', 1000, 8],
+      ['speedLimitBytesPerSecond', 1, null],
+    ] as const) {
+      const settings = { ...kept, theme: 'ice', [setting]: value };
+      await writeFile(
+        path,
+        JSON.stringify({ version: 1, settings, downloads: [downloadBefore214('a')] }),
+      );
+
+      const state = await new JsonStateStore(path).load();
+
+      expect(state?.settings, setting).toEqual({ ...settings, [setting]: read });
+      expect(state?.downloads, setting).toHaveLength(1);
+    }
+  });
+
   it('reads a magnet written before .torrent files, and takes nothing but a hash for one (#597)', async () => {
     const path = join(folder.path, 'state.json');
     const magnet = {
