@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   boxHeaderOf,
@@ -197,6 +197,24 @@ describe('DownloadManager and a picture and a sound offered apart (docs/adr/0021
 
     const joined = await readFile(join(downloadsFolder(), 'A video.mp4'));
     expect(handlersOf(joined)).toEqual(['vide', 'soun']);
+  });
+
+  it('counts the bytes of the mp4 it made, also when a checkpoint comes while it is put in place (#634)', async () => {
+    const { site, picture, sound } = await pairOf('picture.mp4', 'sound.m4a');
+    const downloads = await open({
+      checkpointMs: 5,
+      // eslint-disable-next-line scia/no-fixed-sleep -- the case itself: many checkpoints' time
+      markDownloaded: () => new Promise((resolve) => setTimeout(resolve, 250)),
+      pageReader: reader(() => ({
+        title: 'A video',
+        formats: [pictureAt(picture.url), soundAt(sound.url)],
+      })),
+    });
+    const [added] = downloads.add({ urls: [site.url] });
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
+
+    const { size } = await stat(join(downloadsFolder(), 'A video.mp4'));
+    expect(downloads.find(added!.id)).toMatchObject({ totalBytes: size, downloadedBytes: size });
   });
 
   it('joins a plain picture and sound into one mp4 under the title, their media as they were', async () => {

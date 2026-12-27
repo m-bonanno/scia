@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
+import type * as FsPromises from 'node:fs/promises';
 import {
   chmod,
   copyFile,
@@ -13,9 +14,10 @@ import {
 } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Logger } from './logger.ts';
 import { signingKeyOf } from './openpgp.ts';
+import { holdFile, letFilesGo } from './testing/held-files.ts';
 import { testKey } from './testing/openpgp-signer.ts';
 import { scratchFolder, until } from './testing/scratch.ts';
 import {
@@ -30,6 +32,11 @@ import {
   YtDlpUpdates,
   type YtDlpUpdatesOptions,
 } from './yt-dlp-updates.ts';
+
+vi.mock('node:fs/promises', async (original) => {
+  const { refusingHeld } = await import('./testing/held-files.ts');
+  return refusingHeld(await original<typeof FsPromises>());
+});
 
 const SHIPPED = '2026.10.26';
 const NEWER = '2026.11.18';
@@ -105,6 +112,7 @@ describe('YtDlpUpdates against a host that publishes releases as yt-dlp does', (
     await Promise.all(opened.map((updates) => updates.close()));
     await host.close();
     await folder.remove();
+    letFilesGo();
   });
 
   // While a build is held its host says nothing: a silence bound longer than any spec, so that
@@ -180,6 +188,18 @@ describe('YtDlpUpdates against a host that publishes releases as yt-dlp does', (
     if (process.platform !== 'win32') {
       expect((await stat(keptPath(NEWER))).mode & 0o111).not.toBe(0);
     }
+  });
+
+  it('takes a build once the program that holds it lets it go, as an antivirus does on Windows (#634)', async () => {
+    publish(NEWER);
+    const tries = holdFile(`${keptPath(NEWER)}.part`, (count) => count < 3);
+    const updates = await open();
+    updates.start(downloads);
+    await until(() => events().some((event) => event.startsWith('yt_dlp_check')));
+
+    expect(events()).toContain('yt_dlp_updated');
+    expect(updates.command()).toBe(keptPath(NEWER));
+    expect(tries()).toBeGreaterThanOrEqual(3);
   });
 
   it('does not hold a check back for a last check the clock puts in the future', async () => {

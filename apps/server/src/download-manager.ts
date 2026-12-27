@@ -44,6 +44,7 @@ import {
   sendBackFor,
   PageFailure,
   planSegments,
+  renameWhenFree,
   sanitizeFileName,
   titleOfVideo,
   type Segment,
@@ -2706,32 +2707,43 @@ export class DownloadManager {
 
   async #finish(record: DownloadRecord): Promise<void> {
     const part = partPathOf(record);
-    // Before the name is looked at: nothing waits between "is it free?" and the rename.
-    await this.#mark(record);
+    const mark: { left: boolean; refusal?: unknown } = { left: false };
     try {
-      // Someone may have put a file of this name in the folder while the download ran.
-      if (existsSync(join(record.directory, record.fileName))) {
-        const free = this.#freeName(record, record.fileName);
-        await rename(part, join(record.directory, `${free}${PART_SUFFIX}`));
-        record.fileName = free;
-      }
-      await rename(partPathOf(record), join(record.directory, record.fileName));
+      await renameWhenFree(async () => {
+        // Marked while it is still the part file, so that the file never stands under its name
+        // without its mark; and before the name is looked at, so that nothing waits between "is it
+        // free?" and the rename, which would write over a file. What holds the file may refuse its
+        // mark too, and someone may take the name meanwhile: both are looked at again at each try.
+        if (!mark.left) {
+          await this.#markDownloaded(part).then(
+            () => {
+              mark.left = true;
+            },
+            (error: unknown) => {
+              mark.refusal = error;
+            },
+          );
+        }
+        const name = existsSync(join(record.directory, record.fileName))
+          ? this.#freeName(record, record.fileName)
+          : record.fileName;
+        await rename(part, join(record.directory, name));
+        record.fileName = name;
+      }, sleep);
     } catch (error) {
       throw new DiskError('The finished file could not be put in place.', { cause: error });
     }
+    // A disk without streams (FAT, some shares) refuses the mark: the file is whole all the same.
+    if (!mark.left) {
+      this.#deps.logger.warn('mark_refused', {
+        id: record.id,
+        error: describeFailure(mark.refusal),
+      });
+    }
+    // A checkpoint in the wait counted the pieces of a stream or a pair, not the file made of them.
+    if (record.totalBytes !== null) record.downloadedBytes = record.totalBytes;
     record.status = DownloadStatus.Completed;
     record.completedAt = new Date(this.#now()).toISOString();
-  }
-
-  // Marked while it is still the part file, so that the file never stands under its name
-  // without its mark. A disk without streams (FAT, some shares) refuses: the file is whole all
-  // the same, and the log says the mark is missing.
-  async #mark(record: DownloadRecord): Promise<void> {
-    try {
-      await this.#markDownloaded(partPathOf(record));
-    } catch (error) {
-      this.#deps.logger.warn('mark_refused', { id: record.id, error: describeFailure(error) });
-    }
   }
 
   // A part file that cannot be made sparse is downloaded into as it is, dense: slower to start

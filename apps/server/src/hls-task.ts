@@ -10,6 +10,7 @@ import {
   ivOfSegment,
   PageFailure,
   parsePlaylist,
+  renameWhenFree,
   type Segment,
 } from '@scia/core';
 import { PageError } from './media-choice.ts';
@@ -236,7 +237,7 @@ export class HlsTask {
       } finally {
         await piecefile.close();
       }
-      await rename(`${path}.part`, path);
+      await renameWhenFree(() => rename(`${path}.part`, path), sleep);
     });
     this.#done.set(piece.index, bytes.byteLength);
   }
