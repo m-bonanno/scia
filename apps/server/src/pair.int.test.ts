@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
@@ -168,6 +169,34 @@ describe('DownloadManager and a picture and a sound offered apart (docs/adr/0021
       DownloadStatus.Downloading,
       DownloadStatus.Downloading,
     ]);
+  });
+
+  it('starts both again when the host replaces the picture on the way (#628)', async () => {
+    const site = await host({ body: page, contentType: 'text/html' });
+    const pictureBytes = await fixture('picture.mp4');
+    const picture = await host({
+      body: randomBytes(pictureBytes.byteLength + 5000),
+      chunkBytes: 1024,
+      holdAfterBytes: 1024,
+      dropAfterBytes: 1024,
+      drops: 1,
+    });
+    const sound = await host({ body: await fixture('sound.m4a') });
+    const downloads = await open({
+      pageReader: reader(() => ({
+        title: 'A video',
+        formats: [pictureAt(picture.url), soundAt(sound.url)],
+      })),
+    });
+    const [added] = downloads.add({ urls: [site.url] });
+    await until(() => picture.sentOn(new URL(picture.url).pathname) > 0);
+
+    picture.replaceWith(pictureBytes, '"v2"');
+    picture.release();
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
+
+    const joined = await readFile(join(downloadsFolder(), 'A video.mp4'));
+    expect(handlersOf(joined)).toEqual(['vide', 'soun']);
   });
 
   it('joins a plain picture and sound into one mp4 under the title, their media as they were', async () => {

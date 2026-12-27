@@ -83,9 +83,10 @@ function startOfContentRange(value: string | undefined): number | null {
   return byteCount(/^bytes[\s=]+(\d+)-/i.exec(value?.trim() ?? '')?.[1]);
 }
 
-// A 416 says it too, with no range: "bytes */5000".
-function totalOfContentRange(value: string | undefined): number | null {
-  return byteCount(/^bytes\s+(?:\d+-\d+|\*)\/(\d+)$/i.exec(value?.trim() ?? '')?.[1]);
+// A 416 says it with no range: "bytes */5000". In any other answer that form gives no file.
+function totalOfContentRange(response: IncomingMessage): number | null {
+  const said = response.statusCode === 416 ? /^bytes\s+\*\/(\d+)$/i : /^bytes\s+\d+-\d+\/(\d+)$/i;
+  return byteCount(said.exec(headerOf(response, 'content-range')?.trim() ?? '')?.[1]);
 }
 
 // Node reads header bytes as Latin-1; hosts that send a UTF-8 name unencoded arrive garbled.
@@ -141,7 +142,7 @@ export class HttpSource implements RemoteSource {
     if (status !== 200 && status !== 206) throw refusal(status);
     const totalBytes =
       status === 206
-        ? totalOfContentRange(headerOf(response, 'content-range'))
+        ? totalOfContentRange(response)
         : byteCount(headerOf(response, 'content-length'));
     return {
       totalBytes,
@@ -163,7 +164,7 @@ export class HttpSource implements RemoteSource {
         ? headers
         : { ...headers, range: `bytes=${String(range.start)}-${String(range.end - 1)}` };
     const { response } = await this.#get(url, ranged, signal);
-    const total = totalOfContentRange(headerOf(response, 'content-range'));
+    const total = totalOfContentRange(response);
     if (total !== null && total !== (range?.totalBytes ?? total)) {
       response.destroy();
       throw new FileReplaced();

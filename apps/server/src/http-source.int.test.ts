@@ -137,6 +137,26 @@ describe('HttpSource.open and a host that replaced the file (#628)', () => {
   });
 });
 
+describe('HttpSource.probe and a range that says only the size', () => {
+  it('counts on no ranges of a host whose 206 names none ("bytes */5000")', async () => {
+    const source = new HttpSource('scia-test');
+    const odd = createHttpServer((_request, response) => {
+      response.writeHead(206, { 'content-range': 'bytes */5000' }).end('x');
+    });
+    await new Promise<void>((resolve) => odd.listen(0, '127.0.0.1', resolve));
+    const { port } = odd.address() as AddressInfo;
+
+    try {
+      await expect(
+        source.probe(`http://127.0.0.1:${String(port)}/`, {}, AbortSignal.timeout(2000)),
+      ).resolves.toMatchObject({ totalBytes: null, acceptsRanges: false });
+    } finally {
+      source.close();
+      odd.close();
+    }
+  });
+});
+
 describe('HttpSource.open and a host that goes silent', () => {
   const source = new HttpSource('scia-test', { idleTimeoutMs: IDLE_MS });
   const signal = new AbortController().signal;

@@ -2376,16 +2376,14 @@ describe('DownloadManager', () => {
       expect(logger.lines.filter((line) => line.includes('"file_replaced"'))).toHaveLength(1);
     });
 
-    it('starts again once in a run: a file that goes on changing fails, and a retry is asked', async () => {
+    it('starts again once in a run: a file that goes on changing fails, and Retry downloads it', async () => {
       const server = await host();
-      let opened = 0;
+      let changing = true;
       const downloads = await open({
         source: {
           probe: (...asked) => source.probe(...asked),
-          open: () => {
-            opened += 1;
-            return Promise.reject(new FileReplaced());
-          },
+          open: (...asked) =>
+            changing ? Promise.reject(new FileReplaced()) : source.open(...asked),
         },
       });
 
@@ -2394,7 +2392,11 @@ describe('DownloadManager', () => {
 
       expect(downloads.find(added!.id).failure).toBe(DownloadFailure.Incomplete);
       expect(server.ranges).toEqual(['bytes=0-0', 'bytes=0-0']);
-      expect(opened).toBeGreaterThanOrEqual(2);
+
+      changing = false;
+      downloads.resume(added!.id);
+      await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
+      expect(Buffer.compare(await readFile(inDownloads('sample.bin')), body)).toBe(0);
     });
 
     // The road of #106 through the manager (#109).

@@ -2000,13 +2000,18 @@ export class DownloadManager {
 
   async #run(record: DownloadRecord, running: Running): Promise<void> {
     try {
+      // Once in a run, for either cause. A file its host replaced (#628) is located anew, with the
+      // checks of any run, and starts from its first byte (#adopt).
       await this.#download(record, running).catch(async (error: unknown) => {
-        if (running.controller.signal.aborted || !this.#refusedVideo(record, error)) throw error;
+        const replaced = error instanceof FileReplaced;
+        if (running.controller.signal.aborted || !(replaced || this.#refusedVideo(record, error))) {
+          throw error;
+        }
         if (running.task !== undefined) this.#keepProgress(record, running.task);
         // Its progress is in the record now: the new address may be another file's.
         running.task = undefined;
-        this.#forgetSource(record);
-        this.#deps.logger.info('page_read_again', { id: record.id });
+        if (!replaced) this.#forgetSource(record);
+        this.#deps.logger.info(replaced ? 'file_replaced' : 'page_read_again', { id: record.id });
         await this.#download(record, running);
       });
       // A stream asks for a refused piece again by itself, and says nothing of it.
@@ -2142,7 +2147,6 @@ export class DownloadManager {
   // a link given again on which the download started from the first byte, fails the download, as
   // each request to the service can count against what the account is allowed of a host
   // (docs/adr/0022). `givenAgain`: the link was given again in this run, at its first probe.
-  // A file its host replaced meanwhile starts again from the new one's first byte, once (#628).
   async #runFile(
     record: DownloadRecord,
     running: Running,
@@ -2151,7 +2155,6 @@ export class DownloadManager {
     signal: AbortSignal,
   ): Promise<void> {
     let last = givenAgain && record.downloadedBytes === 0;
-    let replaced = false;
     for (let link = url; ;) {
       let brought = 0;
       const task = new DownloadTask({
@@ -2179,18 +2182,10 @@ export class DownloadManager {
         this.#keepProgress(record, task);
         return;
       } catch (error) {
-        const startsOver = error instanceof FileReplaced && !replaced;
-        const asksAgain = !last && brought > 0 && this.#expired(record, error);
         // A pause that lands between the refusal and here: the service is not asked while the
         // download stops.
-        if (signal.aborted || !(startsOver || asksAgain)) throw error;
+        if (last || brought === 0 || signal.aborted || !this.#expired(record, error)) throw error;
         this.#keepProgress(record, task);
-        if (startsOver) {
-          replaced = true;
-          this.#deps.logger.info('file_replaced', { id: record.id });
-          this.#adopt(record, await this.#probe(record, link, headers, signal));
-          continue;
-        }
       }
       link = await this.#unlockAgain(record, signal);
       this.#adopt(record, await this.#probe(record, link, headers, signal));
