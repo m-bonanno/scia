@@ -171,7 +171,7 @@ describe('DownloadManager and a picture and a sound offered apart (docs/adr/0021
     ]);
   });
 
-  it('starts both again when the host replaces the picture on the way (#628)', async () => {
+  it('starts again when the host replaces the picture on the way (#628)', async () => {
     const site = await host({ body: page, contentType: 'text/html' });
     const pictureBytes = await fixture('picture.mp4');
     const picture = await host({
