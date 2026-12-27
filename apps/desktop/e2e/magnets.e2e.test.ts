@@ -302,7 +302,22 @@ describe('the real app, with a magnet', () => {
     await page.getByRole('button', { name: 'AllDebrid', exact: true }).click();
     const account = page.getByRole('region', { name: 'AllDebrid' });
 
-    await account.getByRole('button', { name: 'Start again Lost' }).click();
+    // The answer held, the button spins, and takes the second click of a double click: let through,
+    // it would select the row under it (#638).
+    let answer: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    await page.route('**/restart', async (route) => {
+      await held;
+      await route.continue();
+    });
+    const again = account.getByRole('button', { name: 'Start again Lost' });
+    await again.click();
+    await until(async () => (await again.getAttribute('aria-busy')) === 'true');
+    await again.click({ force: true });
+    expect(await account.getByRole('row', { selected: true }).count()).toBe(0);
+    answer();
     await account
       .getByRole('treegrid', { name: 'Magnets being fetched 1' })
       .getByText('Lost')

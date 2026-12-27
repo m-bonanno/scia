@@ -202,11 +202,12 @@ The bigger the thing, the rounder, and the same in every theme (#606): 6px for a
 
 ### Buttons
 
-- **Primary**: `primary`, the one action a question leads to: ViraUI's `primary`, which would be filled with the accent, given this ground, a step lighter under the pointer in dark and a step darker in light. The field's "Download" is its larger form, 40px tall. So is a folder's filled, 32px tall.
+- **Primary**: `primary`, the one action a question leads to, a key or a code included: ViraUI's `primary`, which would be filled with the accent, given this ground, a step lighter under the pointer in dark and a step darker in light. The field's "Download" is its larger form, 40px tall. So is a folder's filled, 32px tall.
 - **Text**: ViraUI's `secondary`, `foreground` thinned over what is under it, a little more of it under the pointer.
 - **Quiet**: a text button without its ground, for the way back and beside the filters: ViraUI's `flat`.
 - **Icon**: 32px with a 14px icon, no ground until the pointer is on it, always with a label and a tooltip.
 - **Asking**: an icon or a text button that turns, in place, into the word of what it is about to do. It is `destructive` when bytes would be lost.
+- **Waiting**: a button pressed whose answer is not there yet shows ViraUI's spinner (`loading`) in place of its word, as wide as before, once the wait has lasted 200 ms. The others that wait with it only do nothing.
 - Every one has the focus outline (2px, 2px off, `ring`). A button that does nothing for now is in `muted-foreground`, on ViraUI's own grey if it has a ground.
 
 ### The add field

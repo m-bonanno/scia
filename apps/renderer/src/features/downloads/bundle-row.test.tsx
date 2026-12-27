@@ -138,6 +138,9 @@ describe('BundleRow', () => {
     expect(actions.start).toHaveBeenCalledExactlyOnceWith('b1', [0, 1, 2]);
     expect(download).toHaveAttribute('aria-disabled', 'true');
     expect(download).toHaveAccessibleName('Download 3 files');
+    await vi.waitFor(() => {
+      expect(download).toHaveAttribute('aria-busy', 'true');
+    });
     for (const box of item.getAllByRole('checkbox')) {
       expect(box).toBeChecked();
       expect(box).toHaveAttribute('aria-disabled', 'true');
@@ -147,6 +150,7 @@ describe('BundleRow', () => {
     await vi.waitFor(() => {
       expect(download).not.toHaveAttribute('aria-disabled');
     });
+    expect(download).not.toHaveAttribute('aria-busy');
     await userEvent.click(item.getByRole('checkbox', { name: /Day 2\.mkv/ }));
     await userEvent.click(item.getByRole('button', { name: 'Download 2 files' }));
     expect(actions.start).toHaveBeenLastCalledWith('b1', [0, 2]);

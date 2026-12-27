@@ -385,4 +385,9 @@ The roadmap gave these without a date; the issue holds it.
   - when: "Prima della v1.0.0", in seven steps (#592 to #598).
 - #606, looking at Settings in Black Tie on `v1.0.0-beta.109`: Corallo's round corners in every theme, "uniformiamo". A theme changes the colours, Corallo alone the letters too. It changes, for the corners alone, the decision of #550 that the other nine stay as they were, and "Forme Vira" of #548.
 - #608, the sheet of Settings, which in a dark theme does not look raised over the page, asked with pictures: "B. Bordo visibile (Recommended)" — a thin line in the theme's `border` all around, in both variants, over ViraUI's fainter one on every side, over a sheet one tone lighter in the dark themes, and over leaving it.
+- #638, what the audit of the interface on ViraUI (#548) left to the owner, asked one by one with a recommendation, 27 December 2026:
+  - the button that goes on: "Tutti corallo (Recommended)" — "Connect" and "Open AllDebrid" take the ground of the primary action, as "Restart now" had.
+  - a button that waits for an answer: "Rotellina ovunque (Recommended)" — ViraUI's spinner, over words that change, a grey button or nothing.
+  - the × of Settings, about 10 px lower than its title: "Lasciare così (Recommended)" — where ViraUI puts it, over a rule of Scia's.
+  - the space under a heading: "Come le Impostazioni (Recommended)" — the AllDebrid page takes the one of Settings.
 - #639, what a row says when a site answers with a robot check, 27 December 2026: "Robot e VPN (Recommended)" — "The site took Scia for a robot. If you use a VPN, turn it off and retry.", over naming no VPN and over the sentence of a sign-in.

@@ -15,6 +15,7 @@ import { createPortal, flushSync } from 'react-dom';
 import { Button, Grid, SROnly, Stack } from '@viraui/react';
 import { Play } from 'lucide-react';
 import { useFocusHandedOn } from '@/components/focus-handed-on.ts';
+import { useSpins } from '@/components/press-spins.ts';
 import { ScrollRoom } from '@/components/scroll-room.tsx';
 import { AccountPage } from '@/features/account/account-page.tsx';
 import { rowsByLink } from '@/features/account/rows-by-link.ts';
@@ -343,6 +344,22 @@ export function App(): ReactNode {
     };
   }, [add]);
 
+  // ViraUI prevents every key but Tab on a button that does nothing for now, and with the key goes
+  // what the browser does of it: the paste above, and the copy of the rows. It is not told of these.
+  useEffect(() => {
+    const keep = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || !['c', 'v'].includes(event.key.toLowerCase()))
+        return;
+      if (event.target instanceof Element && event.target.matches('button[aria-disabled="true"]')) {
+        event.stopPropagation();
+      }
+    };
+    window.addEventListener('keydown', keep, true);
+    return () => {
+      window.removeEventListener('keydown', keep, true);
+    };
+  }, []);
+
   // Ctrl/Cmd+F finds a download (#489); while Settings is open the list is out of reach.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -617,6 +634,8 @@ export function App(): ReactNode {
   const shell = bridge();
   const bytesPerSecond = live.downloads.reduce((sum, download) => sum + download.bytesPerSecond, 0);
   const hasReady = live.downloads.some((download) => download.status === DownloadStatus.Ready);
+  const [startingAll, setStartingAll] = useState(false);
+  const startSpins = useSpins(startingAll);
   // "Start all" leaves the page under its own press. Decided when it leaves, from where the focus
   // is then: a focus left on nothing goes to the filter in use, beside it; one that went anywhere
   // else stays where it is.
@@ -893,8 +912,16 @@ export function App(): ReactNode {
                               addon={<Play aria-hidden="true" />}
                               className="folds"
                               data-tip="Start all"
+                              disabled={startingAll}
+                              loading={startSpins}
                               onClick={() => {
-                                api.startReady().catch(report);
+                                setStartingAll(true);
+                                api
+                                  .startReady()
+                                  .catch(report)
+                                  .finally(() => {
+                                    setStartingAll(false);
+                                  });
                               }}
                             >
                               <span className="word">Start all</span>

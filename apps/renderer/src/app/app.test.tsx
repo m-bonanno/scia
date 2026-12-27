@@ -423,6 +423,9 @@ describe('App', () => {
     await userEvent.type(field, 'https://example.com/a.zip');
     await userEvent.click(screen.getByRole('button', { name: 'Download' }));
 
+    await vi.waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Download' })).toHaveAttribute('aria-busy', 'true');
+    });
     await userEvent.type(field, '2');
     refuse(new ApiError(400, ApiErrorCode.InvalidRequest, 'not links'));
 
@@ -1169,6 +1172,34 @@ describe('App', () => {
     await userEvent.click(startAll);
 
     expect(startReady).toHaveBeenCalledOnce();
+  });
+
+  it('shows that "Start all" waits, and asks once meanwhile', async () => {
+    let settle: (started: []) => void = () => undefined;
+    const startReady = vi.spyOn(api, 'startReady').mockReturnValue(
+      new Promise((resolve) => {
+        settle = resolve;
+      }),
+    );
+    live.downloads = [aDownload({ id: 'a', status: DownloadStatus.Ready })];
+    render(<App />);
+    const startAll = screen.getByRole('button', { name: 'Start all' });
+
+    await userEvent.click(startAll);
+    await vi.waitFor(() => {
+      expect(startAll).toHaveAttribute('aria-busy', 'true');
+    });
+    await userEvent.click(startAll);
+    expect(startReady).toHaveBeenCalledOnce();
+    // The browser's copy and paste are the keys' own answer: gone if anyone prevents them.
+    expect(fireEvent.keyDown(startAll, { key: 'v', ctrlKey: true })).toBe(true);
+    expect(fireEvent.keyDown(startAll, { key: 'C', metaKey: true })).toBe(true);
+    expect(fireEvent.keyDown(startAll, { key: 'Enter' })).toBe(false);
+
+    settle([]);
+    await vi.waitFor(() => {
+      expect(startAll).not.toHaveAttribute('aria-busy');
+    });
   });
 
   it('hands the focus to the filter in use when "Start all" leaves under it', async () => {

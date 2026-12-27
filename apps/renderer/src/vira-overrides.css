@@ -32,6 +32,13 @@
   [role='treegrid'] button {
     will-change: auto;
   }
+  /* A button that spins takes the presses made on it: ViraUI lets them through, and the second click
+     of a double click would select the row the button is in. And it keeps its border, which is not
+     seen: without it the button is 2px narrower, and what is beside it moves. */
+  [data-variant][data-loading='true'] {
+    pointer-events: auto;
+    border: 1px solid transparent;
+  }
   /* A question that lies over what is beside it: ViraUI's ground lets it through. */
   .solid-fill {
     --vui-button-background: var(--tonal);

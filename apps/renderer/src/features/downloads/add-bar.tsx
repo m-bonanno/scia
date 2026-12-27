@@ -2,6 +2,7 @@ import { Button, Textfield } from '@viraui/react';
 import { Link } from 'lucide-react';
 import { type ReactNode, type RefObject, type SubmitEvent, useRef, useState } from 'react';
 import { swallowHeldEnter } from '@/components/held-enter.ts';
+import { useSpins } from '@/components/press-spins.ts';
 import { fieldAfterAdd } from './field-after-add.ts';
 import { type Pasted, pastedIn } from './pasted.ts';
 import { countOf } from './selection-status.ts';
@@ -61,6 +62,7 @@ export function LinksField({
 }: LinksFieldProps): ReactNode {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
+  const spins = useSpins(busy);
   const [refusal, setRefusal] = useState<string | null>(null);
   // What the field holds now: an answer about text it no longer holds is not said under it.
   const holds = useRef('');
@@ -114,6 +116,7 @@ export function LinksField({
             variant="primary"
             className="primary-fill"
             disabled={nothing || busy}
+            loading={spins}
             // One Tab from the empty field goes to the filters.
             focusableWhenDisabled={false}
             // It is disabled by its own press: one of the keyboard leaves the focus in the field.
