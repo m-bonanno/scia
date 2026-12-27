@@ -401,11 +401,13 @@ Each of twenty-five holds was seen failing with one line of the app taken away, 
 
 ### Every download paused at once
 
-#648, asked by the first person outside the project to try Scia. "Pause all" at the end of the filters' line pauses every download running or waiting, and Scia stays paused, after a restart too: the title bar says "Paused", and what is added waits. "Resume all", in its place, queues every paused download again ([decisions](./decisions.md#26-december-2026)).
+#648, asked by the first person outside the project to try Scia. "Pause all" at the end of the filters' line pauses every download running or waiting, and Scia stays paused, after a restart too: the title bar says "Paused", and what is added waits. "Resume all", in its place, queues every paused download again ([decisions](./decisions.md#26-december-2026)). The tray's menu has the one of the two that the window has, between "Open Scia" and "Quit" (#649).
 
 **Written, covered by specs** — in the engine (integration): the running and the queued ones paused and none started in their place, the state kept across a restart and read from a file that has none, the ways a download is added while paused, the ways a person lets one go, "Resume all" with nothing to resume; the routes, the app's token alone (feature). In the page (unit): which word the button says, a double click and a held Enter as one press, the focus, the sentences, "Paused" in the title bar on the list and on the AllDebrid page.
 
 **Seen in the built app on Linux, driven by a script** (27 December 2026, a desktop of its own, local hosts of slow files): three downloads paused by a double click, nothing on the filters' line moved; a link added then waiting, at "Paused"; one resumed by hand while the others stayed; the same after a restart; all of them completed after "Resume all". Settings stays inside the title bar down to the smallest window at 300 %, where the word leaves to its icon.
+
+**The tray's menu, seen on Linux the same way** (#649): its entries read and pressed over the session's bus, as a panel does. With two downloads running and the window put away, "Pause all" paused both and Scia stayed; the entry became "Resume all", and the window, opened from the menu, said "Paused"; resumed in the window, the menu said "Pause all" again, and neither once both had completed. On Windows a spec of the E2E suite presses the entries of the menu main gives the tray (`lifecycle.e2e.test.ts`).
 
 **Not seen**: a hand; Windows outside CI's E2E suite (`paused.e2e.test.ts`); a real magnet finished while Scia is paused; a screen reader.
 

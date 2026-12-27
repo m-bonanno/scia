@@ -12,6 +12,7 @@ import {
   type IntegrationId,
   TORRENT_MOST_BYTES,
 } from '@scia/contracts';
+import { allCommand } from '@scia/core';
 import { app, BrowserWindow, clipboard, dialog, Notification, shell } from 'electron';
 import log from 'electron-log/main';
 import { windowsAppId } from './engine/app-identity.ts';
@@ -57,6 +58,7 @@ import {
   torrentsIn,
   withoutTorrents,
 } from './engine/opened-torrents.ts';
+import { actOnAll } from './engine/pause-all.ts';
 import { Quit } from './engine/quit.ts';
 import { RememberedTheme } from './engine/remembered-theme.ts';
 import { RestartPolicy } from './engine/restart-policy.ts';
@@ -251,11 +253,23 @@ async function boot(): Promise<void> {
     window.focus();
   });
 
+  // Whether everything is paused, as the engine last said.
+  let paused = false;
   const tray = createSystemTray({
     iconPath: join(__dirname, 'assets', 'tray.png'),
     onOpen: openWindow,
     onQuit: quitAsAsked,
-    tooltip: async () => trayTooltip(await activity().catch(() => undefined)),
+    onAll: (command) => {
+      actOnAll(command, engine(), ENGINE_ANSWER_LIMIT_MS).then(
+        (count) => {
+          log.info('tray_all', { command, count });
+        },
+        (error: unknown) => {
+          log.warn('tray_all_not_answered', { command, error: String(error) });
+        },
+      );
+    },
+    tooltip: async () => trayTooltip(await activity().catch(() => undefined), paused),
     log,
   });
   const notices = new ShownNotices(new JsonFile(layout.noticesPath), log);
@@ -718,8 +732,11 @@ async function boot(): Promise<void> {
   // listens is taken for what had already ended — never said.
   void followDownloads({
     engine,
-    onSnapshot: ({ downloads, groups, watchClipboard, connectedServices, codeConnectFailed }) => {
+    onSnapshot: (snapshot) => {
+      const { downloads, groups, watchClipboard, connectedServices, codeConnectFailed } = snapshot;
       latest = downloads;
+      paused = snapshot.paused;
+      tray?.offer(allCommand(snapshot));
       updates?.engineSays({ idle: unfinished(activityOf(downloads)) === 0 });
       endedBatch.add(ended.seen(downloads, groups));
       for (const id of newlyConnected.seen(connectedServices)) notifyConnected(id);

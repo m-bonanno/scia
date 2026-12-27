@@ -1,6 +1,7 @@
-import { DownloadStatus, MagnetStatus } from '@scia/core';
 import { describe, expect, it } from 'vitest';
 import { AllCommand, allCommand } from './all-command.ts';
+import { DownloadStatus } from './download.ts';
+import { MagnetStatus } from './magnet.ts';
 
 const { Completed, Downloading, Failed, Paused, Queued, Ready } = DownloadStatus;
 

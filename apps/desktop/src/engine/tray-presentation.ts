@@ -1,20 +1,30 @@
 import { LOCALE } from '@scia/contracts/locale';
+import { AllCommand } from '@scia/core';
 import type { DownloadActivity } from './download-activity.ts';
 
 export const TrayCommand = { Open: 'open', Quit: 'quit' } as const;
 export type TrayCommand = (typeof TrayCommand)[keyof typeof TrayCommand];
 
 export interface TrayMenuEntry {
-  readonly command: TrayCommand;
+  readonly command: TrayCommand | AllCommand;
   readonly label: string;
 }
 
-// Two things to do from the tray, the frequent one first.
-export const TRAY_MENU: readonly (TrayMenuEntry | 'separator')[] = [
-  { command: TrayCommand.Open, label: 'Open Scia' },
-  'separator',
-  { command: TrayCommand.Quit, label: 'Quit' },
-];
+const ALL_LABEL: Readonly<Record<AllCommand, string>> = {
+  [AllCommand.Pause]: 'Pause all',
+  [AllCommand.Resume]: 'Resume all',
+};
+
+// The frequent thing to do from the tray first. Between it and "Quit", what the window's own button
+// would do to every download now, or nothing when it is not there either (#649).
+export function trayMenu(all: AllCommand | undefined): readonly (TrayMenuEntry | 'separator')[] {
+  return [
+    { command: TrayCommand.Open, label: 'Open Scia' },
+    'separator',
+    ...(all === undefined ? [] : [{ command: all, label: ALL_LABEL[all] }, 'separator' as const]),
+    { command: TrayCommand.Quit, label: 'Quit' },
+  ];
+}
 
 const APP_NAME = 'Scia';
 // The separator of a download's status line in the list: one way to string facts together.
@@ -22,9 +32,10 @@ const SEPARATOR = ' · ';
 
 // The app's name, and what it is doing when that is known. Undefined, or nothing going on, is
 // the plain name: a count that may be stale is worse than none.
-export function trayTooltip(activity: DownloadActivity | undefined): string {
+export function trayTooltip(activity: DownloadActivity | undefined, paused = false): string {
   return [
     APP_NAME,
+    ...(paused && activity !== undefined ? ['Paused'] : []),
     ...(activity !== undefined && activity.downloading > 0
       ? [`${String(activity.downloading)} downloading`]
       : []),

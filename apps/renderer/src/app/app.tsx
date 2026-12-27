@@ -1,6 +1,6 @@
 import { ApiErrorCode, type Settings } from '@scia/contracts';
 import { isTrashAnswer, isUpdateState, type UpdateState } from '@scia/contracts/bridge';
-import { DownloadStatus, type FileKind, isUnderWay } from '@scia/core';
+import { AllCommand, allCommand, DownloadStatus, type FileKind, isUnderWay } from '@scia/core';
 import {
   type CSSProperties,
   type ReactNode,
@@ -22,7 +22,6 @@ import { rowsByLink } from '@/features/account/rows-by-link.ts';
 import { rowsByMagnet } from '@/features/account/rows-by-magnet.ts';
 import { type Added, AddBar } from '@/features/downloads/add-bar.tsx';
 import { type Pasted, pastedIn } from '@/features/downloads/pasted.ts';
-import { AllCommand, allCommand } from '@/features/downloads/all-command.ts';
 import { PauseAll } from '@/features/downloads/pause-all.tsx';
 import { ClearCompleted } from '@/features/downloads/clear-completed.tsx';
 import { namesByRow, namesOf } from '@/features/downloads/copied-names.ts';
