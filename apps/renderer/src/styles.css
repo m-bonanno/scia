@@ -224,7 +224,7 @@
   /* A width and not a basis: the line folds by it, not by the field's own. */
   .search-room {
     flex-grow: 1;
-    width: 8rem;
+    width: 7rem;
   }
   /* Short of room: the list's column narrower than its full 45rem (#534), or a kind chosen or the
      search open in the line (#545). A button with an icon is then its icon alone, a square as an
@@ -235,6 +235,11 @@
     }
   }
   .filters-line:is([data-kind], :has(input[type='search'])) {
+    --tight: yes;
+  }
+  /* Between "Start all" and "Clear completed" with their words and the end of the line there is no
+     room for the word of "Pause all": it alone gives it up, and nothing else moves (#648). */
+  .filters-line:has(.folds + .clear-completed) .at-end {
     --tight: yes;
   }
   @container style(--tight: yes) {

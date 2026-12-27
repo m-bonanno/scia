@@ -124,6 +124,8 @@ From #597 the AllDebrid page has "Add .torrent files" beside "Save links": the s
 
 From #638 "Connect" and "Open AllDebrid" have the ground of the primary action, and the headings of the AllDebrid page stand as close to their rows as those of Settings: `connect-a-service.png`, the two `connect-with-a-code*.png` and the eight `the-alldebrid-page*.png` were retaken by CI's E2E suite, from its run 52092302655 on the change's commit d8bd916, and read before they were committed.
 
+From #648 "Pause all" stands at the end of the filters' line while something downloads or waits. The captures CI's E2E suite takes that show it were retaken with it, from its run on the branch's head 0b8c32d (run 52159593951), and read before they were committed: the four `a-group*.png`, `a-magnet.png`, `ready-links.png` and their light twins, `downloads-paused.png`, `via-a-service.png`, `scia-at-work.gif` and `scia-at-work-light.gif`. Those CI does not take that show a list with something under way, such as `downloads-in-progress.png` and the ones of `themes/`, are still without it.
+
 From #133 the title bar names the version beside "Scia" (or offers an update there): the captures CI takes say `0.0.0` there, their build being no release.
 
 **The captures CI does not take** were all retaken for #156 on 26 December 2026, from released betas, and looked at one by one. Until then each waited there for `v1.0.0` (the owner, 24 November 2026).
