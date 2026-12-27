@@ -1211,7 +1211,8 @@ describe('AllDebrid', () => {
         client.deleteSavedLinks(KEY, [ONE]),
       ]);
 
-      expect(performance.now() - started).toBeGreaterThanOrEqual(119);
+      // The third starts two intervals after the first; Node fires a timer a little early.
+      expect(performance.now() - started).toBeGreaterThan(2 * 60 * 0.9);
     });
   });
 
