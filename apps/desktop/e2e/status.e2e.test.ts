@@ -1,12 +1,16 @@
 import { randomBytes } from 'node:crypto';
 import { startRangeServer } from '@scia/server/testing/range-server.ts';
+import type { Page } from 'playwright-core';
 import { describe, expect, it } from 'vitest';
-import { paste, toFront, until, useRun } from './scia.ts';
+import { paste, until, useRun } from './scia.ts';
 
 const KIB = 1024;
 
-// What the list says to a screen reader, through the region the selection speaks in too (#336). It
-// speaks with the window in front only, and Windows hides a covered window from its page (#612).
+// The first list the page learns is no change, and says nothing: a link pasted before it, moments
+// after the page is drawn, can fail unsaid (#612). The empty list is drawn once it has come.
+const firstList = (page: Page) => page.getByText('No downloads', { exact: true }).waitFor();
+
+// What the list says to a screen reader, through the region the selection speaks in too (#336).
 describe('what the status region says of the list', () => {
   const run = useRun();
 
@@ -23,11 +27,9 @@ describe('what the status region says of the list', () => {
     );
     const gone = run.keep(await startRangeServer({ body: Buffer.alloc(0), status: 404 }));
     const profile = await run.profile();
-    const scia = await run.launch(profile);
-    const { page } = scia;
-    await toFront(scia);
-    // Each sentence is a node of its own, and the next takes its place: every one is collected,
-    // with each change of what hides the page, for a failure to show.
+    const { page } = await run.launch(profile);
+    await firstList(page);
+    // Each sentence is a node of its own, and the next takes its place: every one is collected.
     await page.locator('main p[role="status"]').evaluate((region) => {
       const said: string[] = [];
       (window as unknown as { said: string[] }).said = said;
@@ -35,9 +37,6 @@ describe('what the status region says of the list', () => {
         for (const record of records)
           for (const node of record.addedNodes) said.push(node.textContent ?? '');
       }).observe(region, { childList: true });
-      document.addEventListener('visibilitychange', () => {
-        said.push(`[page ${document.visibilityState}]`);
-      });
     });
 
     await paste(page, notes.url, gone.url.replace(/sample\.bin$/, 'photos.zip'));
@@ -69,9 +68,8 @@ describe('what the status region says of the list', () => {
       }),
     );
     const profile = await run.profile();
-    const scia = await run.launch(profile);
-    const { page } = scia;
-    await toFront(scia);
+    const { page } = await run.launch(profile);
+    await firstList(page);
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Accessibility.enable');
 
