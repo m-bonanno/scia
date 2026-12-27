@@ -2093,12 +2093,7 @@ export class DownloadManager {
     }
     this.#adopt(record, remote);
     const givenAgain = kept !== null && record.unlockedUrl !== kept;
-    const fromSite = bunkr?.isFile(record.url) === true;
-    await this.#runFile(record, running, { url, headers, requestBytes }, givenAgain, signal).catch(
-      (error: unknown) => {
-        throw fromSite ? ofTheSitesLink(error) : error;
-      },
-    );
+    await this.#runFile(record, running, { url, headers, requestBytes }, givenAgain, signal);
     await this.#finish(record);
   }
 
@@ -2133,33 +2128,33 @@ export class DownloadManager {
     this.#deps.logger.info('album_read', { files: files.length });
   }
 
-  // A file's bytes, from those already on the disk. A direct link a service gave that expires on
-  // the way is asked for again, and the download goes on from its bytes on the new one — or from
-  // the first byte, if the new link is another file or its host serves no ranges (#adopt). Only
-  // for a link that brought bytes the download keeps: one that expires before its first byte, or
-  // a link given again on which the download started from the first byte, fails the download, as
-  // each request to the service can count against what the account is allowed of a host
-  // (docs/adr/0022). `givenAgain`: the link was given again in this run, at its first probe.
+  // A file's bytes, from those already on the disk. A direct link a service gave, or Bunkr signed
+  // (docs/adr/0024), that expires on the way is asked for again, and the download goes on from its
+  // bytes on the new one — or from the first byte, if the new link is another file or its host
+  // serves no ranges (#adopt). Only for a link that brought bytes the download keeps: one that
+  // expires before its first byte, or a link given again on which the download started from the
+  // first byte, fails the download, as each request to the service can count against what the
+  // account is allowed of a host (docs/adr/0022). `givenAgain`: the link was given again in this run, at its first probe.
   async #runFile(
     record: DownloadRecord,
     running: Running,
-    { url, headers, requestBytes }: MediaSource,
+    given: MediaSource,
     givenAgain: boolean,
     signal: AbortSignal,
   ): Promise<void> {
     let last = givenAgain && record.downloadedBytes === 0;
-    for (let link = url; ;) {
+    for (let link = given; ;) {
       let brought = 0;
       const task = new DownloadTask({
         source: this.#deps.source,
-        url: link,
-        headers,
+        url: link.url,
+        headers: link.headers,
         partPath: partPathOf(record),
         totalBytes: record.totalBytes,
         resumable: record.resumable,
         connections: this.#settings.connectionsPerDownload,
         segments: record.segments,
-        requestBytes,
+        requestBytes: link.requestBytes,
         onBytes: (count) => {
           brought += count;
           this.#recordBytes(running, count);
@@ -2177,13 +2172,36 @@ export class DownloadManager {
       } catch (error) {
         // A pause that lands between the refusal and here: the service is not asked while the
         // download stops.
-        if (last || brought === 0 || signal.aborted || !this.#expired(record, error)) throw error;
+        if (last || brought === 0 || signal.aborted || !this.#expired(record, error)) {
+          throw this.#isOfBunkr(record) ? ofTheSitesLink(error) : error;
+        }
         this.#keepProgress(record, task);
       }
-      link = await this.#unlockAgain(record, signal);
-      this.#adopt(record, await this.#probe(record, link, headers, signal));
+      const again = await this.#linkAgain(record, link, signal);
+      this.#adopt(record, again.remote);
+      link = again;
       last = record.downloadedBytes === 0;
     }
+  }
+
+  // Another link of the same file, and what its host says of it: signed by Bunkr, or given by the
+  // service.
+  async #linkAgain(
+    record: DownloadRecord,
+    expired: MediaSource,
+    signal: AbortSignal,
+  ): Promise<MediaSource & { readonly remote: RemoteFile }> {
+    const { bunkr } = this.#deps;
+    if (bunkr !== undefined && this.#isOfBunkr(record)) {
+      this.#deps.logger.info('link_signed_again', { id: record.id });
+      return this.#locateBunkrFile(record, bunkr, signal);
+    }
+    const url = await this.#unlockAgain(record, signal);
+    return { ...expired, url, remote: await this.#probe(record, url, expired.headers, signal) };
+  }
+
+  #isOfBunkr(record: DownloadRecord): boolean {
+    return this.#deps.bunkr?.isFile(record.url) === true;
   }
 
   // What the host of a link says of its file. A web page from a service's direct link, while the
@@ -2209,12 +2227,12 @@ export class DownloadManager {
     return remote;
   }
 
-  // The host of a direct link a service gave says the link has expired.
+  // The host of a direct link a service gave, or Bunkr signed, says the link has expired.
   #expired(record: DownloadRecord, error: unknown): boolean {
+    const unlocked =
+      this.#deps.resolver !== undefined && record.via !== null && record.unlockedUrl !== null;
     return (
-      this.#deps.resolver !== undefined &&
-      record.via !== null &&
-      record.unlockedUrl !== null &&
+      (unlocked || this.#isOfBunkr(record)) &&
       (error instanceof NotTheFile ||
         (error instanceof RemoteError && error.status !== null && EXPIRED.has(error.status)))
     );
@@ -2470,7 +2488,7 @@ export class DownloadManager {
     record: DownloadRecord,
     bunkr: Bunkr,
     signal: AbortSignal,
-  ): Promise<Located> {
+  ): Promise<Located & { readonly remote: RemoteFile }> {
     const found = await bunkr.locateFile(record.url, signal);
     const named = found.name === undefined ? undefined : fileNameFromHost(found.name);
     if (!record.named && !record.nameKept && named !== undefined) {

@@ -1,6 +1,6 @@
 # ADR 0024 — A Bunkr album is read by a reader of Scia's own, and its files go into a folder of its own
 
-- **Status**: accepted; points 3, 4 and 5 amended below, "Amendment — a file's link asked as Bunkr's download page asks it" (#398)
+- **Status**: accepted; points 3, 4 and 5 amended below, "Amendment — a file's link asked as Bunkr's download page asks it" (#398); a link that expires partway, "Amendment — a link that expires on the way" (#646)
 - **Date**: 2026-11-23
 
 ## Context
@@ -103,3 +103,13 @@ Points 3, 4 and 5 are amended, the team's design of 27 November 2026 (#398), und
 - A signature is good for two hours. A file whose download runs longer fails `ALBUM_LINK_FAILED` with a 403, and "Retry" asks for a new signature, going on from its bytes, as the consequence above says of any link.
 - The local host (`testing/bunkr-server.ts`) answers as the download page's API and the signing service answered on 27 November 2026, and its file servers refuse a link that is not signed (`isSigned`, the range server's `accepts`). The album and file pages are still the shapes gallery-dl reads, which matched what Bunkr served that day.
 - Held against Bunkr itself once: the same album of 65 files, pasted into the built app on a Mac, downloaded whole, each file under the album's name (#398). The owner's sitting on Windows is still to come (#266).
+
+## Amendment — a link that expires on the way (2026-12-27, #646)
+
+A Bunkr file whose link expires while it downloads — a 403 or a 410 from its file server — is asked for again by Scia, as a service's link is ([ADR 0022](./0022-a-direct-link-that-expires.md), points 1, 3 and 4): the page, the API and the signing service, as at the start of a run, then the file server for what the file is, and the download goes on from the bytes kept. Two hours of signature are met by any large file on a slow line, and "Retry" made these same requests, at the person's press.
+
+- **Only for a link that brought bytes**: one refused before its first byte, the first or a new one, fails `ALBUM_LINK_FAILED` as before, and Bunkr is asked no more.
+- **A refusal of the page, the API or the signing service then** fails the file in its own words (point 5), never as a link that stopped working.
+- A web page in the middle of a task is not taken for an expiry, as for a service's link.
+- The log says `link_signed_again`, with the download's id, never the link.
+- Not seen against the real Bunkr: the specs hold it on a local host whose links are made to expire.

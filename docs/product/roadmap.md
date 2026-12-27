@@ -172,7 +172,7 @@ M3 does not wait for M2. Integrations arrive one at a time, each visible in Sett
 
 ## After the first stable release
 
-`v1.0.0` is announced nowhere, and the week after it takes fixes alone (the owner, 26 December 2026, [decisions.md](./decisions.md#26-december-2026)). Then, in this order ([decisions.md](./decisions.md#21-november-2026), confirmed on 26 December 2026):
+`v1.0.0` is announced nowhere, and the week after it takes fixes alone (the owner, 26 December 2026, [decisions.md](./decisions.md#26-december-2026)). Once the stable `1.0.1` is out, the owner posts once on Reddit to find people who try Scia (27 December 2026). Then, in this order ([decisions.md](./decisions.md#21-november-2026), confirmed on 26 December 2026):
 
 1. The browser extension: M2, from the browsers to the Chrome Web Store. First what is written is tried in Chrome and Brave (#23), then the sites that ask for the person's account, with the session they hand over (#210): Instagram, TikTok, Facebook and X, all four before it is published (#152). Off on YouTube; the browser's own downloads are offered to Scia at the pairing, and left to the browser until then (#207). Scia is announced two weeks after anyone can install it.
 2. Pages, playlists and channels (#8).
