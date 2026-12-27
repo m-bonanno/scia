@@ -6,6 +6,7 @@ describe('trayTooltip', () => {
   it('is the app’s name when nothing is going on, or nothing is known', () => {
     expect(trayTooltip({ downloading: 0, queued: 0 })).toBe('Scia');
     expect(trayTooltip(undefined)).toBe('Scia');
+    expect(trayTooltip(undefined, true)).toBe('Scia');
   });
 
   it('says that everything is paused, and what still runs because a person resumed it (#649)', () => {

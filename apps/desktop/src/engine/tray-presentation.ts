@@ -35,7 +35,7 @@ const SEPARATOR = ' · ';
 export function trayTooltip(activity: DownloadActivity | undefined, paused = false): string {
   return [
     APP_NAME,
-    ...(paused ? ['Paused'] : []),
+    ...(paused && activity !== undefined ? ['Paused'] : []),
     ...(activity !== undefined && activity.downloading > 0
       ? [`${String(activity.downloading)} downloading`]
       : []),

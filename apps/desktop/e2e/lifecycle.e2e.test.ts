@@ -118,9 +118,8 @@ describe('the real app, from start to quit', () => {
     const profile = await run.profile();
     const host = run.keep(
       await startRangeServer({
-        body: randomBytes(4 * 1024 * 1024),
-        chunkBytes: 16 * 1024,
-        chunkDelayMs: 100,
+        body: randomBytes(1024 * 1024),
+        holdAfterBytes: 64 * 1024,
       }),
     );
     const scia = await run.launch(profile);
@@ -159,6 +158,7 @@ describe('the real app, from start to quit', () => {
     await offers('Resume all');
     expect(await labels()).toEqual(['Open Scia', 'Resume all', 'Quit']);
 
+    host.release();
     await press('Resume all');
     await until(() => allCompleted(page), 60_000);
     await until(async () => (await labels())?.length === 2);
