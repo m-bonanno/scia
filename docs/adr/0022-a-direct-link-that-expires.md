@@ -1,6 +1,6 @@
 # ADR 0022 — A direct link that expires is asked for again by the manager, keeping the bytes
 
-- **Status**: accepted
+- **Status**: accepted; a Bunkr file's link is asked for again the same way since #646 ([ADR 0024](./0024-a-bunkr-album-read-by-scia.md), its last amendment)
 - **Date**: 2026-11-23
 
 ## Context
