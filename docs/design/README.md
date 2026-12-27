@@ -122,6 +122,8 @@ From #596 the rows of the AllDebrid page are selected as the list's are: its six
 
 From #597 the AllDebrid page has "Add .torrent files" beside "Save links": the six of its captures that show its heading were retaken, by CI's E2E files, from their run 51977796082 on the change's commit b93ede4, and read before they were committed.
 
+From #638 "Connect" and "Open AllDebrid" have the ground of the primary action, and the headings of the AllDebrid page stand as close to their rows as those of Settings: `connect-a-service.png`, the two `connect-with-a-code*.png` and the eight `the-alldebrid-page*.png` were retaken by CI's E2E suite, from its run 52092302655 on the change's commit d8bd916, and read before they were committed.
+
 From #133 the title bar names the version beside "Scia" (or offers an update there): the captures CI takes say `0.0.0` there, their build being no release.
 
 **The captures CI does not take** were all retaken for #156 on 26 December 2026, from released betas, and looked at one by one. Until then each waited there for `v1.0.0` (the owner, 24 November 2026).
