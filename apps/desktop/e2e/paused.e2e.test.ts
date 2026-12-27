@@ -101,14 +101,17 @@ describe('everything paused at once (#648)', () => {
   it('stops every download and keeps a link added meanwhile, also after a restart, until it is all resumed', async () => {
     const profile = await run.profile();
     const hosts = await Promise.all(
-      ['first.bin', 'second.bin', 'third.bin'].map((name) =>
-        slowHost(run, name, { sizeMiB: 8, chunkKiB: 16 }),
+      ['first.bin', 'second.bin', 'third.bin'].map(async (fileName) =>
+        run.keep(
+          await startRangeServer({ body: randomBytes(2 * MIB), fileName, holdAfterBytes: MIB / 8 }),
+        ),
       ),
     );
     const before = await run.launch(profile);
     const { page } = before;
     await paste(page, hosts[0]!.url, hosts[1]!.url);
     await arrived(page, 'first.bin', 0.05);
+    await arrived(page, 'second.bin', 0.05);
     const filters = page.getByRole('button', { name: /^All/ });
     const kinds = page.getByRole('button', { name: /^Kind: / });
     const places = async () => [await filters.boundingBox(), await kinds.boundingBox()];
@@ -136,6 +139,7 @@ describe('everything paused at once (#648)', () => {
     expect(await statuses(after.page)).toEqual(allPaused);
     expect(hosts[2]!.asked).toEqual([]);
 
+    for (const host of hosts) host.release();
     await after.page.getByRole('button', { name: 'Resume all' }).click();
 
     await until(
