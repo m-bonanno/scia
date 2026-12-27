@@ -574,10 +574,10 @@ else if (url.includes('/youtube-members'))
   fail(
     '[youtube] v1: Join this channel to get access to members-only content like this video, and other exclusive perks.',
   );
-// From the source of 2026.10.26 (`extractor/bilibili.py`); the words after the colon are the
-// site's own, and were not seen.
+// From the source of 2026.10.26 (`extractor/bilibili.py`); between the colon and the hint stand
+// the site's own words, which were not seen.
 else if (url.includes('/bilibili-supporters'))
-  fail('[BiliBili] v1: This is a supporter-only video: for this level and above.');
+  fail(`[BiliBili] v1: This is a supporter-only video: A level. ${COOKIES}`);
 // From the source of 2026.10.26 (`extractor/laracasts.py`, `extractor/thisoldhouse.py`).
 else if (url.includes('/subscribers'))
   fail(`[Laracasts] v1: This video is only available for subscribers. ${COOKIES}`);
