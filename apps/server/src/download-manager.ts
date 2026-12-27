@@ -45,6 +45,7 @@ import {
   PageFailure,
   planSegments,
   sanitizeFileName,
+  titleOfVideo,
   type Segment,
   SMOOTHING_MS,
   estimateLeft,
@@ -2602,12 +2603,9 @@ export class DownloadManager {
     if (item !== undefined && 'failure' in item) {
       throw new PageError(item.failure, 'The item cannot be taken.');
     }
-    const media = item?.media ?? (found as PageMedia);
-    const title = found.title?.trim();
     // Before the choice, which can refuse the page: its failed row says which video it was (#205).
-    if (!record.named && postItem === null && title !== undefined && title !== '') {
-      record.fileName = sanitizeFileName(title);
-    }
+    if (postItem === null) record.title = titleOfVideo(found.title ?? '') ?? record.title;
+    const media = item?.media ?? (found as PageMedia);
     const chosen = chooseMedia(media.formats, record.named ? containerOf(record) : undefined, {
       joins: !record.joinRefused,
     });
@@ -2624,6 +2622,7 @@ export class DownloadManager {
           chosen.info.ext,
         );
       } else {
+        const title = found.title?.trim();
         const stem = title === undefined || title === '' ? UNTITLED : title;
         record.fileName = sanitizeFileName(`${stem}.${chosen.info.ext}`);
       }
