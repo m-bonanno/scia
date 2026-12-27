@@ -5,7 +5,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { DownloadFailure } from '@scia/core';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { HttpSource } from './http-source.ts';
-import { RemoteError } from './remote-source.ts';
+import { FileReplaced, RemoteError } from './remote-source.ts';
 import {
   type RangeServer,
   type RangeServerOptions,
@@ -86,6 +86,74 @@ describe('HttpSource.open and a host that answers another range', () => {
     const read = await asked(() => answered);
 
     expect(Buffer.compare(read, body.subarray(answered.start, answered.end))).toBe(0);
+  });
+});
+
+describe('HttpSource.open and a host that replaced the file (#628)', () => {
+  const source = new HttpSource('scia-test');
+  const signal = new AbortController().signal;
+  let server: RangeServer | undefined;
+
+  afterEach(async () => {
+    await server?.close();
+    server = undefined;
+  });
+  afterAll(() => {
+    source.close();
+  });
+
+  const ask = async (known: { readonly totalBytes?: number | null }) => {
+    server = await startRangeServer({ body: randomBytes(2048) });
+    return source.open(server.url, {}, { start: 1024, end: 1100, ...known }, signal);
+  };
+
+  it.each([
+    ['a larger one', 2000],
+    ['a smaller one', 4096],
+  ])('refuses a range of another file, for %s', async (_name, totalBytes) => {
+    const failure = await ask({ totalBytes }).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(FileReplaced);
+    expect(failure).toMatchObject({ retryable: false, failure: DownloadFailure.Incomplete });
+  });
+
+  it('says so of a file too small to have the range, which the host refuses', async () => {
+    server = await startRangeServer({ body: randomBytes(2048) });
+
+    await expect(
+      source.open(server.url, {}, { start: 3000, end: 3100, totalBytes: 4096 }, signal),
+    ).rejects.toBeInstanceOf(FileReplaced);
+  });
+
+  it.each([
+    ['the size it had', { totalBytes: 2048 }],
+    ['a size not known', { totalBytes: null }],
+    ['a size nobody asks about', {}],
+  ])('reads a range of a file of %s', async (_name, known) => {
+    let read = 0;
+    for await (const chunk of await ask(known)) read += chunk.byteLength;
+
+    expect(read).toBe(76);
+  });
+});
+
+describe('HttpSource.probe and a range that says only the size', () => {
+  it('counts on no ranges of a host whose 206 names none ("bytes */5000")', async () => {
+    const source = new HttpSource('scia-test');
+    const odd = createHttpServer((_request, response) => {
+      response.writeHead(206, { 'content-range': 'bytes */5000' }).end('x');
+    });
+    await new Promise<void>((resolve) => odd.listen(0, '127.0.0.1', resolve));
+    const { port } = odd.address() as AddressInfo;
+
+    try {
+      await expect(
+        source.probe(`http://127.0.0.1:${String(port)}/`, {}, AbortSignal.timeout(2000)),
+      ).resolves.toMatchObject({ totalBytes: null, acceptsRanges: false });
+    } finally {
+      source.close();
+      odd.close();
+    }
   });
 });
 

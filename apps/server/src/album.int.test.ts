@@ -1000,6 +1000,37 @@ describe('a Bunkr album', () => {
     }
   });
 
+  it('keeps the bytes of a film whose file server goes into maintenance on the way (#628)', async () => {
+    const video = new URL(await host(randomBytes(2000))).origin;
+    const films = await startRangeServer({
+      body: film,
+      ...HELD,
+      drops: 1,
+      dropAfterBytes: MIB / 2,
+    });
+    hosts.push(films);
+    const redirects = { '/cdn/film': `${new URL(films.url).origin}/film.mp4` };
+    const server = await startBunkrServer({ albums: {}, redirects });
+    const link = `${server.url}/cdn/film`;
+    const files: SimulatedFile[] = [{ id: '1', slug: 'film', original: 'film.mp4', link }];
+    const on = await bunkr({ albums: { x: { title: 'One', files } } });
+    const downloads = await open(on);
+
+    try {
+      downloads.add({ urls: [`${on.url}/f/film`] });
+      const { id } = downloads.snapshot().downloads[0]!;
+      await until(() => downloads.find(id).downloadedBytes > 0);
+      redirects['/cdn/film'] = `${video}/maint.mp4`;
+      films.release();
+
+      expect(await failureOf(downloads, id)).toBe(PageFailure.SiteBusy);
+      expect(downloads.find(id).downloadedBytes).toBeGreaterThan(0);
+      expect(existsSync(inDownloads('film.mp4'))).toBe(false);
+    } finally {
+      await server.close();
+    }
+  });
+
   it("says what the API's and the signing service's refusals mean", async () => {
     for (const path of ['/api/_001_v2', '/sign']) {
       for (const [status, failure] of [

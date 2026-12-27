@@ -78,6 +78,7 @@ import { type MarkSparse, sparseMarkerFor } from './sparse-file.ts';
 import { isPagePost, type PageMedia, type PagePost, type PageReader } from './page-reader.ts';
 import {
   DiskError,
+  FileReplaced,
   isBusy,
   RemoteError,
   type RemoteFile,
@@ -1999,13 +2000,18 @@ export class DownloadManager {
 
   async #run(record: DownloadRecord, running: Running): Promise<void> {
     try {
+      // Once in a run, for either cause. A file its host replaced (#628) is located anew, with the
+      // checks of any run, and starts from its first byte (#adopt).
       await this.#download(record, running).catch(async (error: unknown) => {
-        if (running.controller.signal.aborted || !this.#refusedVideo(record, error)) throw error;
+        const replaced = error instanceof FileReplaced;
+        if (running.controller.signal.aborted || !(replaced || this.#refusedVideo(record, error))) {
+          throw error;
+        }
         if (running.task !== undefined) this.#keepProgress(record, running.task);
         // Its progress is in the record now: the new address may be another file's.
         running.task = undefined;
-        this.#forgetSource(record);
-        this.#deps.logger.info('page_read_again', { id: record.id });
+        if (!replaced) this.#forgetSource(record);
+        this.#deps.logger.info(replaced ? 'file_replaced' : 'page_read_again', { id: record.id });
         await this.#download(record, running);
       });
       // A stream asks for a refused piece again by itself, and says nothing of it.
