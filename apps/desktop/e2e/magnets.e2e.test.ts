@@ -40,6 +40,9 @@ const HASH = '842783e3005495d5d1637f5364b59343c7844707';
 // Files of the disk let go over a control, as the system's own drag gives them to the browser;
 // with the address an image dragged from a page of the web has too.
 async function dropOnto(target: Locator, files: string[], address?: string): Promise<void> {
+  // The protocol drops on whatever is there, a sheet still closing over the target too (#636): a
+  // press on trial waits, as any press does, until the target is what it would meet.
+  await target.click({ trial: true });
   const box = await target.boundingBox();
   if (box === null) throw new Error('Nothing is drawn to drop onto.');
   const protocol = await target.page().context().newCDPSession(target.page());

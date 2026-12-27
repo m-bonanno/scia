@@ -42,6 +42,7 @@ For a change to a spec of any layer, a `testing/` folder or `apps/desktop/e2e/`,
 - → A file told apart by its inode is compared as a bigint (`{ bigint: true }`): NTFS file ids pass 2^53, and two files made one after the other read as one Number, so a spy on Windows refused another file's sync (#311).
 - → A wait is not measured by the time the thing took: 900 ms read 2167 on a loaded run (#165). Read what the code hands out on its own clock, and see the mutant fail it.
 - → A process started is not yet a process in place: `'spawn'` comes before the child has opened its folder (#174). A spec's holder says it holds — a line on its output, a file it writes — and the spec waits for that.
+- → An event sent through the DevTools protocol (`Input.dispatch…`) meets whatever is there, a sheet still closing over its target too: `await target.click({ trial: true })` before it waits as a press does (#636).
 - → A Vitest `?raw` import of a `.css` file comes back empty: a spec that needs the stylesheet's text reads it with `node:fs`, from a workspace with Node types.
 - → Two downloads added together race for the plain file name: a spec does not assume which gets `name.ext` and which `name (1).ext`.
 - → A fake answer in a spec does not end when its request is aborted, as a real one does: a reader waiting on a stream is closed by whoever reads it (`reader.cancel()`), or the spec hangs (#45).
