@@ -172,6 +172,19 @@ describe('a Bunkr album', () => {
     expect(list.every(({ via }) => via === null)).toBe(true);
   });
 
+  it('goes on with every file of an album resumed by hand while everything is paused (#648)', async () => {
+    const on = await bunkr();
+    const downloads = await open(on);
+    await downloads.pauseAll();
+    const [album] = downloads.add({ urls: [`${on.url}/a/AbCd12`] });
+    expect(album!.status).toBe(DownloadStatus.Paused);
+
+    downloads.resume(album!.id);
+
+    await until(() => allDone(downloads, 3));
+    expect(downloads.snapshot().paused).toBe(true);
+  });
+
   it("asks Bunkr's pages, its API and its signing service as its own pages do, and fetches each file with its download page as referrer", async () => {
     const on = await bunkr();
     const downloads = await open(on);

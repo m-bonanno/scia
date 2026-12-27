@@ -172,7 +172,7 @@ M3 does not wait for M2. Integrations arrive one at a time, each visible in Sett
 
 ## After the first stable release
 
-`v1.0.0` is announced nowhere, and the week after it takes fixes alone (the owner, 26 December 2026, [decisions.md](./decisions.md#26-december-2026)). Once the stable `1.0.1` is out, the owner posts once on Reddit to find people who try Scia (27 December 2026). Then, in this order ([decisions.md](./decisions.md#21-november-2026), confirmed on 26 December 2026):
+`v1.0.0` is announced nowhere, and the week after it takes fixes alone (the owner, 26 December 2026, [decisions.md](./decisions.md#26-december-2026)), but for pausing every download at once, asked by the first person outside the project to try Scia (#648; the owner, 27 December 2026). Once the stable `1.0.1` is out, the owner posts once on Reddit to find people who try Scia (27 December 2026). Then, in this order ([decisions.md](./decisions.md#21-november-2026), confirmed on 26 December 2026):
 
 1. The browser extension: M2, from the browsers to the Chrome Web Store. First what is written is tried in Chrome and Brave (#23), then the sites that ask for the person's account, with the session they hand over (#210): Instagram, TikTok, Facebook and X, all four before it is published (#152). Off on YouTube; the browser's own downloads are offered to Scia at the pairing, and left to the browser until then (#207). Scia is announced two weeks after anyone can install it.
 2. Pages, playlists and channels (#8).
@@ -184,10 +184,12 @@ macOS comes after Linux, a milestone of its own (#299; the owner, 23 and 24 Nove
 
 After `v1.0.0` too, not ordered: live streams (#121), streams that change partway (#123), a file that could not be marked said on its row (#34), the folder (#39) and the speed limit (#42) of one download, a second failure notified (#55), a notification's click leading to the row (#57), the decisions of 24 November 2026 still to build — #13's two, #134's four, #43's whole values, #282, #296's two, #323, #329 and #321 (the owner, 25 November 2026, #339) — the rest of M3 and M4.
 
-| Item                                                                             | Issue | Built | Proven by | Not seen | In v1.0.0 |
-| -------------------------------------------------------------------------------- | ----- | ----- | --------- | -------- | --------- |
-| [Other languages (i18n), Italian first, after M4](./evidence.md#other-languages) | —     | no    | —         | —        | no        |
-| macOS, after Linux                                                               | #299  | no    | —         | —        | no        |
+| Item                                                                             | Issue | Built | Proven by           | Not seen                | In v1.0.0 |
+| -------------------------------------------------------------------------------- | ----- | ----- | ------------------- | ----------------------- | --------- |
+| [Other languages (i18n), Italian first, after M4](./evidence.md#other-languages) | —     | no    | —                   | —                       | no        |
+| [Every download paused at once](./evidence.md#every-download-paused-at-once)     | #648  | yes   | E2E, Script (Linux) | a hand; Windows by hand | no        |
+| "Pause all" and "Resume all" in the tray's menu                                  | #649  | no    | —                   | —                       | no        |
+| macOS, after Linux                                                               | #299  | no    | —                   | —                       | no        |
 
 ## Specs in quarantine
 

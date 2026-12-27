@@ -399,6 +399,16 @@ Each of twenty-five holds was seen failing with one line of the app taken away, 
 
 **Not seen**: the owner's hand in the app; the app on Windows outside CI's E2E suite; a screen reader reading the sentences.
 
+### Every download paused at once
+
+#648, asked by the first person outside the project to try Scia. "Pause all" at the end of the filters' line pauses every download running or waiting, and Scia stays paused, after a restart too: the title bar says "Paused", and what is added waits. "Resume all", in its place, queues every paused download again ([decisions](./decisions.md#26-december-2026)).
+
+**Written, covered by specs** — in the engine (integration): the running and the queued ones paused and none started in their place, the state kept across a restart and read from a file that has none, the ways a download is added while paused, the ways a person lets one go, "Resume all" with nothing to resume; the routes, the app's token alone (feature). In the page (unit): which word the button says, a double click and a held Enter as one press, the focus, the sentences, "Paused" in the title bar on the list and on the AllDebrid page.
+
+**Seen in the built app on Linux, driven by a script** (27 December 2026, a desktop of its own, local hosts of slow files): three downloads paused by a double click, nothing on the filters' line moved; a link added then waiting, at "Paused"; one resumed by hand while the others stayed; the same after a restart; all of them completed after "Resume all". Settings stays inside the title bar down to the smallest window at 300 %, where the word leaves to its icon.
+
+**Not seen**: a hand; Windows outside CI's E2E suite (`paused.e2e.test.ts`); a real magnet finished while Scia is paused; a screen reader.
+
 ### Seen on Windows in a trial machine
 
 On 24 December 2026 (#515), the released `v1.0.0-beta.81` and `v1.0.0-beta.82` in a virtual machine with Windows 11 Enterprise LTSC Evaluation (build 26100), in Italian, set to light, its user's name with an accent (`Nicolò`). The mouse and the keys were the virtual machine's, sent by a script; each capture of its screen was looked at, and Scia's `main.log` read. The downloads came from a local host that serves ranges and paces them, and one from GitHub. The machine started from its clean snapshot, and both installers had the SHA-256 GitHub gives for them.

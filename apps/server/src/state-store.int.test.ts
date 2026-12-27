@@ -242,6 +242,19 @@ describe('JsonStateStore against a real folder', () => {
     };
   }
 
+  it('loads a state written before "Pause all" (#648) as not paused, and keeps a pause', async () => {
+    const path = join(folder.path, 'state.json');
+    const before = { version: 1, settings: settingsOf(), downloads: [], magnets: [], bundles: [] };
+    await writeFile(path, JSON.stringify(before));
+    const store = new JsonStateStore(path);
+
+    const state = await store.load();
+    expect(state?.paused).toBe(false);
+
+    await store.save({ ...state!, paused: true });
+    expect((await store.load())?.paused).toBe(true);
+  });
+
   it('loads a state written before groups (#214) with each download in none, and no group', async () => {
     const path = join(folder.path, 'state.json');
     await writeFile(

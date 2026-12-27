@@ -42,6 +42,29 @@ describe('TitleBar', () => {
     expect(screen.queryByText(/limit/)).not.toBeInTheDocument();
   });
 
+  it('says that Scia is paused, with or without something downloading (#648)', () => {
+    const { rerender } = render(
+      <TitleBar
+        paused
+        bytesPerSecond={0}
+        speedLimitBytesPerSecond={null}
+        onOpenSettings={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('banner')).toHaveTextContent('Paused');
+
+    // One resumed by hand, the others still paused.
+    rerender(
+      <TitleBar
+        paused
+        bytesPerSecond={MIB}
+        speedLimitBytesPerSecond={null}
+        onOpenSettings={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('banner')).toHaveTextContent(/Paused.*Total speed: 1\.0\sMB\/s/);
+  });
+
   it('shows no speed while nothing downloads', () => {
     render(
       <TitleBar bytesPerSecond={0} speedLimitBytesPerSecond={null} onOpenSettings={vi.fn()} />,

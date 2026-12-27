@@ -85,6 +85,19 @@
       display: none;
     }
   }
+  /* That everything is paused is said at every size (#648): the speed leaves first, then the word
+     beside its icon, and Settings stays in reach. */
+  @container (width < 22rem) {
+    .title-bar:has(.all-paused) .total-speed {
+      display: none;
+    }
+  }
+  @container (width < 17.5rem) {
+    .all-paused {
+      width: 14px;
+      overflow: hidden;
+    }
+  }
   .no-drag {
     -webkit-app-region: no-drag;
   }

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { formatCount } from '@/lib/format.ts';
 import {
   actionSentence,
+  allSentence,
   copiedSentence,
   countOf,
   matchSentence,
@@ -60,6 +61,18 @@ describe('actionSentence (#411)', () => {
       expect(actionSentence(action, { count: 0, unfinished: 0 })).toBeNull();
     },
   );
+});
+
+describe('allSentence (#648)', () => {
+  it('says how many downloads were paused or resumed at once', () => {
+    expect(allSentence('pause', 3)).toBe('Paused 3 downloads.');
+    expect(allSentence('resume', 1)).toBe('Resumed 1 download.');
+  });
+
+  it('says it with none too: what is added waits from now on, or no longer', () => {
+    expect(allSentence('pause', 0)).toBe('Paused.');
+    expect(allSentence('resume', 0)).toBe('Resumed.');
+  });
 });
 
 describe('the sentences of Start now (#492)', () => {

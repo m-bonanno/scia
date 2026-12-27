@@ -22,6 +22,8 @@ import { rowsByLink } from '@/features/account/rows-by-link.ts';
 import { rowsByMagnet } from '@/features/account/rows-by-magnet.ts';
 import { type Added, AddBar } from '@/features/downloads/add-bar.tsx';
 import { type Pasted, pastedIn } from '@/features/downloads/pasted.ts';
+import { AllCommand, allCommand } from '@/features/downloads/all-command.ts';
+import { PauseAll } from '@/features/downloads/pause-all.tsx';
 import { ClearCompleted } from '@/features/downloads/clear-completed.tsx';
 import { namesByRow, namesOf } from '@/features/downloads/copied-names.ts';
 import { DownloadList } from '@/features/downloads/download-list.tsx';
@@ -48,6 +50,7 @@ import { SelectionBar } from '@/features/downloads/selection-bar.tsx';
 import { shownRows } from '@/features/downloads/selection.ts';
 import {
   actionSentence,
+  allSentence,
   type BarAction,
   copiedSentence,
   matchSentence,
@@ -651,6 +654,8 @@ export function App(): ReactNode {
   const focusFilter = useCallback(() => {
     filterTabs.current?.focus();
   }, []);
+  const pauseOrResumeAll = allCommand(live);
+  const allHolder = useFocusHandedOn(focusFilter);
   // The tabs count what the search and the kind leave; "Clear completed" clears every completed
   // download, and counts them all.
   const counts = countByFilter(narrowed, shownMagnets.length + shownBundles.length);
@@ -762,6 +767,7 @@ export function App(): ReactNode {
       }}
     >
       <TitleBar
+        paused={live.paused}
         bytesPerSecond={bytesPerSecond}
         speedLimitBytesPerSecond={settings?.speedLimitBytesPerSecond ?? null}
         onOpenSettings={() => {
@@ -948,6 +954,25 @@ export function App(): ReactNode {
                         vAlign="center"
                         columnGap="s"
                       >
+                        {/* Here and not beside "Start all": it would slide under the pointer as that
+                            one leaves, and a double click would pause what it had just started. */}
+                        {!selecting && pauseOrResumeAll !== undefined && (
+                          <div ref={allHolder} className="contents">
+                            <PauseAll
+                              command={pauseOrResumeAll}
+                              onPress={() =>
+                                (pauseOrResumeAll === AllCommand.Pause
+                                  ? api.pauseAll()
+                                  : api.resumeAll()
+                                )
+                                  .then(({ count }) => {
+                                    say(allSentence(pauseOrResumeAll, count));
+                                  })
+                                  .catch(report)
+                              }
+                            />
+                          </div>
+                        )}
                         <KindMenu ref={kindMenu} kind={kind} onChange={setKind} />
                         <SearchField
                           ref={searchField}

@@ -143,6 +143,11 @@ export const api = {
     request(`/downloads/${encodeURIComponent(id)}/start`, downloadSchema, { method: 'POST' }),
   startReady: (): Promise<Download[]> =>
     request('/downloads/start-ready', z.array(downloadSchema), { method: 'POST' }),
+  // Every download at once, and what is added until they are resumed (#648).
+  pauseAll: (): Promise<RowsActed> =>
+    request('/downloads/pause-all', rowsActedSchema, { method: 'POST' }),
+  resumeAll: (): Promise<RowsActed> =>
+    request('/downloads/resume-all', rowsActedSchema, { method: 'POST' }),
   // Every completed download off the list, the files kept (#215); a group's only once all are (#214).
   clearCompleted: (): Promise<void> =>
     request('/downloads/clear-completed', null, { method: 'POST' }),

@@ -221,6 +221,8 @@ export const stateSchema = z.object({
   // Likewise of the groups of files (#214): one a later version cannot read loses its groups,
   // never its downloads.
   groups: z.array(groupRecordSchema).catch([]),
+  // Everything paused at once (#648). A state written before it has none.
+  paused: z.boolean().catch(false),
 });
 export type PersistedState = z.infer<typeof stateSchema>;
 

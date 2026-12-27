@@ -123,9 +123,9 @@ describe('the ready row of a video’s page, in the real app (#285)', () => {
     await tip.getByText(long, { exact: true }).waitFor();
   });
 
-  // A line that folds moves the list (#534, #545). Both actions there, and counts of three digits,
+  // A line that folds moves the list (#534, #545). Every action there, and counts of three digits,
   // written in the page: a list of as many would say no more of the line's room.
-  it('keeps the filters on one line with "Start all" and "Clear completed" there', async () => {
+  it('keeps the filters on one line with "Start all", "Clear completed" and "Pause all" there', async () => {
     const profile = await run.profile();
     const file = run.keep(
       await startRangeServer({ body: randomBytes(64 * 1024), fileName: 'notes.pdf' }),
@@ -134,9 +134,17 @@ describe('the ready row of a video’s page, in the real app (#285)', () => {
       { url: file.url.replace(/[^/]+$/, 'later.zip'), fileName: 'later.zip', title: null },
     ]);
     const { page } = await run.launch(profile);
-    await paste(page, file.url);
+    const endless = run.keep(
+      await startRangeServer({
+        body: randomBytes(MIB),
+        fileName: 'running.pdf',
+        holdAfterBytes: 64 * 1024,
+      }),
+    );
+    await paste(page, file.url, endless.url);
     await page.getByRole('button', { name: 'Clear completed' }).waitFor();
     await page.getByRole('button', { name: 'Start all' }).waitFor();
+    await page.getByRole('button', { name: 'Pause all' }).waitFor();
 
     const lineOf = () =>
       page.evaluate(() => {
@@ -182,6 +190,7 @@ describe('the ready row of a video’s page, in the real app (#285)', () => {
     await page.getByRole('button', { name: /^Clear \d+ completed$/ }).waitFor();
     expect((await downloadsOf(page)).map((download) => download.status).sort()).toEqual([
       'completed',
+      'downloading',
       'ready',
     ]);
     await page.getByRole('textbox', { name: 'Links to download' }).click();

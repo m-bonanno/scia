@@ -470,6 +470,8 @@ export class DownloadManager {
   #checkpoint: ReturnType<typeof setInterval> | undefined;
   #checkpointing = false;
   #closed = false;
+  // Everything was paused at once (#648): what is added waits, Paused, until `resumeAll`.
+  #paused: boolean;
   // Requests under way that stop downloads (#holding): the queue starts nothing meanwhile.
   #held = 0;
   // The downloads sent back to make room for one started now, the last sent back first: the head
@@ -494,6 +496,7 @@ export class DownloadManager {
     magnets: MagnetRecord[] = [],
     bundles: BundleRecord[] = [],
     groups: GroupRecord[] = [],
+    paused = false,
   ) {
     this.#deps = deps;
     this.#markDownloaded = deps.markDownloaded ?? markerFor(process.platform);
@@ -502,6 +505,7 @@ export class DownloadManager {
     this.#magnets = magnets;
     this.#bundles = bundles;
     this.#groups = groups;
+    this.#paused = paused;
     this.#magnetWatch = new MagnetWatch({
       service: deps.magnets,
       logger: deps.logger,
@@ -549,6 +553,7 @@ export class DownloadManager {
       state?.magnets ?? [],
       state?.bundles ?? [],
       groups,
+      state?.paused,
     );
     manager.#schedule();
     // What an engine that ended before it took them off left; nothing waits on it.
@@ -568,6 +573,7 @@ export class DownloadManager {
       magnets: this.#magnets.map((record) => this.#magnetView(record)),
       bundles: this.#bundles.map((record) => this.#bundleView(record)),
       groups: this.#groups.map(({ id, name }) => ({ id, name })),
+      paused: this.#paused,
       watchClipboard: this.#settings.watchClipboard,
       connectedServices: [...(this.#deps.services?.connected() ?? [])],
       codeConnectFailed: this.#deps.services?.codeConnectFailed() ?? null,
@@ -624,7 +630,7 @@ export class DownloadManager {
     const bundled = input.urls.filter((url) => this.#opensIntoSeveral(url));
     const added = input.urls
       .filter((url) => !bundled.includes(url))
-      .map((url) => this.#newRecord(url, input.referrer ?? null, DownloadStatus.Queued));
+      .map((url) => this.#newRecord(url, input.referrer ?? null, this.#statusOfAdded()));
     this.#records.push(...added);
     for (const url of bundled)
       this.#addBundle(url, input.referrer ?? null, this.#settings.downloadDirectory);
@@ -1011,7 +1017,17 @@ export class DownloadManager {
   // stop; a download that moved on, or left, is passed over (#214).
   pauseMany(ids: readonly string[]): Promise<number> {
     const listed = this.#listed(ids).filter((record) => canPause(record.status));
-    if (listed.length === 0) return Promise.resolve(0);
+    return listed.length === 0 ? Promise.resolve(0) : this.#pauseEach(listed);
+  }
+
+  // Every download that runs or waits is Paused, and whatever is added from now on is too (#648).
+  // Set before the runs stop: a link added meanwhile waits as well.
+  pauseAll(): Promise<number> {
+    this.#paused = true;
+    return this.#pauseEach(this.#records.filter((record) => canPause(record.status)));
+  }
+
+  #pauseEach(listed: readonly DownloadRecord[]): Promise<number> {
     return this.#holding(async () => {
       for (const record of listed) record.status = DownloadStatus.Paused;
       const stops = listed.flatMap((record) => {
@@ -1040,6 +1056,15 @@ export class DownloadManager {
     return this.#requeueAll(
       this.#listed(ids).filter((record) => record.status === DownloadStatus.Paused),
     );
+  }
+
+  // Every paused download is queued again, whoever paused it, and what is added starts (#648).
+  resumeAll(): number {
+    this.#paused = false;
+    const paused = this.#records.filter((record) => record.status === DownloadStatus.Paused);
+    // With none, the pause that ended is a change of its own.
+    if (paused.length === 0) this.#changed();
+    return this.#requeueAll(paused);
   }
 
   retryMany(ids: readonly string[]): number {
@@ -1478,7 +1503,7 @@ export class DownloadManager {
       files.map((file) => file.folders),
     );
     const added = files.map((file) => {
-      const download = this.#newRecord(file.link, null, DownloadStatus.Queued);
+      const download = this.#newRecord(file.link, null, this.#statusOfAdded());
       download.via = IntegrationId.AllDebrid;
       const under = rooted ? file.folders.slice(1) : file.folders;
       const [, ...folders] = alone ? [] : magnetFolders(record.name, under);
@@ -1587,7 +1612,7 @@ export class DownloadManager {
   // itself, from the page it was added from, into the folder it was added for.
   #asItStands(record: BundleRecord): void {
     this.#bundles = this.#bundles.filter((other) => other !== record);
-    const download = this.#newRecord(record.url, record.referrer, DownloadStatus.Queued);
+    const download = this.#newRecord(record.url, record.referrer, this.#statusOfAdded());
     download.directory = record.directory;
     this.#records.push(download);
     this.#deps.logger.info('bundle_fetched_as_it_stands', { id: record.id });
@@ -1608,7 +1633,7 @@ export class DownloadManager {
       : null;
     const root = folder === null ? record.directory : join(record.directory, folder);
     const added = files.map((file) => {
-      const download = this.#newRecord(file.link, null, DownloadStatus.Queued);
+      const download = this.#newRecord(file.link, null, this.#statusOfAdded());
       download.via = IntegrationId.AllDebrid;
       download.directory = root;
       if (file.name !== null) {
@@ -1688,6 +1713,11 @@ export class DownloadManager {
 
   #now(): number {
     return (this.#deps.now ?? Date.now)();
+  }
+
+  // What an album's or a post's row opens into is not added: that row runs, let go by the person.
+  #statusOfAdded(): DownloadStatus {
+    return this.#paused ? DownloadStatus.Paused : DownloadStatus.Queued;
   }
 
   #newRecord(url: string, referrer: string | null, status: DownloadStatus): DownloadRecord {
@@ -1817,6 +1847,7 @@ export class DownloadManager {
         magnets: this.#magnets,
         bundles: this.#bundles,
         groups: this.#groups,
+        paused: this.#paused,
       });
     } catch (error) {
       this.#deps.logger.error('state_not_saved', { error: describeFailure(error) });

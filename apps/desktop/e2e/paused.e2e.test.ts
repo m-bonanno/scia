@@ -95,6 +95,58 @@ describe('the bar of a download of unknown size', () => {
   });
 });
 
+describe('everything paused at once (#648)', () => {
+  const run = useRun();
+
+  it('stops every download and keeps a link added meanwhile, also after a restart, until it is all resumed', async () => {
+    const profile = await run.profile();
+    const hosts = await Promise.all(
+      ['first.bin', 'second.bin', 'third.bin'].map((name) =>
+        slowHost(run, name, { sizeMiB: 8, chunkKiB: 16 }),
+      ),
+    );
+    const before = await run.launch(profile);
+    const { page } = before;
+    await paste(page, hosts[0]!.url, hosts[1]!.url);
+    await arrived(page, 'first.bin', 0.05);
+    const filters = page.getByRole('button', { name: /^All/ });
+    const kinds = page.getByRole('button', { name: /^Kind: / });
+    const places = async () => [await filters.boundingBox(), await kinds.boundingBox()];
+    const placed = await places();
+
+    // A double click is one press, though the word changes under its second click.
+    const pauseAll = page.getByRole('button', { name: 'Pause all' });
+    const box = await pauseAll.boundingBox();
+    await pauseAll.dblclick();
+
+    const resumeAll = page.getByRole('button', { name: 'Resume all' });
+    await resumeAll.waitFor();
+    expect(await resumeAll.boundingBox()).toEqual(box);
+    expect(await places()).toEqual(placed);
+    await page.getByRole('banner').getByText('Paused').waitFor();
+    await paste(page, hosts[2]!.url);
+    await until(async () => (await downloadsOf(page)).length === 3);
+    const statuses = async (on: Page) => (await downloadsOf(on)).map(({ status }) => status);
+    const allPaused = [DownloadStatus.Paused, DownloadStatus.Paused, DownloadStatus.Paused];
+    expect(await statuses(page)).toEqual(allPaused);
+    await before.close();
+
+    const after = await run.launch(profile);
+    await after.page.getByRole('banner').getByText('Paused').waitFor();
+    expect(await statuses(after.page)).toEqual(allPaused);
+    expect(hosts[2]!.asked).toEqual([]);
+
+    await after.page.getByRole('button', { name: 'Resume all' }).click();
+
+    await until(
+      async () =>
+        (await statuses(after.page)).every((status) => status === DownloadStatus.Completed),
+      60_000,
+    );
+    expect(await after.page.getByRole('banner').getByText('Paused').count()).toBe(0);
+  }, 180_000);
+});
+
 describe('a paused bar', () => {
   const run = useRun();
 

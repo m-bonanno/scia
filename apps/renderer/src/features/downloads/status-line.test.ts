@@ -47,6 +47,9 @@ describe('statusLine', () => {
     expect(statusLine(aDownload({ status: DownloadStatus.Paused }))).toBe(
       'Paused · 42% · 420\u00a0MB of 1,000\u00a0MB',
     );
+    // Added while everything is paused, it never started: nothing is known of it (#648).
+    const added = { status: DownloadStatus.Paused, totalBytes: null, downloadedBytes: 0 };
+    expect(statusLine(aDownload(added))).toBe('Paused');
     expect(statusLine(aDownload({ status: DownloadStatus.Paused, resumable: false }))).toBe(
       'Paused · 42% · 420\u00a0MB of 1,000\u00a0MB · will restart from the beginning',
     );
