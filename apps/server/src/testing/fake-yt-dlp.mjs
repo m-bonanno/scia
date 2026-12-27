@@ -568,6 +568,15 @@ else if (url.includes('/youtube-age'))
 // (`extractor/youtube/_video.py`, with `_youtube_login_hint` of `extractor/youtube/_base.py`).
 else if (url.includes('/youtube-bot'))
   fail(`[youtube] v1: Sign in to confirm you're not a bot. ${COOKIES}. ${YOUTUBE_COOKIES}`);
+// From the source of 2026.12.12 (`extractor/youtube/_video.py`): what follows YouTube's own reason,
+// which was not seen, when it asks for a captcha.
+else if (url.includes('/youtube-captcha'))
+  fail('[youtube] v1: Video unavailable. YouTube is requiring a captcha challenge before playback');
+// From the source of 2026.12.12 (`extractor/peekvids.py`).
+else if (url.includes('/peekvids-bot'))
+  fail(
+    `[PeekVids] v1: You are suspected as a bot. Wait, or pass the captcha on the site and provide cookies. ${COOKIES}`,
+  );
 // YouTube's words of a video for a channel's members, with no hint of a sign-in: from yt-dlp's
 // reports 13710 and 18205 (#631).
 else if (url.includes('/youtube-members'))
