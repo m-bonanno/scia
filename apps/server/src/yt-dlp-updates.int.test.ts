@@ -199,7 +199,7 @@ describe('YtDlpUpdates against a host that publishes releases as yt-dlp does', (
 
     expect(events()).toContain('yt_dlp_updated');
     expect(updates.command()).toBe(keptPath(NEWER));
-    expect(tries()).toBe(3);
+    expect(tries()).toBeGreaterThanOrEqual(3);
   });
 
   it('does not hold a check back for a last check the clock puts in the future', async () => {

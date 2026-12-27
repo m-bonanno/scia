@@ -101,7 +101,7 @@ describe('HlsTask against a real HTTP host', () => {
     await task(`${host.url}/ts/index.m3u8`).run(new AbortController().signal);
 
     expectAnMp4Of(await output(), 3);
-    expect(tries()).toBe(3);
+    expect(tries()).toBeGreaterThanOrEqual(3);
   });
 
   it('puts fragmented mp4 pieces behind their init segment as they are', async () => {

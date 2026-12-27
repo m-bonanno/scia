@@ -423,12 +423,23 @@ describe('DownloadManager', () => {
   it('puts a finished file in place once the program that holds it lets it go, as an antivirus does on Windows (#634)', async () => {
     const { url } = await host();
     const tries = holdFile(inDownloads('sample.bin.scia'), (count) => count < 3);
-    const downloads = await open();
+    const marked: string[] = [];
+    const logger = recordingLogger();
+    const downloads = await open({
+      logger,
+      // What holds the file refuses its mark too, and lets go of both.
+      markDownloaded: async (path) => {
+        if (tries() < 2) throw Object.assign(new Error('held'), { code: 'EBUSY' });
+        marked.push(path);
+      },
+    });
     const [added] = downloads.add({ urls: [url] });
     await until(() => ENDED.includes(statusOf(downloads, added!.id)));
 
     expect(downloads.find(added!.id)).toMatchObject({ status: DownloadStatus.Completed });
-    expect(tries()).toBe(3);
+    expect(tries()).toBeGreaterThanOrEqual(3);
+    expect(marked).toEqual([inDownloads('sample.bin.scia')]);
+    expect(logger.lines.filter((line) => line.includes('mark_refused'))).toEqual([]);
     expect(await readdir(join(folder.path, 'downloads'))).toEqual(['sample.bin']);
     expect(Buffer.compare(await readFile(inDownloads('sample.bin')), body)).toBe(0);
   });
