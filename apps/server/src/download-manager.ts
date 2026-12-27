@@ -2704,17 +2704,23 @@ export class DownloadManager {
 
   async #finish(record: DownloadRecord): Promise<void> {
     const part = partPathOf(record);
-    let unmarked: unknown;
+    const mark: { left: boolean; refusal?: unknown } = { left: false };
     try {
       await renameWhenFree(async () => {
         // Marked while it is still the part file, so that the file never stands under its name
         // without its mark; and before the name is looked at, so that nothing waits between "is it
-        // free?" and the rename, which would write over a file. At each try: what holds the file
-        // may refuse its mark too, and someone may take the name meanwhile.
-        unmarked = await this.#markDownloaded(part).then(
-          () => undefined,
-          (error: unknown) => error,
-        );
+        // free?" and the rename, which would write over a file. What holds the file may refuse its
+        // mark too, and someone may take the name meanwhile: both are looked at again at each try.
+        if (!mark.left) {
+          await this.#markDownloaded(part).then(
+            () => {
+              mark.left = true;
+            },
+            (error: unknown) => {
+              mark.refusal = error;
+            },
+          );
+        }
         const name = existsSync(join(record.directory, record.fileName))
           ? this.#freeName(record, record.fileName)
           : record.fileName;
@@ -2725,8 +2731,11 @@ export class DownloadManager {
       throw new DiskError('The finished file could not be put in place.', { cause: error });
     }
     // A disk without streams (FAT, some shares) refuses the mark: the file is whole all the same.
-    if (unmarked !== undefined) {
-      this.#deps.logger.warn('mark_refused', { id: record.id, error: describeFailure(unmarked) });
+    if (!mark.left) {
+      this.#deps.logger.warn('mark_refused', {
+        id: record.id,
+        error: describeFailure(mark.refusal),
+      });
     }
     // A checkpoint in the wait counted the pieces of a stream or a pair, not the file made of them.
     if (record.totalBytes !== null) record.downloadedBytes = record.totalBytes;

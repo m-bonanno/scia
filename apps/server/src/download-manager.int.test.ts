@@ -444,6 +444,24 @@ describe('DownloadManager', () => {
     expect(Buffer.compare(await readFile(inDownloads('sample.bin')), body)).toBe(0);
   });
 
+  it('fails a finished file that was taken away while it was held, and leaves no empty one in its place (#634)', async () => {
+    const { url } = await host();
+    const part = inDownloads('sample.bin.scia');
+    holdFile(part, async (count) => {
+      if (count === 1) await rm(part);
+      return count < 3;
+    });
+    const downloads = await open();
+    const [added] = downloads.add({ urls: [url] });
+    await until(() => ENDED.includes(statusOf(downloads, added!.id)));
+
+    expect(downloads.find(added!.id)).toMatchObject({
+      status: DownloadStatus.Failed,
+      failure: DownloadFailure.Disk,
+    });
+    expect(await readdir(join(folder.path, 'downloads'))).toEqual([]);
+  });
+
   it('never overwrites a file that took the name while the finished one was held (#634)', async () => {
     const { url } = await host();
     holdFile(inDownloads('sample.bin.scia'), async (count) => {
