@@ -296,6 +296,24 @@ export async function paste(page: Page, ...urls: string[]): Promise<void> {
   await page.getByRole('button', { name: /^Download/ }).click();
 }
 
+// playwright-core tells an Electron page that it always has the focus, and under that the page
+// never hears its window lose the activation: the spec turns it off, and asks main to bring the
+// window to the front, where the page sees it has the focus.
+export async function toFront(scia: Scia): Promise<void> {
+  const cdp = await scia.page.context().newCDPSession(scia.page);
+  await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: false });
+  await scia.app.evaluate(({ BrowserWindow }) => {
+    const window = BrowserWindow.getAllWindows()[0];
+    window?.setPosition(320, 120);
+    window?.focus();
+  });
+  await until(() =>
+    scia.page.evaluate(() => document.hasFocus() && document.visibilityState === 'visible'),
+  ).catch(() => {
+    throw new Error('The window never came to the front: the spec proves nothing.');
+  });
+}
+
 // What opens is on the page a frame before it starts to move: at rest is once two are drawn, and
 // nothing moves.
 export async function atRest(page: Page): Promise<void> {

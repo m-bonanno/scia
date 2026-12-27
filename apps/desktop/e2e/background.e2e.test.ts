@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { startAllDebridServer } from '@scia/server/testing/alldebrid-server.ts';
 import { startRangeServer } from '@scia/server/testing/range-server.ts';
 import { describe, expect, it } from 'vitest';
-import { allCompleted, paste, rowOf, type Scia, until, useRun } from './scia.ts';
+import { allCompleted, paste, rowOf, type Scia, toFront, until, useRun } from './scia.ts';
 
 const KIB = 1024;
 // Made up, as every key and every hash of a spec.
@@ -17,22 +17,6 @@ async function focused(scia: Scia): Promise<string> {
     if (element === null || element === document.body) return 'body';
     const name = element.getAttribute('aria-label') ?? element.textContent.trim();
     return `${element.getAttribute('role') ?? element.tagName.toLowerCase()} ${name}`;
-  });
-}
-
-// playwright-core tells an Electron page that it always has the focus, and under that the page
-// never hears its window lose the activation: the spec turns it off, and asks main to bring the
-// window to the front, where the page sees it has the focus.
-async function toFront(scia: Scia): Promise<void> {
-  const cdp = await scia.page.context().newCDPSession(scia.page);
-  await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: false });
-  await scia.app.evaluate(({ BrowserWindow }) => {
-    const window = BrowserWindow.getAllWindows()[0];
-    window?.setPosition(320, 120);
-    window?.focus();
-  });
-  await until(() => scia.page.evaluate(() => document.hasFocus())).catch(() => {
-    throw new Error('The window never came to the front: the spec proves nothing.');
   });
 }
 
