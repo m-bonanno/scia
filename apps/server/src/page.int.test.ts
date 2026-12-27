@@ -582,6 +582,31 @@ describe('DownloadManager and a link that is a page', () => {
     expect(downloads.find(added!.id).failure).toBe(PageFailure.FormatUnsupported);
   });
 
+  it('names the failed row of a page after its title, when the site gave one (#205)', async () => {
+    const site = await host({ body: page, contentType: 'text/html' });
+    const files = await host({ body: video });
+    const { reader } = aReader(async () => ({ title, formats }));
+    let title: string | undefined = ' Two / three ';
+    let formats = [formatAt(files.url, { hasDrm: true })];
+    const downloads = await open({ pageReader: reader });
+    const [added] = downloads.add({ urls: [site.url] });
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Failed);
+
+    expect(downloads.find(added!.id).fileName).toBe('Two _ three');
+    // Read again, the page has a video Scia can take: it is named whole.
+    formats = [formatAt(files.url)];
+    downloads.resume(added!.id);
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
+    expect(downloads.find(added!.id).fileName).toBe('Two _ three.mp4');
+
+    title = '  ';
+    formats = [formatAt(files.url, { hasDrm: true })];
+    const [nameless] = downloads.add({ urls: [`${site.url}?untitled`] });
+    const asked = downloads.find(nameless!.id).fileName;
+    await until(() => statusOf(downloads, nameless!.id) === DownloadStatus.Failed);
+    expect(downloads.find(nameless!.id).fileName).toBe(asked);
+  });
+
   it('keeps the video it chose across a pause and a restart, and does not read the page again', async () => {
     const site = await host({ body: page, contentType: 'text/html' });
     const files = await host({ body: video, ...HELD });
