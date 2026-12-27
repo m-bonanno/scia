@@ -180,6 +180,8 @@ Automatic updates (#82). An installed Scia receives the stable releases, and the
 
 On both the list and the paused download were there; resumed, it ended with the bytes of its source, by their SHA-256, and the log holds no error from the restart on.
 
+**A stable that takes a beta, and the next beta** (27 December 2026), on Linux, in a desktop of its own: the AppImage of `v1.0.0`, "Beta versions" on, found `v1.0.1-beta.1` at its start, fetched 372 KB of it and restarted into it at "Restart now"; there a file its host replaced halfway came down whole as the new one, by its SHA-256 (#628). That beta took `v1.0.1-beta.2` the same way, and there a download whose name was taken meanwhile took the free one, the other file left as it was (#634).
+
 Not seen: the `.deb` updated to a stable; a stable that takes the next one; a quit by the system — Electron's documentation says Windows ends an app at a shutdown or a sign-out without the quit Scia installs on, so nothing is installed then: read, not seen; a beta waiting at the quit while its switch was turned off, and one found before the switch was turned off and then not fetched (held by specs); the check six hours later; an installer cut off midway. The AppImage's update was seen later, in [a desktop of its own](#seen-on-linux-in-a-desktop-of-its-own). Scia opened again while the installer ran was seen once, from its shortcut, in [the trial machine](#seen-on-windows-in-a-trial-machine). Scia updates itself from the first release that carries this, the first beta after #82: an install of an earlier one is updated by hand once.
 
 ### The version and a downloaded update

@@ -314,6 +314,10 @@ const BUSY = /HTTP Error (5\d\d|429)|timed out|temporarily unavailable|try again
 // site gives no format. Such a page is fetched as it stands, as before yt-dlp read pages (#89).
 const NO_VIDEO = /opening play-av tag not found|No video formats found/i;
 const PROTECTED = /\bDRM\b/i;
+// A check that tells a program from a person (#639). Before a video that is not shown, YouTube's own
+// reason beside its captcha, and before a sign-in, whose hint ends most of these. Whole words: a
+// video's id stands in the line too, and may name a captcha.
+const ROBOT = /not a bot|suspected as a bot|\s(?:a|the) captcha\b/i;
 // Before a sign-in: a private video or account — YouTube's "Private video. Sign in if you have
 // been granted access", TikTok's "You do not have permission to view this post", Instagram's "only
 // available for registered users who follow this account" — is not shown by signing in alone, and
@@ -335,6 +339,9 @@ function refusalOf(stderr: string): PageError | undefined {
   if (NOT_A_KNOWN_SITE.test(errors) || NO_VIDEO.test(errors)) return undefined;
   if (BUSY.test(errors)) return new PageError(PageFailure.SiteBusy, 'The site did not answer.');
   if (PROTECTED.test(errors)) return new PageError(PageFailure.Drm, 'The video is protected.');
+  if (ROBOT.test(errors)) {
+    return new PageError(PageFailure.Robot, 'The site took the reader for a robot.');
+  }
   if (UNAVAILABLE.test(errors)) {
     return new PageError(PageFailure.VideoUnavailable, 'The site says the video cannot be played.');
   }

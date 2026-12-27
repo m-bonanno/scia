@@ -390,3 +390,4 @@ The roadmap gave these without a date; the issue holds it.
   - a button that waits for an answer: "Rotellina ovunque (Recommended)" — ViraUI's spinner, over words that change, a grey button or nothing.
   - the × of Settings, about 10 px lower than its title: "Lasciare così (Recommended)" — where ViraUI puts it, over a rule of Scia's.
   - the space under a heading: "Come le Impostazioni (Recommended)" — the AllDebrid page takes the one of Settings.
+- #639, what a row says when a site answers with a robot check, 27 December 2026: "Robot e VPN (Recommended)" — "The site took Scia for a robot. If you use a VPN, turn it off and retry.", over naming no VPN and over the sentence of a sign-in.

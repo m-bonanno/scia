@@ -535,13 +535,23 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
       'instagram-empty',
       'instagram-restricted',
       'youtube-age',
-      'youtube-bot',
       'password-site',
     ]) {
       expect(await failureOf(reader().read(`https://site.example/${path}`, never)), path).toBe(
         PageFailure.SignIn,
       );
     }
+  });
+
+  it('says so of a site that takes Scia for a robot, whatever hint follows (#639)', async () => {
+    for (const path of ['youtube-bot', 'youtube-captcha', 'peekvids-bot']) {
+      expect(await failureOf(reader().read(`https://site.example/${path}`, never)), path).toBe(
+        PageFailure.Robot,
+      );
+    }
+    expect(await failureOf(reader().read('https://site.example/about-recaptcha-gone', never))).toBe(
+      PageFailure.VideoUnavailable,
+    );
   });
 
   describe('a post of a site whose post may be a picture (#451)', () => {
