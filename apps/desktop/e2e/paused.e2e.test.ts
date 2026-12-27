@@ -100,10 +100,12 @@ describe('everything paused at once (#648)', () => {
 
   it('stops every download and keeps a link added meanwhile, also after a restart, until it is all resumed', async () => {
     const profile = await run.profile();
+    // Held once the engine has counted some bytes, which it does every 256 KiB: unfinished until the
+    // spec lets them go.
     const hosts = await Promise.all(
       ['first.bin', 'second.bin', 'third.bin'].map(async (fileName) =>
         run.keep(
-          await startRangeServer({ body: randomBytes(2 * MIB), fileName, holdAfterBytes: MIB / 8 }),
+          await startRangeServer({ body: randomBytes(4 * MIB), fileName, holdAfterBytes: MIB / 4 }),
         ),
       ),
     );
@@ -147,7 +149,7 @@ describe('everything paused at once (#648)', () => {
         (await statuses(after.page)).every((status) => status === DownloadStatus.Completed),
       60_000,
     );
-    expect(await after.page.getByRole('banner').getByText('Paused').count()).toBe(0);
+    await after.page.getByRole('banner').getByText('Paused').waitFor({ state: 'detached' });
   }, 180_000);
 });
 
