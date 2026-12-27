@@ -9,7 +9,7 @@ const SERVICE = SERVICE_NAME.alldebrid;
 // What the row says of a magnet: where the service is with it, or why it gave nothing.
 export function magnetLine(magnet: Magnet): string {
   if (magnet.status === MagnetStatus.Failed) {
-    return magnetFailureMessage(magnet.failure ?? MagnetFailure.Unavailable);
+    return magnetFailureMessage(magnet.failure);
   }
   // Not answering, under maintenance, answering what Scia does not understand: true of all of
   // them is that it could not ask, and that it asks again.

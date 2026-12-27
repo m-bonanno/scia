@@ -264,6 +264,51 @@ describe('JsonStateStore against a real folder', () => {
     expect(existsSync(`${path}.unreadable`)).toBe(false);
   });
 
+  it('keeps every row, and the settings, when some failed with a code of a later Scia (#642)', async () => {
+    const path = join(folder.path, 'state.json');
+    const failure = 'OF_A_LATER_SCIA';
+    const bundle = {
+      id: 'b1',
+      url: 'https://host.example/folder/1',
+      referrer: null,
+      name: 'Holiday films',
+      status: 'failed',
+      failure: 'BUNDLE_EMPTY',
+      files: [],
+      unavailable: 0,
+      leftOut: 0,
+      directory: folder.path,
+      createdAt: '2026-12-01T00:00:00.000Z',
+    };
+    await writeFile(
+      path,
+      JSON.stringify({
+        version: 1,
+        settings: { ...settingsOf(), maxConcurrentDownloads: 5 },
+        downloads: [
+          { ...downloadBefore214('a'), status: 'failed', failure },
+          { ...downloadBefore214('b'), status: 'failed', failure: 'NETWORK' },
+          downloadBefore214('c'),
+        ],
+        bundles: [{ ...bundle, failure }, bundle],
+      }),
+    );
+
+    const state = await new JsonStateStore(path).load();
+
+    expect(state?.downloads.map(({ status, failure: why }) => [status, why])).toEqual([
+      ['failed', null],
+      ['failed', 'NETWORK'],
+      ['completed', null],
+    ]);
+    expect(state?.bundles.map(({ status, failure: why }) => [status, why])).toEqual([
+      ['failed', null],
+      ['failed', 'BUNDLE_EMPTY'],
+    ]);
+    expect(state?.settings.maxConcurrentDownloads).toBe(5);
+    expect(existsSync(`${path}.unreadable`)).toBe(false);
+  });
+
   it('reads a magnet written before .torrent files, and takes nothing but a hash for one (#597)', async () => {
     const path = join(folder.path, 'state.json');
     const magnet = {

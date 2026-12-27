@@ -42,7 +42,8 @@ export const recordSchema = z.object({
   validator: z.string().nullable(),
   segments: z.array(segmentSchema),
   downloadedBytes: z.number(),
-  failure: z.enum(DownloadFailure).nullable(),
+  // One of a later version, which this one cannot say, is none: the list stays (#642).
+  failure: z.enum(DownloadFailure).nullable().catch(null),
   failureStatus: z.number().nullable(),
   // The service the link goes through, and the direct link it gave: asked for once, used again
   // after a pause or a restart. A state written before services existed has neither.
@@ -129,7 +130,7 @@ export const magnetRecordSchema = z.object({
   status: z.enum(MagnetStatus),
   totalBytes: z.number().nullable(),
   downloadedBytes: z.number(),
-  // One of a later version, which this one cannot say, is none: the row stays.
+  // As a download's.
   failure: z.enum(MagnetFailure).nullable().catch(null),
   // The folder downloads went to when it was pasted: its files go there.
   directory: z.string(),
@@ -158,7 +159,8 @@ export const bundleRecordSchema = z.object({
   // The folder its files go into, named after the link.
   name: z.string(),
   status: z.enum(BundleStatus),
-  failure: z.enum(BundleFailure).nullable(),
+  // As a download's.
+  failure: z.enum(BundleFailure).nullable().catch(null),
   // What the service listed, in its order.
   files: z.array(bundleFileSchema),
   // The files the service could say nothing of, and those past the most listed.

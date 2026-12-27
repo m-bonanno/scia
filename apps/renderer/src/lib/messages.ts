@@ -222,8 +222,12 @@ const MAGNET_FAILED: Readonly<Record<MagnetFailure, (service: string) => string>
     `Scia downloads magnets and torrents through ${SERVICE_NAME.alldebrid}. Connect ${SERVICE_NAME.alldebrid} in Settings, then try again.`,
 };
 
-export function magnetFailureMessage(failure: MagnetFailure): string {
-  return MAGNET_FAILED[failure](SERVICE_NAME.alldebrid);
+// Said of what failed with no cause: a later version of Scia kept one this one does not know (#642).
+export const CAUSE_NOT_KNOWN =
+  'This did not work, and this version of Scia does not know why. Try again.';
+
+export function magnetFailureMessage(failure: MagnetFailure | null): string {
+  return failure === null ? CAUSE_NOT_KNOWN : MAGNET_FAILED[failure](SERVICE_NAME.alldebrid);
 }
 
 // Said when Retry or Remove of a magnet was refused: its state moved on meanwhile.
@@ -412,8 +416,8 @@ const BUNDLE_FAILED: Readonly<Record<BundleFailure, (service: string) => string>
     `This link opens into several files through ${SERVICE_NAME.alldebrid}. Connect ${SERVICE_NAME.alldebrid} in Settings, then try again.`,
 };
 
-export function bundleFailureMessage(failure: BundleFailure): string {
-  return BUNDLE_FAILED[failure](SERVICE_NAME.alldebrid);
+export function bundleFailureMessage(failure: BundleFailure | null): string {
+  return failure === null ? CAUSE_NOT_KNOWN : BUNDLE_FAILED[failure](SERVICE_NAME.alldebrid);
 }
 
 // Said when a press on the row of such a link was refused: it moved on meanwhile.

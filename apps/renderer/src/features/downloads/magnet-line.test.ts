@@ -43,6 +43,10 @@ describe('magnetLine', () => {
     expect(magnetLine({ ...fetching, status: 'failed', failure: 'MAGNET_FAILED' })).toBe(
       'AllDebrid gave no files for this magnet. Try again later.',
     );
+    // A code of a later Scia, read as none (#642).
+    expect(magnetLine({ ...fetching, status: 'failed', failure: null })).toBe(
+      'This did not work, and this version of Scia does not know why. Try again.',
+    );
     // Failed on an answer that says nothing Scia can read of the magnet, or nothing of it at all.
     expect(magnetLine({ ...fetching, status: 'failed', failure: 'SERVICE_UNAVAILABLE' })).toBe(
       "Scia could not tell from AllDebrid's answer what became of this magnet. Try again in a moment.",

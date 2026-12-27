@@ -8,7 +8,12 @@ import {
   NBSP,
   SEPARATOR,
 } from '@/lib/format.ts';
-import { directLinkFailedMessage, linkNotUnlockedMessage, SERVICE_NAME } from '@/lib/messages.ts';
+import {
+  CAUSE_NOT_KNOWN,
+  directLinkFailedMessage,
+  linkNotUnlockedMessage,
+  SERVICE_NAME,
+} from '@/lib/messages.ts';
 
 // Said of a link that was a page, when its site's video was not downloaded. Each sentence is
 // true of every cause its code covers: "does not show this to Scia" is a private, removed or
@@ -116,8 +121,9 @@ function failureText(download: Download): string {
     case DownloadFailure.Incomplete:
       return 'The server closed the transfer before the end. Try again.';
     case DownloadFailure.Network:
-    case null:
       return 'Connection interrupted. Try again.';
+    case null:
+      return CAUSE_NOT_KNOWN;
   }
   if (isPageFailure(download.failure)) return PAGE_NOT_DOWNLOADED[download.failure];
   if (download.failure === AlbumFailure.LinkFailed) {

@@ -69,6 +69,10 @@ describe('statusLine', () => {
     );
     expect(failed({ failure: DownloadFailure.Network })).toBe('Connection interrupted. Try again.');
     expect(failed({ failure: DownloadFailure.Disk })).toContain('free space');
+    // A code of a later Scia, read as none (#642).
+    expect(failed({ failure: null })).toBe(
+      'This did not work, and this version of Scia does not know why. Try again.',
+    );
   });
 
   it('says last that a download goes through a service, while it runs, when paused and when it is there', () => {
