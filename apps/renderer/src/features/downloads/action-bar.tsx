@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { ConfirmButton, type ConfirmButtonHandle } from '@/components/confirm-button.tsx';
 import { useOnePress } from '@/components/one-press.ts';
+import { usePressSpins } from '@/components/press-spins.ts';
 import { formatCount } from '@/lib/format.ts';
 import { copyNames } from './copied-names.ts';
 
@@ -56,13 +57,17 @@ function Word({
   readonly onPress: () => void;
 }): ReactNode {
   const press = useOnePress();
+  const { spins, pressed } = usePressSpins(busy);
   return (
     <Toolbar.Button
-      render={<Button size="s" variant="secondary" />}
+      render={<Button size="s" variant="secondary" loading={spins} />}
       aria-disabled={busy ? true : undefined}
       onKeyDown={press.onKeyDown}
+      onClickCapture={press.sawTheOneBefore}
       onClick={(event) => {
-        if (!press.sawTheOneBefore(event) && !busy) onPress();
+        if (press.sawTheOneBefore(event) || busy) return;
+        pressed();
+        onPress();
       }}
     >
       {label}

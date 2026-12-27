@@ -1,5 +1,5 @@
 import { UpdateRestart } from '@scia/contracts/bridge';
-import { Button, Elevator, Popover, Stack, Surface, Text } from '@viraui/react';
+import { Button, Elevator, Popover, SROnly, Stack, Surface, Text } from '@viraui/react';
 import { CircleArrowUp } from 'lucide-react';
 import {
   type ReactNode,
@@ -11,6 +11,7 @@ import {
   useState,
 } from 'react';
 import { swallowHeldEnter } from '@/components/held-enter.ts';
+import { useSpins } from '@/components/press-spins.ts';
 import { isWindowBlur } from '@/components/window-blur.ts';
 import {
   updateFileNotShown,
@@ -92,6 +93,7 @@ export function UpdateOffer({
   }
   const open = asked !== Asked.Closed;
   const restarting = asked === Asked.Restarting;
+  const spins = useSpins(restarting);
 
   const close = () => {
     setAsked(Asked.Closed);
@@ -264,6 +266,10 @@ export function UpdateOffer({
                   {notShown ? updateFileNotShown(offered) : ''}
                 </Text>
               )}
+              {/* Said to who does not see the button spin; in the page before its words, as above. */}
+              {(asked === Asked.Question || restarting) && (
+                <SROnly render={<p role="status" />}>{restarting ? 'Restarting…' : ''}</SROnly>
+              )}
               <Stack direction="row" hAlign="end" columnGap="s">
                 {back}
                 {asked === Asked.NotInstalled && (
@@ -284,9 +290,10 @@ export function UpdateOffer({
                     className="primary-fill"
                     aria-describedby={textId}
                     disabled={restarting}
+                    loading={spins}
                     onClick={restart}
                   >
-                    {restarting ? 'Restarting…' : 'Restart now'}
+                    Restart now
                   </Button>
                 )}
               </Stack>

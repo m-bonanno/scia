@@ -4,6 +4,7 @@ import { type ReactNode, useId } from 'react';
 import { ConfirmButton } from '@/components/confirm-button.tsx';
 import { useGridTabIndex } from '@/components/in-grid.ts';
 import { useOnePress } from '@/components/one-press.ts';
+import { usePressSpins } from '@/components/press-spins.ts';
 import { RowBody } from '@/features/downloads/row-body.tsx';
 import { cardLook, rowAttributes } from '@/features/downloads/row-place.ts';
 import { SERVICE_NAME } from '@/lib/messages.ts';
@@ -57,6 +58,7 @@ export function AccountRow({
   const lineId = useId();
   const buttonId = useId();
   const held = busy && action?.showsTheWay !== true;
+  const { spins, pressed } = usePressSpins(held);
   const place = {
     ...at,
     level: 1,
@@ -102,9 +104,12 @@ export function AccountRow({
                 // By the name drawn beside it, whose tooltip then opens for the button too.
                 aria-labelledby={`${buttonId} ${nameId}`}
                 aria-disabled={held ? true : undefined}
+                loading={spins}
                 onKeyDown={press.onKeyDown}
+                onClickCapture={press.sawTheOneBefore}
                 onClick={(event) => {
                   if (press.sawTheOneBefore(event) || held) return;
+                  pressed();
                   action.press();
                 }}
               >

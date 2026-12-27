@@ -3,6 +3,7 @@ import { Button } from '@viraui/react';
 import { type ReactNode, type Ref, useId, useImperativeHandle, useRef, useState } from 'react';
 import { useGridTabIndex } from './in-grid.ts';
 import { useOnePress } from './one-press.ts';
+import { usePressSpins } from './press-spins.ts';
 
 export interface ConfirmButtonHandle {
   // One press from elsewhere — a double click on the row the button is in. It takes the focus,
@@ -79,6 +80,7 @@ export function ConfirmButton(props: ConfirmButtonProps): ReactNode {
   const element = useRef<HTMLButtonElement>(null);
   const id = useId();
   const press = useOnePress();
+  const { spins, pressed } = usePressSpins(props.busy === true);
   const tabIndex = useGridTabIndex();
 
   useImperativeHandle(
@@ -113,6 +115,7 @@ export function ConfirmButton(props: ConfirmButtonProps): ReactNode {
       aria-label={asking ? undefined : label}
       {...(props.of !== undefined && { id, 'aria-labelledby': `${id} ${props.of}` })}
       {...(props.busy === true && { disabled: true, focusableWhenDisabled: true })}
+      loading={spins}
       aria-keyshortcuts={asking ? undefined : shortcut}
       data-tip={asking ? undefined : tooltip}
       onKeyDown={press.onKeyDown}
@@ -124,6 +127,7 @@ export function ConfirmButton(props: ConfirmButtonProps): ReactNode {
           return;
         }
         setArmed(false);
+        pressed();
         onConfirm();
       }}
       onBlur={() => {

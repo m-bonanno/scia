@@ -247,7 +247,10 @@ export function useRowGrid({ rows, selection, onAskRemove, scroller }: RowGridOp
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     // A press may move the focus: a held Enter presses once.
     swallowHeldEnter(event);
-    if (event.defaultPrevented || !(event.target instanceof HTMLElement)) return;
+    if (!(event.target instanceof HTMLElement)) return;
+    // ViraUI prevents every key but Tab on a button that does nothing for now, and uses none.
+    const unused = event.target.matches('button[aria-disabled="true"]');
+    if (event.defaultPrevented && !unused) return;
     if (!WALKS.has(event.key)) {
       onSelectionKey(event, event.target);
       return;

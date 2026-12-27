@@ -16,6 +16,7 @@ import {
 } from 'react';
 import { ConfirmButton } from '@/components/confirm-button.tsx';
 import { swallowHeldEnter } from '@/components/held-enter.ts';
+import { useSpins } from '@/components/press-spins.ts';
 import { api, ApiError } from '@/lib/api.ts';
 import { bridge } from '@/lib/bridge.ts';
 import { formatDuration } from '@/lib/format.ts';
@@ -140,6 +141,8 @@ function IntegrationRow({
   // A disconnection is on its way: no way to connect opens before it answers, so that a refusal
   // that comes back is said by the row, never by a form or a code opened meanwhile.
   const [disconnecting, setDisconnecting] = useState(false);
+  const checkSpins = useSpins(busy);
+  const askSpins = useSpins(asking);
   const [refusal, setRefusal] = useState<string | null>(null);
   // The live line gets its words only once it was drawn empty: a region that arrives already
   // holding them, as the code left waiting does at Settings' reopening, is not heard (#336). A
@@ -392,6 +395,7 @@ function IntegrationRow({
             // The key is removed from this computer: it asks once more.
             confirmLabel={DISCONNECT_NOW}
             destructive
+            busy={disconnecting}
             onConfirm={disconnect}
           >
             Disconnect
@@ -419,9 +423,10 @@ function IntegrationRow({
                 size="s"
                 variant="secondary"
                 disabled={asking || disconnecting}
+                loading={askSpins}
                 onClick={startCode}
               >
-                {asking ? 'Getting a code…' : 'Connect with a code'}
+                Connect with a code
               </Button>
             </Stack>
           )
@@ -443,6 +448,7 @@ function IntegrationRow({
               // The key Scia cannot read is removed from this computer: it asks once more.
               confirmLabel={DISCONNECT_NOW}
               destructive
+              busy={disconnecting}
               onConfirm={disconnect}
             >
               Disconnect
@@ -494,14 +500,16 @@ function IntegrationRow({
             <Button
               type="submit"
               size="s"
-              variant="secondary"
+              variant="primary"
+              className="primary-fill"
               disabled={busy || apiKey.trim() === ''}
               focusableWhenDisabled={busy}
+              loading={checkSpins}
             >
-              {busy ? 'Checking…' : 'Connect'}
+              Connect
             </Button>
           </Stack>
-          {/* Said to who does not see the button change. */}
+          {/* Said to who does not see the button spin. */}
           <SROnly render={<p role="status" />}>
             {busy ? `Checking the key with ${name}…` : ''}
           </SROnly>
@@ -575,6 +583,7 @@ function CodePanel({
   onCancel,
 }: CodePanelProps): ReactNode {
   const waiting = code.status === IntegrationCodeStatus.Waiting;
+  const spins = useSpins(asking);
   const whereId = useId();
   // How long it lasts, said once and in whole minutes — one at least: a clock that ticks would be
   // read aloud at every tick, and the code was given a moment ago.
@@ -623,15 +632,24 @@ function CodePanel({
         </Button>
         {!waiting ? (
           // While a new code is asked for it does nothing, and keeps the focus a press gave it.
-          <Button ref={actionRef} size="s" variant="secondary" disabled={asking} onClick={onAgain}>
-            {asking ? 'Getting a code…' : 'Get a new code'}
+          <Button
+            ref={actionRef}
+            size="s"
+            variant="primary"
+            className="primary-fill"
+            disabled={asking}
+            loading={spins}
+            onClick={onAgain}
+          >
+            Get a new code
           </Button>
         ) : (
           opens && (
             <Button
               ref={actionRef}
               size="s"
-              variant="secondary"
+              variant="primary"
+              className="primary-fill"
               aria-describedby={whereId}
               // The second click of a double click opens no second page — also when its first
               // click asked for the code, on the button this one replaced.

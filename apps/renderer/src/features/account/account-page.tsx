@@ -7,6 +7,7 @@ import { type Trail, useStillRows, type View } from '@/app/still-rows.ts';
 import { useFocusHandedOn } from '@/components/focus-handed-on.ts';
 import { InGrid } from '@/components/in-grid.ts';
 import { useOnePress } from '@/components/one-press.ts';
+import { useSpins } from '@/components/press-spins.ts';
 import { ScrollRoom } from '@/components/scroll-room.tsx';
 import { ActionBar, type SelectionBarHandle } from '@/features/downloads/action-bar.tsx';
 import { actionLabel } from '@/features/downloads/bar-actions.ts';
@@ -110,6 +111,8 @@ export function AccountPage({
   const [saving, setSaving] = useState(false);
   const saveButton = useRef<HTMLButtonElement>(null);
   const addPress = useOnePress();
+  const [adding, setAdding] = useState(false);
+  const addSpins = useSpins(adding);
   const heading = useRef<HTMLHeadingElement>(null);
   const { deleting, ...focus } = useHeldFocus(heading);
   const headingId = useId();
@@ -347,12 +350,19 @@ export function AccountPage({
                 <Button
                   size="s"
                   variant="secondary"
+                  disabled={adding}
+                  loading={addSpins}
                   onKeyDown={addPress.onKeyDown}
+                  onClickCapture={addPress.sawTheOneBefore}
                   onClick={(event) => {
                     if (addPress.sawTheOneBefore(event)) return;
-                    void chooseTorrents().then((files) =>
-                      files.length > 0 ? onAddTorrents(files) : undefined,
-                    );
+                    void chooseTorrents().then((files) => {
+                      if (files.length === 0) return;
+                      setAdding(true);
+                      void onAddTorrents(files).finally(() => {
+                        setAdding(false);
+                      });
+                    });
                   }}
                 >
                   Add .torrent files
@@ -503,7 +513,7 @@ function stateOf({ magnets, trouble }: AccountRead): string {
 
 function GroupTitle({ id, children }: { readonly id: string; readonly children: string }) {
   return (
-    <Text size="s" weight="semibold" tone="muted" hPadding="m" trim={false} render={<h2 id={id} />}>
+    <Text size="s" weight="semibold" tone="muted" hPadding="m" render={<h2 id={id} />}>
       {children}
     </Text>
   );

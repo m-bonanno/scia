@@ -282,9 +282,40 @@ describe('AccountPage', () => {
 
     expect(take).toHaveBeenCalledExactlyOnceWith([7]);
     expect(download).toHaveAttribute('aria-disabled', 'true');
+    await vi.waitFor(() => {
+      expect(download).toHaveAttribute('aria-busy', 'true');
+    });
     expect(download).toHaveFocus();
     // Only a ready one is offered.
     expect(within(region()).getAllByRole('button', { name: /^Download/ })).toHaveLength(1);
+  });
+
+  it('walks on with the arrows from a button that spins', async () => {
+    vi.spyOn(api, 'accountMagnets').mockResolvedValue([
+      holiday,
+      { ...holiday, id: 8, name: 'Two' },
+    ]);
+    vi.spyOn(api, 'takeAccountMagnets').mockReturnValue(new Promise(() => undefined));
+    const { region } = page();
+    const download = await within(region()).findByRole('button', {
+      name: 'Download Holiday films',
+    });
+    await userEvent.click(download);
+    await vi.waitFor(() => {
+      expect(download).toHaveAttribute('aria-busy', 'true');
+    });
+    expect(download).toHaveFocus();
+
+    await userEvent.keyboard('{ArrowDown}');
+    const next = within(region()).getByRole('row', { name: /^Two/ });
+    expect(next).toHaveFocus();
+
+    // And the selection's keys.
+    await userEvent.keyboard(' ');
+    expect(next).toHaveAttribute('aria-selected', 'true');
+    download.focus();
+    await userEvent.keyboard('{Escape}');
+    expect(next).toHaveAttribute('aria-selected', 'false');
   });
 
   it('offers Download again once a read made after the press finds the magnet nowhere in the list', async () => {
@@ -1078,6 +1109,11 @@ describe('AccountPage', () => {
       await userEvent.click(await button(region(), 'Download Holiday films'));
       expect(remove).toHaveBeenCalledTimes(1);
       expect(take).not.toHaveBeenCalled();
+      // The one pressed, of the two that do nothing.
+      await vi.waitFor(() => {
+        expect(deleting).toHaveAttribute('aria-busy', 'true');
+      });
+      expect(await button(region(), 'Download Holiday films')).not.toHaveAttribute('aria-busy');
       await act(async () => {
         refuse(unavailable());
         await Promise.resolve();
@@ -1558,6 +1594,34 @@ describe('AccountPage', () => {
       expect(fireEvent.keyDown(button, { key: 'Enter', repeat: true })).toBe(false);
     });
 
+    it('are waited for, and no window opens meanwhile', async () => {
+      vi.spyOn(api, 'accountMagnets').mockResolvedValue([]);
+      const { region, onAddTorrents } = page();
+      let sent: () => void = () => undefined;
+      onAddTorrents.mockReturnValue(
+        new Promise<void>((resolve) => {
+          sent = resolve;
+        }),
+      );
+      const opened = answering((input) => {
+        Object.defineProperty(input, 'files', { value: [film] });
+        input.dispatchEvent(new Event('change'));
+      });
+      const button = within(region()).getByRole('button', { name: 'Add .torrent files' });
+
+      await userEvent.click(button);
+      await vi.waitFor(() => {
+        expect(button).toHaveAttribute('aria-busy', 'true');
+      });
+      await userEvent.click(button);
+      expect(opened).toHaveBeenCalledOnce();
+
+      sent();
+      await vi.waitFor(() => {
+        expect(button).not.toHaveAttribute('aria-busy');
+      });
+    });
+
     it('are none when the window is closed without one', async () => {
       vi.spyOn(api, 'accountMagnets').mockResolvedValue([]);
       const { region, onAddTorrents } = page();
@@ -1762,6 +1826,13 @@ describe('AccountPage', () => {
       await press('Start again');
 
       expect(restart).toHaveBeenCalledOnce();
+      const pressed = within(bar() ?? document.body).getByRole('button', { name: 'Start again' });
+      await vi.waitFor(() => {
+        expect(pressed).toHaveAttribute('aria-busy', 'true');
+      });
+      expect(
+        within(bar() ?? document.body).getByRole('button', { name: 'Delete' }),
+      ).not.toHaveAttribute('aria-busy');
       // To a screen reader too, each of them.
       for (const name of ['Start again', 'Delete']) {
         expect(within(bar() ?? document.body).getByRole('button', { name })).toHaveAttribute(

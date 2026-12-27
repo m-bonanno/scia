@@ -261,6 +261,7 @@ describe('IntegrationsSection', () => {
     const service = await typeAKey('   ');
 
     expect(service.getByRole('button', { name: 'Connect' })).toBeDisabled();
+    expect(service.getByRole('button', { name: 'Connect' })).toHaveClass('primary-fill');
     await userEvent.keyboard('{Enter}');
 
     expect(connect).not.toHaveBeenCalled();
@@ -282,8 +283,11 @@ describe('IntegrationsSection', () => {
     // It does nothing, and is not taken out of the order: the focus a press gave it stays.
     // The key being checked is not changed meanwhile: a refusal will be about what is there.
     expect(service.getByLabelText('AllDebrid API key')).toHaveAttribute('readonly');
-    const checking = service.getByRole('button', { name: 'Checking…' });
+    const checking = service.getByRole('button', { name: 'Connect' });
     expect(checking).toHaveAttribute('aria-disabled', 'true');
+    await vi.waitFor(() => {
+      expect(checking).toHaveAttribute('aria-busy', 'true');
+    });
     expect(checking).toBeEnabled();
     await userEvent.click(checking);
     expect(connect).toHaveBeenCalledTimes(1);
@@ -544,7 +548,12 @@ describe('IntegrationsSection', () => {
 
       await userEvent.click(service.getByRole('button', { name: 'Connect with a code' }));
 
-      expect(service.getByRole('button', { name: 'Getting a code…' })).toBeInTheDocument();
+      await vi.waitFor(() => {
+        expect(service.getByRole('button', { name: 'Connect with a code' })).toHaveAttribute(
+          'aria-busy',
+          'true',
+        );
+      });
       expect(service.queryByRole('button', { name: 'Disconnect' })).not.toBeInTheDocument();
     });
 
@@ -775,6 +784,7 @@ describe('IntegrationsSection', () => {
         ),
       ).toHaveAttribute('aria-live', 'polite');
       const open = service.getByRole('button', { name: 'Open AllDebrid' });
+      expect(open).toHaveClass('primary-fill');
       expect(open).toHaveFocus();
       expect(open).toHaveAccessibleDescription('On alldebrid.com/pin, enter this code: ABCD');
       await user.click(open);
@@ -1021,7 +1031,7 @@ describe('IntegrationsSection', () => {
       const button = service.getByRole('button', { name: 'Connect with a code' });
 
       await userEvent.click(button);
-      await userEvent.click(service.getByRole('button', { name: 'Getting a code…' }));
+      await userEvent.click(button);
 
       expect(start).toHaveBeenCalledTimes(1);
       give(given);
@@ -1439,8 +1449,10 @@ describe('IntegrationsSection', () => {
       await user.click(again);
       await user.click(again);
 
-      expect(again).toHaveTextContent('Getting a code…');
       expect(again).toHaveAttribute('aria-disabled', 'true');
+      await vi.waitFor(() => {
+        expect(again).toHaveAttribute('aria-busy', 'true');
+      });
       expect(service.getByText('Getting a code from AllDebrid…')).toHaveAttribute(
         'aria-live',
         'polite',
@@ -1575,7 +1587,7 @@ describe('IntegrationsSection', () => {
         await Promise.resolve();
       });
 
-      expect(service.getByRole('button', { name: 'Getting a code…' })).toHaveAttribute(
+      expect(service.getByRole('button', { name: 'Connect with a code' })).toHaveAttribute(
         'aria-disabled',
         'true',
       );

@@ -9,6 +9,7 @@ import { IconButton } from '@/components/icon-button.tsx';
 import { ScrollRoom } from '@/components/scroll-room.tsx';
 import { useGridTabIndex } from '@/components/in-grid.ts';
 import { useOnePress } from '@/components/one-press.ts';
+import { useSpins } from '@/components/press-spins.ts';
 import { UnmeasuredBar } from '@/components/unmeasured-bar.tsx';
 import { formatBytes } from '@/lib/format.ts';
 import { SERVICE_NAME } from '@/lib/messages.ts';
@@ -116,6 +117,7 @@ function FileChoice({
   // The choice on its way to the engine: held as it was sent until a refusal gives it back. Taken,
   // the row leaves with the next list.
   const [sent, setSent] = useState(false);
+  const spins = useSpins(sent);
   const downloadPress = useOnePress();
   const tabIndex = useGridTabIndex();
   const all = ticked.size === bundle.files.length;
@@ -193,7 +195,9 @@ function FileChoice({
           className="primary-fill"
           tabIndex={tabIndex}
           aria-disabled={none || sent ? true : undefined}
+          loading={spins}
           onKeyDown={downloadPress.onKeyDown}
+          onClickCapture={downloadPress.sawTheOneBefore}
           onClick={(event) => {
             if (downloadPress.sawTheOneBefore(event) || none || sent) return;
             setSent(true);

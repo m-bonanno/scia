@@ -1,5 +1,5 @@
 import { UpdateRestart } from '@scia/contracts/bridge';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
@@ -76,7 +76,13 @@ describe('UpdateOffer', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Restart now' }));
 
     expect(props.onRestart).toHaveBeenCalledOnce();
-    expect(question).toHaveTextContent('Restarting…');
+    expect(within(question).getByRole('status')).toHaveTextContent('Restarting…');
+    await vi.waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Restart now' })).toHaveAttribute(
+        'aria-busy',
+        'true',
+      );
+    });
   });
 
   it('goes back with "Later", and the focus with it', async () => {
@@ -195,7 +201,7 @@ describe('UpdateOffer', () => {
 
     const later = screen.getByRole('button', { name: 'Later' });
     expect(later).toHaveAttribute('aria-disabled', 'true');
-    expect(screen.getByRole('button', { name: 'Restarting…' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Restart now' })).toHaveAttribute(
       'aria-disabled',
       'true',
     );
@@ -532,14 +538,14 @@ describe('UpdateOffer', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
-    it('keeps the focus on "Restarting…" while main restarts, not on a "Later" that does nothing', async () => {
+    it('keeps the focus on "Restart now" while main restarts, not on a "Later" that does nothing', async () => {
       const onRestart = vi.fn(() => new Promise<unknown>(() => undefined));
       render(page({ ...base, onRestart }));
       await userEvent.click(screen.getByRole('button', { name: 'Update to 1.0.0-beta.18' }));
 
       await userEvent.click(screen.getByRole('button', { name: 'Restart now' }));
 
-      expect(screen.getByRole('button', { name: 'Restarting…' })).toHaveFocus();
+      expect(screen.getByRole('button', { name: 'Restart now' })).toHaveFocus();
     });
 
     it('leaves a focus elsewhere alone when a second offer comes and goes untouched', () => {
