@@ -497,10 +497,14 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
 
   it('says why a video of a site it knows is not downloaded', async () => {
     expect(await failureOf(reader().read('https://site.example/drm', never))).toBe(PageFailure.Drm);
-    // Private before signed in: a private video or account is not shown by signing in alone.
+    // Private or paid for before signed in: neither is shown by signing in alone.
     for (const path of [
       'private',
       'youtube-private',
+      'youtube-members',
+      'bilibili-supporters',
+      'subscribers',
+      'subscription',
       'tiktok-private',
       'instagram-followers',
       'removed',
