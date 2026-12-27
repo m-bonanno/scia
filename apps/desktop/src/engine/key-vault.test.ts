@@ -417,6 +417,34 @@ describe('KeyVault', () => {
   });
 });
 
+describe('what the log says of a key refused', () => {
+  const refusedBy = async (error: Error) => {
+    const { vault, warn } = aVault(aCipher(), someFiles({ write: () => Promise.reject(error) }));
+    await vault.answer({ type: 'key', id: 1, action: 'write', name: 'alldebrid', key: KEY });
+    return warn.mock.calls;
+  };
+
+  it('is the system’s code for a file it refuses, never its path, which names the account (#644)', async () => {
+    const path = '/home/someone/.config/Scia/keys/alldebrid.key';
+    const refusal = Object.assign(new Error(`EPERM: operation not permitted, rename '${path}'`), {
+      code: 'EPERM',
+    });
+
+    expect(await refusedBy(refusal)).toEqual([
+      ['key_refused', { action: 'write', service: 'alldebrid', error: 'EPERM' }],
+    ]);
+  });
+
+  it('is the reason in words for any other', async () => {
+    expect(await refusedBy(new Error('No protected storage.'))).toEqual([
+      [
+        'key_refused',
+        { action: 'write', service: 'alldebrid', error: 'Error: No protected storage.' },
+      ],
+    ]);
+  });
+});
+
 describe('holdsSealingKey', () => {
   it('finds the key Chromium seals with in the profile’s Local State', () => {
     expect(holdsSealingKey('{"os_crypt":{"encrypted_key":"RFBBUEkBAAAA0Iyd3wEV0RG"}}')).toBe(true);

@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { isIntegrationId, KEY_SEAL_LIMIT_MS } from '@scia/contracts';
 import type { KeyAnswer, KeyRequest } from '@scia/server';
+import { failureCode } from './failure-code.ts';
 
 // What seals a key so that only this account on this computer reads it back: the operating
 // system's protected storage, through Electron.
@@ -125,7 +126,8 @@ export class KeyVault {
       this.#deps.log.warn('key_refused', {
         action,
         service: isIntegrationId(name) ? name : 'unknown',
-        error: String(error),
+        // A file's refusal by its code alone: its message names the profile's whole path.
+        error: error instanceof Error && 'code' in error ? failureCode(error) : String(error),
       });
       return { type: 'key', id, ok: false };
     }
