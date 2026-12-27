@@ -549,6 +549,9 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
         PageFailure.Robot,
       );
     }
+    expect(await failureOf(reader().read('https://site.example/about-recaptcha-gone', never))).toBe(
+      PageFailure.VideoUnavailable,
+    );
   });
 
   describe('a post of a site whose post may be a picture (#451)', () => {

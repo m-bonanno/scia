@@ -577,6 +577,9 @@ else if (url.includes('/peekvids-bot'))
   fail(
     `[PeekVids] v1: You are suspected as a bot. Wait, or pass the captcha on the site and provide cookies. ${COOKIES}`,
   );
+// A video removed, whose address names a captcha: the id stands in the line too.
+else if (url.includes('/about-recaptcha-gone'))
+  fail('[TedTalk] how-the-captcha-works: This video has been removed.');
 // YouTube's words of a video for a channel's members, with no hint of a sign-in: from yt-dlp's
 // reports 13710 and 18205 (#631).
 else if (url.includes('/youtube-members'))

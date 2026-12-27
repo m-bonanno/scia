@@ -315,8 +315,9 @@ const BUSY = /HTTP Error (5\d\d|429)|timed out|temporarily unavailable|try again
 const NO_VIDEO = /opening play-av tag not found|No video formats found/i;
 const PROTECTED = /\bDRM\b/i;
 // A check that tells a program from a person (#639). Before a video that is not shown, YouTube's own
-// reason beside its captcha, and before a sign-in, whose hint ends most of these.
-const ROBOT = /not a bot|as a bot|captcha/i;
+// reason beside its captcha, and before a sign-in, whose hint ends most of these. Whole words: a
+// video's id stands in the line too, and may name a captcha.
+const ROBOT = /not a bot|suspected as a bot|\s(?:a|the) captcha\b/i;
 // Before a sign-in: a private video or account — YouTube's "Private video. Sign in if you have
 // been granted access", TikTok's "You do not have permission to view this post", Instagram's "only
 // available for registered users who follow this account" — is not shown by signing in alone, and
