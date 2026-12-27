@@ -78,6 +78,7 @@ import { type MarkSparse, sparseMarkerFor } from './sparse-file.ts';
 import { isPagePost, type PageMedia, type PagePost, type PageReader } from './page-reader.ts';
 import {
   DiskError,
+  FileReplaced,
   isBusy,
   RemoteError,
   type RemoteFile,
@@ -2141,6 +2142,7 @@ export class DownloadManager {
   // a link given again on which the download started from the first byte, fails the download, as
   // each request to the service can count against what the account is allowed of a host
   // (docs/adr/0022). `givenAgain`: the link was given again in this run, at its first probe.
+  // A file its host replaced meanwhile starts again from the new one's first byte, once (#628).
   async #runFile(
     record: DownloadRecord,
     running: Running,
@@ -2149,6 +2151,7 @@ export class DownloadManager {
     signal: AbortSignal,
   ): Promise<void> {
     let last = givenAgain && record.downloadedBytes === 0;
+    let replaced = false;
     for (let link = url; ;) {
       let brought = 0;
       const task = new DownloadTask({
@@ -2176,10 +2179,18 @@ export class DownloadManager {
         this.#keepProgress(record, task);
         return;
       } catch (error) {
+        const startsOver = error instanceof FileReplaced && !replaced;
+        const asksAgain = !last && brought > 0 && this.#expired(record, error);
         // A pause that lands between the refusal and here: the service is not asked while the
         // download stops.
-        if (last || brought === 0 || signal.aborted || !this.#expired(record, error)) throw error;
+        if (signal.aborted || !(startsOver || asksAgain)) throw error;
         this.#keepProgress(record, task);
+        if (startsOver) {
+          replaced = true;
+          this.#deps.logger.info('file_replaced', { id: record.id });
+          this.#adopt(record, await this.#probe(record, link, headers, signal));
+          continue;
+        }
       }
       link = await this.#unlockAgain(record, signal);
       this.#adopt(record, await this.#probe(record, link, headers, signal));

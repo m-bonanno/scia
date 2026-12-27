@@ -18,6 +18,9 @@ export interface RemoteFile {
 export interface ByteRange {
   readonly start: number;
   readonly end: number;
+  // The size of the whole file, as the host said it first: one that says another now serves
+  // another file, whose bytes are not the ones asked (#628).
+  readonly totalBytes?: number | null;
 }
 
 // The port a download reaches its bytes through. HttpSource is the one adapter today; a debrid
@@ -52,6 +55,13 @@ export class RemoteError extends Error {
     this.failure = failure;
     this.retryable = retryable;
     this.status = options.status ?? null;
+  }
+}
+
+// The host's file is no longer the one the download began.
+export class FileReplaced extends RemoteError {
+  constructor() {
+    super(DownloadFailure.Incomplete, false, 'The host replaced the file.');
   }
 }
 

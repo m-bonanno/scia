@@ -76,6 +76,9 @@ export interface RangeServer {
   // The bytes of bodies sent on a link, by its path and query, but for the answers to a request for
   // its first byte: a host that serves no ranges answers one with the whole file.
   sentOn(link: string): number;
+  // Puts another file at the same address: every answer from now on is of this one, and what is
+  // being sent goes on with the old one, as a host that writes a new file in its place does.
+  replaceWith(body: Buffer, etag: string): void;
   // Lets every held body go on, and holds none from now on.
   release(): void;
   close(): Promise<void>;
@@ -115,6 +118,7 @@ async function send(
 export async function startRangeServer(options: RangeServerOptions): Promise<RangeServer> {
   const ranges: (string | undefined)[] = [];
   const asked: RangeServer['asked'][number][] = [];
+  let served = { body: options.body, etag: options.etag ?? '"v1"' };
   let drops = options.drops ?? 0;
   const mayDrop = () => {
     if (drops === 0) return false;
@@ -183,11 +187,11 @@ export async function startRangeServer(options: RangeServerOptions): Promise<Ran
     }
     if (firstByte && firstByteAs200 > 0) {
       firstByteAs200 -= 1;
-      response.writeHead(200, { 'content-length': '1' }).end(options.body.subarray(0, 1));
+      response.writeHead(200, { 'content-length': '1' }).end(served.body.subarray(0, 1));
       return;
     }
     const headers: Record<string, string> = {
-      etag: options.etag ?? '"v1"',
+      etag: served.etag,
       ...(options.contentType === undefined ? {} : { 'content-type': options.contentType }),
     };
     if (options.fileName !== undefined) {
@@ -199,26 +203,25 @@ export async function startRangeServer(options: RangeServerOptions): Promise<Ran
       options.ranges === false ||
       (options.ignoresRangesAfterProbe === true && !firstByte)
     ) {
-      if (options.announcesLength !== false)
-        headers['content-length'] = String(options.body.length);
+      if (options.announcesLength !== false) headers['content-length'] = String(served.body.length);
       response.writeHead(200, headers);
-      void send(response, options.body, options, mayDrop, counted, heldOn(link));
+      void send(response, served.body, options, mayDrop, counted, heldOn(link));
       return;
     }
     const wanted = {
       start: Number(range[1]),
-      end: range[2] === '' ? options.body.length : Number(range[2]) + 1,
+      end: range[2] === '' ? served.body.length : Number(range[2]) + 1,
     };
     const answered = firstByte ? undefined : options.answersRange?.(wanted);
     const { start, end } = answered ?? wanted;
-    if (start >= options.body.length) {
-      response.writeHead(416, { 'content-range': `bytes */${String(options.body.length)}` }).end();
+    if (start >= served.body.length) {
+      response.writeHead(416, { 'content-range': `bytes */${String(served.body.length)}` }).end();
       return;
     }
-    const slice = options.body.subarray(start, end);
+    const slice = served.body.subarray(start, end);
     const said =
       answered?.said === undefined
-        ? `bytes ${String(start)}-${String(start + slice.length - 1)}/${String(options.body.length)}`
+        ? `bytes ${String(start)}-${String(start + slice.length - 1)}/${String(served.body.length)}`
         : answered.said;
     if (said !== null) headers['content-range'] = said;
     response.writeHead(206, { ...headers, 'content-length': String(slice.length) });
@@ -238,6 +241,9 @@ export async function startRangeServer(options: RangeServerOptions): Promise<Ran
       }
     },
     sentOn: (link) => sent.get(link) ?? 0,
+    replaceWith: (next, etag) => {
+      served = { body: next, etag };
+    },
     release: () => {
       holding = undefined;
       release?.();

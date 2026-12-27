@@ -399,7 +399,7 @@ export class DownloadTask {
     const body = await this.#options.source.open(
       this.#options.url,
       this.#options.headers,
-      { start: positionOf(asked), end },
+      { start: positionOf(asked), end, totalBytes: this.#options.totalBytes },
       signal,
     );
     // What is left of this request: of the segment, up to where the request ends.

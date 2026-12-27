@@ -32,6 +32,7 @@ import { DownloadTask } from './download-task.ts';
 import { HttpSource } from './http-source.ts';
 import { piecesOf } from './hls-task.ts';
 import { markerFor } from './origin-mark.ts';
+import { FileReplaced } from './remote-source.ts';
 import { sparseMarkerFor } from './sparse-file.ts';
 import { type DownloadRecord, JsonStateStore, type PersistedState } from './state-store.ts';
 import type * as Throttles from './throttle.ts';
@@ -2348,6 +2349,77 @@ describe('DownloadManager', () => {
     expect(downloads.snapshot().downloads.map((download) => download.id)).toEqual([failed!.id]);
     expect(await downloads.nextChange(-1)).toBe(version);
     expect(saves).toBe(savesBefore);
+  });
+
+  describe('a file its host replaces (#628)', () => {
+    // Half of each connection's part comes of the first file; the next request, that of the one
+    // connection the host drops, comes after the change.
+    const REPLACED_HALFWAY = { ...HELD, drops: 1, dropAfterBytes: HELD.holdAfterBytes } as const;
+    const other = randomBytes(3 * MIB + 11);
+
+    it.each([
+      ['smaller', other],
+      ['larger', randomBytes(5 * MIB + 3)],
+    ])('starts again from the first byte of a %s one, and mixes the two never', async (_, next) => {
+      const logger = recordingLogger();
+      const server = await host(REPLACED_HALFWAY);
+      const downloads = await open({ logger });
+      const [added] = downloads.add({ urls: [server.url] });
+      await until(() => downloads.find(added!.id).downloadedBytes > 0);
+
+      server.replaceWith(next, '"v2"');
+      server.release();
+      await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
+
+      expect(Buffer.compare(await readFile(inDownloads('sample.bin')), next)).toBe(0);
+      expect(downloads.find(added!.id).totalBytes).toBe(next.length);
+      expect(logger.lines.filter((line) => line.includes('"file_replaced"'))).toHaveLength(1);
+    });
+
+    it('starts again once in a run: a file that goes on changing fails, and a retry is asked', async () => {
+      const server = await host();
+      let opened = 0;
+      const downloads = await open({
+        source: {
+          probe: (...asked) => source.probe(...asked),
+          open: () => {
+            opened += 1;
+            return Promise.reject(new FileReplaced());
+          },
+        },
+      });
+
+      const [added] = downloads.add({ urls: [server.url] });
+      await until(() => statusOf(downloads, added!.id) === DownloadStatus.Failed);
+
+      expect(downloads.find(added!.id).failure).toBe(DownloadFailure.Incomplete);
+      expect(server.ranges).toEqual(['bytes=0-0', 'bytes=0-0']);
+      expect(opened).toBeGreaterThanOrEqual(2);
+    });
+
+    // The road of #106 through the manager (#109).
+    it.each([
+      ['smaller', other, '"v2"'],
+      ['larger', randomBytes(5 * MIB + 3), '"v2"'],
+      ['of the same size and another validator', randomBytes(body.length), '"v2"'],
+    ])('starts again from one %s, replaced during a pause', async (_name, next, etag) => {
+      const server = await host(HELD);
+      const downloads = await open();
+      const [added] = downloads.add({ urls: [server.url] });
+      await until(() => downloads.find(added!.id).downloadedBytes > 0);
+      await downloads.pause(added!.id);
+
+      server.replaceWith(next, etag);
+      server.release();
+      downloads.resume(added!.id);
+      await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
+
+      expect(Buffer.compare(await readFile(inDownloads('sample.bin')), next)).toBe(0);
+      expect(downloads.find(added!.id)).toMatchObject({
+        totalBytes: next.length,
+        downloadedBytes: next.length,
+      });
+    });
   });
 
   it('says why a download failed, and resumes it when asked', async () => {

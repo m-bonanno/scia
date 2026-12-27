@@ -8,6 +8,7 @@ import {
 } from '@scia/core';
 import {
   type ByteRange,
+  FileReplaced,
   type RemoteFile,
   RemoteError,
   type RemoteSource,
@@ -82,8 +83,9 @@ function startOfContentRange(value: string | undefined): number | null {
   return byteCount(/^bytes[\s=]+(\d+)-/i.exec(value?.trim() ?? '')?.[1]);
 }
 
+// A 416 says it too, with no range: "bytes */5000".
 function totalOfContentRange(value: string | undefined): number | null {
-  return byteCount(/^bytes\s+\d+-\d+\/(\d+)$/i.exec(value?.trim() ?? '')?.[1]);
+  return byteCount(/^bytes\s+(?:\d+-\d+|\*)\/(\d+)$/i.exec(value?.trim() ?? '')?.[1]);
 }
 
 // Node reads header bytes as Latin-1; hosts that send a UTF-8 name unencoded arrive garbled.
@@ -161,6 +163,11 @@ export class HttpSource implements RemoteSource {
         ? headers
         : { ...headers, range: `bytes=${String(range.start)}-${String(range.end - 1)}` };
     const { response } = await this.#get(url, ranged, signal);
+    const total = totalOfContentRange(headerOf(response, 'content-range'));
+    if (total !== null && total !== (range?.totalBytes ?? total)) {
+      response.destroy();
+      throw new FileReplaced();
+    }
     const status = response.statusCode ?? 0;
     const expected = range === null ? 200 : 206;
     if (status !== expected) {
