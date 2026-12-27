@@ -586,8 +586,9 @@ describe('DownloadManager and a link that is a page', () => {
     const site = await host({ body: page, contentType: 'text/html' });
     const files = await host({ body: video });
     const { reader } = aReader(async () => ({ title, formats }));
+    const dash = formatAt('https://cdn.example/a.mpd', { protocol: 'http_dash_segments' });
     let title: string | undefined = ' Two / three ';
-    let formats = [formatAt(files.url, { hasDrm: true })];
+    let formats = [dash];
     const downloads = await open({ pageReader: reader });
     const [added] = downloads.add({ urls: [site.url] });
     await until(() => statusOf(downloads, added!.id) === DownloadStatus.Failed);
@@ -600,7 +601,7 @@ describe('DownloadManager and a link that is a page', () => {
     expect(downloads.find(added!.id)).toMatchObject({ fileName: 'Two _ three.mp4', title: null });
 
     title = '  ';
-    formats = [formatAt(files.url, { hasDrm: true })];
+    formats = [dash];
     const [nameless] = downloads.add({ urls: [`${site.url}?untitled`] });
     await until(() => statusOf(downloads, nameless!.id) === DownloadStatus.Failed);
     expect(downloads.find(nameless!.id).title).toBeNull();
