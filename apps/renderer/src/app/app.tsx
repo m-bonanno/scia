@@ -344,6 +344,22 @@ export function App(): ReactNode {
     };
   }, [add]);
 
+  // ViraUI prevents every key but Tab on a button that does nothing for now, and with the key goes
+  // what the browser does of it: the paste above, and the copy of the rows. It is not told of these.
+  useEffect(() => {
+    const keep = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || !['c', 'v'].includes(event.key.toLowerCase()))
+        return;
+      if (event.target instanceof Element && event.target.matches('button[aria-disabled="true"]')) {
+        event.stopPropagation();
+      }
+    };
+    window.addEventListener('keydown', keep, true);
+    return () => {
+      window.removeEventListener('keydown', keep, true);
+    };
+  }, []);
+
   // Ctrl/Cmd+F finds a download (#489); while Settings is open the list is out of reach.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

@@ -5,8 +5,8 @@ const BURST_MS = 1000;
 
 export interface OnePress {
   // Whether this click is a later one of a burst this button saw begin. It records the click. A
-  // button that spins gives it its `onClickCapture` too: ViraUI calls no `onClick` meanwhile, and
-  // the click after the answer would be taken for a press of its own.
+  // button that spins, and does something else after the answer, gives it its `onClickCapture` too:
+  // ViraUI calls no `onClick` meanwhile, and the click after would be taken for a press of its own.
   readonly sawTheOneBefore: (event: MouseEvent) => boolean;
   // Turns away the repeats of Enter held down. Of Enter alone: a held Tab must walk on.
   readonly onKeyDown: (event: KeyboardEvent) => void;

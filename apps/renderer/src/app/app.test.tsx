@@ -1191,6 +1191,10 @@ describe('App', () => {
     });
     await userEvent.click(startAll);
     expect(startReady).toHaveBeenCalledOnce();
+    // The browser's copy and paste are the keys' own answer: gone if anyone prevents them.
+    expect(fireEvent.keyDown(startAll, { key: 'v', ctrlKey: true })).toBe(true);
+    expect(fireEvent.keyDown(startAll, { key: 'C', metaKey: true })).toBe(true);
+    expect(fireEvent.keyDown(startAll, { key: 'Enter' })).toBe(false);
 
     settle([]);
     await vi.waitFor(() => {
