@@ -391,3 +391,4 @@ The roadmap gave these without a date; the issue holds it.
   - the × of Settings, about 10 px lower than its title: "Lasciare così (Recommended)" — where ViraUI puts it, over a rule of Scia's.
   - the space under a heading: "Come le Impostazioni (Recommended)" — the AllDebrid page takes the one of Settings.
 - #639, what a row says when a site answers with a robot check, 27 December 2026: "Robot e VPN (Recommended)" — "The site took Scia for a robot. If you use a VPN, turn it off and retry.", over naming no VPN and over the sentence of a sign-in.
+- A post on Reddit, asked by the owner on 27 December 2026: "Dopo la 1.0.1" — one, on r/SideProject, asking for people who try Scia, once the stable `1.0.1` is out, over waiting for the extension. The owner posts it. The announcement itself still waits for the extension in the store and two weeks of use, as decided on 26 December 2026.

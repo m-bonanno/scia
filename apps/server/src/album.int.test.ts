@@ -391,41 +391,89 @@ describe('a Bunkr album', () => {
     }
   });
 
-  it('says that the link the site gave stopped working partway, and goes on from the bytes at a retry, with a new link', async () => {
-    const file = await fileServer(film, HELD);
-    const [fileHost] = hosts;
-    const files: SimulatedFile[] = [{ id: '1', slug: 'a', original: 'a.bin', link: file }];
-    const on = await bunkr({ albums: { x: { title: 'Expiring', files } } });
-    const downloads = await open(on);
-    downloads.add({ urls: [`${on.url}/a/x`] });
-    await until(() => (downloads.snapshot().downloads[0]?.downloadedBytes ?? 0) > 0);
-    const [row] = downloads.snapshot().downloads;
-
-    fileHost?.expireLinks(403);
-
-    expect(await failureOf(downloads, row!.id)).toBe(AlbumFailure.LinkFailed);
-    expect(downloads.find(row!.id).failureStatus).toBe(403);
-    const kept = downloads.find(row!.id).downloadedBytes;
-    expect(kept).toBeGreaterThan(0);
-    const askedBefore = fileHost?.asked.length ?? 0;
-    fileHost?.release();
-    downloads.resume(row!.id);
-    await until(() => downloads.find(row!.id).status === DownloadStatus.Completed);
-    expect(Buffer.compare(await readFile(inDownloads('Expiring', 'a.bin')), film)).toBe(0);
-    // The page, the API and the signing service asked again, the link signed anew, and only what
-    // was missing asked of it.
-    expect(on.asked.filter(({ path }) => path === '/api/_001_v2')).toHaveLength(2);
-    expect(on.asked.filter(({ path }) => path === '/sign')).toHaveLength(2);
-    const first = fileHost?.asked[0]?.link;
-    const resumed = (fileHost?.asked.slice(askedBefore) ?? []).filter(
-      ({ range }) => range !== 'bytes=0-0',
-    );
-    expect(resumed.length).toBeGreaterThan(0);
-    for (const { link } of resumed)
-      expect([link !== first, isSigned(link ?? '')]).toEqual([true, true]);
-    for (const { range } of resumed) {
-      expect(Number(/^bytes=(\d+)-/.exec(range ?? '')?.[1])).toBeGreaterThanOrEqual(kept);
+  describe('a link that expires on the way (#646)', () => {
+    // One file on a server that holds it halfway, and refuses every link while `refusing`.
+    async function halfway() {
+      const server = { refusing: false };
+      const link = await fileServer(film, {
+        ...HELD,
+        accepts: (asked) => !server.refusing && isSigned(asked),
+      });
+      const fileHost = hosts[0]!;
+      const status: Record<string, number> = {};
+      const files: SimulatedFile[] = [{ id: '1', slug: 'a', original: 'a.bin', link }];
+      const on = await bunkr({ albums: { x: { title: 'Expiring', files } }, status });
+      const downloads = await open(on);
+      downloads.add({ urls: [`${on.url}/a/x`] });
+      await until(() => (downloads.snapshot().downloads[0]?.downloadedBytes ?? 0) > 0);
+      const { id } = downloads.snapshot().downloads[0]!;
+      const signed = () => on.asked.filter(({ path }) => path === '/sign').length;
+      return { server, fileHost, status, on, downloads, id, signed };
     }
+    const saved = () => readFile(inDownloads('Expiring', 'a.bin'));
+
+    it('is asked for again, and the file goes on from its bytes', async () => {
+      const { fileHost, on, downloads, id, signed } = await halfway();
+      const first = fileHost.asked[0]?.link ?? '';
+
+      fileHost.expireLinks(403);
+      fileHost.release();
+      await until(() => downloads.find(id).status !== DownloadStatus.Downloading);
+
+      expect(downloads.find(id).status).toBe(DownloadStatus.Completed);
+      expect(Buffer.compare(await saved(), film)).toBe(0);
+      expect(on.asked.filter(({ path }) => path === '/api/_001_v2')).toHaveLength(2);
+      expect(signed()).toBe(2);
+      // Only what was missing came on the new link.
+      const again = new Set(
+        fileHost.asked.map(({ link }) => link ?? '').filter((l) => l !== first),
+      );
+      expect(again.size).toBe(1);
+      const [renewed = ''] = again;
+      expect(isSigned(renewed)).toBe(true);
+      expect(fileHost.sentOn(renewed)).toBeGreaterThan(0);
+      expect(fileHost.sentOn(renewed)).toBeLessThan(film.length);
+      // The log says it happened, never which link.
+      expect(logged).toContain(JSON.stringify({ event: 'link_signed_again', id }));
+      expect(logged.join('\n')).not.toContain('token=');
+    });
+
+    it('fails the file when the new one is refused too, asking no more, and goes on from the bytes at a retry', async () => {
+      const { server, fileHost, downloads, id, signed } = await halfway();
+
+      server.refusing = true;
+      fileHost.expireLinks(403);
+
+      expect(await failureOf(downloads, id)).toBe(AlbumFailure.LinkFailed);
+      expect(downloads.find(id).failureStatus).toBe(403);
+      expect(signed()).toBe(2);
+      const kept = downloads.find(id).downloadedBytes;
+      expect(kept).toBeGreaterThan(0);
+      server.refusing = false;
+      const askedBefore = fileHost.asked.length;
+      fileHost.release();
+      downloads.resume(id);
+      await until(() => downloads.find(id).status === DownloadStatus.Completed);
+      expect(Buffer.compare(await saved(), film)).toBe(0);
+      const resumed = fileHost.asked
+        .slice(askedBefore)
+        .filter(({ range }) => range !== 'bytes=0-0');
+      expect(resumed.length).toBeGreaterThan(0);
+      for (const { range } of resumed) {
+        expect(Number(/^bytes=(\d+)-/.exec(range ?? '')?.[1])).toBeGreaterThanOrEqual(kept);
+      }
+    });
+
+    it('fails the file with what Bunkr answers when it gives no new one', async () => {
+      const { fileHost, status, downloads, id } = await halfway();
+
+      status['/sign'] = 400;
+      fileHost.expireLinks(403);
+
+      expect(await failureOf(downloads, id)).toBe(DownloadFailure.HttpStatus);
+      expect(downloads.find(id).failureStatus).toBe(400);
+      expect(downloads.find(id).downloadedBytes).toBeGreaterThan(0);
+    });
   });
 
   it('goes on with the files of an album after the engine stops and starts again', async () => {
