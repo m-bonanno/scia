@@ -45,6 +45,7 @@ import {
   PageFailure,
   planSegments,
   sanitizeFileName,
+  titleOfVideo,
   type Segment,
   SMOOTHING_MS,
   estimateLeft,
@@ -2608,6 +2609,8 @@ export class DownloadManager {
     if (item !== undefined && 'failure' in item) {
       throw new PageError(item.failure, 'The item cannot be taken.');
     }
+    // Before the choice, which can refuse the page: its failed row says which video it was (#205).
+    if (postItem === null) record.title = titleOfVideo(found.title ?? '') ?? record.title;
     const media = item?.media ?? (found as PageMedia);
     const chosen = chooseMedia(media.formats, record.named ? containerOf(record) : undefined, {
       joins: !record.joinRefused,
