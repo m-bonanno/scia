@@ -222,11 +222,12 @@ else if (url.includes('/instagram-profile'))
       entries: [post({ id: 'DxAmpleItem1' }), post({ id: 'DxAmpleItem2' })],
     }),
   );
-// Another site's page that hands its reader a post of several items.
-else if (url.includes('/embeds-a-post'))
-  process.stdout.write(
-    JSON.stringify(post({ _type: 'playlist', entries: [post({ id: 'DxAmpleItem1' })] })),
-  );
+// Another site's page that hands Instagram's reader a post of two items.
+else if (url.includes('/embeds-a-post')) {
+  const entries = ['DxAmpleItem1', 'DxAmpleItem2'].map((id) => post({ id }));
+  const asked = args.includes('--playlist-items') ? entries.slice(0, 1) : entries;
+  process.stdout.write(JSON.stringify(post({ _type: 'playlist', entries: asked })));
+}
 // Lines of a post's items with no line of the post itself after them, as `POST_NAMING` prints
 // them: the last names an item, not the post. And a last line that is no object.
 else if (url.includes('/instagram-two-lines'))

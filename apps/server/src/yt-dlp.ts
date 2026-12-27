@@ -504,9 +504,13 @@ export class YtDlp implements PageReader {
     return new YtDlp(options);
   }
 
-  async read(url: string, signal: AbortSignal): Promise<PageMedia | PagePost | undefined> {
+  async read(
+    url: string,
+    signal: AbortSignal,
+    asPost = isPostSite(url),
+  ): Promise<PageMedia | PagePost | undefined> {
     const run = await this.#inFolderOfItsOwn(url, signal, {
-      told: [...READ, ...(isPostSite(url) ? [NO_FORMAT_GIVEN] : START_OF_A_LIST)],
+      told: [...READ, ...(asPost ? [NO_FORMAT_GIVEN] : START_OF_A_LIST)],
       timeoutMs: this.#options.timeoutMs,
       mostOutputBytes: this.#options.mostOutputBytes ?? MOST_OUTPUT_BYTES,
     });
@@ -528,8 +532,9 @@ export class YtDlp implements PageReader {
     try {
       // A post of several items, of a site whose post may be one (#208): its items, each read as a
       // post of one is. Any other list is not one video.
-      if (info._type === 'playlist' && isPostSite(url) && isPostReader(info.extractor_key)) {
-        return postOf(info, url);
+      if (info._type === 'playlist' && isPostReader(info.extractor_key)) {
+        // One that another site's page handed over was read for its first item alone.
+        return asPost ? postOf(info, url) : await this.read(url, signal, true);
       }
       if (info._type !== undefined && info._type !== 'video') {
         throw new PageError(

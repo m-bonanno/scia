@@ -246,10 +246,10 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
     const post = await told('https://www.instagram.com/p/instagram-carousel/');
     expect(post).not.toContain('--flat-playlist');
     expect(post).not.toContain('--playlist-items');
-    // A post another site hands to its reader was read for its first item alone: no whole post.
-    expect(await failureOf(reader().read('https://site.example/embeds-a-post', never))).toBe(
-      PageFailure.Playlist,
-    );
+    // A post another site's page hands to its reader: read again, for all its items.
+    expect(await reader().read('https://site.example/embeds-a-post', never)).toMatchObject({
+      items: [{ id: 'DxAmpleItem1' }, { id: 'DxAmpleItem2' }],
+    });
   });
 
   it('hands yt-dlp nothing of the engine’s environment — not its token — but a folder of its own for its temporary files', async () => {
