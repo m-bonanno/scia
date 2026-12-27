@@ -1,10 +1,16 @@
+import { AllCommand } from '@scia/core';
 import { describe, expect, it } from 'vitest';
-import { TRAY_MENU, TrayCommand, trayTooltip } from './tray-presentation.ts';
+import { TrayCommand, trayMenu, trayTooltip } from './tray-presentation.ts';
 
 describe('trayTooltip', () => {
   it('is the app’s name when nothing is going on, or nothing is known', () => {
     expect(trayTooltip({ downloading: 0, queued: 0 })).toBe('Scia');
     expect(trayTooltip(undefined)).toBe('Scia');
+  });
+
+  it('says that everything is paused, and what still runs because a person resumed it (#649)', () => {
+    expect(trayTooltip({ downloading: 0, queued: 0 }, true)).toBe('Scia · Paused');
+    expect(trayTooltip({ downloading: 1, queued: 0 }, true)).toBe('Scia · Paused · 1 downloading');
   });
 
   it('says how many downloads run and how many wait, as the list’s status line separates them', () => {
@@ -19,7 +25,23 @@ describe('trayTooltip', () => {
 
 describe('the tray menu', () => {
   it('opens the window first and quits last', () => {
-    const commands = TRAY_MENU.filter((item) => item !== 'separator').map((item) => item.command);
-    expect(commands).toEqual([TrayCommand.Open, TrayCommand.Quit]);
+    expect(trayMenu(undefined)).toEqual([
+      { command: TrayCommand.Open, label: 'Open Scia' },
+      'separator',
+      { command: TrayCommand.Quit, label: 'Quit' },
+    ]);
+  });
+
+  it.each([
+    [AllCommand.Pause, 'Pause all'],
+    [AllCommand.Resume, 'Resume all'],
+  ])('has the one command the window has between the two: %s (#649)', (command, label) => {
+    expect(trayMenu(command)).toEqual([
+      { command: TrayCommand.Open, label: 'Open Scia' },
+      'separator',
+      { command, label },
+      'separator',
+      { command: TrayCommand.Quit, label: 'Quit' },
+    ]);
   });
 });

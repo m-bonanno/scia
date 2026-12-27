@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { AllCommand } from './all-command.ts';
+import { AllCommand } from '@scia/core';
 import { PauseAll } from './pause-all.tsx';
 
 describe('PauseAll (#648)', () => {

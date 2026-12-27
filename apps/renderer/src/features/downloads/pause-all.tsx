@@ -1,9 +1,9 @@
+import type { AllCommand } from '@scia/core';
 import { Button } from '@viraui/react';
 import { type LucideIcon, Pause, Play } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useOnePress } from '@/components/one-press.ts';
 import { useSpins } from '@/components/press-spins.ts';
-import type { AllCommand } from './all-command.ts';
 
 const DRAWN: Readonly<Record<AllCommand, { readonly word: string; readonly Icon: LucideIcon }>> = {
   pause: { word: 'Pause all', Icon: Pause },

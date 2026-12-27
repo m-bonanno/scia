@@ -112,6 +112,59 @@ describe('the real app, from start to quit', () => {
     expect(Buffer.compare(written, body)).toBe(0);
   });
 
+  // The system draws the menu, and no driver presses it: the spec reads the one main gives the tray,
+  // and presses its entry as Electron would.
+  it('pauses every download from the tray, stays there, and resumes them from it (#649)', async () => {
+    const profile = await run.profile();
+    const host = run.keep(
+      await startRangeServer({
+        body: randomBytes(4 * 1024 * 1024),
+        chunkBytes: 16 * 1024,
+        chunkDelayMs: 100,
+      }),
+    );
+    const scia = await run.launch(profile);
+    const { page } = scia;
+    await scia.app.evaluate(({ Menu }) => {
+      const build = Menu.buildFromTemplate.bind(Menu);
+      Menu.buildFromTemplate = (template) => {
+        const menu = build(template);
+        Object.assign(globalThis, { trayMenu: menu });
+        return menu;
+      };
+    });
+    const labels = () =>
+      scia.app.evaluate(() =>
+        (globalThis as unknown as { trayMenu?: Electron.Menu }).trayMenu?.items
+          .filter((item) => item.type !== 'separator')
+          .map((item) => item.label),
+      );
+    const offers = (label: string) => until(async () => (await labels())?.includes(label) === true);
+    const press = (label: string) =>
+      scia.app.evaluate((_, wanted) => {
+        const { trayMenu } = globalThis as unknown as { trayMenu: Electron.Menu };
+        trayMenu.items.find((item) => item.label === wanted)?.click();
+      }, label);
+    const inState = (status: DownloadStatus) =>
+      until(async () => (await downloadsOf(page)).some((download) => download.status === status));
+
+    await paste(page, host.url);
+    await inState(DownloadStatus.Downloading);
+    await offers('Pause all');
+    await scia.closeWindow();
+    await until(async () => (await profile.log()).includes('window_hidden_to_tray'));
+
+    await press('Pause all');
+    await inState(DownloadStatus.Paused);
+    await offers('Resume all');
+    expect(await labels()).toEqual(['Open Scia', 'Resume all', 'Quit']);
+
+    await press('Resume all');
+    await until(() => allCompleted(page), 60_000);
+    await until(async () => (await labels())?.length === 2);
+    expect(await labels()).toEqual(['Open Scia', 'Quit']);
+  }, 120_000);
+
   it('keeps the notice of the first hide while another program holds notices.json for a moment', async () => {
     const profile = await run.profile();
     // The notices of an earlier start, for another program to read.
