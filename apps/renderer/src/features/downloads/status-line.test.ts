@@ -281,6 +281,7 @@ describe('statusLine', () => {
       'This page holds several items, not one. Scia cannot download them from this link yet.',
     ],
     [PageFailure.Unreadable, 'Scia could not read what is on this page.'],
+    [PageFailure.Robot, 'The site took Scia for a robot. If you use a VPN, turn it off and retry.'],
     [
       PageFailure.SignIn,
       'The site shows this only to people signed in to it. Scia does not sign in.',

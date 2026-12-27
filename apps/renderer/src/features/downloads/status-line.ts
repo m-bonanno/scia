@@ -18,7 +18,10 @@ const PAGE_NOT_DOWNLOADED: Readonly<Record<PageFailure, string>> = {
     'The video on this page is protected. Scia does not download protected videos.',
   [PageFailure.VideoUnavailable]:
     'The site does not show this to Scia. It may be private, removed, or not available in your country.',
-  // A login wall, an age check, a check that asks a person to sign in: Scia signs in to none, and
+  // The owner's words (#639). A VPN is the one cause a person can mend: its address is shared with
+  // many, programs among them.
+  [PageFailure.Robot]: 'The site took Scia for a robot. If you use a VPN, turn it off and retry.',
+  // A login wall, an age check: Scia signs in to none, and
   // offers no remedy until the person can hand their own session over (#210).
   [PageFailure.SignIn]:
     'The site shows this only to people signed in to it. Scia does not sign in.',

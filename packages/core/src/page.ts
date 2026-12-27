@@ -7,9 +7,12 @@ export const PageFailure = {
   // The site says the video cannot be played from here: removed, private, or not in this country.
   // Scia does not get around any of them.
   VideoUnavailable: 'PAGE_UNAVAILABLE',
-  // The site shows the page only to a signed-in person: a login wall, an age check, a check that
-  // asks a person to sign in. Scia does not sign in, nor get around any of them (CLAUDE.md,
-  // "Respect the hosts"); the person's own session is #210.
+  // The site took Scia for a robot: it asks for a check that tells a program from a person, which
+  // Scia does not solve (CLAUDE.md, "Respect the hosts").
+  Robot: 'PAGE_ROBOT',
+  // The site shows the page only to a signed-in person: a login wall, an age check. Scia
+  // does not sign in, nor get around any of them (CLAUDE.md, "Respect the hosts"); the person's own
+  // session is #210.
   SignIn: 'PAGE_SIGN_IN',
   // The video, in the form Scia would fetch, is one it does not download yet: DASH, picture and
   // sound apart in forms Scia does not join (docs/adr/0021), or a stream that changes partway
