@@ -114,7 +114,9 @@ export function groupLine(files: readonly Download[]): GroupLine {
   // The failed files of a paused group are told by its "Retry N failed".
   if (paused > 0) {
     const percent = sizesKnown ? [text(formatPercent(bytesDone, bytesTotal))] : [];
-    return { parts: [text('Paused'), count, ...percent, text(progress), ...via], wraps: false };
+    // As a file's own row, one that never started says no "0 B" (#648).
+    const bytes = sizesKnown || bytesDone > 0 ? [text(progress)] : [];
+    return { parts: [text('Paused'), count, ...percent, ...bytes, ...via], wraps: false };
   }
 
   // A file's row speaks of one file, so it is said for the group only when one file failed.

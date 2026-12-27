@@ -42,6 +42,7 @@ const live = vi.hoisted(
     bundles: Bundle[];
     groups: Group[];
     connectedServices: IntegrationId[];
+    paused: boolean;
   } => ({
     connection: 'live',
     downloads: [],
@@ -49,6 +50,7 @@ const live = vi.hoisted(
     bundles: [],
     groups: [],
     connectedServices: [],
+    paused: false,
   }),
 );
 vi.mock('@/lib/live.ts', async (original) => ({
@@ -60,6 +62,7 @@ vi.mock('@/lib/live.ts', async (original) => ({
     bundles: live.bundles,
     groups: live.groups,
     connectedServices: live.connectedServices,
+    paused: live.paused,
   }),
 }));
 
@@ -70,6 +73,7 @@ beforeEach(() => {
   live.bundles = [];
   live.groups = [];
   live.connectedServices = [];
+  live.paused = false;
   vi.spyOn(api, 'settings').mockResolvedValue(settings);
   vi.spyOn(api, 'integrations').mockResolvedValue([alldebrid(false)]);
 });
@@ -1149,6 +1153,70 @@ describe('App', () => {
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Close dialog' }));
     expect(dialog).not.toContainElement(screen.getByRole('list', { name: 'Notices' }));
+  });
+
+  it('pauses everything at one press and resumes it at the next, and says how much (#648)', async () => {
+    const pauseAll = vi.spyOn(api, 'pauseAll').mockResolvedValue({ count: 2 });
+    const resumeAll = vi.spyOn(api, 'resumeAll').mockResolvedValue({ count: 0 });
+    live.downloads = [
+      aDownload({ id: 'a', status: DownloadStatus.Downloading }),
+      aDownload({ id: 'b', status: DownloadStatus.Queued }),
+    ];
+    const { rerender } = render(<App />);
+    expect(screen.getByRole('banner')).not.toHaveTextContent('Paused');
+
+    // The whole list, whatever the filter shows of it.
+    await userEvent.click(screen.getByRole('button', { name: /^Completed/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Pause all' }));
+
+    expect(pauseAll).toHaveBeenCalledOnce();
+    await vi.waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent('Paused 2 downloads.');
+    });
+    live.paused = true;
+    live.downloads = [];
+    rerender(<App />);
+    // Said with the list empty too, where the way out is.
+    expect(screen.getByRole('banner')).toHaveTextContent('Paused');
+    await userEvent.click(screen.getByRole('button', { name: 'Resume all' }));
+
+    expect(resumeAll).toHaveBeenCalledOnce();
+    await vi.waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent('Resumed.');
+    });
+  });
+
+  it('says in a notice that a pause of everything was not done', async () => {
+    vi.spyOn(api, 'pauseAll').mockRejectedValue(new TypeError('Failed to fetch'));
+    live.downloads = [aDownload({ status: DownloadStatus.Downloading })];
+    render(<App />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Pause all' }));
+
+    expect(await screen.findByText(ENGINE_UNREACHABLE)).toBeInTheDocument();
+  });
+
+  it("leaves the pause of the rows selected to their bar, and Scia's to its button after it", async () => {
+    live.downloads = [aDownload({ fileName: 'film.mkv', status: DownloadStatus.Downloading })];
+    render(<App />);
+
+    await userEvent.click(screen.getByText('film.mkv'));
+    expect(screen.queryByRole('button', { name: 'Pause all' })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Select none' }));
+    expect(screen.getByRole('button', { name: 'Pause all' })).toBeInTheDocument();
+  });
+
+  it('hands the focus to the filter in use when "Pause all" leaves under it', () => {
+    live.downloads = [aDownload({ status: DownloadStatus.Downloading })];
+    const { rerender } = render(<App />);
+    screen.getByRole('button', { name: 'Pause all' }).focus();
+
+    live.downloads = [aDownload({ status: DownloadStatus.Completed })];
+    rerender(<App />);
+
+    expect(screen.queryByRole('button', { name: 'Pause all' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^All/ })).toHaveFocus();
   });
 
   it('offers "Start all" while there are ready links, and starts them all at one press', async () => {
@@ -2570,6 +2638,18 @@ describe('App', () => {
       });
     });
     const toList = () => screen.queryByRole('button', { name: 'Back to downloads' });
+
+    it('says there too that everything is paused (#648)', async () => {
+      live.connectedServices = ['alldebrid'];
+      vi.mocked(api.integrations).mockResolvedValue([alldebrid(true)]);
+      live.paused = true;
+      render(<App />);
+
+      await userEvent.click(await screen.findByRole('button', { name: 'AllDebrid' }));
+
+      expect(toList()).toBeInTheDocument();
+      expect(screen.getByRole('banner')).toHaveTextContent('Paused');
+    });
     const toPage = () => screen.queryByRole('button', { name: 'AllDebrid' });
     const page = () => screen.queryByRole('region', { name: 'AllDebrid' });
     const list = () => screen.getByRole('treegrid', { name: 'Downloads' });
@@ -4439,7 +4519,7 @@ describe('a search and a kind over the list (#489)', () => {
     expect(screen.getByRole('button', { name: 'Clear 2 completed' })).toBeVisible();
   });
 
-  it('walks Tab in the drawn order: tabs, Start all, Clear completed, kind, then the search', async () => {
+  it('walks Tab in the drawn order: tabs, Start all, Clear completed, Pause all, kind, then the search', async () => {
     live.downloads = [holiday, report, song, aDownload({ id: 'q1', status: DownloadStatus.Ready })];
     render(<App />);
     tab(/^All/).focus();
@@ -4449,6 +4529,7 @@ describe('a search and a kind over the list (#489)', () => {
       tab(/^Completed/),
       screen.getByRole('button', { name: 'Start all' }),
       screen.getByRole('button', { name: 'Clear completed' }),
+      screen.getByRole('button', { name: 'Pause all' }),
       kindMenu(),
       screen.getByRole('button', { name: 'Search downloads' }),
     ];
@@ -4540,6 +4621,8 @@ describe('a search and a kind over the list (#489)', () => {
     tab(/^Completed/).focus();
     await userEvent.tab();
     expect(screen.getByRole('button', { name: 'Clear completed' })).toHaveFocus();
+    await userEvent.tab();
+    expect(screen.getByRole('button', { name: 'Pause all' })).toHaveFocus();
     await userEvent.tab();
     expect(kindMenu()).toHaveFocus();
     await userEvent.tab();

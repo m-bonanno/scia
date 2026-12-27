@@ -26,6 +26,8 @@ export interface LiveState {
   readonly groups: readonly Group[];
   // The services Scia holds a key for: one connected with Settings closed is heard here (#146).
   readonly connectedServices: readonly IntegrationId[];
+  // Everything was paused at once: what is added waits too (#648).
+  readonly paused: boolean;
 }
 
 const FIRST_RETRY_MS = 500;
@@ -38,6 +40,7 @@ let state: LiveState = {
   bundles: [],
   groups: [],
   connectedServices: [],
+  paused: false,
 };
 const listeners = new Set<() => void>();
 
@@ -63,6 +66,7 @@ function snapshotOf(data: string): Omit<LiveState, 'connection'> | undefined {
           bundles: parsed.data.bundles,
           groups: parsed.data.groups,
           connectedServices: parsed.data.connectedServices,
+          paused: parsed.data.paused,
         }
       : undefined;
   } catch {

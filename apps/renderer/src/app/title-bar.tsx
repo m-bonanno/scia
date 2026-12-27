@@ -1,5 +1,5 @@
 import { SROnly, Stack, Text } from '@viraui/react';
-import { ArrowDown, ArrowLeft, CloudDownload, Settings } from 'lucide-react';
+import { ArrowDown, ArrowLeft, CloudDownload, Pause, Settings } from 'lucide-react';
 import type { ReactNode, Ref } from 'react';
 import { swallowHeldEnter } from '@/components/held-enter.ts';
 import { IconButton } from '@/components/icon-button.tsx';
@@ -8,6 +8,9 @@ import { SERVICE_NAME } from '@/lib/messages.ts';
 import { Logo } from './logo.tsx';
 
 interface TitleBarProps {
+  // Everything was paused at once: said here, in sight on every page, or a link added meanwhile
+  // would seem not to work (#648).
+  readonly paused?: boolean;
   // The sum of every running download; zero hides the reading.
   readonly bytesPerSecond: number;
   // Shown beside the speed while it is on: why the downloads go no faster.
@@ -23,6 +26,7 @@ interface TitleBarProps {
 // The window's title bar, drawn by the page beside the window's own buttons. It moves the
 // window; only what can be pressed in it takes the pointer.
 export function TitleBar({
+  paused = false,
   bytesPerSecond,
   speedLimitBytesPerSecond,
   onOpenSettings,
@@ -46,6 +50,19 @@ export function TitleBar({
       </Text>
       {beside}
       <Stack className="at-end" direction="row" vAlign="center" columnGap="s">
+        {paused && (
+          <Text
+            size="s"
+            whiteSpace="nowrap"
+            className="all-paused"
+            render={
+              <Stack inline direction="row" vAlign="center" columnGap="xs" render={<span />} />
+            }
+          >
+            <Pause size={14} color="var(--accent)" aria-hidden="true" />
+            Paused
+          </Text>
+        )}
         {bytesPerSecond > 0 && (
           // Under the speed, where the bar has no room for the limit beside it.
           <Text

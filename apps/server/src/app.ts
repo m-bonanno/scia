@@ -184,6 +184,14 @@ export function createApp(deps: AppDeps): Hono {
 
   app.post(`${API_PREFIX}/downloads/start-ready`, (c) => c.json({ data: manager.startReady() }));
 
+  // Every download at once, and what is added until they are resumed (#648).
+  app.post(`${API_PREFIX}/downloads/pause-all`, async (c) =>
+    c.json({ data: { count: await manager.pauseAll() } satisfies RowsActed }),
+  );
+  app.post(`${API_PREFIX}/downloads/resume-all`, (c) =>
+    c.json({ data: { count: manager.resumeAll() } satisfies RowsActed }),
+  );
+
   // Every finished download off the list, its file kept (#215); a group's files only once all of
   // them are finished (#214).
   app.post(`${API_PREFIX}/downloads/clear-completed`, (c) => {

@@ -93,6 +93,7 @@ describe('a queued download started now (#492)', () => {
       magnets: [],
       bundles: [],
       groups: [],
+      paused: false,
     });
     manager = await DownloadManager.open({
       source,
@@ -290,6 +291,21 @@ describe('a queued download started now (#492)', () => {
     await until(() => running(downloads).length === 1);
     expect(running(downloads)).toEqual(['b']);
     expect(most()).toBe(1);
+  });
+
+  it('starts nothing when everything is paused while it makes room (#648)', async () => {
+    const { downloads } = await queued(['a', 'b'], 1);
+    await until(() => hasBytes(downloads, 'a'));
+
+    const starting = downloads.startNow('b');
+    await downloads.pauseAll();
+
+    expect((await starting).count).toBe(0);
+    expect(running(downloads)).toEqual([]);
+    expect(['a', 'b'].map((id) => statusOf(downloads, id))).toEqual([
+      DownloadStatus.Paused,
+      DownloadStatus.Paused,
+    ]);
   });
 
   it('lets a pause of a download being sent back win', async () => {

@@ -97,7 +97,7 @@ export function SearchField({ text, onText, flexible = false, ref }: SearchField
   return (
     <Stack
       className="search-room"
-      minWidth={flexible ? '8rem' : '12rem'}
+      minWidth={flexible ? '7rem' : '12rem'}
       maxWidth="12rem"
       onFocus={() => {
         setOpen(true);

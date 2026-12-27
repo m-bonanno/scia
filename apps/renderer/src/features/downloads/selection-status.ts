@@ -51,6 +51,12 @@ export function actionSentence(
     : `${removed}.`;
 }
 
+// "Pause all" and "Resume all" (#648): said with none too, as what is added waits from then on, or
+// no longer.
+export function allSentence(action: 'pause' | 'resume', count: number): string {
+  return actionSentence(action, { count, unfinished: 0 }) ?? `${DONE[action]}.`;
+}
+
 const wentBack = (n: number): string | null =>
   n === 0 ? null : `${formatCount(n)} went back to the queue.`;
 

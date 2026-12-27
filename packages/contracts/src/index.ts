@@ -178,6 +178,8 @@ export const snapshotSchema = z.object({
   // One for each group with a file in the list, named after its folder (#214). No path: main asks
   // the engine for a group's folder.
   groups: z.array(groupSchema),
+  // Everything was paused at once (#648): what is added waits, Paused, until everything is resumed.
+  paused: z.boolean(),
   // Whether main reads the clipboard: main follows the engine's events, and hears the switch
   // there the moment it changes, whoever changed it.
   watchClipboard: z.boolean(),

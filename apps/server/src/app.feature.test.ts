@@ -208,7 +208,7 @@ describe('the engine API', () => {
 
     expect(
       heard.startsWith(
-        'event: snapshot\ndata: {"downloads":[],"magnets":[],"bundles":[],"groups":[],"watchClipboard":false,"connectedServices":[],"codeConnectFailed":null}\n\n',
+        'event: snapshot\ndata: {"downloads":[],"magnets":[],"bundles":[],"groups":[],"paused":false,"watchClipboard":false,"connectedServices":[],"codeConnectFailed":null}\n\n',
       ),
     ).toBe(true);
     expect(heard.match(/event: snapshot/g)).toHaveLength(1);
@@ -325,6 +325,34 @@ describe('the engine API', () => {
       data: { fileName: string }[];
     };
     expect(listed.data.map((download) => download.fileName)).toEqual(['a.zip']);
+  });
+
+  it('pauses everything and resumes it for the app alone, and says how many downloads (#648)', async () => {
+    const all = (action: string, token?: string) =>
+      call(`/downloads/${action}`, { method: 'POST', ...(token === undefined ? {} : { token }) });
+    await addedIds(2);
+
+    for (const action of ['pause-all', 'resume-all']) {
+      expect((await all(action)).status).toBe(401);
+      expect((await all(action, EXTENSION_TOKEN)).status).toBe(403);
+    }
+    expect(manager.snapshot().paused).toBe(false);
+
+    const paused = await all('pause-all', APP_TOKEN);
+    expect(paused.status).toBe(200);
+    expect(await paused.json()).toEqual({ data: { count: 2 } });
+    expect(manager.snapshot().paused).toBe(true);
+    // The extension's link waits with the others.
+    const sent = await call('/downloads', {
+      method: 'POST',
+      token: EXTENSION_TOKEN,
+      body: JSON.stringify({ urls: ['https://example.com/sent.zip'] }),
+    });
+    expect(await sent.json()).toMatchObject({ data: [{ status: 'paused' }] });
+
+    const resumed = await all('resume-all', APP_TOKEN);
+    expect(await resumed.json()).toEqual({ data: { count: 3 } });
+    expect(manager.snapshot().paused).toBe(false);
   });
 
   // The page's group actions, and #411's on the rows chosen (#214).

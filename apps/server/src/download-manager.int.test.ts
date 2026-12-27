@@ -197,6 +197,7 @@ describe('DownloadManager', () => {
       magnets: [],
       bundles: [],
       groups: groups.map((group) => ({ directory: downloadsFolder, ...group })),
+      paused: false,
     });
     const downloads = await open(overrides);
     // `open` wakes the magnet watch on a timer of 0 ms, and its first turn is a change and a save
@@ -975,6 +976,7 @@ describe('DownloadManager', () => {
             { id: 'empty', name: 'Nothing left', directory: join(downloadsFolder, 'Nothing left') },
             { id: 'tunes', name: 'Tunes', directory: join(downloadsFolder, 'Tunes') },
           ],
+          paused: false,
         }),
         save: async (state) => {
           saved.push(structuredClone(state));
@@ -1890,6 +1892,135 @@ describe('DownloadManager', () => {
         { id: 'listed', status: DownloadStatus.Paused },
       ]);
     });
+  });
+
+  describe('everything paused (#648)', () => {
+    const PAUSED = DownloadStatus.Paused;
+
+    it('pauses every download that runs or waits, in one change, and starts none in its place', async () => {
+      const [running, waiting] = await Promise.all([host(HELD), host(HELD)]);
+      const { store, saved } = watchedStore();
+      const downloads = await openWithGroup(
+        [
+          { id: 'done', status: DownloadStatus.Completed, completedAt: '2026-11-30T10:01:00.000Z' },
+          { id: 'failed', status: DownloadStatus.Failed, failure: DownloadFailure.Network },
+          { id: 'running', url: running.url },
+          { id: 'waiting', url: waiting.url },
+        ],
+        { store },
+      );
+      await until(() => downloads.find('running').downloadedBytes > 0);
+      const before = saved.length;
+      expect(downloads.snapshot().paused).toBe(false);
+
+      const asked = downloads.pauseAll();
+
+      const allPaused = {
+        done: DownloadStatus.Completed,
+        failed: DownloadStatus.Failed,
+        running: PAUSED,
+        waiting: PAUSED,
+      };
+      expect(statusesOf(downloads)).toEqual(allPaused);
+      expect(downloads.snapshot().paused).toBe(true);
+      expect(saved.slice(before)).toEqual([allPaused]);
+      expect(await asked).toBe(2);
+      expect(await runsNothing(downloads)).toBe(true);
+      expect(waiting.asked).toEqual([]);
+    });
+
+    it('keeps a link added meanwhile paused, also after a restart, until everything is resumed', async () => {
+      const [first, added] = await Promise.all([host(HELD), host()]);
+      const downloads = await openWithGroup([{ id: 'first', url: first.url }]);
+      await until(() => downloads.find('first').downloadedBytes > 0);
+
+      // Before the running one has stopped, and after.
+      const pausing = downloads.pauseAll();
+      const [early] = downloads.add({ urls: [added.url] });
+      await pausing;
+      const [late] = downloads.add({ urls: [added.url] });
+      expect([early!.status, late!.status]).toEqual([PAUSED, PAUSED]);
+
+      await downloads.close();
+      const again = await open();
+      expect(again.snapshot().paused).toBe(true);
+      expect(Object.values(statusesOf(again))).toEqual([PAUSED, PAUSED, PAUSED]);
+      expect(await runsNothing(again)).toBe(true);
+      expect(added.asked).toEqual([]);
+
+      first.release();
+      expect(again.resumeAll()).toBe(3);
+
+      expect(again.snapshot().paused).toBe(false);
+      await until(() =>
+        Object.values(statusesOf(again)).every((status) => status === DownloadStatus.Completed),
+      );
+      // Added now, it starts as it always did.
+      const [after] = again.add({ urls: [added.url] });
+      await until(() => statusOf(again, after!.id) === DownloadStatus.Completed);
+    });
+
+    it('resumes what was paused by hand before too, and leaves a failed one as it is', async () => {
+      const [byHand, waiting] = await Promise.all([host(), host()]);
+      const downloads = await openWithGroup([
+        { id: 'byHand', url: byHand.url, status: PAUSED },
+        { id: 'failed', status: DownloadStatus.Failed, failure: DownloadFailure.Network },
+      ]);
+      await downloads.pauseAll();
+      const [added] = downloads.add({ urls: [waiting.url] });
+
+      expect(downloads.resumeAll()).toBe(2);
+
+      await until(
+        () =>
+          statusOf(downloads, 'byHand') === DownloadStatus.Completed &&
+          statusOf(downloads, added!.id) === DownloadStatus.Completed,
+      );
+      expect(statusOf(downloads, 'failed')).toBe(DownloadStatus.Failed);
+    });
+
+    it('says the change with no download to act on: the next link waits, or no longer does', async () => {
+      const downloads = await open();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const before = await downloads.nextChange(-1);
+
+      expect(await downloads.pauseAll()).toBe(0);
+      const between = await downloads.nextChange(before);
+      expect(between).toBeGreaterThan(before);
+      expect(downloads.snapshot().paused).toBe(true);
+
+      expect(downloads.resumeAll()).toBe(0);
+      expect(await downloads.nextChange(between)).toBeGreaterThan(between);
+      expect(downloads.snapshot().paused).toBe(false);
+    });
+
+    it.each([
+      ['Resume', { status: DownloadStatus.Paused }, (on: DownloadManager) => on.resume('mine')],
+      [
+        'Retry',
+        { status: DownloadStatus.Failed, failure: DownloadFailure.Network },
+        (on: DownloadManager) => on.resume('mine'),
+      ],
+      ['Start', { status: DownloadStatus.Ready }, (on: DownloadManager) => on.start('mine')],
+      ['Start all', { status: DownloadStatus.Ready }, (on: DownloadManager) => on.startReady()],
+    ] as const)(
+      'goes on with a row at its own %s, and leaves the others paused',
+      async (_, state, press) => {
+        const [mine, other] = await Promise.all([host(), host()]);
+        const downloads = await openWithGroup([
+          { id: 'other', url: other.url, status: PAUSED },
+          { id: 'mine', url: mine.url, ...state },
+        ]);
+        await downloads.pauseAll();
+
+        press(downloads);
+        await until(() => statusOf(downloads, 'mine') === DownloadStatus.Completed);
+
+        expect(downloads.snapshot().paused).toBe(true);
+        expect(statusOf(downloads, 'other')).toBe(PAUSED);
+        expect(other.asked).toEqual([]);
+      },
+    );
   });
 
   describe('acts on a list of downloads in one change (#214)', () => {

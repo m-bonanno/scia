@@ -201,6 +201,32 @@ describe('DownloadManager and a link that is a page', () => {
       expect(asked).toEqual([site.url]);
     });
 
+    it('goes on with every item of a post resumed by hand while everything is paused (#648)', async () => {
+      const site = await host({ body: page, contentType: 'text/html' });
+      const photos = await host({ body: picture, contentType: 'image/jpeg' });
+      const { reader } = aReader(async () => ({
+        title: 'Golden hour',
+        items: [1, 2].map((place) => ({
+          id: String(place),
+          place,
+          media: { title: undefined, formats: [asImage(photos.url)] },
+        })),
+      }));
+      const downloads = await open({ pageReader: reader });
+      await downloads.pauseAll();
+      const [post] = downloads.add({ urls: [site.url] });
+      expect(post!.status).toBe(DownloadStatus.Paused);
+
+      downloads.resume(post!.id);
+
+      await until(
+        () =>
+          downloads.snapshot().downloads.length === 2 &&
+          downloads.snapshot().downloads.every((row) => row.status === DownloadStatus.Completed),
+      );
+      expect(downloads.snapshot().paused).toBe(true);
+    });
+
     it('fails an item that cannot be taken alone, and reads the post again for it, keeping its item and its name', async () => {
       const site = await host({ body: page, contentType: 'text/html' });
       const photos = await host({ body: picture, contentType: 'image/jpeg' });

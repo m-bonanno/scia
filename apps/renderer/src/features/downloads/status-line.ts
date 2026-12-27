@@ -187,7 +187,10 @@ export function statusLine(download: Download): string {
       return [
         'Paused',
         ...percentText(download),
-        progressText(download),
+        // Nothing is known of one that never started: it says no "0 B" (#648).
+        ...(download.totalBytes === null && download.downloadedBytes === 0
+          ? []
+          : [progressText(download)]),
         ...(restartsOnResume(download) ? ['will restart from the beginning'] : []),
         ...origin,
       ].join(SEPARATOR);

@@ -241,6 +241,31 @@ describe('a link that opens into several files', () => {
     ).toBe(0);
   });
 
+  it('keeps what a link opens into paused while everything is, until it is resumed: the files chosen, its one file, or the link itself (#648)', async () => {
+    const { resolver, asked: questions } = byHand();
+    const { remote, probed } = probing();
+    const scia = await openWith(resolver, remote);
+    await scia.pauseAll();
+    scia.add({ urls: [FOLDER, SHORT, `${SHORT}2`] });
+
+    await until(() => questions.length === 1);
+    questions[0]!.answer(twoFiles);
+    await choosing(scia);
+    scia.startBundle(bundleOf(scia)?.id ?? '', [0, 1]);
+    await until(() => questions.length === 2);
+    questions[1]!.answer(oneFile);
+    await until(() => questions.length === 3);
+    // A service that gives nothing for a shortener's link leaves the link itself to fetch.
+    questions[2]!.answer(BundleFailure.Empty);
+    await until(() => scia.snapshot().bundles.length === 0);
+
+    expect(scia.snapshot().downloads.map(({ status }) => status)).toEqual(
+      Array.from({ length: 4 }, () => DownloadStatus.Paused),
+    );
+    expect(probed).toEqual([]);
+    expect(scia.resumeAll()).toBe(4);
+  });
+
   it('lists the files of a link with one file the service can get and others it cannot, and says how many it cannot', async () => {
     const scia = await open(
       await connected(await serviceWith({ redirects: { [FOLDER]: [ONE, 'https://x.example/'] } })),

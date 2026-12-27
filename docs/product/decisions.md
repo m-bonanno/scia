@@ -392,3 +392,9 @@ The roadmap gave these without a date; the issue holds it.
   - the space under a heading: "Come le Impostazioni (Recommended)" — the AllDebrid page takes the one of Settings.
 - #639, what a row says when a site answers with a robot check, 27 December 2026: "Robot e VPN (Recommended)" — "The site took Scia for a robot. If you use a VPN, turn it off and retry.", over naming no VPN and over the sentence of a sign-in.
 - A post on Reddit, asked by the owner on 27 December 2026: "Dopo la 1.0.1" — one, on r/SideProject, asking for people who try Scia, once the stable `1.0.1` is out, over waiting for the extension. The owner posts it. The announcement itself still waits for the extension in the store and two weeks of use, as decided on 26 December 2026.
+- #648, pausing every download at once, asked by the first person outside the project to try Scia ("how do you pause everything?"), and decided by the owner on 27 December 2026, one question at a time:
+  - when: "Subito", inside the week of fixes alone, which it is an exception to.
+  - a link added while everything is paused: "Aspetta" — it waits for "Resume all", and Scia says all the time that it is paused — over starting at once.
+  - "Resume all": "Tutti quelli in pausa (Recommended)", those paused by hand before too, over only those the command had paused.
+  - the same two commands in the tray's menu: "Sì, subito dopo (Recommended)" (#649).
+  - a row's Pause, which that person had not found: "Lasciala così (Recommended)", an icon alone.

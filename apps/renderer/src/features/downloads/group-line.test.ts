@@ -135,6 +135,11 @@ describe('groupLine', () => {
     );
   });
 
+  it('says no bytes of a paused group that never started, as a row of its own (#648)', () => {
+    const added = paused({ totalBytes: null, downloadedBytes: 0 });
+    expect(lineOf([added, added])).toBe('Paused · 0/2');
+  });
+
   it('says the service of a paused group', () => {
     const via = 'alldebrid' as const;
     expect(lineOf([paused({ via }), completed({ via })])).toMatch(
