@@ -51,5 +51,9 @@ describe('bundleLine', () => {
     expect(
       bundleLine({ ...choosing, status: BundleStatus.Failed, failure: BundleFailure.Empty }),
     ).toBe('AllDebrid found no file it can get behind this link.');
+    // A code of a later Scia, read as none (#642).
+    expect(bundleLine({ ...choosing, status: BundleStatus.Failed })).toBe(
+      'This did not work, and this version of Scia does not know why. Try again.',
+    );
   });
 });

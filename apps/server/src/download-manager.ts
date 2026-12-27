@@ -18,7 +18,6 @@ import {
   type StartedNow,
   type TrashPlan,
 } from '@scia/contracts';
-import { DEFAULT_THEME } from '@scia/contracts/theme';
 import {
   AlbumFailure,
   BundleFailure,
@@ -88,13 +87,14 @@ import {
   type RequestHeaders,
 } from './remote-source.ts';
 import { ServiceError } from './service-error.ts';
-import type {
-  BundleFile,
-  BundleRecord,
-  DownloadRecord,
-  GroupRecord,
-  MagnetRecord,
-  StateStore,
+import {
+  type BundleFile,
+  type BundleRecord,
+  DEFAULT_SETTINGS,
+  type DownloadRecord,
+  type GroupRecord,
+  type MagnetRecord,
+  type StateStore,
 } from './state-store.ts';
 import { Throttle } from './throttle.ts';
 import { readTorrent } from './torrent-file.ts';
@@ -110,15 +110,6 @@ const WORKING_SUFFIXES = [
   soundOf(PART_SUFFIX),
 ] as const;
 
-const DEFAULT_SETTINGS = {
-  maxConcurrentDownloads: 3,
-  connectionsPerDownload: 8,
-  speedLimitBytesPerSecond: null,
-  theme: DEFAULT_THEME,
-  // The stables only: the betas are for whoever turns them on (the owner, #82).
-  betaUpdates: false,
-  watchClipboard: false,
-} as const;
 // A connection is not opened for less than this.
 const MIN_SEGMENT_BYTES = 1024 * 1024;
 const CHECKPOINT_MS = 5000;
