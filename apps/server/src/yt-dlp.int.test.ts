@@ -234,6 +234,24 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
     expect(args.slice(-2)).toEqual(['--', 'https://site.example/video/1']);
   });
 
+  it('reads no more than the start of a list, and the whole of a post of several items (#652)', async () => {
+    const told = async (url: string) => {
+      await failureOf(reader().read(url, never));
+      return given().args;
+    };
+
+    const list = await told('https://site.example/playlist');
+    expect(list).toContain('--flat-playlist');
+    expect(list[list.indexOf('--playlist-items') + 1]).toBe('1');
+    const post = await told('https://www.instagram.com/p/instagram-carousel/');
+    expect(post).not.toContain('--flat-playlist');
+    expect(post).not.toContain('--playlist-items');
+    // A post another site hands to its reader was read for its first item alone: no whole post.
+    expect(await failureOf(reader().read('https://site.example/embeds-a-post', never))).toBe(
+      PageFailure.Playlist,
+    );
+  });
+
   it('hands yt-dlp nothing of the engine’s environment — not its token — but a folder of its own for its temporary files', async () => {
     process.env.SCIA_API_TOKEN = 'the-engine-token-0000';
     try {
@@ -493,6 +511,25 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
     expect(await failureOf(reader().read('https://site.example/no-format-at-all', never))).toBe(
       PageFailure.Unreadable,
     );
+  });
+
+  it('says the title of a page it refuses, when it had read one', async () => {
+    const titleOf = (url: string) =>
+      reader()
+        .read(url, never)
+        .then(
+          () => 'taken',
+          (error: unknown) => (error instanceof PageError ? error.title : error),
+        );
+
+    expect(await titleOf('https://site.example/other-container')).toBe('Elsewhere');
+    expect(await titleOf('https://site.example/no-format-at-all')).toBe('Empty');
+    expect(await titleOf('https://site.example/playlist')).toBe('Many');
+    // A post, by what names it: its caption's first line, or its user.
+    const post = 'https://www.instagram.com/p';
+    expect(await titleOf(`${post}/instagram-picture-odd/`)).toBe('Sunset over the bay 🌅');
+    // Refused by yt-dlp itself, which gave none.
+    expect(await titleOf('https://site.example/drm')).toBeUndefined();
   });
 
   it('says why a video of a site it knows is not downloaded', async () => {

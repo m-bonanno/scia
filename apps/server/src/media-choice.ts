@@ -69,6 +69,8 @@ export interface ChosenMedia extends MediaSource {
 export class PageError extends Error {
   override readonly name = 'PageError';
   readonly failure: PageFailure;
+  // What the page's site calls it, when it was read before it was refused (#652).
+  title: string | undefined;
 
   constructor(failure: PageFailure, message: string, options?: ErrorOptions) {
     super(message, options);

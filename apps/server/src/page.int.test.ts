@@ -15,7 +15,7 @@ import {
   startRangeServer,
 } from './testing/range-server.ts';
 import { type FolderServer, startFolderServer } from './testing/folder-server.ts';
-import { scratchFolder, silentLogger, until } from './testing/scratch.ts';
+import { recordingLogger, scratchFolder, silentLogger, until } from './testing/scratch.ts';
 import { YtDlp } from './yt-dlp.ts';
 
 const MIB = 1024 * 1024;
@@ -628,6 +628,31 @@ describe('DownloadManager and a link that is a page', () => {
 
     title = '  ';
     formats = [dash];
+    const [nameless] = downloads.add({ urls: [`${site.url}?untitled`] });
+    await until(() => statusOf(downloads, nameless!.id) === DownloadStatus.Failed);
+    expect(downloads.find(nameless!.id).title).toBeNull();
+  });
+
+  it('says the title of a page its reader refused after reading it, and logs it nowhere (#652)', async () => {
+    const site = await host({ body: page, contentType: 'text/html' });
+    let title: string | undefined = ' A private\nlist ';
+    const { reader } = aReader(async () => {
+      throw Object.assign(new PageError(PageFailure.Playlist, 'The page is not one video.'), {
+        title,
+      });
+    });
+    const logger = recordingLogger();
+    const downloads = await open({ pageReader: reader, logger });
+    const [list] = downloads.add({ urls: [site.url] });
+    await until(() => statusOf(downloads, list!.id) === DownloadStatus.Failed);
+
+    expect(downloads.find(list!.id)).toMatchObject({
+      title: 'A private list',
+      failure: PageFailure.Playlist,
+    });
+    expect(JSON.stringify(logger.lines)).not.toContain('private');
+
+    title = undefined;
     const [nameless] = downloads.add({ urls: [`${site.url}?untitled`] });
     await until(() => statusOf(downloads, nameless!.id) === DownloadStatus.Failed);
     expect(downloads.find(nameless!.id).title).toBeNull();
