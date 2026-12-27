@@ -49,6 +49,8 @@ And the title of a video's page taken from the clipboard, read the moment it is 
 
 A page the site shows only to a signed-in person — a login wall, an age check — fails with a sentence that says so, and Scia signs in to none of them; of a site that asks for a check that tells a program from a person, as YouTube asked CI's runners (#399) and the owner's computer behind a VPN — with the VPN off it downloaded, 27 December 2026 —, the row says that it took Scia for a robot (#639), and Scia solves none; a rate limit reads as a busy site (#208). The person's own session is #210.
 
+A page that lists videos — a playlist, a channel — is not downloaded yet (#8): its row says so under the list's title, and its site is asked for the beginning of the list alone (#652). A list of Instagram's is still read whole.
+
 No ffmpeg. yt-dlp is kept up to date by Scia from its signed releases.
 
 ADRs: [0009](../adr/0009-the-video-of-a-page.md), [0010](../adr/0010-a-stream-made-into-an-mp4-inside-scia.md), [0011](../adr/0011-yt-dlp-kept-up-to-date.md), [0021](../adr/0021-picture-and-sound-joined-into-one-mp4.md), [0012](../adr/0012-links-taken-from-the-clipboard.md), [0030](../adr/0030-a-video-asked-in-the-ranges-its-reader-names.md). Issues: #89, #97, #98, #99, #100, #241, #208, #285, #399, #421.

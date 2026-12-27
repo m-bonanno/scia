@@ -222,6 +222,12 @@ else if (url.includes('/instagram-profile'))
       entries: [post({ id: 'DxAmpleItem1' }), post({ id: 'DxAmpleItem2' })],
     }),
   );
+// Another site's page that hands Instagram's reader a post of two items.
+else if (url.includes('/embeds-a-post')) {
+  const entries = ['DxAmpleItem1', 'DxAmpleItem2'].map((id) => post({ id }));
+  const asked = args.includes('--playlist-items') ? entries.slice(0, 1) : entries;
+  process.stdout.write(JSON.stringify(post({ _type: 'playlist', entries: asked })));
+}
 // Lines of a post's items with no line of the post itself after them, as `POST_NAMING` prints
 // them: the last names an item, not the post. And a last line that is no object.
 else if (url.includes('/instagram-two-lines'))
@@ -475,7 +481,12 @@ else if (url.includes('/one-url')) {
   );
 } else if (url.includes('/no-format-at-all')) {
   process.stdout.write(JSON.stringify({ _type: 'video', title: 'Empty', formats: [] }));
-} else if (url.includes('/playlist'))
+}
+// A list not read flat is read a video at a time, and one that is refused fails it: seen in a run of
+// the shipped build on a channel, whose site took it for a robot.
+else if (url.includes('/playlist') && !args.includes('--flat-playlist'))
+  fail(`[site] 1: Sign in to confirm you’re not a bot. ${COOKIES}`);
+else if (url.includes('/playlist'))
   process.stdout.write(
     JSON.stringify({
       _type: 'playlist',

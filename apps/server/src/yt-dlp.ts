@@ -42,6 +42,9 @@ const ALWAYS = [
 
 // A read prints the page's whole description, as one JSON object.
 const READ = ['--dump-single-json'] as const;
+// Beside it, for a page that is no post: a list is refused, so no more of it is read than what says
+// it is one. yt-dlp would ask its site for every video first, a channel's thousand too (#652).
+const START_OF_A_LIST = ['--flat-playlist', '--playlist-items', '1'] as const;
 // A ready row's title (#285) is printed alone: as JSON — every character past ASCII escaped, so
 // that no code page of the system changes it — on a line of its own, one for each video of a list.
 // The videos of a list are not read one by one for it: a page that turns out to be a list stays
@@ -501,9 +504,13 @@ export class YtDlp implements PageReader {
     return new YtDlp(options);
   }
 
-  async read(url: string, signal: AbortSignal): Promise<PageMedia | PagePost | undefined> {
+  async read(
+    url: string,
+    signal: AbortSignal,
+    asPost = isPostSite(url),
+  ): Promise<PageMedia | PagePost | undefined> {
     const run = await this.#inFolderOfItsOwn(url, signal, {
-      told: isPostSite(url) ? [...READ, NO_FORMAT_GIVEN] : READ,
+      told: [...READ, ...(asPost ? [NO_FORMAT_GIVEN] : START_OF_A_LIST)],
       timeoutMs: this.#options.timeoutMs,
       mostOutputBytes: this.#options.mostOutputBytes ?? MOST_OUTPUT_BYTES,
     });
@@ -522,16 +529,24 @@ export class YtDlp implements PageReader {
         { cause: error },
       );
     }
-    // A post of several items, of a site whose post may be one (#208): its items, each read as a
-    // post of one is. Any other list is not one video.
-    if (info._type === 'playlist' && isPostReader(info.extractor_key)) return postOf(info, url);
-    if (info._type !== undefined && info._type !== 'video') {
-      throw new PageError(
-        info._type === 'playlist' ? PageFailure.Playlist : PageFailure.Unreadable,
-        'The page is not one video.',
-      );
+    try {
+      // A post of several items, of a site whose post may be one (#208): its items, each read as a
+      // post of one is. Any other list is not one video.
+      if (info._type === 'playlist' && isPostReader(info.extractor_key)) {
+        // One that another site's page handed over was read for its first item alone.
+        return asPost ? postOf(info, url) : await this.read(url, signal, true);
+      }
+      if (info._type !== undefined && info._type !== 'video') {
+        throw new PageError(
+          info._type === 'playlist' ? PageFailure.Playlist : PageFailure.Unreadable,
+          'The page is not one video.',
+        );
+      }
+      return mediaOf(info, url, nameOf(info));
+    } catch (error) {
+      if (error instanceof PageError) error.title = nameOf(info);
+      throw error;
     }
-    return mediaOf(info, url, nameOf(info));
   }
 
   // The same request as a read, under the same rules, for one line: the title, made one line of

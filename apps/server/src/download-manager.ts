@@ -2629,15 +2629,22 @@ export class DownloadManager {
     if (reader === undefined) return undefined;
     this.#pageReads += 1;
     this.#yieldToPage();
+    const { postItem } = record;
+    // A failed row says which page it was (#205). An item of a post is named after its place.
+    const keepTitle = (title: string | undefined) => {
+      if (postItem === null) record.title = titleOfVideo(title ?? '') ?? record.title;
+    };
     let found: PageMedia | PagePost | undefined;
     try {
       found = await reader.read(record.url, signal);
+    } catch (error) {
+      if (error instanceof PageError) keepTitle(error.title);
+      throw error;
     } finally {
       this.#pageReads -= 1;
       this.#readTitles();
     }
     if (found === undefined) return undefined;
-    const { postItem } = record;
     if (isPagePost(found) && postItem === null) throw new PostRead(found);
     // An item of a post takes its own item again, known by its id, never another (#208).
     const item = isPagePost(found)
@@ -2650,8 +2657,8 @@ export class DownloadManager {
     if (item !== undefined && 'failure' in item) {
       throw new PageError(item.failure, 'The item cannot be taken.');
     }
-    // Before the choice, which can refuse the page: its failed row says which video it was (#205).
-    if (postItem === null) record.title = titleOfVideo(found.title ?? '') ?? record.title;
+    // Before the choice, which can refuse the page.
+    keepTitle(found.title);
     const media = item?.media ?? (found as PageMedia);
     const chosen = chooseMedia(media.formats, record.named ? containerOf(record) : undefined, {
       joins: !record.joinRefused,

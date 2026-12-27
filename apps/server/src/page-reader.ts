@@ -30,7 +30,7 @@ export function isPagePost(found: PageMedia | PagePost): found is PagePost {
 export interface PageReader {
   // The video of the page, or the items of a post of several; undefined when the page is not of a
   // site the reader knows, which is then fetched as it stands. Rejects with a PageError that says
-  // why not, or with the reason of `signal`.
+  // why not, and the page's title when it was read, or with the reason of `signal`.
   read(url: string, signal: AbortSignal): Promise<PageMedia | PagePost | undefined>;
   // What the page's site calls its video, alone, for a row that has not started (#285): one line
   // of text, cut to what a row shows (`titleOfVideo`); undefined when the site is not one the
