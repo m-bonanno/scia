@@ -317,9 +317,10 @@ const PROTECTED = /\bDRM\b/i;
 // Before a sign-in: a private video or account — YouTube's "Private video. Sign in if you have
 // been granted access", TikTok's "You do not have permission to view this post", Instagram's "only
 // available for registered users who follow this account" — is not shown by signing in alone, and
-// each ends with the hint of a sign-in all the same.
+// each ends with the hint of a sign-in all the same. Nor is a video for those who pay: a channel's
+// members, a site's subscribers (#631).
 const UNAVAILABLE =
-  /unavailable|not available|private video|do not have permission|who follow this account|has been removed|members only|geo.?restrict|in your country/i;
+  /unavailable|not available|private video|do not have permission|who follow this account|has been removed|(?:members|supporter).only|available for subscribers|requires a subscription|geo.?restrict|in your country/i;
 // A site that shows the page only to a signed-in person (#208), told by the hint yt-dlp's
 // `raise_login_required` ends every such refusal with: for the authentication (a site read with
 // cookies), or for account credentials (one that takes a password). The readers' own words differ

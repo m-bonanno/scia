@@ -568,6 +568,22 @@ else if (url.includes('/youtube-age'))
 // (`extractor/youtube/_video.py`, with `_youtube_login_hint` of `extractor/youtube/_base.py`).
 else if (url.includes('/youtube-bot'))
   fail(`[youtube] v1: Sign in to confirm you're not a bot. ${COOKIES}. ${YOUTUBE_COOKIES}`);
+// YouTube's words of a video for a channel's members, with no hint of a sign-in: from yt-dlp's
+// reports 13710 and 18205 (#631).
+else if (url.includes('/youtube-members'))
+  fail(
+    '[youtube] v1: Join this channel to get access to members-only content like this video, and other exclusive perks.',
+  );
+// From the source of 2026.10.26 (`extractor/bilibili.py`); between the colon and the hint stand
+// the site's own words, which were not seen.
+else if (url.includes('/bilibili-supporters'))
+  fail(`[BiliBili] v1: This is a supporter-only video: A level. ${COOKIES}`);
+// From the source of 2026.10.26 (`extractor/laracasts.py`, `extractor/thisoldhouse.py`).
+else if (url.includes('/subscribers'))
+  fail(`[Laracasts] v1: This video is only available for subscribers. ${COOKIES}`);
+// From the source of 2026.10.26 (`extractor/adn.py`, `extractor/boosty.py`).
+else if (url.includes('/subscription'))
+  fail(`[Boosty] v1: This post requires a subscription. ${COOKIES}`);
 // YouTube's words of a private video (`/private` above), ended as the source ends its reasons
 // (`extractor/youtube/_video.py`, with `_youtube_login_hint` of `extractor/youtube/_base.py`).
 else if (url.includes('/youtube-private'))
