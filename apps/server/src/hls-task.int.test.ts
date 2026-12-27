@@ -1,10 +1,11 @@
 import { createCipheriv } from 'node:crypto';
+import type * as FsPromises from 'node:fs/promises';
 import { cp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { timelineSchema } from '@scia/contracts';
 import { DownloadFailure, PageFailure } from '@scia/core';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { HlsTask, type HlsTaskOptions } from './hls-task.ts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { HlsTask, type HlsTaskOptions, piecesOf } from './hls-task.ts';
 import { HttpSource } from './http-source.ts';
 import { PageError } from './media-choice.ts';
 import { RemoteError } from './remote-source.ts';
@@ -13,7 +14,13 @@ import {
   type FolderServerOptions,
   startFolderServer,
 } from './testing/folder-server.ts';
+import { holdFile, letFilesGo } from './testing/held-files.ts';
 import { scratchFolder, until } from './testing/scratch.ts';
+
+vi.mock('node:fs/promises', async (original) => {
+  const { refusingHeld } = await import('./testing/held-files.ts');
+  return refusingHeld(await original<typeof FsPromises>());
+});
 
 const FIXTURES = join(import.meta.dirname, 'testing', 'hls');
 
@@ -52,6 +59,7 @@ describe('HlsTask against a real HTTP host', () => {
     await server?.close();
     server = undefined;
     await folder.remove();
+    letFilesGo();
   });
 
   async function serve(options: Omit<FolderServerOptions, 'root'> = {}) {
@@ -83,6 +91,17 @@ describe('HlsTask against a real HTTP host', () => {
     expectAnMp4Of(mp4, 3);
     expect(counted).toBe(6580 + 6204 + 6204);
     expect(await readdir(folder.path)).toEqual(['video.mp4.scia']);
+  });
+
+  it('keeps a piece once the program that holds it lets it go, as an antivirus does on Windows (#634)', async () => {
+    const host = await serve();
+    const pieces = piecesOf(join(folder.path, 'video.mp4.scia'));
+    const tries = holdFile(join(pieces, '1.piece.part'), (count) => count < 3);
+
+    await task(`${host.url}/ts/index.m3u8`).run(new AbortController().signal);
+
+    expectAnMp4Of(await output(), 3);
+    expect(tries()).toBe(3);
   });
 
   it('puts fragmented mp4 pieces behind their init segment as they are', async () => {

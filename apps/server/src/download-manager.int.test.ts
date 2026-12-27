@@ -38,6 +38,7 @@ import { type DownloadRecord, JsonStateStore, type PersistedState } from './stat
 import type * as Throttles from './throttle.ts';
 import type * as FsPromises from 'node:fs/promises';
 import type { LinkResolver } from './link-resolver.ts';
+import { holdFile, letFilesGo } from './testing/held-files.ts';
 import { neverAnswers } from './testing/never-answers.ts';
 import {
   type RangeServer,
@@ -78,7 +79,8 @@ vi.mock('./throttle.ts', async (original) => {
 // A removal's disk work, held by a spec until it lets it go: `rm` of a path the spec names waits.
 const disk = vi.hoisted(() => ({ held: new Map<string, Promise<void>>() }));
 vi.mock('node:fs/promises', async (original) => {
-  const real = await original<typeof FsPromises>();
+  const { refusingHeld } = await import('./testing/held-files.ts');
+  const real = refusingHeld(await original<typeof FsPromises>());
   return {
     ...real,
     rm: async (...args: Parameters<typeof real.rm>) => {
@@ -89,6 +91,7 @@ vi.mock('node:fs/promises', async (original) => {
 });
 
 const MIB = 1024 * 1024;
+const ENDED: readonly string[] = [DownloadStatus.Completed, DownloadStatus.Failed];
 const body = randomBytes(4 * MIB + 7);
 // A download a spec keeps unfinished while it acts: the body takes about six seconds, 1 MiB on each
 // of the four connections a body of 4 MiB is given, far past the turn a busy machine takes to pause
@@ -115,6 +118,7 @@ describe('DownloadManager', () => {
     manager = undefined;
     await Promise.all(servers.map((server) => server.close()));
     await folder.remove();
+    letFilesGo();
   });
 
   async function host(options: Partial<RangeServerOptions> = {}): Promise<RangeServer> {
@@ -414,6 +418,37 @@ describe('DownloadManager', () => {
 
     expect(downloads.find(second!.id).fileName).toBe('sample (1).bin');
     expect(await readFile(inDownloads('sample.bin'), 'utf8')).toBe('mine');
+  });
+
+  it('puts a finished file in place once the program that holds it lets it go, as an antivirus does on Windows (#634)', async () => {
+    const { url } = await host();
+    const tries = holdFile(inDownloads('sample.bin.scia'), (count) => count < 3);
+    const downloads = await open();
+    const [added] = downloads.add({ urls: [url] });
+    await until(() => ENDED.includes(statusOf(downloads, added!.id)));
+
+    expect(downloads.find(added!.id)).toMatchObject({ status: DownloadStatus.Completed });
+    expect(tries()).toBe(3);
+    expect(await readdir(join(folder.path, 'downloads'))).toEqual(['sample.bin']);
+    expect(Buffer.compare(await readFile(inDownloads('sample.bin')), body)).toBe(0);
+  });
+
+  it('never overwrites a file that took the name while the finished one was held (#634)', async () => {
+    const { url } = await host();
+    holdFile(inDownloads('sample.bin.scia'), async (count) => {
+      if (count === 1) await writeFile(inDownloads('sample.bin'), 'mine');
+      return count < 3;
+    });
+    const downloads = await open();
+    const [added] = downloads.add({ urls: [url] });
+    await until(() => ENDED.includes(statusOf(downloads, added!.id)));
+
+    expect(downloads.find(added!.id)).toMatchObject({
+      status: DownloadStatus.Completed,
+      fileName: 'sample (1).bin',
+    });
+    expect(await readFile(inDownloads('sample.bin'), 'utf8')).toBe('mine');
+    expect(Buffer.compare(await readFile(inDownloads('sample (1).bin')), body)).toBe(0);
   });
 
   it('sends what is added afterwards to a new folder, and leaves what was added before where it was going', async () => {

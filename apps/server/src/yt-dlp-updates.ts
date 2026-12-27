@@ -243,7 +243,7 @@ export class YtDlpUpdates {
       if ((this.#options.platform ?? process.platform) !== 'win32') {
         await chmod(`${target}${PART}`, 0o755);
       }
-      await rename(`${target}${PART}`, target);
+      await renameWhenFree(() => rename(`${target}${PART}`, target), sleep);
       // Written before it is used: a start after this one finds what it runs.
       await this.#keep({ ...this.#state, build: { version: tag, sha256: expected } });
       const from = this.#inUse.version;

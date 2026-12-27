@@ -44,6 +44,7 @@ import {
   sendBackFor,
   PageFailure,
   planSegments,
+  renameWhenFree,
   sanitizeFileName,
   type Segment,
   SMOOTHING_MS,
@@ -2702,17 +2703,19 @@ export class DownloadManager {
   }
 
   async #finish(record: DownloadRecord): Promise<void> {
-    const part = partPathOf(record);
     // Before the name is looked at: nothing waits between "is it free?" and the rename.
     await this.#mark(record);
     try {
-      // Someone may have put a file of this name in the folder while the download ran.
-      if (existsSync(join(record.directory, record.fileName))) {
-        const free = this.#freeName(record, record.fileName);
-        await rename(part, join(record.directory, `${free}${PART_SUFFIX}`));
-        record.fileName = free;
-      }
-      await rename(partPathOf(record), join(record.directory, record.fileName));
+      await renameWhenFree(async () => {
+        // Someone may have put a file of this name in the folder while the download ran, or while
+        // another program held the part file.
+        if (existsSync(join(record.directory, record.fileName))) {
+          const free = this.#freeName(record, record.fileName);
+          await rename(partPathOf(record), join(record.directory, `${free}${PART_SUFFIX}`));
+          record.fileName = free;
+        }
+        await rename(partPathOf(record), join(record.directory, record.fileName));
+      }, sleep);
     } catch (error) {
       throw new DiskError('The finished file could not be put in place.', { cause: error });
     }

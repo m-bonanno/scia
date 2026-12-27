@@ -1,5 +1,5 @@
-// On Windows a rename onto a file another process holds open fails, for as long as it holds it:
-// an antivirus scanning it, the indexer, a backup (#151, #307). Every file Scia writes beside and
+// On Windows a rename of a file another process holds open, or onto one, fails for as long as it
+// holds it: an antivirus scanning it, the indexer, a backup (#151, #307, #634). Every file Scia writes beside and
 // renames into place waits for it, a while — the engine's and main's alike.
 const HELD = new Set(['EPERM', 'EACCES', 'EBUSY']);
 const TRIES = 40;
