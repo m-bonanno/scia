@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { listsFiles, postAt, postOf } from './posts.ts';
+import { listsFiles, ownOf, postAt, postOf } from './posts.ts';
 
 const IG = 'https://www.instagram.com';
 
@@ -57,7 +57,7 @@ describe('postOf', () => {
 describe('listsFiles', () => {
   it.each([
     'https://a.test/',
-    `${IG}/stories/someone/12/`,
+    `${IG}/stories/highlights/12/`,
     `${IG}/someone/live/`,
     'https://www.tiktok.com/@a/live',
     'https://x.com/i/broadcasts/1abc',
@@ -66,12 +66,28 @@ describe('listsFiles', () => {
     expect(listsFiles(address)).toBe(true);
   });
 
-  it.each([`${IG}/`, `${IG}/someone/`, `${IG}/p/Dx1/`, 'https://x.com/home'])(
-    'lists no pieces at %s',
-    (address) => {
-      expect(listsFiles(address)).toBe(false);
-    },
-  );
+  it.each([
+    `${IG}/`,
+    `${IG}/stories/someone/12/`,
+    `${IG}/someone/`,
+    `${IG}/p/Dx1/`,
+    'https://x.com/home',
+  ])('lists no pieces at %s', (address) => {
+    expect(listsFiles(address)).toBe(false);
+  });
+});
+
+describe('ownOf', () => {
+  it.each([
+    [`${IG}/stories/some.one/12/?x=1`, { link: `${IG}/stories/some.one/12`, thing: 'story' }],
+    [`${IG}/stories/some.one/`, { link: `${IG}/stories/some.one`, thing: 'stories' }],
+    [`${IG}/p/Dx1/?x=1`, { link: `${IG}/p/Dx1`, thing: 'post' }],
+    [`${IG}/stories/highlights/12/`, undefined],
+    ['https://www.facebook.com/stories/12', undefined],
+    [`${IG}/`, undefined],
+  ])('of the page at %s', (address, own) => {
+    expect(ownOf(address)).toEqual(own);
+  });
 });
 
 describe('postAt', () => {
@@ -79,6 +95,14 @@ describe('postAt', () => {
     `<article><a href="${IG}/someone/">someone</a><a href="${IG}/p/${id}/">1d</a>
       <div><img><div id="${id}"></div></div><a href="${IG}/p/${id}/c/9/">a comment</a></article>`;
   const at = (id: string, address = `${IG}/`) => postAt(document.getElementById(id)!, address);
+
+  it('finds a story by the address of its page alone, never by a link in a post', () => {
+    document.body.innerHTML = '<div id="story"></div>';
+    expect(at('story', `${IG}/stories/someone/12/`)).toBe(`${IG}/stories/someone/12`);
+    document.body.innerHTML = `<article><a href="${IG}/stories/someone/"><i id="ring"></i></a>
+      <a href="${IG}/p/one/">1d</a></article>`;
+    expect(at('ring')).toBe(`${IG}/p/one`);
+  });
 
   it('finds in a feed the post the pointer is over, under a layer that hides its photo', () => {
     document.body.innerHTML = `<main>${post('one')}${post('two')}

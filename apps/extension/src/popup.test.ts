@@ -320,6 +320,20 @@ describe('the popup', () => {
     expect(document.activeElement).toBe(button('Download this post')[0]);
   });
 
+  it.each([
+    ['someone/12/', 'someone/12', 'A story of Instagram', 'Download this story'],
+    ['someone/', 'someone', 'Stories of Instagram', 'Download these stories'],
+  ])('offers what the page of stories at %s shows', async (page, link, said, press) => {
+    const stories = 'https://www.instagram.com/stories/';
+    await open([item('piece.mp4')], 204, `${stories}${page}`);
+    expect(document.getElementById('status')?.textContent).toBe(said);
+    expect(button('Download')).toEqual([]);
+    button(press)[0]!.click();
+    await vi.waitFor(() => {
+      expect(sent()).toEqual([[`${stories}${link}`]]);
+    });
+  });
+
   describe('in a feed (#687)', () => {
     const feed = 'https://www.reddit.com/';
     const post = (name: string) => ({

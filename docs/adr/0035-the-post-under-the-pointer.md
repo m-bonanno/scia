@@ -11,9 +11,9 @@ On 1.1.0-beta.9 the owner saw the popup list, on a post of photos, sixteen video
 
 1. **On Instagram, TikTok, Facebook and X the extension sends the address of a post**, which Scia reads (ADR 0009), in the place of the files the site's player loads, wherever a post is known. Only an address Scia's reader takes is a post's (`posts.ts`).
 2. **A script of the extension runs in the pages of those four sites, and in no other** (`content_scripts`; `post-under-pointer.ts`). It remembers which element was right-clicked and, once the extension's menu is pressed, answers with the address of the post it belongs to: the link it is in, the first post linked in the item of a feed it is in, or the page's own. For an item that links to no post, the one beside it is never taken. It changes nothing in the page, and sends nothing by itself.
-3. **What the page answers is taken only when it is the address of a post** of one of the four sites: a page can write any link.
+3. **What the page answers is taken only when it is the address of a post** of one of the four sites, or of stories of Instagram (#698): a page can write any link.
 4. **The menu is there on the whole page of those sites**, as "Download this post with Scia", where the browser sees no link and no picture under the pointer: a video too, whose address a player often keeps to the page (`blob:`), so that "Download with Scia" is not offered on it.
-5. **The popup offers "Download this post"** in the place of the list, on the page of a post. On a story or a live, which is no post, the list stays; elsewhere on those sites the files are not gathered, and the popup says how to download a post.
+5. **The popup offers "Download this post"** in the place of the list, on the page of a post. On a live, which is no post, the list stays, and so it does on a story Scia does not read; on a story of Instagram, or on the page of a person's stories, it offers those (#698), told by the page's own address and never by a link in a post. Those need the session handed over (ADR 0034): without it Scia says that the site asks to sign in, where the list gave the pieces of a story's video. Elsewhere on those sites the files are not gathered, and the popup says how to download a post.
 
 ## Alternatives considered
 

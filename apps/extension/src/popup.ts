@@ -2,7 +2,7 @@ import { LOCALE } from '@scia/contracts/locale';
 import { SessionIntent, SITE_NAME, type SiteId, siteOfLink } from '@scia/contracts/site-sessions';
 import { matchesWords, searchWords } from '@scia/core';
 import type { MediaItem } from './media.ts';
-import { believed, listsFiles, postOf, POSTS_HERE, readerOf } from './posts.ts';
+import { believed, listsFiles, ownOf, POSTS_HERE, readerOf } from './posts.ts';
 import {
   checkPairing,
   needsPairing,
@@ -11,7 +11,7 @@ import {
   SendOutcome,
   sendToScia,
 } from './scia-client.ts';
-import type { PagePost } from './sites/post-reader.ts';
+import type { PageOwn, PagePost } from './sites/post-reader.ts';
 import { handOver, heldByScia, sendLinks, SessionOutcome } from './session.ts';
 import { handedSites, loadSettings, mediaOfTab } from './storage.ts';
 
@@ -138,14 +138,16 @@ async function offerAccount(pairing: Pairing, tab: chrome.tabs.Tab | undefined):
 // The post the page is of, in the place of the files its player loaded: pieces, of other posts too.
 function offerPost(
   site: string,
-  post: string,
+  { link, thing }: PageOwn,
   deliver: (urls: readonly string[]) => Promise<SendOutcome>,
 ): void {
-  say(`A post of ${site}`);
+  const several = thing === 'stories';
+  say(several ? `Stories of ${site}` : `A ${thing} of ${site}`);
+  thisPost.textContent = `Download ${several ? 'these' : 'this'} ${thing}`;
   thisPost.hidden = false;
   thisPost.addEventListener('click', () => {
     thisPost.disabled = true;
-    void deliver([post]).then((outcome) => {
+    void deliver([link]).then((outcome) => {
       say(OUTCOME_TEXT[outcome], outcome !== SendOutcome.Sent);
       // It can be sent again: disabled, it would lose the focus.
       thisPost.disabled = false;
@@ -336,13 +338,13 @@ async function start(): Promise<void> {
   void offerAccount(settings, tab);
 
   const site = readerOf(tab?.url)?.name;
-  const post = postOf(tab?.url);
-  if (site !== undefined && post !== undefined) {
-    offerPost(site, post, deliver);
+  const own = ownOf(tab?.url);
+  if (site !== undefined && own !== undefined) {
+    offerPost(site, own, deliver);
     return;
   }
 
-  // On a story or a live, the files; in a feed, its posts.
+  // On a live or a highlight, the files; in a feed, its posts.
   const thing: Thing = site === undefined || media.length > 0 ? 'file' : 'post';
   const entries = thing === 'file' ? fileEntries(media, tab) : postEntries(await postsOf(tab), tab);
   if (entries.length === 0) {

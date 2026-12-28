@@ -1,6 +1,6 @@
 import manifest from '../static/manifest.json' with { type: 'json' };
 import { mediaOf } from './media.ts';
-import { postOf, readerOf, WHICH_POST } from './posts.ts';
+import { ownOf, readerOf, WHICH_POST } from './posts.ts';
 import { isHttp, needsPairing, SendOutcome, sendToScia } from './scia-client.ts';
 import { sendLinks } from './session.ts';
 import {
@@ -71,9 +71,9 @@ async function postClicked(
   if (tab?.id === undefined || readerOf(page) === undefined) return undefined;
   try {
     const said: unknown = await chrome.tabs.sendMessage(tab.id, WHICH_POST, { frameId: 0 });
-    return postOf(typeof said === 'string' ? said : undefined);
+    return ownOf(typeof said === 'string' ? said : undefined)?.link;
   } catch {
-    return postOf(page);
+    return ownOf(page)?.link;
   }
 }
 

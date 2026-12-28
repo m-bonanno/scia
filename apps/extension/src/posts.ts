@@ -1,6 +1,6 @@
 import { FacebookReader } from './sites/facebook.ts';
 import { InstagramReader } from './sites/instagram.ts';
-import type { PagePost, PostReader } from './sites/post-reader.ts';
+import type { PageOwn, PagePost, PostReader } from './sites/post-reader.ts';
 import { RedditReader } from './sites/reddit.ts';
 import { TikTokReader } from './sites/tiktok.ts';
 import { XReader } from './sites/x.ts';
@@ -27,15 +27,25 @@ export function postOf(link: string | undefined): string | undefined {
   return undefined;
 }
 
-// A story or a live is no post: there, the files its player loads are all there is to offer. Reddit's
-// `r/live` is neither.
+export function ownOf(address: string | undefined): PageOwn | undefined {
+  if (address === undefined) return undefined;
+  for (const reader of READERS) {
+    const own = reader.ownOf(address);
+    if (own !== undefined) return own;
+  }
+  return undefined;
+}
+
+// A story Scia does not read, or a live: there, the files its player loads are all there is to
+// offer. Reddit's `r/live` is neither.
 const STORY_OR_LIVE =
   /^\/(?:stories|(?!r\/|user\/)[^/]+\/live|i\/(?:broadcasts|spaces)|watch\/live)(?:\/|$)/;
 
 // Whether the files loaded by the page at this address are offered. Elsewhere on the sites of posts
 // they are pieces, of posts nobody asked for (docs/adr/0035).
 export const listsFiles = (address: string): boolean =>
-  readerOf(address) === undefined || STORY_OR_LIVE.test(new URL(address).pathname);
+  readerOf(address) === undefined ||
+  (ownOf(address) === undefined && STORY_OR_LIVE.test(new URL(address).pathname));
 
 // The nearest ancestor that matches, out of the shadow trees a page's own elements draw in.
 function around(target: Element, selector: string): Element | undefined {
@@ -49,14 +59,14 @@ function around(target: Element, selector: string): Element | undefined {
 }
 
 // The post under the pointer, on a page at `address`: the link it is in; or that of the item of a
-// feed it is in; or the page's own. An item of a feed that links to no post, as an advertisement, is
+// feed it is in; or what the page itself is of. An item of a feed that links to no post, as an advertisement, is
 // never taken for the one beside it.
 export function postAt(target: Element, address: string): string | undefined {
   const reader = readerOf(address);
   const linked = postOf(target.closest('a')?.href);
   if (linked !== undefined) return linked;
   const item = reader && around(target, reader.item);
-  return (item && reader.linkOf(item)) ?? postOf(address);
+  return (item && reader.linkOf(item)) ?? ownOf(address)?.link;
 }
 
 // A person reads no longer list, and Scia takes 200 links in one send.

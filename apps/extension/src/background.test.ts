@@ -120,7 +120,7 @@ describe('the service worker', () => {
     await movesTo('https://a.test/three');
     expect(kept['media:1']).toBeUndefined();
 
-    // A feed's player loads pieces; a story is the file itself.
+    // A feed's player loads pieces; a highlight, which is no post, has them alone.
     const plays = async () => {
       seen({
         tabId: 1,
@@ -142,7 +142,7 @@ describe('the service worker', () => {
     delete kept['address:1'];
     await plays();
     expect(kept['media:1']).toBeUndefined();
-    await movesTo('https://www.instagram.com/stories/someone/12/');
+    await movesTo('https://www.instagram.com/stories/highlights/12/');
     await plays();
     expect(kept['media:1']).toHaveLength(1);
   });
@@ -155,6 +155,32 @@ describe('the service worker', () => {
   });
 
   describe('on a site of posts', () => {
+    it('sends the file of a picture of Reddit, which another host keeps', async () => {
+      sendMessage.mockResolvedValue('https://i.redd.it/two.jpeg');
+      click({ menuItemId: 'scia-download', srcUrl }, { id: 1, url: 'https://www.reddit.com/' });
+      await vi.waitFor(() => {
+        expect(urls()).toEqual([['https://i.redd.it/two.jpeg']]);
+      });
+    });
+
+    it('sends the story the page says it is of, not the piece under the pointer', async () => {
+      const story = 'https://www.instagram.com/stories/someone/12';
+      sendMessage.mockResolvedValue(story);
+      click({ menuItemId: 'scia-download', srcUrl }, { id: 1, url: `${story}/` });
+      await vi.waitFor(() => {
+        expect(urls()).toEqual([[story]]);
+      });
+    });
+
+    it('sends the story of the page when the page does not answer', async () => {
+      sendMessage.mockRejectedValue(new Error('Receiving end does not exist.'));
+      const url = 'https://www.instagram.com/stories/someone/12/';
+      click({ menuItemId: 'scia-download', srcUrl }, { id: 1, url });
+      await vi.waitFor(() => {
+        expect(urls()).toEqual([['https://www.instagram.com/stories/someone/12']]);
+      });
+    });
+
     const tab = { id: 1, url: 'https://www.instagram.com/' };
     const POST = 'https://www.instagram.com/p/abc';
     const srcUrl = 'https://cdn.test/piece.mp4';
