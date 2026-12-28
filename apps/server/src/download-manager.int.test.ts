@@ -576,6 +576,70 @@ describe('DownloadManager', () => {
     expect((await open()).settings().downloadDirectory).toBe(elsewhere);
   });
 
+  it('sends one download that has not begun to a folder of its own (#39)', async () => {
+    const downloads = await open();
+    const server = await host();
+    const films = join(folder.path, 'films');
+    const [one] = await downloads.offer([new URL('one.iso', server.url).href]);
+    if (one === undefined) throw new Error('Nothing was added.');
+
+    expect((await downloads.setDirectory(one.id, films)).directory).toBe(films);
+    expect(downloads.settings().downloadDirectory).not.toBe(films);
+
+    downloads.start(one.id);
+    await until(() => downloads.find(one.id).status === DownloadStatus.Completed);
+    expect(await readFile(join(films, downloads.find(one.id).fileName))).toEqual(body);
+    // Its file is where it is: a folder chosen now would say what is not so.
+    await expect(downloads.setDirectory(one.id, folder.path)).rejects.toThrow(
+      'Only a download that has not begun changes folder.',
+    );
+  });
+
+  it('leaves in its folder a download that begins while another folder is tried (#39)', async () => {
+    const downloads = await open();
+    const server = await host({ holdAfterBytes: 0 });
+    const [one] = await downloads.offer([new URL('one.iso', server.url).href]);
+    if (one === undefined) throw new Error('Nothing was added.');
+
+    const moved = downloads.setDirectory(one.id, join(folder.path, 'films'));
+    downloads.start(one.id);
+
+    await expect(moved).rejects.toThrow('Only a download that has not begun changes folder.');
+    expect(downloads.find(one.id).directory).toBe(one.directory);
+    server.release();
+  });
+
+  it('moves one tried and paused before any byte came, and leaves nothing behind (#39)', async () => {
+    const downloads = await open({ retryDelayMs: () => 100 });
+    // The host says what the file is, and gives none of it yet.
+    const server = await host({ busyForMs: 60_000, firstByteWhileBusy: true });
+    const [one] = await downloads.offer([new URL('one.iso', server.url).href]);
+    if (one === undefined) throw new Error('Nothing was added.');
+    downloads.start(one.id);
+    await until(() => existsSync(join(one.directory, 'one.iso.scia')));
+    await downloads.pause(one.id);
+    const films = join(folder.path, 'films');
+
+    await downloads.setDirectory(one.id, films);
+    expect(await readdir(one.directory)).toEqual([]);
+
+    downloads.resume(one.id);
+    await until(() => existsSync(join(films, 'one.iso.scia')));
+    expect(await readdir(one.directory)).toEqual([]);
+  });
+
+  it('keeps the folder of a download when the one chosen cannot be used (#39)', async () => {
+    const downloads = await open();
+    const [one] = await downloads.offer(['https://a.test/x.zip']);
+    if (one === undefined) throw new Error('Nothing was added.');
+    await writeFile(join(folder.path, 'a-file'), '');
+
+    await expect(
+      downloads.setDirectory(one.id, join(folder.path, 'a-file', 'inside')),
+    ).rejects.toThrow('The folder cannot be made or written to.');
+    expect(downloads.find(one.id).directory).toBe(one.directory);
+  });
+
   it('refuses a folder it cannot use, and changes nothing', async () => {
     const downloads = await open();
     const before = downloads.settings().downloadDirectory;

@@ -413,3 +413,8 @@ The roadmap gave these without a date; the issue holds it.
 - #685, the letters, which changed from one theme to another: "Quello di Corallo" — every theme takes Oxanium, which was recommended, and not Geist. A theme changes the colours alone. It changes, for the letters, the decisions of #550 and #606 that Corallo alone had its own.
 - #687, what the popup lists in a feed. The owner missed the videos it listed on Instagram, and saw Reddit's pieces, all called as the page: "Il titolo in quel modo ha senso?". Their choices: the title of the post on Reddit; on Instagram "il nome del tizio + parte della descrizione"; one reader for each site that extends an abstract one, each with its own way to build a title. Reddit is read as the four sites are, with no session of the person's.
 - #700, a stable every Monday morning: made by GitHub's pipeline with nobody in between, "senza PR, senza issue", over a PR the owner merges, which was recommended and first chosen. It takes all that is in beta, "anche da 1 Min", over betas two or three days old alone.
+- #39, #42, #239, asked together as multiple-choice questions, each answered with the recommended option:
+  - where one download's folder and speed limit are chosen: "Tasto destro sulla riga" — over a "…" button on each row, and over neither.
+  - until when the folder changes: "Finché non è partito" — over moving the bytes of one that runs.
+  - the values of one download's limit: "Gli stessi delle Impostazioni" — over a number typed by hand.
+  - a video that a site gives above 1080p in webm alone: "Webm solo se ha più qualità" — over a setting, and over the mp4 always.

@@ -55,6 +55,7 @@ describe('SettingsDialog', () => {
       openGroupFolder: vi.fn(async () => undefined),
       trashDownloads: vi.fn(async () => ({ removed: 0, refused: 0 })),
       chooseDownloadFolder,
+      chooseFolderOf: vi.fn(async () => 'kept'),
       themeChanged: vi.fn(async () => undefined),
       updateOffered: vi.fn(async () => null),
       onUpdateChanged: vi.fn(() => () => undefined),

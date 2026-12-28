@@ -1,6 +1,7 @@
 import { API_PREFIX, type DownloadFolder, settingsSchema } from '@scia/contracts';
 import { FolderChange } from '@scia/contracts/bridge';
 import { z } from 'zod';
+import { downloadOf } from './download-location.ts';
 import type { EngineAccess } from './engine-access.ts';
 
 // Shows the person the system's folder dialog, opened on the folder in use; undefined when
@@ -8,6 +9,8 @@ import type { EngineAccess } from './engine-access.ts';
 export type PickFolder = (current: string) => Promise<string | undefined>;
 
 const REFUSED_STATUS = 400;
+// It began, or left the list, while the person chose.
+const TOO_LATE_STATUSES = [404, 409];
 
 // Changing where new downloads go. The page asks for it and names nothing: main shows the
 // dialog, and main tells the engine the folder that was chosen.
@@ -25,9 +28,8 @@ export async function chooseDownloadFolder(
   quitting: () => boolean,
 ): Promise<FolderChange> {
   if (quitting()) return FolderChange.Kept;
-  const authorization = `Bearer ${engine.apiToken}`;
   const read = await engine.fetch(`${engine.origin}${API_PREFIX}/settings`, {
-    headers: { authorization },
+    headers: { authorization: `Bearer ${engine.apiToken}` },
     signal: AbortSignal.timeout(limitMs),
   });
   if (!read.ok) throw new Error('The engine did not say its settings.');
@@ -37,28 +39,60 @@ export async function chooseDownloadFolder(
     .parse(await read.json()).data;
   if (quitting()) return FolderChange.Kept;
 
-  const directory = await pick(downloadDirectory);
-  if (directory === undefined) return FolderChange.Kept;
+  return change(pick, downloadDirectory, 'settings/download-directory', engine, limitMs);
+}
 
-  const changed = await engine.fetch(`${engine.origin}${API_PREFIX}/settings/download-directory`, {
+// The same for one download that has not begun, opened on its own folder: the page names it by id
+// (#39). One that begins while the person chooses keeps its folder.
+export async function chooseFolderOf(
+  id: unknown,
+  pick: PickFolder,
+  engine: EngineAccess,
+  limitMs: number,
+  quitting: () => boolean,
+): Promise<FolderChange> {
+  if (quitting()) return FolderChange.Kept;
+  const download = await downloadOf(id, engine, limitMs);
+  if (quitting()) return FolderChange.Kept;
+  return change(pick, download.directory, `downloads/${download.id}/directory`, engine, limitMs);
+}
+
+async function change(
+  pick: PickFolder,
+  current: string,
+  route: string,
+  engine: EngineAccess,
+  limitMs: number,
+): Promise<FolderChange> {
+  const directory = await pick(current);
+  if (directory === undefined) return FolderChange.Kept;
+  const changed = await engine.fetch(`${engine.origin}${API_PREFIX}/${route}`, {
     method: 'PUT',
-    headers: { 'content-type': 'application/json', authorization },
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${engine.apiToken}` },
     body: JSON.stringify({ directory } satisfies DownloadFolder),
     signal: AbortSignal.timeout(limitMs),
   });
   if (changed.status === REFUSED_STATUS) return FolderChange.Refused;
+  if (TOO_LATE_STATUSES.includes(changed.status)) return FolderChange.TooLate;
   if (!changed.ok) throw new Error('The engine did not take the folder.');
   return FolderChange.Changed;
 }
 
-// One question on screen at a time: an ask that arrives while another is still open — a second
-// press before the dialog shows — gets that one's answer, and opens nothing.
-export function oneAtATime<T>(ask: () => Promise<T>): () => Promise<T> {
-  let open: Promise<T> | undefined;
-  return () => {
-    open ??= ask().finally(() => {
+// One dialog on screen at a time, whoever asks: a second ask for the same folder — a second press
+// before the dialog shows — gets the first one's answer, and one for another folder keeps it.
+export function oneAtATime(): (
+  folderOf: unknown,
+  ask: () => Promise<FolderChange>,
+) => Promise<FolderChange> {
+  let open: { readonly folderOf: unknown; readonly answer: Promise<FolderChange> } | undefined;
+  return (folderOf, ask) => {
+    if (open !== undefined) {
+      return open.folderOf === folderOf ? open.answer : Promise.resolve(FolderChange.Kept);
+    }
+    const answer = ask().finally(() => {
       open = undefined;
     });
-    return open;
+    open = { folderOf, answer };
+    return answer;
   };
 }

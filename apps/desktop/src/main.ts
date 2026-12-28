@@ -31,7 +31,7 @@ import {
   NewlyConnected,
 } from './engine/connected-services.ts';
 import { activityOf, downloadActivity, unfinished } from './engine/download-activity.ts';
-import { chooseDownloadFolder, oneAtATime } from './engine/download-folder.ts';
+import { chooseDownloadFolder, chooseFolderOf, oneAtATime } from './engine/download-folder.ts';
 import {
   completedDownloadPath,
   fileToOpen,
@@ -691,15 +691,16 @@ async function boot(): Promise<void> {
     if (failure !== '') throw new Error(failure);
   });
 
-  window.answer(
-    BridgeChannel.ChooseDownloadFolder,
-    oneAtATime(() =>
-      chooseDownloadFolder(
-        (current) => window.pickFolder(current),
-        engine(),
-        ENGINE_ANSWER_LIMIT_MS,
-        isQuitting,
-      ),
+  const oneFolderDialog = oneAtATime();
+  const pickFolder = (current: string) => window.pickFolder(current);
+  window.answer(BridgeChannel.ChooseDownloadFolder, () =>
+    oneFolderDialog(undefined, () =>
+      chooseDownloadFolder(pickFolder, engine(), ENGINE_ANSWER_LIMIT_MS, isQuitting),
+    ),
+  );
+  window.answer(BridgeChannel.ChooseFolderOf, (id) =>
+    oneFolderDialog(id, () =>
+      chooseFolderOf(id, pickFolder, engine(), ENGINE_ANSWER_LIMIT_MS, isQuitting),
     ),
   );
 

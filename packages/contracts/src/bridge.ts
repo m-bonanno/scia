@@ -8,6 +8,8 @@ export const BridgeChannel = {
   // whose file left: `TrashAnswer`. The page names downloads by id, never a path (#491).
   TrashDownloads: 'downloads.trash',
   ChooseDownloadFolder: 'settings.chooseDownloadFolder',
+  // The folder of one download that has not begun, named by its id (#39): `FolderChange`.
+  ChooseFolderOf: 'downloads.chooseFolder',
   ThemeChanged: 'settings.themeChanged',
   // What main says of the update: `UpdateState`.
   UpdateOffered: 'updates.offered',
@@ -69,7 +71,7 @@ export function isTrashAnswer(value: unknown): value is TrashAnswer {
   );
 }
 
-// What main answers to `chooseDownloadFolder`: what became of the folder. Anything that is not
+// What main answers to `chooseDownloadFolder` and `chooseFolderOf`: what became of the folder. Anything that is not
 // about the folder — the system's dialog failing, an engine that fails or is silent — is a
 // rejection, not one of these.
 export const FolderChange = {
@@ -78,6 +80,8 @@ export const FolderChange = {
   Kept: 'kept',
   // The engine cannot make the folder that was chosen, or cannot write to it.
   Refused: 'refused',
+  // The one download began, or left the list, while the person chose.
+  TooLate: 'too-late',
 } as const;
 export type FolderChange = (typeof FolderChange)[keyof typeof FolderChange];
 

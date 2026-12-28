@@ -20,6 +20,7 @@ import { type GroupActions, GroupRow } from './group-row.tsx';
 import { handOnTarget, type PlacedRow } from './hand-on.ts';
 import type { ListEntry } from './list-entries.ts';
 import { type MagnetActions, MagnetRow } from './magnet-row.tsx';
+import { useRowMenu } from './row-menu.tsx';
 import { type RowPlace, rowKeyOf } from './row-place.ts';
 import { shownRows, stateOf } from './selection.ts';
 import { useRowGrid } from './use-row-grid.ts';
@@ -114,6 +115,10 @@ export function DownloadList({
     isTabStop,
     handlers: gestures,
   } = useRowGrid({ rows: drawn.map((row) => row.key), selection, onAskRemove, scroller });
+  const { onContextMenu, menu } = useRowMenu(
+    entries.flatMap((entry) => (entry.kind === 'download' ? [entry.download] : [])),
+    actions,
+  );
   // The row the focus was in as it left, read before it is taken out of the page.
   const leaving = useRef<string | null>(null);
   const rowRef = useCallback((node: HTMLElement | null) => {
@@ -195,6 +200,7 @@ export function DownloadList({
         aria-multiselectable="true"
         rowGap="s"
         {...gestures}
+        onContextMenu={onContextMenu}
         onCopy={(event) => {
           copyNames(
             event,
@@ -252,6 +258,7 @@ export function DownloadList({
           ),
         )}
       </Stack>
+      {menu}
     </InGrid>
   );
 }

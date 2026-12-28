@@ -136,6 +136,7 @@ describe('App', () => {
       openGroupFolder: vi.fn(async () => undefined),
       trashDownloads: vi.fn(async () => ({ removed: 0, refused: 0 })),
       chooseDownloadFolder: vi.fn(async () => 'kept'),
+      chooseFolderOf: vi.fn(async () => 'kept'),
       themeChanged: vi.fn(async () => undefined),
       updateOffered: vi.fn(async () => null),
       onUpdateChanged: vi.fn(() => () => undefined),
@@ -756,6 +757,7 @@ describe('App', () => {
       openGroupFolder: vi.fn(async () => undefined),
       trashDownloads: vi.fn(async () => ({ removed: 0, refused: 0 })),
       chooseDownloadFolder: vi.fn(async () => 'kept'),
+      chooseFolderOf: vi.fn(async () => 'kept'),
       themeChanged: vi.fn(async () => undefined),
       updateOffered: vi.fn(async () => null),
       onUpdateChanged: vi.fn(() => () => undefined),
@@ -1576,6 +1578,7 @@ describe('App', () => {
         openDownload: vi.fn(async () => undefined),
         openGroupFolder,
         chooseDownloadFolder: vi.fn(async () => 'kept'),
+        chooseFolderOf: vi.fn(async () => 'kept'),
         themeChanged: vi.fn(async () => undefined),
         updateOffered: vi.fn(async () => null),
         onUpdateChanged: vi.fn(() => () => undefined),
@@ -2037,6 +2040,7 @@ describe('App', () => {
         openGroupFolder: vi.fn(async () => undefined),
         trashDownloads: vi.fn(async () => ({ removed: 0, refused: 0 })),
         chooseDownloadFolder: vi.fn(async () => 'kept'),
+        chooseFolderOf: vi.fn(async () => 'kept'),
         themeChanged,
         updateOffered: vi.fn(async () => null),
         onUpdateChanged: vi.fn(() => () => undefined),
@@ -4218,6 +4222,23 @@ describe('App, its version and an update', () => {
     live.downloads = [];
   });
 
+  it.each([
+    { answer: 'changed', said: 'The download will be saved in the folder you chose.' },
+    { answer: 'too-late', said: 'It is too late to change the folder of the download.' },
+    { answer: 'refused', said: 'Scia could not use the folder you chose.' },
+    { answer: undefined, said: 'Scia could not change the folder of the download. Try again.' },
+  ])('asks main for the folder of one download, and says "$answer" (#39)', async (each) => {
+    live.downloads = [aDownload({ id: 'd1', status: DownloadStatus.Ready, downloadedBytes: 0 })];
+    const { shell } = aShell({ chooseFolderOf: vi.fn(async () => each.answer) });
+    render(<App />);
+
+    fireEvent.contextMenu(screen.getByRole('row'));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /Save in…/ }));
+
+    expect(shell.chooseFolderOf).toHaveBeenCalledExactlyOnceWith('d1');
+    expect((await screen.findAllByText(new RegExp(each.said))).length).toBeGreaterThan(0);
+  });
+
   function aShell(overrides: Partial<NonNullable<typeof window.scia>> = {}) {
     let changed: () => void = () => undefined;
     const shell = {
@@ -4229,6 +4250,7 @@ describe('App, its version and an update', () => {
       openGroupFolder: vi.fn(async () => undefined),
       trashDownloads: vi.fn(async () => ({ removed: 0, refused: 0 })),
       chooseDownloadFolder: vi.fn(async () => 'kept'),
+      chooseFolderOf: vi.fn(async () => 'kept'),
       themeChanged: vi.fn(async () => undefined),
       updateOffered: vi.fn(async (): Promise<unknown> => null),
       onUpdateChanged: vi.fn((listener: () => void) => {

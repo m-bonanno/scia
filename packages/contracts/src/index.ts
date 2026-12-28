@@ -281,8 +281,8 @@ export const settingsPatchSchema = settingsSchema
   .partial();
 export type SettingsPatch = z.infer<typeof settingsPatchSchema>;
 
-// The folder new downloads go to. Main names it, on a route of its own: the settings the
-// page patches have no path in them, so no type lets the page send one.
+// The folder new downloads go to, or one download's (#39). Main names it, on a route of its own:
+// the settings the page patches have no path in them, so no type lets the page send one.
 export const downloadFolderSchema = z.object({ directory: z.string().min(1) });
 export type DownloadFolder = z.infer<typeof downloadFolderSchema>;
 

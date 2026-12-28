@@ -1,5 +1,12 @@
 import { ApiErrorCode, type Settings } from '@scia/contracts';
-import { isRowAsked, isTrashAnswer, isUpdateState, type UpdateState } from '@scia/contracts/bridge';
+import {
+  FolderChange,
+  isFolderChange,
+  isRowAsked,
+  isTrashAnswer,
+  isUpdateState,
+  type UpdateState,
+} from '@scia/contracts/bridge';
 import { AllCommand, allCommand, DownloadStatus, type FileKind, isUnderWay } from '@scia/core';
 import {
   type CSSProperties,
@@ -79,7 +86,11 @@ import {
   errorMessage,
   fieldNotTakenMessage,
   FILE_NOT_OPENED,
+  FOLDER_CHANGED,
   FOLDER_NOT_OPENED,
+  FOLDER_OF_ONE_NOT_CHANGED,
+  FOLDER_REFUSED,
+  FOLDER_TOO_LATE,
   TRASH_NOT_DONE,
   trashRefusedMessage,
   magnetActionMessage,
@@ -402,7 +413,7 @@ export function App(): ReactNode {
     };
   }, [tell]);
 
-  const actions = useMemo((): Omit<RowActions, 'startNow'> => {
+  const actions = useMemo((): Omit<RowActions, 'startNow' | 'chooseFolder'> => {
     const shell = bridge();
     return {
       start: (id) => {
@@ -624,6 +635,22 @@ export function App(): ReactNode {
   const rowActions = useMemo(
     (): RowActions => ({
       ...actions,
+      chooseFolder:
+        bridge() === undefined
+          ? undefined
+          : (id) => {
+              bridge()
+                ?.chooseFolderOf(id)
+                .then((change) => {
+                  if (!isFolderChange(change)) throw new Error('Not an answer about a folder.');
+                  if (change === FolderChange.Changed) say(FOLDER_CHANGED);
+                  else if (change === FolderChange.Refused) tell(FOLDER_REFUSED);
+                  else if (change === FolderChange.TooLate) tell(FOLDER_TOO_LATE);
+                })
+                .catch(() => {
+                  tell(FOLDER_OF_ONE_NOT_CHANGED);
+                });
+            },
       startNow: (id) => {
         api
           .startNow(id)
@@ -641,7 +668,7 @@ export function App(): ReactNode {
           .catch(report);
       },
     }),
-    [actions, report, say],
+    [actions, report, say, tell],
   );
   // What takes a focus left on nothing.
   const home = () => field.current;
