@@ -152,6 +152,7 @@ export class HttpSource implements RemoteSource {
       fileName: nameOf(answer),
       validator: headerOf(response, 'etag') ?? headerOf(response, 'last-modified') ?? null,
       isPage: PAGE.test(headerOf(response, 'content-type') ?? ''),
+      url: answer.url,
     };
   }
 

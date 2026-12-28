@@ -60,6 +60,7 @@ import type { Bunkr } from './bunkr.ts';
 import { isMaintenance } from './bunkr-pages.ts';
 import { defaultRetryDelayMs, DownloadTask, MAX_ATTEMPTS } from './download-task.ts';
 import { HlsTask, piecesOf, type Timeline } from './hls-task.ts';
+import { driveAddressOf, driveRefusalOf } from './google-drive.ts';
 import type { LinkResolver } from './link-resolver.ts';
 import { describeFailure, type Logger } from './logger.ts';
 import type { MagnetFile, MagnetService } from './magnet-service.ts';
@@ -2490,6 +2491,11 @@ export class DownloadManager {
   // restart, and the page is read again after a failure, as a service's link is asked for
   // again. A link that went through a service is not read: the service said what it is.
   async #locate(record: DownloadRecord, signal: AbortSignal): Promise<Located> {
+    const drive = driveAddressOf(record.url);
+    // One an earlier Scia began, as a page's video or through a service, finishes that way.
+    if (drive !== undefined && record.video === null && record.via === null) {
+      return this.#locateDriveFile(drive, signal);
+    }
     if (record.video !== null || record.fromPage) return this.#locateVideo(record, signal);
     const { bunkr } = this.#deps;
     if (bunkr?.isFile(record.url) === true) return this.#locateBunkrFile(record, bunkr, signal);
@@ -2538,6 +2544,17 @@ export class DownloadManager {
       throw new RemoteError(AlbumFailure.LinkFailed, false, 'The link answered a web page.');
     }
     return { url: found.url, headers: found.headers, remote, kind: 'file', requestBytes: null };
+  }
+
+  // A file of Google Drive (docs/adr/0038): what Google answers in its place — its sign-in, for a
+  // file that is not shared, or a page that says why not now — is never saved as the file.
+  async #locateDriveFile(url: string, signal: AbortSignal): Promise<Located> {
+    const remote = await this.#askHost(url, {}, signal);
+    const refusal = driveRefusalOf(remote);
+    if (refusal !== undefined) {
+      throw new RemoteError(refusal, false, 'Google answered a page in the place of the file.');
+    }
+    return { url, headers: {}, remote, kind: 'file', requestBytes: null };
   }
 
   async #locateVideo(record: DownloadRecord, signal: AbortSignal): Promise<Located> {

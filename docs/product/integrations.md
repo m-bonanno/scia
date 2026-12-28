@@ -74,6 +74,14 @@ ADR: [0024](../adr/0024-a-bunkr-album-read-by-scia.md), and its amendment. Issue
 
 **State:** held by specs, and by CI's E2E suite on the built app, against a local host that answers as Bunkr does. Seen against the real Bunkr: a public album of 65 files downloaded whole in the built app on a Mac (#398), and one of four videos in the packaged app on Linux and on Windows, in [the trial machine](./evidence.md#seen-on-windows-in-a-trial-machine) (#266). The album and file pages are read as gallery-dl's public source reads them. Each file's link is asked as Bunkr's own download page asked it on 27 November 2026: its API, then a signing service for the link, which Bunkr's file servers ask for ([evidence.md](./evidence.md#a-bunkr-album)). The link lasts two hours: a download that takes longer asks for another by itself and goes on from its bytes (#646), held by specs and not seen against the real Bunkr.
 
+### Files shared on Google Drive (Scia's own)
+
+What it adds: a file of Google Drive shared with anyone who has the link, fetched from the address Google gives it, with its own name, resumable. No Google account is used, no page is read and no service is asked. A folder of Drive, and Google's documents, sheets and slides, are not downloaded.
+
+ADR: [0038](../adr/0038-a-file-shared-on-google-drive.md). Issue: #691.
+
+**State:** held by specs against a local host. A public file was seen downloaded whole from Google by the built engine under Node, on Linux; a file that is not shared was seen refused. The page Google answers when too many people downloaded a file was not seen.
+
 ## What Scia asks of GitHub
 
 | What                                                              | Why                                                               | ADRs                                                                                                                                                 |
