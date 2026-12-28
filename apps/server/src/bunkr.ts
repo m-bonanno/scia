@@ -9,7 +9,12 @@ import {
   readFilePage,
   signatureOf,
 } from './bunkr-pages.ts';
-import { RemoteError, type RequestHeaders } from './remote-source.ts';
+import {
+  RemoteError,
+  type RequestHeaders,
+  RETRY_AFTER_LIMIT_MS,
+  retryAfterOf,
+} from './remote-source.ts';
 
 // The page of Bunkr's that offers a file's download, which every file's page links to (#398): what
 // its API, its signing service and its file servers are told a file is asked from.
@@ -29,7 +34,6 @@ const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 // times at most, after a wait that grows; a site's `Retry-After` is waited for when it asks
 // longer, and a site that asks for more than a minute is not asked again.
 const ATTEMPTS = 4;
-const RETRY_AFTER_LIMIT_MS = 60_000;
 
 export function defaultRetryDelayMs(attempt: number): number {
   return Math.min(8000, 1000 * 2 ** (attempt - 1));
@@ -86,21 +90,12 @@ function refusalOf(status: number): RemoteError {
 
 // A 429 or a 5xx: the site busy, which a wait can mend.
 class Busy extends RemoteError {
-  // How long the site asked Scia to wait, when it said.
-  readonly retryAfterMs: number | undefined;
-
   constructor(status: number, retryAfterMs: number | undefined) {
-    super(PageFailure.SiteBusy, true, `The site answered ${String(status)}.`, { status });
-    this.retryAfterMs = retryAfterMs;
+    super(PageFailure.SiteBusy, true, `The site answered ${String(status)}.`, {
+      status,
+      retryAfterMs,
+    });
   }
-}
-
-// `Retry-After` as seconds, or as a date: a date is the system's clock by what it is, read once.
-function retryAfterOf(value: string | null): number | undefined {
-  const text = value?.trim() ?? '';
-  if (/^\d+$/.test(text)) return Number(text) * 1000;
-  const at = Date.parse(text);
-  return Number.isNaN(at) ? undefined : Math.max(0, at - Date.now());
 }
 
 const unreadable = (message: string) => failure(AlbumFailure.Unrecognised, message);

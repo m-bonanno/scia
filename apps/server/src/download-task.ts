@@ -18,6 +18,7 @@ import {
   RemoteError,
   type RemoteSource,
   type RequestHeaders,
+  retryWaitMs,
 } from './remote-source.ts';
 import type { MarkSparse } from './sparse-file.ts';
 import type { Allowance } from './throttle.ts';
@@ -301,6 +302,7 @@ export class DownloadTask {
         continue;
       }
       const before = this.#segment(index).downloaded;
+      let waitMs: number;
       try {
         await this.#fetchSegment(index, file, signal);
         served = true;
@@ -311,12 +313,13 @@ export class DownloadTask {
         this.#refused = true;
         refusals = this.#segment(index).downloaded > before ? 1 : refusals + 1;
         if (refusals >= MAX_ATTEMPTS) throw error;
+        waitMs = this.#retryWaitMs(refusals, error);
       } finally {
         this.#claimed.delete(index);
         this.#ranges.emit('released');
       }
       // Its range is nobody's while it waits: a connection the host serves takes it (#579).
-      await sleep(this.#retryDelayMs(refusals), undefined, { signal });
+      await sleep(waitMs, undefined, { signal });
     }
   }
 
@@ -360,13 +363,14 @@ export class DownloadTask {
         if (isBusy(error)) throw error;
         failures = this.#segment(index).downloaded > before ? 1 : failures + 1;
         if (failures >= MAX_ATTEMPTS) throw error;
-        await sleep(this.#retryDelayMs(failures), undefined, { signal });
+        await sleep(this.#retryWaitMs(failures, error), undefined, { signal });
       }
     }
   }
 
-  #retryDelayMs(attempt: number): number {
-    return (this.#options.retryDelayMs ?? defaultRetryDelayMs)(attempt);
+  #retryWaitMs(attempt: number, error: unknown): number {
+    const ownMs = (this.#options.retryDelayMs ?? defaultRetryDelayMs)(attempt);
+    return retryWaitMs(attempt, error, ownMs);
   }
 
   // One request of the segment, to its end or to the request size: answers whether all it asked
@@ -484,7 +488,7 @@ export class DownloadTask {
         if (signal.aborted || !(error instanceof RemoteError) || !error.retryable) throw error;
         failures += 1;
         if (failures >= MAX_ATTEMPTS) throw error;
-        await sleep(this.#retryDelayMs(failures), undefined, { signal });
+        await sleep(this.#retryWaitMs(failures, error), undefined, { signal });
       }
     }
   }

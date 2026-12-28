@@ -15,44 +15,44 @@ import { scratchFolder, silentLogger, until } from './testing/scratch.ts';
 
 const MIB = 1024 * 1024;
 
+const source = new HttpSource('scia-test');
+let folder: Awaited<ReturnType<typeof scratchFolder>>;
+let servers: RangeServer[];
+let manager: DownloadManager | undefined;
+let failed: string[];
+
+beforeEach(async () => {
+  folder = await scratchFolder();
+  servers = [];
+  failed = [];
+});
+afterEach(async () => {
+  await manager?.close();
+  manager = undefined;
+  await Promise.all(servers.map((server) => server.close()));
+  await folder.remove();
+});
+
+async function host(options: Partial<RangeServerOptions> & { body: Buffer }) {
+  const server = await startRangeServer(options);
+  servers.push(server);
+  return server;
+}
+async function open(retryDelayMs = () => 1) {
+  manager = await DownloadManager.open({
+    source,
+    store: new JsonStateStore(join(folder.path, 'data', 'state.json')),
+    defaultDirectory: join(folder.path, 'downloads'),
+    logger: { ...silentLogger, warn: (event) => failed.push(event) },
+    retryDelayMs,
+  });
+  return manager;
+}
+const statusOf = (downloads: DownloadManager, id: string) => downloads.find(id).status;
+
 // As a server of Bunkr's files is: it sends two bodies at once, whatever the files, and answers a
 // 503 to any other request.
 describe('downloads of a host that takes few connections at once (#579)', () => {
-  const source = new HttpSource('scia-test');
-  let folder: Awaited<ReturnType<typeof scratchFolder>>;
-  let servers: RangeServer[];
-  let manager: DownloadManager | undefined;
-  let failed: string[];
-
-  beforeEach(async () => {
-    folder = await scratchFolder();
-    servers = [];
-    failed = [];
-  });
-  afterEach(async () => {
-    await manager?.close();
-    manager = undefined;
-    await Promise.all(servers.map((server) => server.close()));
-    await folder.remove();
-  });
-
-  async function host(options: Partial<RangeServerOptions> & { body: Buffer }) {
-    const server = await startRangeServer(options);
-    servers.push(server);
-    return server;
-  }
-  async function open() {
-    manager = await DownloadManager.open({
-      source,
-      store: new JsonStateStore(join(folder.path, 'data', 'state.json')),
-      defaultDirectory: join(folder.path, 'downloads'),
-      logger: { ...silentLogger, warn: (event) => failed.push(event) },
-      retryDelayMs: () => 1,
-    });
-    return manager;
-  }
-  const statusOf = (downloads: DownloadManager, id: string) => downloads.find(id).status;
-
   it('downloads them all, the ones refused after the one under way', async () => {
     const body = randomBytes(6 * MIB + 7);
     const server = await host({ body, fileName: 'Film.mkv', atOnce: 2, chunkDelayMs: 2 });
@@ -127,5 +127,52 @@ describe('downloads of a host that takes few connections at once (#579)', () => 
       failure: DownloadFailure.HttpStatus,
       failureStatus: 503,
     });
+  });
+});
+
+// Scia's own waits last a moment here: only a host's word makes a wait of a second (#656).
+describe('a busy host that says when to come back', () => {
+  it.each([
+    ['what the file is', {}],
+    ['its ranges', { firstByteWhileBusy: true }],
+    ['the file in one piece', { firstByteWhileBusy: true, ranges: false }],
+  ])('is asked again then for %s, and the file comes whole', async (_, refusing) => {
+    const body = randomBytes(2 * MIB + 3);
+    const server = await host({ body, busyForMs: 900, retryAfter: '1', ...refusing });
+    const downloads = await open();
+
+    const [added] = downloads.add({ urls: [server.url] });
+    await until(() => statusOf(downloads, added!.id) !== DownloadStatus.Downloading);
+
+    const { status, directory, fileName } = downloads.find(added!.id);
+    expect(status).toBe(DownloadStatus.Completed);
+    expect(Buffer.compare(await readFile(join(directory, fileName)), body)).toBe(0);
+  });
+
+  it('is not waited for by a download it goes on serving', async () => {
+    const body = randomBytes(6 * MIB + 7);
+    const server = await host({ body, atOnce: 1, chunkDelayMs: 2, retryAfter: '50' });
+    const downloads = await open(() => 50);
+
+    const [added] = downloads.add({ urls: [server.url] });
+    await until(() => statusOf(downloads, added!.id) !== DownloadStatus.Downloading);
+
+    const { status, directory, fileName } = downloads.find(added!.id);
+    expect(status).toBe(DownloadStatus.Completed);
+    expect(Buffer.compare(await readFile(join(directory, fileName)), body)).toBe(0);
+  });
+
+  it('lets go of a download paused while it waits', async () => {
+    const server = await host({ body: randomBytes(MIB), busyForMs: 60_000, retryAfter: '50' });
+    // Scia's own wait is asked for as each wait begins: the second is the host's.
+    let waits = 0;
+    const downloads = await open(() => (waits += 1));
+    const [added] = downloads.add({ urls: [server.url] });
+    await until(() => waits === 2);
+
+    await downloads.pause(added!.id);
+
+    expect(statusOf(downloads, added!.id)).toBe(DownloadStatus.Paused);
+    expect(server.asked).toHaveLength(2);
   });
 });
