@@ -1,33 +1,6 @@
 import { API_PREFIX, SNAPSHOT_EVENT, type Snapshot, snapshotSchema } from '@scia/contracts';
+import { ServerSentEvents } from '@scia/core';
 import type { EngineAccess } from './engine-access.ts';
-
-export interface SseFrame {
-  readonly event: string;
-  readonly data: string;
-}
-
-// The events of a `text/event-stream`, from its text as it arrives: an event ends at a blank
-// line, wherever the pieces were cut.
-export class SseFrames {
-  #pending = '';
-
-  push(text: string): SseFrame[] {
-    const blocks = (this.#pending + text).split(/\r?\n\r?\n/);
-    this.#pending = blocks.pop() ?? '';
-    return blocks.flatMap((block) => {
-      const lines = block.split(/\r?\n/);
-      const valueOf = (field: string) =>
-        lines
-          .filter((line) => line.startsWith(`${field}:`))
-          .map((line) => line.slice(field.length + 1).replace(/^ /, ''));
-      const data = valueOf('data');
-      // A comment, or a block that carries nothing: a stream's way of staying open.
-      return data.length === 0
-        ? []
-        : [{ event: valueOf('event')[0] ?? 'message', data: data.join('\n') }];
-    });
-  }
-}
 
 export interface FollowLog {
   info(message: string, details: object): void;
@@ -111,7 +84,7 @@ async function followOnce(options: FollowOptions, opened: () => void): Promise<v
     }
     heard();
     reader = response.body.getReader();
-    const frames = new SseFrames();
+    const events = new ServerSentEvents();
     const decoder = new TextDecoder();
     for (;;) {
       const { done, value } = await reader.read();
@@ -120,9 +93,9 @@ async function followOnce(options: FollowOptions, opened: () => void): Promise<v
       // said here and not when the answer began, which an engine can do and then say nothing.
       heard();
       opened();
-      for (const frame of frames.push(decoder.decode(value, { stream: true }))) {
-        if (frame.event !== SNAPSHOT_EVENT) continue;
-        const snapshot = snapshotIn(frame.data);
+      for (const event of events.push(decoder.decode(value, { stream: true }))) {
+        if (event.event !== SNAPSHOT_EVENT) continue;
+        const snapshot = snapshotIn(event.data);
         if (snapshot === undefined) options.log.warn('engine_event_unreadable', {});
         else options.onSnapshot(snapshot);
       }

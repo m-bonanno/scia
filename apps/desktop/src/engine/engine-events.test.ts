@@ -2,7 +2,7 @@ import { getEventListeners } from 'node:events';
 import type { Snapshot } from '@scia/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import type { EngineAccess } from './engine-access.ts';
-import { followDownloads, SseFrames } from './engine-events.ts';
+import { followDownloads } from './engine-events.ts';
 
 function aDownload(id: string, status: string) {
   return {
@@ -103,27 +103,6 @@ function following(
   });
   return { stopped, seen, watching, connected, warnings, said, waits, fetch, done };
 }
-
-describe('SseFrames', () => {
-  it('reads an event however its text was cut into pieces', () => {
-    const frames = new SseFrames();
-
-    expect(frames.push('event: snap')).toEqual([]);
-    expect(frames.push('shot\ndata: {"a"')).toEqual([]);
-    expect(frames.push(':1}\n\nevent: snapshot\ndata: {}\n\n')).toEqual([
-      { event: 'snapshot', data: '{"a":1}' },
-      { event: 'snapshot', data: '{}' },
-    ]);
-  });
-
-  it('joins the lines of one event, and passes over comments and the lines it does not use', () => {
-    const frames = new SseFrames();
-
-    expect(
-      frames.push(': keep-alive\n\nid: 7\nevent: note\r\ndata: one\r\ndata: two\r\n\r\n'),
-    ).toEqual([{ event: 'note', data: 'one\ntwo' }]);
-  });
-});
 
 describe('followDownloads', () => {
   it('asks the engine for its events with main’s token, and hands over each list as it comes', async () => {

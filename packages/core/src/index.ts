@@ -10,6 +10,7 @@ export * from './page.ts';
 export * from './queue.ts';
 export * from './search.ts';
 export * from './segments.ts';
+export * from './server-sent-events.ts';
 export * from './service.ts';
 export * from './speed.ts';
 export * from './text.ts';
