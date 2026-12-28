@@ -27,6 +27,9 @@ import {
   SNAPSHOT_EVENT,
   startBundleSchema,
   TORRENT_MOST_BYTES,
+  isSiteId,
+  nonceSchema,
+  sealedSessionSchema,
 } from '@scia/contracts';
 import { extensionTokenOf } from '@scia/contracts/pairing';
 import type { Theme } from '@scia/contracts/theme';
@@ -38,6 +41,7 @@ import { type DownloadManager, ManagerError, ManagerRefusal } from './download-m
 import { CodeConflictError, type Integrations, KeyNotKeptError } from './integrations.ts';
 import { describeFailure, type Logger } from './logger.ts';
 import { ServiceError } from './service-error.ts';
+import { SESSION_MOST_CHARS, SessionError, type SiteSessions } from './site-sessions.ts';
 
 // How often a page hears of a running download: four times a second reads as continuous.
 const SNAPSHOT_INTERVAL_MS = 250;
@@ -51,6 +55,7 @@ function wearing(page: string, theme: Theme): string {
 export interface AppDeps {
   readonly manager: DownloadManager;
   readonly integrations: Integrations;
+  readonly sessions: SiteSessions;
   // The desktop app's own token: every route.
   readonly apiToken: string;
   // The code that pairs the browser extension. The token made from it may add downloads and nothing
@@ -72,11 +77,14 @@ const STILL_HERE = ': idle\n\n';
 const Caller = { App: 'app', Extension: 'extension' } as const;
 type Caller = (typeof Caller)[keyof typeof Caller];
 
-// Everything the browser extension's token opens: adding downloads, and asking whether the
-// token is still the one. It reads nothing and changes nothing else.
+// Everything the browser extension's token opens: adding downloads, asking whether the token is
+// still the one, and handing over the session of a site, with which sites have one. It reads
+// nothing and changes nothing else.
 const EXTENSION_ROUTES: ReadonlySet<string> = new Set([
   `POST ${API_PREFIX}/downloads`,
   `GET ${API_PREFIX}/extension/check`,
+  `GET ${API_PREFIX}/extension/sessions`,
+  `PUT ${API_PREFIX}/extension/sessions`,
 ]);
 
 const MIME: Readonly<Record<string, string>> = {
@@ -89,6 +97,15 @@ const MIME: Readonly<Record<string, string>> = {
   '.png': 'image/png',
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
+};
+
+// A session sealed is written two characters a byte, and a character may take four of them.
+const SEALED_MOST_BYTES = SESSION_MOST_CHARS * 8 + 1024;
+
+const SESSION_STATUS: Partial<Record<ApiErrorCode, number>> = {
+  [ApiErrorCode.InvalidRequest]: 400,
+  [ApiErrorCode.NotFound]: 404,
+  [ApiErrorCode.Conflict]: 409,
 };
 
 function sameToken(given: string, expected: string): boolean {
@@ -124,7 +141,7 @@ async function ofTheAccount<T>(ask: () => Promise<T>): Promise<T> {
 }
 
 export function createApp(deps: AppDeps): Hono {
-  const { manager, integrations } = deps;
+  const { manager, integrations, sessions } = deps;
   const app = new Hono();
 
   // A page of any site can make the browser call 127.0.0.1 under a host name of its own (DNS
@@ -160,7 +177,7 @@ export function createApp(deps: AppDeps): Hono {
     }
     const route = `${c.req.method} ${c.req.path}`;
     if (caller === Caller.Extension && !EXTENSION_ROUTES.has(route)) {
-      return fail(403, ApiErrorCode.Forbidden, 'The extension only adds downloads.');
+      return fail(403, ApiErrorCode.Forbidden, 'This is not for the extension.');
     }
     await next();
     return undefined;
@@ -502,6 +519,37 @@ export function createApp(deps: AppDeps): Hono {
 
   app.get(`${API_PREFIX}/extension/check`, (c) => c.body(null, 204));
 
+  // The sessions of the sites (docs/adr/0034): the extension hands them over, sealed, and the app
+  // forgets them. No answer holds a cookie.
+  app.get(`${API_PREFIX}/extension/sessions`, async (c) => {
+    const nonce = nonceSchema.safeParse(c.req.query('nonce'));
+    if (!nonce.success) return fail(400, ApiErrorCode.InvalidRequest, 'Give a nonce.');
+    return c.json({ data: await sessions.offer(nonce.data) });
+  });
+
+  app.put(
+    `${API_PREFIX}/extension/sessions`,
+    bodyLimit({
+      maxSize: SEALED_MOST_BYTES,
+      onError: () => fail(413, ApiErrorCode.InvalidRequest, 'The session is too large.'),
+    }),
+    async (c) => {
+      const parsed = sealedSessionSchema.safeParse(await c.req.json().catch(() => null));
+      if (!parsed.success) return fail(400, ApiErrorCode.InvalidRequest, 'Give a sealed session.');
+      await sessions.take(parsed.data);
+      return c.body(null, 204);
+    },
+  );
+
+  app.get(`${API_PREFIX}/sessions`, (c) => c.json({ data: sessions.kept() }));
+
+  app.delete(`${API_PREFIX}/sessions/:site`, async (c) => {
+    const site = c.req.param('site');
+    if (!isSiteId(site)) return fail(404, ApiErrorCode.NotFound, 'No such site.');
+    await sessions.forget(site);
+    return c.body(null, 204);
+  });
+
   app.all(`${API_PREFIX}/*`, () => fail(404, ApiErrorCode.NotFound, 'No such route.'));
 
   // The renderer: its files by name, its page for every other address.
@@ -554,6 +602,9 @@ export function createApp(deps: AppDeps): Hono {
     }
     if (error instanceof CodeConflictError) {
       return fail(409, ApiErrorCode.Conflict, error.message);
+    }
+    if (error instanceof SessionError) {
+      return fail(SESSION_STATUS[error.code] ?? 500, error.code, error.message);
     }
     if (error instanceof KeyNotKeptError) {
       return fail(500, ApiErrorCode.KeyNotKept, error.message);

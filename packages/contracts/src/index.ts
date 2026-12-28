@@ -20,6 +20,8 @@ export * from './bundles.ts';
 export * from './groups.ts';
 export * from './integrations.ts';
 export * from './magnets.ts';
+export * from './sessions.ts';
+export * from './site-sessions.ts';
 
 export const ApiErrorCode = {
   Unauthorized: 'UNAUTHORIZED',

@@ -1,6 +1,6 @@
 # ADR 0034 — The session of a site is handed over by the extension, sealed for Scia alone, and used only when the site asks for it
 
-- **Status**: accepted; points 1 and 2 are built (#667), the others come with the parts of #210 that follow
+- **Status**: accepted; points 1 and 2 are built (#667), and Scia's side of 3 to 5 and 7 (#669); the others come with the parts of #210 that follow
 - **Date**: 2026-12-28
 
 ## Context

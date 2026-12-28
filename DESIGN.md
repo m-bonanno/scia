@@ -228,7 +228,7 @@ A card with a 36px tile of the file's kind, the name, one line of state, its act
 
 ### Settings
 
-A sheet from the bottom of the window, 512px wide inside the line around it, that stops 8px below the title bar and scrolls past that. One column of three sections, each a heading and the card that holds its rows: Downloads (the folder, the two numbers, the speed limit, the clipboard), Integrations (the services), App (the theme, the betas). Scia's version and "Support Scia" close it, outside the cards. Each setting is a row: its name and what it does on the left, its control on the right — a number typed or moved by one, a menu, a switch, or "Change…" beside the folder.
+A sheet from the bottom of the window, 512px wide inside the line around it, that stops 8px below the title bar and scrolls past that. One column of three sections, each a heading and the card that holds its rows: Downloads (the folder, the two numbers, the speed limit, the clipboard), Integrations (the services), App (the theme, the betas). A fourth, Your accounts, stands after Integrations only while Scia holds the session of a site: a line on what that is, then each site by name with "Forget". Scia's version and "Support Scia" close it, outside the cards. Each setting is a row: its name and what it does on the left, its control on the right — a number typed or moved by one, a menu, a switch, or "Change…" beside the folder.
 
 ### Notices
 

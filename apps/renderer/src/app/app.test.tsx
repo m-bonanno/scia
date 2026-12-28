@@ -76,6 +76,7 @@ beforeEach(() => {
   live.paused = false;
   vi.spyOn(api, 'settings').mockResolvedValue(settings);
   vi.spyOn(api, 'integrations').mockResolvedValue([alldebrid(false)]);
+  vi.spyOn(api, 'siteSessions').mockResolvedValue([]);
 });
 
 function manyLinks(count: number): string[] {

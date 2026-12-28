@@ -25,6 +25,7 @@ import { MemoryVault } from './key-vault.ts';
 import type { LinkResolver } from './link-resolver.ts';
 import type { MagnetState } from './magnet-service.ts';
 import { ServiceError } from './service-error.ts';
+import { SiteSessions } from './site-sessions.ts';
 import { JsonStateStore } from './state-store.ts';
 import { scratchFolder, silentLogger, until } from './testing/scratch.ts';
 import { silentSource } from './testing/silent-source.ts';
@@ -34,6 +35,11 @@ import { TorrentFiles } from './torrent-files.ts';
 const APP_TOKEN = 'app-token-0000000000000000';
 const EXTENSION_CODE = 'extension-code-000000000000';
 const EXTENSION_TOKEN = await extensionTokenOf(EXTENSION_CODE);
+const SESSIONS = await SiteSessions.open({
+  vault: new MemoryVault(),
+  code: EXTENSION_CODE,
+  logger: silentLogger,
+});
 const ORIGIN = `http://127.0.0.1:${String(DEFAULT_API_PORT)}`;
 
 describe('the engine API', () => {
@@ -71,6 +77,7 @@ describe('the engine API', () => {
       integrations,
       apiToken: APP_TOKEN,
       extensionCode: EXTENSION_CODE,
+      sessions: SESSIONS,
       version: '1.2.3',
       port: () => DEFAULT_API_PORT,
       staticDir: undefined,
@@ -187,6 +194,7 @@ describe('the engine API', () => {
       integrations,
       apiToken: APP_TOKEN,
       extensionCode: EXTENSION_CODE,
+      sessions: SESSIONS,
       version: '1.2.3',
       port: () => DEFAULT_API_PORT,
       staticDir: undefined,
@@ -225,6 +233,7 @@ describe('the engine API', () => {
       integrations,
       apiToken: APP_TOKEN,
       extensionCode: EXTENSION_CODE,
+      sessions: SESSIONS,
       version: '1.2.3',
       port: () => DEFAULT_API_PORT,
       staticDir: undefined,
@@ -1021,6 +1030,7 @@ describe('the engine API', () => {
           integrations,
           apiToken: APP_TOKEN,
           extensionCode: EXTENSION_CODE,
+          sessions: SESSIONS,
           version: '1.2.3',
           port: () => DEFAULT_API_PORT,
           staticDir: undefined,
@@ -1170,6 +1180,7 @@ describe('the engine API', () => {
         integrations,
         apiToken: APP_TOKEN,
         extensionCode: EXTENSION_CODE,
+        sessions: SESSIONS,
         version: '1.2.3',
         port: () => DEFAULT_API_PORT,
         staticDir: undefined,
@@ -1369,6 +1380,7 @@ describe('the engine API', () => {
         }),
         apiToken: APP_TOKEN,
         extensionCode: EXTENSION_CODE,
+        sessions: SESSIONS,
         version: '1.2.3',
         port: () => DEFAULT_API_PORT,
         staticDir,
