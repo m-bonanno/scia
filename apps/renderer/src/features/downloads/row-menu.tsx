@@ -28,7 +28,10 @@ export function folderName(directory: string): string {
 // Nothing of it is on the disk, and it is no group's file, which stays with the others (#39).
 function changesFolder(download: Download): boolean {
   const { status, downloadedBytes, group } = download;
-  const waits = status === DownloadStatus.Ready || status === DownloadStatus.Queued;
+  const waits =
+    status === DownloadStatus.Ready ||
+    status === DownloadStatus.Queued ||
+    status === DownloadStatus.Paused;
   return waits && downloadedBytes === 0 && group === null;
 }
 
@@ -47,8 +50,9 @@ export function useRowMenu(
     chooseFolder === undefined
       ? undefined
       : downloads.find((each) => rowKeyOf('download', each.id) === key && changesFolder(each));
-  // One that begins, or leaves, while its menu is open closes it.
   const download = asked === null ? undefined : offered(rowKeyOf('download', asked.id));
+  // One that begins, or leaves, while its menu is open closes it for good.
+  if (open && download === undefined) setOpen(false);
 
   return {
     onContextMenu: (event) => {
@@ -62,7 +66,7 @@ export function useRowMenu(
     },
     menu: (
       <Menu
-        open={open && download !== undefined}
+        open={open}
         onOpenChange={setOpen}
         onOpenChangeComplete={(opened) => {
           const held = document.activeElement;

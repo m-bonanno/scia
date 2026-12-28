@@ -9,7 +9,8 @@ import type { EngineAccess } from './engine-access.ts';
 export type PickFolder = (current: string) => Promise<string | undefined>;
 
 const REFUSED_STATUS = 400;
-const BEGUN_STATUS = 409;
+// It began, or left the list, while the person chose.
+const TOO_LATE_STATUSES = [404, 409];
 
 // Changing where new downloads go. The page asks for it and names nothing: main shows the
 // dialog, and main tells the engine the folder that was chosen.
@@ -72,21 +73,26 @@ async function change(
     signal: AbortSignal.timeout(limitMs),
   });
   if (changed.status === REFUSED_STATUS) return FolderChange.Refused;
-  if (changed.status === BEGUN_STATUS) return FolderChange.Begun;
+  if (TOO_LATE_STATUSES.includes(changed.status)) return FolderChange.TooLate;
   if (!changed.ok) throw new Error('The engine did not take the folder.');
   return FolderChange.Changed;
 }
 
-// One question on screen at a time: an ask that arrives while another is still open — a second
-// press before the dialog shows — gets that one's answer, and opens nothing.
-export function oneAtATime<Asked extends unknown[], T>(
-  ask: (...asked: Asked) => Promise<T>,
-): (...asked: Asked) => Promise<T> {
-  let open: Promise<T> | undefined;
-  return (...asked) => {
-    open ??= ask(...asked).finally(() => {
+// One dialog on screen at a time, whoever asks: a second ask for the same folder — a second press
+// before the dialog shows — gets the first one's answer, and one for another folder keeps it.
+export function oneAtATime(): (
+  folderOf: unknown,
+  ask: () => Promise<FolderChange>,
+) => Promise<FolderChange> {
+  let open: { readonly folderOf: unknown; readonly answer: Promise<FolderChange> } | undefined;
+  return (folderOf, ask) => {
+    if (open !== undefined) {
+      return open.folderOf === folderOf ? open.answer : Promise.resolve(FolderChange.Kept);
+    }
+    const answer = ask().finally(() => {
       open = undefined;
     });
-    return open;
+    open = { folderOf, answer };
+    return answer;
   };
 }

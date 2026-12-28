@@ -80,8 +80,8 @@ export const FolderChange = {
   Kept: 'kept',
   // The engine cannot make the folder that was chosen, or cannot write to it.
   Refused: 'refused',
-  // The one download begun while the person chose: it keeps its folder.
-  Begun: 'begun',
+  // The one download began, or left the list, while the person chose.
+  TooLate: 'too-late',
 } as const;
 export type FolderChange = (typeof FolderChange)[keyof typeof FolderChange];
 

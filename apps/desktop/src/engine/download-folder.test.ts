@@ -187,8 +187,13 @@ describe('chooseFolderOf (#39)', () => {
     expect(init.body).toBe(JSON.stringify({ directory: '/home/me/Films' }));
   });
 
-  it('says a download that began meanwhile, and a folder that cannot be used', async () => {
-    expect(await chooseFolderOf('a-1', films, engineOf(409), 1000, going)).toBe(FolderChange.Begun);
+  it('says a download that began or left meanwhile, and a folder that cannot be used', async () => {
+    expect(await chooseFolderOf('a-1', films, engineOf(409), 1000, going)).toBe(
+      FolderChange.TooLate,
+    );
+    expect(await chooseFolderOf('a-1', films, engineOf(404), 1000, going)).toBe(
+      FolderChange.TooLate,
+    );
     expect(await chooseFolderOf('a-1', films, engineOf(400), 1000, going)).toBe(
       FolderChange.Refused,
     );
@@ -206,33 +211,34 @@ describe('chooseFolderOf (#39)', () => {
 });
 
 describe('oneAtATime', () => {
-  it('answers a second ask with the first one’s answer while that one is still open', async () => {
-    let close: (value: string) => void = () => undefined;
+  it('answers a second ask for the same folder with the first one’s, and keeps any other', async () => {
+    let close: (value: FolderChange) => void = () => undefined;
     const ask = vi.fn(
       () =>
-        new Promise<string>((resolve) => {
+        new Promise<FolderChange>((resolve) => {
           close = resolve;
         }),
     );
-    const once = oneAtATime(ask);
+    const once = oneAtATime();
 
-    const first = once();
-    const second = once();
-    close('chosen');
+    const first = once('a-1', ask);
+    const second = once('a-1', ask);
+    expect(await once('b-2', ask)).toBe(FolderChange.Kept);
+    close(FolderChange.Changed);
 
-    expect(await first).toBe('chosen');
-    expect(await second).toBe('chosen');
+    expect(await first).toBe(FolderChange.Changed);
+    expect(await second).toBe(FolderChange.Changed);
     expect(ask).toHaveBeenCalledTimes(1);
   });
 
   it('asks again once the first has been answered, also when it failed', async () => {
     const ask = vi
-      .fn<() => Promise<string>>()
+      .fn<() => Promise<FolderChange>>()
       .mockRejectedValueOnce(new Error('silent'))
-      .mockResolvedValueOnce('chosen');
-    const once = oneAtATime(ask);
+      .mockResolvedValueOnce(FolderChange.Changed);
+    const once = oneAtATime();
 
-    await expect(once()).rejects.toThrow('silent');
-    expect(await once()).toBe('chosen');
+    await expect(once('a-1', ask)).rejects.toThrow('silent');
+    expect(await once('a-1', ask)).toBe(FolderChange.Changed);
   });
 });

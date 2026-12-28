@@ -4224,7 +4224,7 @@ describe('App, its version and an update', () => {
 
   it.each([
     { answer: 'changed', said: 'The download will be saved in the folder you chose.' },
-    { answer: 'begun', said: 'The download has already started, so it keeps its folder.' },
+    { answer: 'too-late', said: 'It is too late to change the folder of the download.' },
     { answer: 'refused', said: 'Scia could not use the folder you chose.' },
     { answer: undefined, said: 'Scia could not change the folder of the download. Try again.' },
   ])('asks main for the folder of one download, and says "$answer" (#39)', async (each) => {

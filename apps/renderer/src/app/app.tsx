@@ -645,7 +645,7 @@ export function App(): ReactNode {
                   if (!isFolderChange(change)) throw new Error('Not an answer about a folder.');
                   if (change === FolderChange.Changed) say(FOLDER_CHANGED);
                   else if (change === FolderChange.Refused) tell(FOLDER_REFUSED);
-                  else if (change === FolderChange.Begun) tell(FOLDER_TOO_LATE);
+                  else if (change === FolderChange.TooLate) tell(FOLDER_TOO_LATE);
                 })
                 .catch(() => {
                   tell(FOLDER_OF_ONE_NOT_CHANGED);

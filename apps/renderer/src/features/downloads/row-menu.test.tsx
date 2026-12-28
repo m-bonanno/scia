@@ -80,6 +80,9 @@ describe('the menu of a download’s row (#39)', () => {
     await waitFor(() => {
       expect(screen.queryByRole('menu')).toBeNull();
     });
+    // Back in the queue, it opens nothing by itself.
+    rerender(<List chooseFolder={vi.fn()} />);
+    expect(screen.queryByRole('menu')).toBeNull();
   });
 
   it.each([

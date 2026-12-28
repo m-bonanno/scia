@@ -694,27 +694,16 @@ async function boot(): Promise<void> {
     if (failure !== '') throw new Error(failure);
   });
 
-  window.answer(
-    BridgeChannel.ChooseDownloadFolder,
-    oneAtATime(() =>
-      chooseDownloadFolder(
-        (current) => window.pickFolder(current),
-        engine(),
-        ENGINE_ANSWER_LIMIT_MS,
-        isQuitting,
-      ),
+  const oneFolderDialog = oneAtATime();
+  const pickFolder = (current: string) => window.pickFolder(current);
+  window.answer(BridgeChannel.ChooseDownloadFolder, () =>
+    oneFolderDialog(undefined, () =>
+      chooseDownloadFolder(pickFolder, engine(), ENGINE_ANSWER_LIMIT_MS, isQuitting),
     ),
   );
-  window.answer(
-    BridgeChannel.ChooseFolderOf,
-    oneAtATime((id: unknown) =>
-      chooseFolderOf(
-        id,
-        (current) => window.pickFolder(current),
-        engine(),
-        ENGINE_ANSWER_LIMIT_MS,
-        isQuitting,
-      ),
+  window.answer(BridgeChannel.ChooseFolderOf, (id) =>
+    oneFolderDialog(id, () =>
+      chooseFolderOf(id, pickFolder, engine(), ENGINE_ANSWER_LIMIT_MS, isQuitting),
     ),
   );
 

@@ -65,7 +65,7 @@ export const FOLDER_NOT_CHANGED = 'Scia could not change the download folder. Tr
 
 // Of one download, from its row's menu (#39).
 export const FOLDER_CHANGED = 'The download will be saved in the folder you chose.';
-export const FOLDER_TOO_LATE = 'The download has already started, so it keeps its folder.';
+export const FOLDER_TOO_LATE = 'It is too late to change the folder of the download.';
 export const FOLDER_OF_ONE_NOT_CHANGED =
   'Scia could not change the folder of the download. Try again.';
 

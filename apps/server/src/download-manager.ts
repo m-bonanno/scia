@@ -1341,14 +1341,17 @@ export class DownloadManager {
     return this.#settings;
   }
 
-  // One download sent to a folder of its own (#39), while nothing of it is on the disk. The files of
+  // One download sent to a folder of its own (#39), while no byte of it is on the disk. The files of
   // a group stay in the group's folder.
   async setDirectory(id: string, directory: string): Promise<Download> {
     const notBegun = () => {
       const record = this.#record(id);
       const waits =
-        record.status === DownloadStatus.Ready || record.status === DownloadStatus.Queued;
-      if (!waits || record.named || record.group !== null || this.#running.has(id)) {
+        record.status === DownloadStatus.Ready ||
+        record.status === DownloadStatus.Queued ||
+        record.status === DownloadStatus.Paused;
+      const begun = record.downloadedBytes > 0 || this.#running.has(id);
+      if (!waits || begun || record.group !== null) {
         throw new ManagerError(
           ManagerRefusal.Conflict,
           'Only a download that has not begun changes folder.',
@@ -1359,8 +1362,18 @@ export class DownloadManager {
     notBegun();
     const folder = await this.#usableFolder(directory);
     // It may have begun while the folder was tried.
-    notBegun().directory = folder;
+    const record = notBegun();
+    if (folder === record.directory) return this.find(id);
+    // One tried before any byte came has a name in the folder it leaves, and an empty part file.
+    const left = { ...record };
+    record.directory = folder;
+    record.named = false;
+    record.segments = [];
+    record.timeline = null;
     this.#changed();
+    await this.#throwAway(left).catch((error: unknown) => {
+      this.#deps.logger.warn('empty_part_not_removed', { id, error: describeFailure(error) });
+    });
     return this.find(id);
   }
 
