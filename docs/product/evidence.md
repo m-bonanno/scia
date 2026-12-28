@@ -55,7 +55,7 @@ A file Scia downloads is marked as coming from the network — on Windows the zo
 
 ### A file that could not be marked
 
-A file that could not be marked — on a disk without streams — says so on its row, discreetly (#34). Decided by the owner, not built.
+A file that could not be marked — on a disk without streams — says so on its row, discreetly (#34): "Windows will not warn about this file", at the end of the line of a completed one, after a restart too. A program there still asks for the second press. **Written and covered by specs**, the disk's refusal among them by a stand-in; not seen on a real disk without streams.
 
 ### The download folder
 

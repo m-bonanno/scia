@@ -112,6 +112,9 @@ export const downloadSchema = z.object({
   accountMagnet: z.number().int().positive().nullable(),
   createdAt: z.string(),
   completedAt: z.string().nullable(),
+  // The disk refused the mark Windows keeps for what came from the network (docs/adr/0003): Windows
+  // will not warn about the file (#34).
+  unmarked: z.boolean(),
 });
 export type Download = z.infer<typeof downloadSchema>;
 

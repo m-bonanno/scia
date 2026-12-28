@@ -9,7 +9,7 @@ import {
 } from '@scia/core';
 import { describe, expect, it } from 'vitest';
 import { aDownload } from '@/test/a-download.ts';
-import { statusLine } from './status-line.ts';
+import { statusLine, statusLineWraps } from './status-line.ts';
 
 const MIB = 1024 * 1024;
 
@@ -59,6 +59,19 @@ describe('statusLine', () => {
     expect(
       statusLine(aDownload({ status: DownloadStatus.Completed, downloadedBytes: 1000 * MIB })),
     ).toBe('1,000\u00a0MB · Completed');
+  });
+
+  it('says of a file its disk could not mark that Windows will not warn about it, whole (#34)', () => {
+    const unmarked = aDownload({
+      status: DownloadStatus.Completed,
+      downloadedBytes: 1000 * MIB,
+      unmarked: true,
+    });
+    expect(statusLine(unmarked)).toBe(
+      '1,000\u00a0MB · Completed · Windows will not warn about this file',
+    );
+    expect(statusLineWraps(unmarked)).toBe(true);
+    expect(statusLineWraps(aDownload({ status: DownloadStatus.Completed }))).toBe(false);
   });
 
   it('says what went wrong, then what to do where something can be done', () => {
