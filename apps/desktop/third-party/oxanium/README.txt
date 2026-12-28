@@ -1,7 +1,7 @@
 Oxanium
 https://github.com/sevmeyer/oxanium
 
-The letters of Scia's interface in its theme Corallo, bundled in its page as
+The letters of Scia's interface, bundled in its page as
 @fontsource-variable/oxanium publishes them, unchanged. The version is fixed in
 apps/renderer/package.json.
 

@@ -354,7 +354,7 @@ describe('the colours the themes give ViraUI', () => {
     const tokens = Object.keys(tokensOf(DEFAULT_THEME, ColourScheme.Dark));
     const foreign = [...given].filter(
       ([name, value]) =>
-        !/^(?:effect|radius|corner)-/.test(name) &&
+        !/^(?:effect|radius|corner|font)-/.test(name) &&
         !tokens.includes(/var\(--([\w-]+)\)/.exec(value)?.[1] ?? ''),
     );
 
@@ -362,37 +362,39 @@ describe('the colours the themes give ViraUI', () => {
     expect(foreign).toEqual([]);
   });
 
-  // The owner, #606: a theme changes the colours, never the shape of what is drawn.
-  it('come with the same corners in every theme', () => {
-    const corners = (name: string) => sheet(name).match(/--(?:radius|corner)-[^;]+/g) ?? [];
+  // The owner, #606 and #685: a theme changes the colours, never the shape of what is drawn, nor its
+  // letters.
+  it('come with the same corners and letters in every theme', () => {
+    const shared = (name: string) => sheet(name).match(/--(?:radius|corner|font)-[^;]+/g) ?? [];
+    const letters = "'Oxanium Variable', 'Geist Variable', system-ui, sans-serif";
 
-    expect(corners('vira-theme.css')).toEqual([
+    expect(shared('vira-theme.css')).toEqual([
       '--radius-xs: 0.375rem',
       '--radius-s: 0.75rem',
       '--radius-m: 1.125rem',
       '--radius-l: 2.25rem',
       '--corner-shape: round',
+      `--font-family-body: ${letters}`,
+      `--font-family-heading: ${letters}`,
     ]);
-    expect([...corners('themes.css'), ...corners('vira-corallo.css')]).toEqual([]);
+    expect(shared('themes.css')).toEqual([]);
   });
 
-  // Each sheet sets the same names as ViraUI's on `:root`: the later one wins, and a name ViraUI no
+  // The sheet sets the same names as ViraUI's on `:root`: the later one wins, and a name ViraUI no
   // longer has would be set for nothing.
-  it.each(['vira-theme.css', 'vira-corallo.css'])(
-    'reach ViraUI: %s sets names of its theme, and is loaded after it',
-    (own) => {
-      const loaded = [...readFileSync(MAIN, 'utf8').matchAll(/^import '(.+\.css)';$/gm)].map(
-        ([, name]) => name,
-      );
-      const names = [...sheet(own).matchAll(/^\s*--([\w-]+):/gm)].map(([, name = '']) => name);
+  it('reach ViraUI: their sheet sets names of its theme, and is loaded after it', () => {
+    const own = 'vira-theme.css';
+    const loaded = [...readFileSync(MAIN, 'utf8').matchAll(/^import '(.+\.css)';$/gm)].map(
+      ([, name]) => name,
+    );
+    const names = [...sheet(own).matchAll(/^\s*--([\w-]+):/gm)].map(([, name = '']) => name);
 
-      expect(names).not.toEqual([]);
-      expect(names.filter((name) => !viraSheet.includes(`--${name}:`))).toEqual([]);
-      expect(loaded.indexOf(`./${own}`)).toBeGreaterThan(
-        loaded.indexOf('@viraui/foundation/vira.css'),
-      );
-    },
-  );
+    expect(names).not.toEqual([]);
+    expect(names.filter((name) => !viraSheet.includes(`--${name}:`))).toEqual([]);
+    expect(loaded.indexOf(`./${own}`)).toBeGreaterThan(
+      loaded.indexOf('@viraui/foundation/vira.css'),
+    );
+  });
 
   it.each([
     ['text', 'global-foreground', TEXT],
