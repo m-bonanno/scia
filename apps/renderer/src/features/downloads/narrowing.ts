@@ -1,5 +1,5 @@
 import type { Bundle, Download, Magnet } from '@scia/contracts';
-import { FileKind } from '@scia/core';
+import { FileKind, matchesWords, searchWords } from '@scia/core';
 import type { ListEntry } from './list-entries.ts';
 import { shownName } from './shown-name.ts';
 
@@ -41,16 +41,8 @@ export interface Narrowing {
   readonly kind: FileKind | null;
 }
 
-// Case and accents ignored: "cafe" finds "Café", and "café" finds "Cafe".
-const fold = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-
 export function narrowingOf(text: string, kind: FileKind | null): Narrowing {
-  return {
-    words: fold(text)
-      .split(/\s+/)
-      .filter((word) => word !== ''),
-    kind,
-  };
+  return { words: searchWords(text), kind };
 }
 
 export const isNarrowed = ({ words, kind }: Narrowing): boolean =>
@@ -73,11 +65,6 @@ const textsOf = (download: Download): string[] => [
   hostOf(download.url),
 ];
 
-function matches(texts: readonly string[], words: readonly string[]): boolean {
-  const folded = texts.map(fold);
-  return words.every((word) => folded.some((text) => text.includes(word)));
-}
-
 const ofKind = (download: Download, kind: FileKind | null): boolean =>
   kind === null || download.kind === kind;
 
@@ -88,18 +75,18 @@ export function narrowEntry(entry: ListEntry, narrowing: Narrowing): ListEntry |
   const { words, kind } = narrowing;
   if (entry.kind === 'download') {
     const { download } = entry;
-    return ofKind(download, kind) && matches(textsOf(download), words) ? entry : null;
+    return ofKind(download, kind) && matchesWords(textsOf(download), words) ? entry : null;
   }
   const byKind = entry.files.filter((file) => ofKind(file, kind));
-  const shown = matches([entry.group.name], words)
+  const shown = matchesWords([entry.group.name], words)
     ? byKind
-    : byKind.filter((file) => matches([entry.group.name, ...textsOf(file)], words));
+    : byKind.filter((file) => matchesWords([entry.group.name, ...textsOf(file)], words));
   return shown.length === 0 ? null : { ...entry, shown };
 }
 
 // What waits on the service or on a choice has no kind yet: shown under "All kinds" only.
 export const magnetShown = (magnet: Magnet, { words, kind }: Narrowing): boolean =>
-  kind === null && matches([magnet.name], words);
+  kind === null && matchesWords([magnet.name], words);
 
 export const bundleShown = (bundle: Bundle, { words, kind }: Narrowing): boolean =>
-  kind === null && matches([bundle.name, ...bundle.files.map((file) => file.name)], words);
+  kind === null && matchesWords([bundle.name, ...bundle.files.map((file) => file.name)], words);

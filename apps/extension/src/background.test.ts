@@ -7,6 +7,8 @@ describe('the service worker', () => {
   let badge = '2';
   let installed: () => void;
   let click: Click;
+  let loads: (details: object) => void;
+  let moved: (tabId: number, change: { url?: string }) => void;
   const sendMessage = vi.fn<() => Promise<unknown>>();
   const sent = vi.fn(async (_url: string, _init: RequestInit) => new Response(null));
   const create = vi.fn();
@@ -27,9 +29,13 @@ describe('the service worker', () => {
       contextMenus: { create, onClicked: { addListener: (run: Click) => (click = run) } },
       webRequest: {
         onHeadersReceived: nothing,
-        onBeforeRequest: nothing,
+        onBeforeRequest: { addListener: (run: typeof loads) => (loads = run) },
       },
-      tabs: { onRemoved: nothing, sendMessage },
+      tabs: {
+        onRemoved: nothing,
+        onUpdated: { addListener: (run: typeof moved) => (moved = run) },
+        sendMessage,
+      },
       downloads: { onCreated: nothing },
       storage: {
         local: { get: async () => ({ token: 'code' }) },
@@ -69,6 +75,48 @@ describe('the service worker', () => {
     await vi.waitFor(() => {
       expect(fetchFn.mock.calls[0]?.[1].body).toBe(JSON.stringify({ urls: [srcUrl] }));
     });
+  });
+
+  it('empties a tab’s list when its address changes with no page loaded', async () => {
+    const kept: Record<string, unknown> = {};
+    vi.stubGlobal('chrome', {
+      ...chrome,
+      storage: {
+        ...chrome.storage,
+        session: {
+          get: async () => kept,
+          set: async (more: object) => Object.assign(kept, more),
+          remove: async (key: string) => Reflect.deleteProperty(kept, key),
+        },
+      },
+    });
+    const movesTo = async (url: string) => {
+      moved(1, { url });
+      await vi.waitFor(() => {
+        expect(kept['address:1']).toBe(url.split('#')[0]);
+      });
+      await vi.advanceTimersByTimeAsync(1);
+    };
+    kept['media:1'] = [{}, {}];
+
+    await movesTo('https://a.test/one');
+    await movesTo('https://a.test/one#comments');
+    moved(1, {});
+    expect(kept['media:1']).toHaveLength(2);
+
+    await movesTo('https://a.test/two');
+    expect(kept['media:1']).toBeUndefined();
+    expect(badge).toBe('');
+
+    // Loaded again: the browser tells no new address, and the next one is still another.
+    kept['media:1'] = [{}, {}];
+    loads({ tabId: 1, url: 'https://a.test/two' });
+    await vi.waitFor(() => {
+      expect(kept['media:1']).toBeUndefined();
+    });
+    kept['media:1'] = [{}, {}];
+    await movesTo('https://a.test/three');
+    expect(kept['media:1']).toBeUndefined();
   });
 
   it('offers its menu only on what Scia can fetch', () => {

@@ -22,17 +22,36 @@ const sent = () =>
     typeof init?.body === 'string' ? [(JSON.parse(init.body) as { urls: string[] }).urls] : [],
   );
 
+// Every row is in sight.
+class Seen {
+  readonly run: (entries: object[], observer: Seen) => void;
+  readonly disconnect = vi.fn();
+  constructor(run: Seen['run']) {
+    this.run = run;
+  }
+  observe(): void {
+    this.run([{ isIntersecting: true }], this);
+  }
+}
+const names = () =>
+  [...document.querySelectorAll('#media li')]
+    .filter((row) => !(row as HTMLElement).hidden)
+    .map((row) => row.querySelector('.name')?.textContent);
+const status = () => document.getElementById('status')?.textContent;
+
 async function open(
   media: readonly MediaItem[],
   status = 204,
   url = 'https://a.test/page',
   incognito = false,
+  title = 'A trip to the lake',
 ): Promise<void> {
   fetchFn.mockImplementation(async () => new Response(null, { status }));
   vi.stubGlobal('fetch', fetchFn);
+  vi.stubGlobal('IntersectionObserver', Seen);
   vi.stubGlobal('chrome', {
     runtime: { openOptionsPage },
-    tabs: { query: async () => [{ id: 1, url, incognito }] },
+    tabs: { query: async () => [{ id: 1, url, incognito, title }] },
     permissions: { request },
     cookies: { getAll: async () => jar },
     storage: {
@@ -70,6 +89,69 @@ describe('the popup', () => {
         true,
       );
     });
+  });
+
+  it('names a file after its page, with what tells it from the others', async () => {
+    await open([{ ...item('AQMx0p0.mp4'), size: 3 * 1024 * 1024 }]);
+    expect(names()).toEqual(['A trip to the lake']);
+    expect(document.querySelector('.details')?.textContent).toBe(
+      'Video · 3.0\u00a0MB · AQMx0p0.mp4',
+    );
+
+    await open([item('one.mp4'), item('two.mp4')]);
+    expect(names()).toEqual(['1. A trip to the lake', '2. A trip to the lake']);
+
+    await open([item('one.mp4')], 204, 'https://a.test/page', false, ' ');
+    expect(names()).toEqual(['one.mp4']);
+  });
+
+  it('shows the picture of a video, never of a sound, nor in a private window', async () => {
+    const pictures = () => [...document.querySelectorAll('video')].map((one) => one.src);
+    await open([item('one.mp4'), { ...item('song.mp3'), kind: 'audio' }]);
+    expect(pictures()).toEqual(['https://a.test/one.mp4#t=1']);
+
+    await open([item('one.mp4')], 204, 'https://a.test/page', true);
+    expect(pictures()).toEqual([]);
+  });
+
+  it('lets a long list be searched and filtered, and sends all that is shown', async () => {
+    const some = ['a.mp4', 'b.mp4', 'c.mp4', 'd.mp4', 'e.mp4', 'f.mp4'].map(item);
+    await open(some);
+    expect(document.getElementById('narrow')?.hidden).toBe(true);
+
+    await open([...some, { ...item('song.mp3'), kind: 'audio' }]);
+    expect(document.getElementById('narrow')?.hidden).toBe(false);
+    const kind = document.getElementById('kind') as HTMLSelectElement;
+    kind.value = 'audio';
+    kind.dispatchEvent(new Event('change'));
+    expect(names()).toEqual(['1. A trip to the lake']);
+    expect(status()).toBe('1 of 7 files on this page');
+
+    kind.value = '';
+    kind.dispatchEvent(new Event('change'));
+    const search = document.getElementById('search') as HTMLInputElement;
+    search.value = 'MP4';
+    search.dispatchEvent(new Event('input'));
+    expect(names()).toHaveLength(6);
+    button('Download these')[0]!.click();
+    await vi.waitFor(() => {
+      expect(sent()).toHaveLength(1);
+    });
+    expect(sent()[0]).toHaveLength(6);
+    expect(sent()[0]).not.toContain('https://a.test/song.mp3');
+    await vi.waitFor(() => {
+      expect(status()).toBe('Sent to Scia.');
+    });
+    // The sound is still to send, and is not among these.
+    expect(button('Download these')[0]!.disabled).toBe(true);
+    search.value = '';
+    search.dispatchEvent(new Event('input'));
+    expect(button('Download all')[0]!.disabled).toBe(false);
+
+    search.value = 'nothing like it';
+    search.dispatchEvent(new Event('input'));
+    expect(names()).toEqual([]);
+    expect(status()).toBe('0 of 7 files on this page');
   });
 
   it('offers the files again after a send Scia did not take', async () => {
