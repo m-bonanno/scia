@@ -105,6 +105,7 @@ describe('the real app, its window in the background (#335)', () => {
     await filters.getByRole('button', { name: /^In progress/ }).click();
     const row = rowOf(page, 'film.mkv');
     await row.waitFor();
+    await toFront(scia);
     await toBackground(scia);
     host.release();
     await row.waitFor({ state: 'detached', timeout: 60_000 });

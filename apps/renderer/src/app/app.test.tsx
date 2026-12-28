@@ -4310,6 +4310,8 @@ describe('App, its version and an update', () => {
     await vi.waitFor(() => {
       expect(asked).toEqual([]);
     });
+    // The answers reach the page after they are taken.
+    await act(async () => undefined);
     expect(all()).toHaveAttribute('aria-pressed', 'false');
 
     asked.push({ kind: 'download', id: 'a' });
