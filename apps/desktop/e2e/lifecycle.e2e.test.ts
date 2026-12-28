@@ -9,7 +9,16 @@ import type { ElectronApplication } from 'playwright-core';
 import { describe, expect, it } from 'vitest';
 import { STARTING_LINE } from '../src/engine/starting-page.ts';
 import { HIDDEN_TO_TRAY_NOTICE } from '../src/engine/tray-presentation.ts';
-import { allCompleted, choose, downloadsOf, paste, until, useRun } from './scia.ts';
+import {
+  allCompleted,
+  choose,
+  downloadsOf,
+  kill,
+  paste,
+  type Profile,
+  until,
+  useRun,
+} from './scia.ts';
 import { EndSession, endSessionOf, sessionMayEnd } from './session-end.ts';
 
 const STARTING_PAGE = 'data:text/html;charset=utf-8,';
@@ -59,6 +68,21 @@ interface Segment {
   readonly end: number;
   readonly downloaded: number;
 }
+
+interface KeptDownload {
+  readonly status: string;
+  readonly segments: Segment[];
+}
+
+// What the engine keeps of its downloads: their status, each connection's range and how much of it
+// is on disk.
+async function keptDownloads(profile: Profile): Promise<KeptDownload[]> {
+  const state = await readFile(join(profile.path, 'engine', 'state.json'), 'utf8');
+  return (JSON.parse(state) as { downloads: KeptDownload[] }).downloads;
+}
+
+const unfinishedOf = (download: KeptDownload | undefined) =>
+  (download?.segments ?? []).filter(({ start, downloaded, end }) => start + downloaded < end);
 
 describe('the real app, from start to quit', () => {
   const run = useRun();
@@ -303,11 +327,9 @@ describe('the real app, from start to quit', () => {
       await scia.exited;
       // What the engine wrote as it stopped, read first: a download it was stopping is `queued`,
       // one it was killed in the middle of stays `downloading` at its last checkpoint.
-      const state = JSON.parse(
-        await readFile(join(profile.path, 'engine', 'state.json'), 'utf8'),
-      ) as { downloads: { status: string; segments: Segment[] }[] };
-      expect(state.downloads[0]?.status).toBe(DownloadStatus.Queued);
-      expect(state.downloads[0]?.segments.some((segment) => segment.downloaded > 0)).toBe(true);
+      const [kept] = await keptDownloads(profile);
+      expect(kept?.status).toBe(DownloadStatus.Queued);
+      expect(kept?.segments.some((segment) => segment.downloaded > 0)).toBe(true);
       const log = await profile.log();
       expect(log).toMatch(/\bsession_ended\b/);
       // Quit's own last line, written once the engine's process has ended: Scia ended itself, not
@@ -340,13 +362,7 @@ describe('the real app, from start to quit', () => {
     );
 
     await first.quit();
-    // What the engine kept when it stopped: each connection's range, and how much of it is on disk.
-    const state = JSON.parse(
-      await readFile(join(profile.path, 'engine', 'state.json'), 'utf8'),
-    ) as { downloads: { segments: Segment[] }[] };
-    const unfinished = state.downloads[0]!.segments.filter(
-      (segment) => segment.start + segment.downloaded < segment.end,
-    );
+    const unfinished = unfinishedOf((await keptDownloads(profile))[0]);
     const askedBefore = host.ranges.length;
     const again = await run.launch(profile);
 
@@ -358,5 +374,57 @@ describe('the real app, from start to quit', () => {
     for (const segment of unfinished) {
       expect(askedAfter).toContain(segment.start + segment.downloaded);
     }
+  });
+
+  it('takes a download up again after Scia was killed in the middle of it (#108)', async () => {
+    const profile = await run.profile();
+    const body = randomBytes(8 * 1024 * 1024);
+    const host = run.keep(await startRangeServer({ body, holdAfterBytes: 512 * 1024 }));
+    const first = await run.launch(profile);
+    await paste(first.page, host.url);
+    // At the checkpoint's own pace: a file read every few milliseconds is one its writer cannot
+    // rename onto (.claude/gotchas.md, Specs).
+    await until(async () => {
+      // eslint-disable-next-line scia/no-fixed-sleep -- the case itself: a read at the engine's pace
+      await sleep(500);
+      const [kept] = await keptDownloads(profile);
+      return kept?.segments.some(({ downloaded }) => downloaded > 0) ?? false;
+    });
+
+    await kill(first);
+    const [kept] = await keptDownloads(profile);
+    const askedBefore = host.ranges.length;
+    host.release();
+    const again = await run.launch(profile);
+
+    await until(() => allCompleted(again.page));
+    const written = await readFile(join(profile.downloads, 'sample.bin'));
+    expect(Buffer.compare(written, body)).toBe(0);
+    // Killed, not stopped: a stop would have written it `queued`.
+    expect(kept?.status).toBe(DownloadStatus.Downloading);
+    expect(kept?.segments.some(({ downloaded }) => downloaded > 0)).toBe(true);
+    const askedAfter = new Set(startsOf(host.ranges.slice(askedBefore)));
+    for (const segment of unfinishedOf(kept)) {
+      expect(askedAfter).toContain(segment.start + segment.downloaded);
+    }
+  });
+
+  it('keeps a download added within the second before Scia was killed (#108)', async () => {
+    const profile = await run.profile();
+    const body = randomBytes(1024 * 1024);
+    const host = run.keep(await startRangeServer({ body, holdAfterBytes: 64 * 1024 }));
+    const first = await run.launch(profile);
+    await paste(first.page, host.url);
+    await until(async () => (await downloadsOf(first.page)).length === 1);
+    // eslint-disable-next-line scia/no-fixed-sleep -- the case itself: killed long before a checkpoint
+    await sleep(500);
+
+    await kill(first);
+    host.release();
+    const again = await run.launch(profile);
+
+    await until(() => allCompleted(again.page));
+    const written = await readFile(join(profile.downloads, 'sample.bin'));
+    expect(Buffer.compare(written, body)).toBe(0);
   });
 });
