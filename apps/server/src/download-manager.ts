@@ -446,6 +446,8 @@ export class DownloadManager {
   // and those whose title is being read, each with what stops the read, in the order they began.
   #titlesWanted: DownloadRecord[] = [];
   readonly #titles = new Map<DownloadRecord, AbortController>();
+  // How many times each has failed in this run, for who hears of it (#55).
+  readonly #failures = new WeakMap<DownloadRecord, number>();
   // The rows whose title's first try failed with what waiting can mend: the next is their last.
   readonly #titleTriedOnce = new WeakSet<DownloadRecord>();
   // Every title read until it has settled, a stopped one included: `close()` waits for them, as
@@ -1780,6 +1782,10 @@ export class DownloadManager {
     return record;
   }
 
+  #failuresOf(record: DownloadRecord): number {
+    return this.#failures.get(record) ?? 0;
+  }
+
   #recordBytes(running: Running, count: number): void {
     const now = this.#now();
     running.meter.record(count, now);
@@ -1818,6 +1824,7 @@ export class DownloadManager {
       segments: progress.segments,
       failure: record.failure,
       failureStatus: record.failureStatus,
+      failures: this.#failuresOf(record),
       via: record.via,
       media: record.video?.media ?? null,
       timeline: progress.timeline,
@@ -2445,6 +2452,7 @@ export class DownloadManager {
       this.#deps.logger.info('host_busy', { id: record.id });
     } else {
       record.status = DownloadStatus.Failed;
+      this.#failures.set(record, this.#failuresOf(record) + 1);
       record.failure =
         error instanceof RemoteError || error instanceof ServiceError || error instanceof PageError
           ? error.failure

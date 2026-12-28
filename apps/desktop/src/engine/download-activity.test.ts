@@ -24,6 +24,7 @@ function aDownload(id: string, status: string) {
     segments: [],
     failure: null,
     failureStatus: null,
+    failures: 0,
     via: null,
     media: null,
     timeline: null,

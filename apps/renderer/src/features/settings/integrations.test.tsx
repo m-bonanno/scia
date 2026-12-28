@@ -708,6 +708,8 @@ describe('IntegrationsSection', () => {
         reportProblem: vi.fn(async () => 'opened'),
         takeOpenedTorrent: vi.fn(async () => null),
         onTorrentsOpened: vi.fn(() => () => undefined),
+        takeRowAsked: vi.fn(async () => null),
+        onRowAsked: vi.fn(() => () => undefined),
         updateOffered: vi.fn(async () => null),
         onUpdateChanged: vi.fn(() => () => undefined),
         restartToUpdate: vi.fn(async () => 'nothing'),

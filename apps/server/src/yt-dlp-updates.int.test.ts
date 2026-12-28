@@ -305,6 +305,26 @@ describe('YtDlpUpdates against a host that publishes releases as yt-dlp does', (
     expect(events().filter((event) => event === 'yt_dlp_kept_build_changed')).toHaveLength(1);
   });
 
+  it('goes back to the build it shipped with once the one it took cannot be started, and takes it again at the next check (#126)', async () => {
+    publish(NEWER);
+    const first = await open();
+    first.start(downloads);
+    await until(() => first.version() === NEWER);
+    await first.close();
+    const updates = await open();
+
+    updates.setAside(shipped);
+    expect(updates.version()).toBe(NEWER);
+    updates.setAside(keptPath(NEWER));
+    updates.setAside(keptPath(NEWER));
+    expect(updates.command()).toBe(shipped);
+    expect(events().filter((event) => event === 'yt_dlp_kept_build_not_started')).toHaveLength(1);
+
+    updates.start(downloads);
+    await until(() => updates.command() === keptPath(NEWER));
+    expect(await readFile(keptPath(NEWER))).toEqual(newBuild);
+  });
+
   it('drops the build it took once Scia ships one as new or newer', async () => {
     publish(NEWER);
     const first = await open();

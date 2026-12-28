@@ -43,6 +43,10 @@ export interface SciaBridge {
   // main reads it, and the page is told no path.
   takeOpenedTorrent(): Promise<unknown>;
   onTorrentsOpened(listener: () => void): () => void;
+  // The row a clicked notification leads to (`RowAsked`, @scia/contracts/bridge), given once, or
+  // null: main says that one was clicked, and the page asks which.
+  takeRowAsked(): Promise<unknown>;
+  onRowAsked(listener: () => void): () => void;
 }
 
 declare global {
