@@ -12,6 +12,7 @@ import {
   SETTINGS_LIMITS,
   TORRENT_MOST_BYTES,
 } from '@scia/contracts';
+import { extensionTokenOf } from '@scia/contracts/pairing';
 import { BundleFailure, UnlockFailure } from '@scia/core';
 import { DEFAULT_THEME } from '@scia/contracts/theme';
 import type { Hono } from 'hono';
@@ -31,7 +32,8 @@ import { hashOfTorrent, torrentOf } from './testing/torrent.ts';
 import { TorrentFiles } from './torrent-files.ts';
 
 const APP_TOKEN = 'app-token-0000000000000000';
-const EXTENSION_TOKEN = 'extension-token-00000000000';
+const EXTENSION_CODE = 'extension-code-000000000000';
+const EXTENSION_TOKEN = await extensionTokenOf(EXTENSION_CODE);
 const ORIGIN = `http://127.0.0.1:${String(DEFAULT_API_PORT)}`;
 
 describe('the engine API', () => {
@@ -68,7 +70,7 @@ describe('the engine API', () => {
       manager: engine,
       integrations,
       apiToken: APP_TOKEN,
-      extensionToken: EXTENSION_TOKEN,
+      extensionCode: EXTENSION_CODE,
       version: '1.2.3',
       port: () => DEFAULT_API_PORT,
       staticDir: undefined,
@@ -169,6 +171,8 @@ describe('the engine API', () => {
     });
     expect(added.status).toBe(201);
     expect((await call('/extension/check', { token: EXTENSION_TOKEN })).status).toBe(204);
+    // The code the token is made from stays home (docs/adr/0034): on its own it opens nothing.
+    expect((await call('/extension/check', { token: EXTENSION_CODE })).status).toBe(401);
     expect((await call('/extension/check', { token: 'an-old-code' })).status).toBe(401);
 
     for (const path of ['/downloads', '/settings', '/extension/pairing', '/events']) {
@@ -182,7 +186,7 @@ describe('the engine API', () => {
       manager,
       integrations,
       apiToken: APP_TOKEN,
-      extensionToken: EXTENSION_TOKEN,
+      extensionCode: EXTENSION_CODE,
       version: '1.2.3',
       port: () => DEFAULT_API_PORT,
       staticDir: undefined,
@@ -220,7 +224,7 @@ describe('the engine API', () => {
       manager,
       integrations,
       apiToken: APP_TOKEN,
-      extensionToken: EXTENSION_TOKEN,
+      extensionCode: EXTENSION_CODE,
       version: '1.2.3',
       port: () => DEFAULT_API_PORT,
       staticDir: undefined,
@@ -600,7 +604,7 @@ describe('the engine API', () => {
     const response = await call('/extension/pairing', { token: APP_TOKEN });
 
     expect(await response.json()).toEqual({
-      data: { token: EXTENSION_TOKEN, port: DEFAULT_API_PORT },
+      data: { token: EXTENSION_CODE, port: DEFAULT_API_PORT },
     });
   });
 
@@ -1016,7 +1020,7 @@ describe('the engine API', () => {
           manager: served,
           integrations,
           apiToken: APP_TOKEN,
-          extensionToken: EXTENSION_TOKEN,
+          extensionCode: EXTENSION_CODE,
           version: '1.2.3',
           port: () => DEFAULT_API_PORT,
           staticDir: undefined,
@@ -1165,7 +1169,7 @@ describe('the engine API', () => {
         manager: bundles,
         integrations,
         apiToken: APP_TOKEN,
-        extensionToken: EXTENSION_TOKEN,
+        extensionCode: EXTENSION_CODE,
         version: '1.2.3',
         port: () => DEFAULT_API_PORT,
         staticDir: undefined,
@@ -1364,7 +1368,7 @@ describe('the engine API', () => {
           logger: silentLogger,
         }),
         apiToken: APP_TOKEN,
-        extensionToken: EXTENSION_TOKEN,
+        extensionCode: EXTENSION_CODE,
         version: '1.2.3',
         port: () => DEFAULT_API_PORT,
         staticDir,

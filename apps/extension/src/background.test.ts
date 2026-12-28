@@ -43,9 +43,14 @@ describe('the service worker', () => {
       click({ menuItemId: 'scia-download', linkUrl: 'https://a.test/x' }, { id: 1 });
     };
     send();
-    await vi.advanceTimersByTimeAsync(500);
-    expect(badge).toBe('✓');
+    await vi.waitFor(() => {
+      expect(badge).toBe('✓');
+    });
+    badge = '';
     send();
+    await vi.waitFor(() => {
+      expect(badge).toBe('✓');
+    });
     await vi.advanceTimersByTimeAsync(5000);
     expect(badge).toBe('2');
   });
@@ -55,8 +60,9 @@ describe('the service worker', () => {
     vi.stubGlobal('fetch', fetchFn);
     const srcUrl = 'https://a.test/x.png';
     click({ menuItemId: 'scia-download', linkUrl: 'mailto:a@b.example', srcUrl }, { id: 1 });
-    await vi.advanceTimersByTimeAsync(0);
-    expect(fetchFn.mock.calls[0]?.[1].body).toBe(JSON.stringify({ urls: [srcUrl] }));
+    await vi.waitFor(() => {
+      expect(fetchFn.mock.calls[0]?.[1].body).toBe(JSON.stringify({ urls: [srcUrl] }));
+    });
   });
 
   it('offers its menu only on what Scia can fetch', () => {

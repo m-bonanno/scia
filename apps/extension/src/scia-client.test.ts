@@ -1,3 +1,4 @@
+import { extensionTokenOf } from '@scia/contracts/pairing';
 import { describe, expect, it, vi } from 'vitest';
 import {
   checkPairing,
@@ -8,11 +9,12 @@ import {
 } from './scia-client.ts';
 
 const pairing = { token: 'code', port: 47821 };
+const TOKEN = await extensionTokenOf(pairing.token);
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 const answering = (status: number) => vi.fn<Fetch>(async () => new Response(null, { status }));
 
 describe('sendToScia', () => {
-  it('posts the links to the app on this computer, with the pairing code and the page', async () => {
+  it('posts the links to the app on this computer, with the token of the pairing code and the page', async () => {
     const fetchFn = vi.fn<Fetch>(async () => new Response('{}', { status: 201 }));
 
     const outcome = await sendToScia(
@@ -25,7 +27,7 @@ describe('sendToScia', () => {
     expect(outcome).toBe('sent');
     expect(fetchFn).toHaveBeenCalledWith('http://127.0.0.1:47821/api/v1/downloads', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: 'Bearer code' },
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${TOKEN}` },
       body: JSON.stringify({
         urls: ['https://example.com/a.zip'],
         referrer: 'https://example.com/page',
@@ -72,6 +74,19 @@ describe('sendToScia', () => {
   });
 });
 
+describe('the pairing code', () => {
+  it('is in no request: whoever listens in the place of Scia never reads it', async () => {
+    const secret = { token: 'the-code-of-the-person', port: 47821 };
+    const fetchFn = answering(204);
+
+    await checkPairing(secret, fetchFn);
+    await sendToScia(secret, ['https://a.test/x'], 'https://a.test/', fetchFn);
+
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(fetchFn.mock.calls)).not.toContain(secret.token);
+  });
+});
+
 describe('what the person is told', () => {
   const outcomes = Object.values(SendOutcome);
 
@@ -92,7 +107,7 @@ describe('checkPairing', () => {
 
     expect(await checkPairing(pairing, fetchFn)).toBe('sent');
     expect(fetchFn).toHaveBeenCalledWith('http://127.0.0.1:47821/api/v1/extension/check', {
-      headers: { 'content-type': 'application/json', authorization: 'Bearer code' },
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${TOKEN}` },
     });
     expect(await checkPairing(pairing, answering(401))).toBe('wrong-code');
     expect(await checkPairing(pairing, answering(403))).toBe('refused');

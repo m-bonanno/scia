@@ -1,6 +1,8 @@
 import { API_PREFIX } from '@scia/contracts/endpoint';
+import { extensionTokenOf } from '@scia/contracts/pairing';
 
 export interface Pairing {
+  // The code the person pasted: it is sent nowhere, only the token made from it is.
   readonly token: string;
   readonly port: number;
 }
@@ -30,8 +32,9 @@ export function isHttp(url: string | undefined): url is string {
   return url !== undefined && /^https?:\/\//i.test(url);
 }
 
-function authorized(pairing: Pairing): Record<string, string> {
-  return { 'content-type': 'application/json', authorization: `Bearer ${pairing.token}` };
+async function authorized(pairing: Pairing): Promise<Record<string, string>> {
+  const token = await extensionTokenOf(pairing.token);
+  return { 'content-type': 'application/json', authorization: `Bearer ${token}` };
 }
 
 function answered(response: Response): SendOutcome {
@@ -52,7 +55,7 @@ export async function sendToScia(
   try {
     const response = await fetchFn(`${origin(pairing.port)}${API_PREFIX}/downloads`, {
       method: 'POST',
-      headers: authorized(pairing),
+      headers: await authorized(pairing),
       body: JSON.stringify({ urls: links, ...(isHttp(referrer) ? { referrer } : {}) }),
     });
     return answered(response);
@@ -66,7 +69,7 @@ export async function checkPairing(pairing: Pairing, fetchFn: Fetch = fetch): Pr
   if (pairing.token === '') return SendOutcome.NotPaired;
   try {
     const response = await fetchFn(`${origin(pairing.port)}${API_PREFIX}/extension/check`, {
-      headers: authorized(pairing),
+      headers: await authorized(pairing),
     });
     return answered(response);
   } catch {

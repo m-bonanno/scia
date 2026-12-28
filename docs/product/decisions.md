@@ -402,3 +402,10 @@ The roadmap gave these without a date; the issue holds it.
 ## 28 December 2026
 
 - #654, the window closed while everything is paused, left open by #649: "Resta vicino all'orologio (Recommended)" — after "Pause all", with a download to resume, Scia stays in the tray, where "Resume all" is — over quitting as before. A download paused by its own row alone does not keep it.
+- #210, the sites that ask for the person's account, asked before the plan, on top of 26 December's answers:
+  - how a session handed over stays fresh: "A ogni link inviato (Recommended)" — sent again with each link the extension sends of that site — over at every change, and over by hand alone.
+  - when Scia uses it: "Solo se serve (Recommended)" — a page is read without it first — over always, and over asking each time.
+  - what it is tried with: "I miei account", over accounts made for the trials, which were recommended. The owner signs in.
+  - Instagram's stories: "Video e foto insieme", over the videos first, which was recommended: yt-dlp's reader drops a picture story, so Scia has a reader of its own for them.
+  - a post with an age limit: "Sì, se il sito li mostra (Recommended)" — what the site shows to the person's account is read; a verification is never answered by Scia.
+  - Instagram's limit for anonymous readers, which asks to sign in: "Sì, lo usa (Recommended)".

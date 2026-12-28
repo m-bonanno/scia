@@ -31,17 +31,17 @@ export interface ShutdownMessage {
   readonly type: 'shutdown';
 }
 
-async function extensionTokenIn(dataDir: string): Promise<string> {
+async function extensionCodeIn(dataDir: string): Promise<string> {
   const path = join(dataDir, 'extension-token');
   try {
     const stored = (await readFile(path, 'utf8')).trim();
     if (/^[0-9a-f]{64}$/.test(stored)) return stored;
   } catch {
-    // First start, or a file nobody can read: a new token, and the extension is paired again.
+    // First start, or a file nobody can read: a new code, and the extension is paired again.
   }
-  const token = randomBytes(32).toString('hex');
-  await writeFile(path, token, { mode: 0o600 });
-  return token;
+  const code = randomBytes(32).toString('hex');
+  await writeFile(path, code, { mode: 0o600 });
+  return code;
 }
 
 // A read of a page that has not ended in this long is given up, however much yt-dlp said: it
@@ -126,7 +126,7 @@ export async function main(
     manager,
     integrations,
     apiToken: config.apiToken,
-    extensionToken: await extensionTokenIn(config.dataDir),
+    extensionCode: await extensionCodeIn(config.dataDir),
     version: config.version,
     port: () => port,
     staticDir: config.staticDir,
