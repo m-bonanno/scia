@@ -17,8 +17,10 @@ const request = vi.fn<() => Promise<boolean>>();
 let jar: { name: string; value: string; domain: string }[] = [];
 let handedOver: SiteId[] = [];
 let mayReadCookies = true;
+let posts: unknown;
 const button = (name: string) =>
   [...document.querySelectorAll('button')].filter((one) => !one.hidden && one.textContent === name);
+const sendMessage = vi.fn(async () => posts);
 const sent = () =>
   fetchFn.mock.calls.flatMap(([, init]) =>
     typeof init?.body === 'string' ? [(JSON.parse(init.body) as { urls: string[] }).urls] : [],
@@ -53,7 +55,7 @@ async function open(
   vi.stubGlobal('IntersectionObserver', Seen);
   vi.stubGlobal('chrome', {
     runtime: { openOptionsPage },
-    tabs: { query: async () => [{ id: 1, url, incognito, title }] },
+    tabs: { query: async () => [{ id: 1, url, incognito, title }], sendMessage },
     permissions: { request },
     ...(mayReadCookies && { cookies: { getAll: async () => jar } }),
     storage: {
@@ -75,6 +77,7 @@ async function open(
 describe('the popup', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    posts = [];
   });
 
   it('sends with "Download all" only the files not sent yet', async () => {
@@ -315,6 +318,54 @@ describe('the popup', () => {
       expect(document.getElementById('status')?.textContent).toBe('Sent to Scia.');
     });
     expect(document.activeElement).toBe(button('Download this post')[0]);
+  });
+
+  describe('in a feed (#687)', () => {
+    const feed = 'https://www.reddit.com/';
+    const post = (name: string) => ({
+      link: `https://i.redd.it/${name.replaceAll(' ', '-')}.jpeg`,
+      title: name,
+      video: false,
+      picture: `https://preview.test/${name}.jpeg`,
+    });
+
+    it('lists its posts by their titles, in the place of the pieces, and sends them', async () => {
+      posts = [post('A train'), { ...post('b'), link: 'https://evil.test/' }, post('A lake')];
+      await open([item('CMAF_AUDIO_128.mp4')], 204, feed);
+
+      expect(names()).toEqual(['A train', 'A lake']);
+      expect(status()).toBe('2 posts on this page');
+      button('Download')[1]!.click();
+      await vi.waitFor(() => {
+        expect(sent()).toEqual([['https://i.redd.it/A-lake.jpeg']]);
+      });
+    });
+
+    it('asks for a picture without the person’s cookies, and for none in a private window', async () => {
+      const asked = () => fetchFn.mock.calls.filter(([url]) => url.startsWith('https://preview.'));
+      posts = [post('train')];
+      await open([], 204, feed, true);
+      expect(names()).toEqual(['train']);
+      expect(asked()).toEqual([]);
+
+      await open([], 204, feed);
+      expect(asked()).toEqual([['https://preview.test/train.jpeg', { credentials: 'omit' }]]);
+    });
+
+    it('lets a long list be searched, and offers no kinds', async () => {
+      posts = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map(post);
+      await open([], 204, feed);
+
+      expect(document.getElementById('narrow')?.hidden).toBe(false);
+      expect(document.getElementById('kinds')?.hidden).toBe(true);
+    });
+
+    it('says how to come to a post where the page’s script does not answer', async () => {
+      sendMessage.mockRejectedValueOnce(new Error('Could not establish connection.'));
+      await open([], 204, feed);
+
+      expect(status()).toMatch(/^Open a post of Reddit/);
+    });
   });
 
   it('lists no piece of a feed gathered before the extension knew the tab’s address', async () => {

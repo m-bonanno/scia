@@ -21,7 +21,8 @@
         "*://*.tiktok.com/*",
         "*://*.facebook.com/*",
         "*://*.x.com/*",
-        "*://*.twitter.com/*"
+        "*://*.twitter.com/*",
+        "*://*.reddit.com/*"
       ],
       "js": ["post-under-pointer.js"]
     }

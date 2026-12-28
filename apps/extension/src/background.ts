@@ -1,6 +1,6 @@
-import { cookieHostsOf, SiteId, siteOfLink } from '@scia/contracts/site-sessions';
+import manifest from '../static/manifest.json' with { type: 'json' };
 import { mediaOf } from './media.ts';
-import { postOf, WHICH_POST } from './posts.ts';
+import { postOf, readerOf, WHICH_POST } from './posts.ts';
 import { isHttp, needsPairing, SendOutcome, sendToScia } from './scia-client.ts';
 import { sendLinks } from './session.ts';
 import {
@@ -57,9 +57,7 @@ chrome.runtime.onInstalled.addListener(() => {
     id: POST_MENU_ID,
     title: 'Download this post with Scia',
     contexts: ['page', 'video'],
-    documentUrlPatterns: Object.values(SiteId)
-      .flatMap(cookieHostsOf)
-      .map((host) => `*://*.${host}/*`),
+    documentUrlPatterns: manifest.content_scripts.flatMap(({ matches }) => matches),
   });
 });
 
@@ -70,9 +68,7 @@ async function postClicked(
   tab: chrome.tabs.Tab | undefined,
 ): Promise<string | undefined> {
   const page = tab?.url ?? info.pageUrl;
-  if (tab?.id === undefined || page === undefined || siteOfLink(page) === undefined) {
-    return undefined;
-  }
+  if (tab?.id === undefined || readerOf(page) === undefined) return undefined;
   try {
     const said: unknown = await chrome.tabs.sendMessage(tab.id, WHICH_POST, { frameId: 0 });
     return postOf(typeof said === 'string' ? said : undefined);

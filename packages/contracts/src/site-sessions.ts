@@ -41,14 +41,17 @@ export function siteOfLink(link: string): SiteId | undefined {
   if (!URL.canParse(link)) return undefined;
   const { protocol, hostname } = new URL(link);
   if (protocol !== 'https:' && protocol !== 'http:') return undefined;
-  return Object.values(SiteId).find((id) =>
-    isUnder(hostname, [...SITE_HOSTS[id].own, ...SITE_HOSTS[id].short]),
-  );
+  return Object.values(SiteId).find((id) => isUnder(hostname, linkHostsOf(id)));
 }
 
 // The hosts a session's cookies are asked for, each with the names under it.
 export function cookieHostsOf(site: SiteId): readonly string[] {
   return SITE_HOSTS[site].own;
+}
+
+// Those its links are written with, the short ones too, each with the names under it.
+export function linkHostsOf(site: SiteId): readonly string[] {
+  return [...SITE_HOSTS[site].own, ...SITE_HOSTS[site].short];
 }
 
 // Whether a cookie of this domain, as a browser writes it, is of the site's own hosts.

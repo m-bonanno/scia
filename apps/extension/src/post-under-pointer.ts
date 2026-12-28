@@ -1,7 +1,8 @@
-import { postAt, WHICH_POST } from './posts.ts';
+import { postAt, POSTS_HERE, readerOf, WHICH_POST } from './posts.ts';
 
-// Runs in the pages of the four sites (docs/adr/0035): it remembers what was right-clicked, and
-// says which post that is when the extension's menu is pressed. It changes nothing in the page.
+// Runs in the pages of the sites of posts (docs/adr/0035, 0037): it remembers what was
+// right-clicked, and says which post that is when the extension's menu is pressed, and which posts
+// the page shows when the popup opens. It changes nothing in the page.
 let clicked: Element | undefined;
 
 document.addEventListener(
@@ -14,6 +15,7 @@ document.addEventListener(
 );
 
 chrome.runtime.onMessage.addListener((message: unknown, _sender, answer) => {
+  if (message === POSTS_HERE) answer(readerOf(location.href)?.postsIn(document) ?? []);
   if (message !== WHICH_POST) return;
   answer(clicked === undefined ? undefined : postAt(clicked, location.href));
 });

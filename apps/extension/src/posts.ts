@@ -1,59 +1,81 @@
-import { SiteId, siteOfLink } from '@scia/contracts/site-sessions';
+import { FacebookReader } from './sites/facebook.ts';
+import { InstagramReader } from './sites/instagram.ts';
+import type { PagePost, PostReader } from './sites/post-reader.ts';
+import { RedditReader } from './sites/reddit.ts';
+import { TikTokReader } from './sites/tiktok.ts';
+import { XReader } from './sites/x.ts';
 
-// The address of a post on each site, among those Scia's reader takes, up to what names it: what
-// follows — a comment, one picture of several, who shared it — is dropped. One post has then one
-// address, however a page links to it. A post of photos on TikTok is none: it is not read.
-const POST: Readonly<Record<SiteId, RegExp>> = {
-  [SiteId.Instagram]: /^\/(?:(?!share\/)[\w.]+\/)?(?:p|reels?|tv)\/(?!audio\/)[\w-]+/,
-  [SiteId.TikTok]: /^\/@[\w.-]+\/video\/\d+/,
-  [SiteId.Facebook]:
-    /^\/(?:reel\/\d+|[^/]+\/videos\/(?:[^/]+\/)?\d+|(?:[^/]+\/posts|groups\/[^/]+\/(?:posts|permalink))\/(?:pfbid\w+|\d+))/,
-  [SiteId.X]: /^\/(?:i\/web|\w+)\/status\/\d+/,
-};
-// Those Facebook names in the query of the address.
-const IN_QUERY: readonly { readonly path: RegExp; readonly names: readonly string[] }[] = [
-  { path: /^\/watch(?:\/live)?\/?$/, names: ['v'] },
-  { path: /^\/(?:permalink|story)\.php$/, names: ['story_fbid', 'id'] },
+// The sites of posts, whose pages the extension reads (`content_scripts` in the manifest).
+export const READERS: readonly PostReader[] = [
+  new InstagramReader(),
+  new TikTokReader(),
+  new FacebookReader(),
+  new XReader(),
+  new RedditReader(),
 ];
 
-export function postOf(link: string | undefined): string | undefined {
-  const site = link === undefined ? undefined : siteOfLink(link);
-  if (link === undefined || site === undefined) return undefined;
-  const { origin, pathname, searchParams } = new URL(link);
-  const query = IN_QUERY.find(({ path }) => site === SiteId.Facebook && path.test(pathname));
-  if (query !== undefined) {
-    const values = query.names.map((name) => [name, searchParams.get(name) ?? '']);
-    return values.every(([, value = '']) => /^\w+$/.test(value))
-      ? `${origin}${pathname}?${String(new URLSearchParams(values))}`
-      : undefined;
-  }
-  const path = POST[site].exec(pathname)?.[0];
-  return path === undefined ? undefined : `${origin}${path}`;
+export function readerOf(address: string | undefined): PostReader | undefined {
+  return address === undefined ? undefined : READERS.find((reader) => reader.isHere(address));
 }
 
-// A story or a live is no post: there, the files its player loads are all there is to offer.
-const STORY_OR_LIVE = /^\/(?:stories|[^/]+\/live|i\/(?:broadcasts|spaces)|watch\/live)(?:\/|$)/;
-
-// Whether the files loaded by the page at this address are offered. Elsewhere on the four sites they
-// are pieces, of posts nobody asked for (docs/adr/0035).
-export const listsFiles = (address: string): boolean =>
-  siteOfLink(address) === undefined || STORY_OR_LIVE.test(new URL(address).pathname);
-
-// What a page marks as one item of a feed.
-const ITEM = 'article, [role="article"], [aria-posinset]';
-
-// The post under the pointer, on a page at `address`: the link it is in; or that of the item of a
-// feed it is in, whose first post is its own, by its time, before one it quotes; or the page's own.
-// An item of a feed that links to no post, as an advertisement, is never taken for the one beside it.
-export function postAt(target: Element, address: string): string | undefined {
-  const linked = postOf(target.closest('a')?.href);
-  if (linked !== undefined) return linked;
-  for (const { href } of target.closest(ITEM)?.querySelectorAll('a') ?? []) {
-    const post = postOf(href);
+export function postOf(link: string | undefined): string | undefined {
+  if (link === undefined) return undefined;
+  for (const reader of READERS) {
+    const post = reader.postOf(link);
     if (post !== undefined) return post;
   }
-  return postOf(address);
+  return undefined;
+}
+
+// A story or a live is no post: there, the files its player loads are all there is to offer. Reddit's
+// `r/live` is neither.
+const STORY_OR_LIVE =
+  /^\/(?:stories|(?!r\/|user\/)[^/]+\/live|i\/(?:broadcasts|spaces)|watch\/live)(?:\/|$)/;
+
+// Whether the files loaded by the page at this address are offered. Elsewhere on the sites of posts
+// they are pieces, of posts nobody asked for (docs/adr/0035).
+export const listsFiles = (address: string): boolean =>
+  readerOf(address) === undefined || STORY_OR_LIVE.test(new URL(address).pathname);
+
+// The nearest ancestor that matches, out of the shadow trees a page's own elements draw in.
+function around(target: Element, selector: string): Element | undefined {
+  for (let from: Element | undefined = target; from !== undefined;) {
+    const found = from.closest(selector);
+    if (found !== null) return found;
+    const root = from.getRootNode();
+    from = root instanceof ShadowRoot ? root.host : undefined;
+  }
+  return undefined;
+}
+
+// The post under the pointer, on a page at `address`: the link it is in; or that of the item of a
+// feed it is in; or the page's own. An item of a feed that links to no post, as an advertisement, is
+// never taken for the one beside it.
+export function postAt(target: Element, address: string): string | undefined {
+  const reader = readerOf(address);
+  const linked = postOf(target.closest('a')?.href);
+  if (linked !== undefined) return linked;
+  const item = reader && around(target, reader.item);
+  return (item && reader.linkOf(item)) ?? postOf(address);
+}
+
+// A person reads no longer list, and Scia takes 200 links in one send.
+export const POSTS_MOST = 100;
+
+// The posts a page's script told of, as far as they can be believed: a page may write any link.
+export function believed(said: unknown): PagePost[] {
+  if (!Array.isArray(said)) return [];
+  return said.slice(0, POSTS_MOST).flatMap((each: unknown) => {
+    const { link, title, video, picture } = (each ?? {}) as Partial<
+      Record<keyof PagePost, unknown>
+    >;
+    if (typeof link !== 'string' || postOf(link) !== link) return [];
+    if (typeof title !== 'string' || title === '') return [];
+    const isPicture = typeof picture === 'string' && picture.startsWith('https://');
+    return [{ link, title, video: video === true, picture: isPicture ? picture : undefined }];
+  });
 }
 
 // What the extension's own parts ask the page's script.
 export const WHICH_POST = 'which-post';
+export const POSTS_HERE = 'posts-here';
