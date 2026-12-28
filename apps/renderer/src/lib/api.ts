@@ -171,6 +171,11 @@ export const api = {
     }),
   startMany: (ids: readonly string[]): Promise<RowsActed> => actOnList('/downloads/start', ids),
   // Queued downloads started at once; the answer names those sent back to make room (#492).
+  limitSpeed: (id: string, speedLimitBytesPerSecond: number | null): Promise<Download> =>
+    request(`/downloads/${encodeURIComponent(id)}/speed-limit`, downloadSchema, {
+      method: 'PUT',
+      body: JSON.stringify({ speedLimitBytesPerSecond }),
+    }),
   startNow: (id: string): Promise<StartedNow> =>
     request(`/downloads/${encodeURIComponent(id)}/start-now`, startedNowSchema, {
       method: 'POST',

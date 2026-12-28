@@ -167,6 +167,7 @@ describe('chooseFolderOf (#39)', () => {
     createdAt: '2026-12-28T10:00:00.000Z',
     completedAt: null,
     unmarked: false,
+    speedLimitBytesPerSecond: null,
   };
   const engineOf = (status: number) =>
     engineWith(async (_url, init) =>

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Throttle } from './throttle.ts';
+import { Throttle, underBoth } from './throttle.ts';
 
 // What a connection books before a read. At this many bytes a second, a booking is a second.
 const BOOKED = 64 * 1024;
@@ -330,5 +330,29 @@ describe('Throttle', () => {
     waiting.settle();
 
     expect(throttle.allowance().next().ms).toBe(1000);
+  });
+
+  it('holds a connection for the longer of two limits, and gives both back what it did not read (#42)', async () => {
+    const own = new Throttle(BOOKED, now);
+    const all = new Throttle(2 * BOOKED, now);
+    const held = underBoth(own.allowance(), all.allowance());
+    held.next();
+    held.took(BOOKED);
+
+    const hold = held.next();
+    expect(hold.ms).toBe(1000);
+    const wait = watch(hold.over(never));
+    await pass(999);
+    expect(wait.over).toBe(false);
+    await pass(1);
+    expect(wait.over).toBe(true);
+    // The limit for all is not the download's own: another reads meanwhile.
+    expect(all.allowance().next().ms).toBeLessThan(own.allowance().next().ms);
+
+    const [ownBack, allBack] = [new Throttle(BOOKED, now), new Throttle(BOOKED, now)];
+    const paused = underBoth(ownBack.allowance(), allBack.allowance());
+    paused.next();
+    paused.settle();
+    expect([ownBack.allowance().next().ms, allBack.allowance().next().ms]).toEqual([0, 0]);
   });
 });

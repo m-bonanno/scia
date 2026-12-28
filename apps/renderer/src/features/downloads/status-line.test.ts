@@ -20,6 +20,12 @@ describe('statusLine', () => {
     );
   });
 
+  it('says the limit of its own a running download is held under (#42)', () => {
+    const limited = aDownload({ speedLimitBytesPerSecond: 10 * MIB });
+    expect(statusLine(limited)).toMatch(/· 58\u00a0s left · limit 10\.0\u00a0MB\/s$/);
+    expect(statusLine({ ...limited, status: DownloadStatus.Paused })).not.toMatch(/limit/);
+  });
+
   it('says Stalled in place of a number once nothing arrived for a whole window', () => {
     const line = statusLine(aDownload({ etaSeconds: null, stalled: true, bytesPerSecond: 0 }));
     expect(line).toMatch(/· Stalled$/);

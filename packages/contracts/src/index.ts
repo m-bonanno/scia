@@ -118,6 +118,8 @@ export const downloadSchema = z.object({
   // The disk refused the mark Windows keeps for what came from the network (docs/adr/0003): Windows
   // will not warn about the file (#34).
   unmarked: z.boolean(),
+  // Its own limit, in bytes per second, under the one for all downloads (#42); null for none.
+  speedLimitBytesPerSecond: byteCount.nullable(),
 });
 export type Download = z.infer<typeof downloadSchema>;
 
@@ -273,6 +275,9 @@ export type SettingsPatch = z.infer<typeof settingsPatchSchema>;
 // the settings the page patches have no path in them, so no type lets the page send one.
 export const downloadFolderSchema = z.object({ directory: z.string().min(1) });
 export type DownloadFolder = z.infer<typeof downloadFolderSchema>;
+
+// The speed limit of one download (#42).
+export const downloadLimitSchema = settingsSchema.pick({ speedLimitBytesPerSecond: true });
 
 // What the person copies into the browser extension to pair it with this app.
 export const pairingSchema = z.object({ token: z.string(), port: z.number().int() });

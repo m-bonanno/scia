@@ -24,6 +24,7 @@ function actions(overrides: Partial<RowActions> = {}): RowActions {
     reveal: vi.fn(),
     open: vi.fn(),
     chooseFolder: undefined,
+    limitSpeed: vi.fn(),
     reportProblem: vi.fn(),
     ...overrides,
   };

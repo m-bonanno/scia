@@ -116,7 +116,7 @@ export function DownloadList({
     handlers: gestures,
   } = useRowGrid({ rows: drawn.map((row) => row.key), selection, onAskRemove, scroller });
   const { onContextMenu, menu } = useRowMenu(
-    entries.flatMap((entry) => (entry.kind === 'download' ? [entry.download] : [])),
+    entries.flatMap((entry) => (entry.kind === 'download' ? [entry.download] : entry.files)),
     actions,
   );
   // The row the focus was in as it left, read before it is taken out of the page.

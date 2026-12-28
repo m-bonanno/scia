@@ -32,6 +32,7 @@ export function aDownload(overrides: Partial<Download> = {}): Download {
     createdAt: '2026-11-19T10:00:00.000Z',
     completedAt: null,
     unmarked: false,
+    speedLimitBytesPerSecond: null,
     ...overrides,
   };
 }

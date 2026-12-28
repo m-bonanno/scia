@@ -3,6 +3,7 @@ import { DownloadStatus } from '@scia/core';
 import { Menu } from '@viraui/react';
 import { type MouseEvent, type ReactNode, useState } from 'react';
 import { swallowHeldEnter } from '@/components/held-enter.ts';
+import { limitOfValue, limitOptions, limitValue } from '@/lib/speed-limits.ts';
 import type { RowActions } from './download-row.tsx';
 import { rowKeyOf } from './row-place.ts';
 
@@ -39,7 +40,7 @@ function changesFolder(download: Download): boolean {
 // one download too seldom for a button of its own.
 export function useRowMenu(
   downloads: readonly Download[],
-  { chooseFolder }: Pick<RowActions, 'chooseFolder'>,
+  { chooseFolder, limitSpeed }: Pick<RowActions, 'chooseFolder' | 'limitSpeed'>,
 ): {
   readonly onContextMenu: (event: MouseEvent<HTMLElement>) => void;
   readonly menu: ReactNode;
@@ -47,11 +48,11 @@ export function useRowMenu(
   const [asked, setAsked] = useState<Asked | null>(null);
   const [open, setOpen] = useState(false);
   const offered = (key: string | undefined) =>
-    chooseFolder === undefined
-      ? undefined
-      : downloads.find((each) => rowKeyOf('download', each.id) === key && changesFolder(each));
+    downloads.find(
+      (each) => rowKeyOf('download', each.id) === key && each.status !== DownloadStatus.Completed,
+    );
   const download = asked === null ? undefined : offered(rowKeyOf('download', asked.id));
-  // One that begins, or leaves, while its menu is open closes it for good.
+  // One that ends, or leaves, while its menu is open closes it for good.
   if (open && download === undefined) setOpen(false);
 
   return {
@@ -79,15 +80,43 @@ export function useRowMenu(
           collisionPadding={5}
           anchor={asked === null ? undefined : { getBoundingClientRect: () => pointAt(asked.at) }}
         >
-          <Menu.Item
-            note={download === undefined ? undefined : folderName(download.directory)}
-            onKeyDown={swallowHeldEnter}
-            onClick={() => {
-              if (download !== undefined) chooseFolder?.(download.id);
-            }}
-          >
-            Save in…
-          </Menu.Item>
+          {download !== undefined && (
+            <>
+              {chooseFolder !== undefined && changesFolder(download) && (
+                <Menu.Item
+                  note={folderName(download.directory)}
+                  onKeyDown={swallowHeldEnter}
+                  onClick={() => {
+                    chooseFolder(download.id);
+                  }}
+                >
+                  Save in…
+                </Menu.Item>
+              )}
+              <Menu.Submenu>
+                <Menu.SubmenuTrigger>Speed limit</Menu.SubmenuTrigger>
+                <Menu.Popup side="inline-end">
+                  <Menu.RadioGroup
+                    value={limitValue(download.speedLimitBytesPerSecond)}
+                    onValueChange={(value: string) => {
+                      limitSpeed(download.id, limitOfValue(value));
+                    }}
+                  >
+                    {limitOptions(download.speedLimitBytesPerSecond).map(({ value, label }) => (
+                      <Menu.RadioItem
+                        key={value}
+                        value={value}
+                        closeOnClick
+                        onKeyDown={swallowHeldEnter}
+                      >
+                        {label}
+                      </Menu.RadioItem>
+                    ))}
+                  </Menu.RadioGroup>
+                </Menu.Popup>
+              </Menu.Submenu>
+            </>
+          )}
         </Menu.Popup>
       </Menu>
     ),

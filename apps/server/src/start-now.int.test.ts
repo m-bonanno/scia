@@ -78,6 +78,7 @@ describe('a queued download started now (#492)', () => {
       createdAt: '2026-12-08T10:00:00.000Z',
       completedAt: null,
       unmarked: false,
+      speedLimitBytesPerSecond: null,
     });
     await new JsonStateStore(statePath()).save({
       version: 1,

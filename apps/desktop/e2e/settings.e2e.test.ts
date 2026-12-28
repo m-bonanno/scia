@@ -80,6 +80,38 @@ describe('the real app, with what Settings says', () => {
     expect(Buffer.compare(written, body)).toBe(0);
   });
 
+  it('holds one download under the limit chosen from its row, while the next runs free (#42)', async () => {
+    const profile = await run.profile();
+    const body = randomBytes(8 * 1024 * KIB);
+    const host = run.keep(await startRangeServer({ body }));
+    const { page } = await run.launch(profile);
+    await page.getByRole('button', { name: 'Settings' }).waitFor();
+    await offer(page, [new URL('one.zip', host.url).href, new URL('two.zip', host.url).href]);
+    const limitTo = async (value: string | RegExp) => {
+      await rowOf(page, 'one.zip').click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'Speed limit' }).click();
+      await page.getByRole('menuitemradio', { name: value }).click();
+    };
+    const statusOf = async (name: string) =>
+      (await downloadsOf(page)).find((download) => download.fileName === name)?.status;
+
+    await limitTo(/^256\sKB\/s$/);
+    await until(async () =>
+      (await downloadsOf(page)).some((download) => download.speedLimitBytesPerSecond !== null),
+    );
+    await page.getByRole('button', { name: 'Start all' }).click();
+    await until(async () => (await statusOf('two.zip')) === 'completed');
+
+    // Half a minute of its limit is left: the other has not waited for it.
+    expect(await statusOf('one.zip')).toBe('downloading');
+    await rowOf(page, 'one.zip')
+      .getByText(/limit 256\sKB\/s/)
+      .waitFor();
+    await limitTo('No limit');
+    await until(() => allCompleted(page));
+    expect(Buffer.compare(await readFile(join(profile.downloads, 'one.zip')), body)).toBe(0);
+  });
+
   it('downloads one link into the folder chosen from its row, and the next into the default (#39)', async () => {
     const profile = await run.profile();
     const chosen = join(profile.path, 'chosen');

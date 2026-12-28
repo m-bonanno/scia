@@ -31,6 +31,7 @@ function aDownload(id: string, status: DownloadStatus, fileName = `${id}.bin`): 
     createdAt: '2026-11-20T10:00:00.000Z',
     completedAt: null,
     unmarked: false,
+    speedLimitBytesPerSecond: null,
   };
 }
 

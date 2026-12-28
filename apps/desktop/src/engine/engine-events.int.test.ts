@@ -32,6 +32,7 @@ function aDownload(id: string, status: string) {
     createdAt: '2026-11-20T10:00:00.000Z',
     completedAt: null,
     unmarked: false,
+    speedLimitBytesPerSecond: null,
   };
 }
 

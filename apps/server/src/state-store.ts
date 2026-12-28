@@ -108,6 +108,8 @@ export const recordSchema = z.object({
   completedAt: z.string().nullable(),
   // The disk refused the mark of its finished file (#34). A state written before does not say.
   unmarked: z.boolean().catch(false),
+  // Its own speed limit (#42). A state written before has none.
+  speedLimitBytesPerSecond: settingsSchema.shape.speedLimitBytesPerSecond.catch(null),
 });
 export type DownloadRecord = z.infer<typeof recordSchema>;
 

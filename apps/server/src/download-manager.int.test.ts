@@ -181,6 +181,7 @@ describe('DownloadManager', () => {
       createdAt: '2026-11-30T10:00:00.000Z',
       completedAt: null,
       unmarked: false,
+      speedLimitBytesPerSecond: null,
       ...patch,
     });
     await new JsonStateStore(join(folder.path, 'data', 'state.json')).save({
@@ -759,6 +760,36 @@ describe('DownloadManager', () => {
     expect(Date.now() - startedAt).toBeGreaterThan(1500);
   });
 
+  it('holds one download under its own limit while another runs free, and lets it go at once (#42)', async () => {
+    const { url } = await host({ body: randomBytes(4 * MIB) });
+    const downloads = await open();
+    const [held] = await downloads.offer([new URL('held.iso', url).href]);
+    const [free] = await downloads.offer([new URL('free.iso', url).href]);
+    downloads.limitSpeed(held!.id, 256 * 1024);
+
+    downloads.start(held!.id);
+    downloads.start(free!.id);
+    await until(() => statusOf(downloads, free!.id) === DownloadStatus.Completed);
+
+    const { downloadedBytes, speedLimitBytesPerSecond } = downloads.find(held!.id);
+    expect(speedLimitBytesPerSecond).toBe(256 * 1024);
+    expect(downloadedBytes).toBeLessThan(2 * MIB);
+    // Sixteen seconds of its limit: far less, once there is none.
+    downloads.limitSpeed(held!.id, null);
+    await until(() => statusOf(downloads, held!.id) === DownloadStatus.Completed);
+    expect(() => downloads.limitSpeed(held!.id, null)).toThrow('A finished download has no speed.');
+  });
+
+  it('keeps the limit of a download over a restart (#42)', async () => {
+    const { url } = await host({ body });
+    const downloads = await open();
+    const [one] = await downloads.offer([new URL('one.iso', url).href]);
+    downloads.limitSpeed(one!.id, 256 * 1024);
+    await downloads.close();
+
+    expect((await open()).find(one!.id).speedLimitBytesPerSecond).toBe(256 * 1024);
+  });
+
   it('holds files that arrive in one read under the limit, all of them together', async () => {
     const small = randomBytes(60_000);
     const { url } = await host({ body: small });
@@ -1015,6 +1046,7 @@ describe('DownloadManager', () => {
       createdAt: '2026-11-30T10:00:00.000Z',
       completedAt: '2026-11-30T10:01:00.000Z',
       unmarked: false,
+      speedLimitBytesPerSecond: null,
     });
     const saved: PersistedState[] = [];
     const downloads = await open({

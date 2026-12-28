@@ -33,6 +33,7 @@ const rowActions = (): RowActions => ({
   reveal: undefined,
   open: undefined,
   chooseFolder: undefined,
+  limitSpeed: vi.fn(),
   reportProblem: vi.fn(),
 });
 

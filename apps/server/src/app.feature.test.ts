@@ -289,6 +289,34 @@ describe('the engine API', () => {
     expect(move).toHaveBeenCalledExactlyOnceWith(downloads[0]?.id, directory);
   });
 
+  it('limits the speed of one download, by the app alone (#42)', async () => {
+    const limit = vi.spyOn(manager, 'limitSpeed');
+    const { data: downloads } = (await (
+      await call('/downloads', {
+        method: 'POST',
+        token: APP_TOKEN,
+        body: JSON.stringify({ urls: ['https://a.test/x.zip'] }),
+      })
+    ).json()) as { data: { id: string }[] };
+    const put = (token: string, speedLimitBytesPerSecond?: unknown) =>
+      call(`/downloads/${downloads[0]?.id ?? ''}/speed-limit`, {
+        method: 'PUT',
+        token,
+        body: JSON.stringify({ speedLimitBytesPerSecond }),
+      });
+
+    expect((await put(EXTENSION_TOKEN, null)).status).toBe(403);
+    // Below one read a second, not a whole number, and none named at all.
+    for (const wrong of [1, 100_000.5, '1 MB', undefined]) {
+      expect((await put(APP_TOKEN, wrong)).status).toBe(400);
+    }
+    expect(limit).not.toHaveBeenCalled();
+    const answer = await put(APP_TOKEN, 262_144);
+    expect(answer.status).toBe(200);
+    expect(await answer.json()).toMatchObject({ data: { speedLimitBytesPerSecond: 262_144 } });
+    expect((await put(APP_TOKEN, null)).status).toBe(200);
+  });
+
   it('refuses what is not an http address', async () => {
     for (const urls of [[], ['file:///etc/passwd'], ['javascript:alert(1)'], 'https://a.test']) {
       const response = await call('/downloads', {
