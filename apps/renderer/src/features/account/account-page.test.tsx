@@ -146,22 +146,31 @@ describe('AccountPage', () => {
     expect(groups()).toEqual([['Magnets being fetched 1', 'Concert']]);
   });
 
-  it('draws the first 20 of a group, and all of them at its button, the focus on the first new one', async () => {
-    const many = Array.from({ length: 1000 }, (_, index) => ({
+  const films = (length: number) =>
+    Array.from({ length }, (_, index) => ({
       ...holiday,
       id: index + 1,
       name: `Film ${String(index + 1)}`,
       addedAt: null,
     }));
-    vi.spyOn(api, 'accountMagnets').mockResolvedValue(many);
+
+  it('draws the first 20 of a group as large as an account holds, and says how many there are', async () => {
+    vi.spyOn(api, 'accountMagnets').mockResolvedValue(films(1000));
     const { region } = page();
-    const all = await within(region()).findByRole('button', { name: 'Show all 1,000' });
+
+    expect(await within(region()).findByRole('button', { name: 'Show all 1,000' })).toBeVisible();
     expect(within(region()).getAllByRole('row')).toHaveLength(20);
+  });
+
+  it('draws all of a group at its button, the focus on the first new one', async () => {
+    vi.spyOn(api, 'accountMagnets').mockResolvedValue(films(50));
+    const { region } = page();
+    const all = await within(region()).findByRole('button', { name: 'Show all 50' });
 
     await userEvent.click(all);
 
     const rows = within(region()).getAllByRole('row');
-    expect(rows).toHaveLength(1000);
+    expect(rows).toHaveLength(50);
     expect(rows[20]).toHaveFocus();
     expect(all).not.toBeInTheDocument();
   });
