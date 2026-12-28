@@ -83,7 +83,7 @@ Before #62 was built: a window that was shown while another was in use could bel
 
 ### A second failure notified
 
-When a download fails again within a quarter of a second of being tried again, while something else downloads, its second failure is not said to a person who leaves the window within two seconds (#55).
+#55. A download that failed, was tried again and failed again within the quarter of a second between two of the engine's lists was said once. The engine now counts the failures of each download since it started (`failures`), and main says one more. **Held by specs**: the comparison, and the count of a real engine whose host refuses twice. Not seen: the second notification itself.
 
 ### Links taken from the clipboard
 

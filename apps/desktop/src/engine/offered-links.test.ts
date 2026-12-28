@@ -21,6 +21,7 @@ const aDownload = (id: string) => ({
   segments: [],
   failure: null,
   failureStatus: null,
+  failures: 0,
   via: null,
   media: null,
   timeline: null,
