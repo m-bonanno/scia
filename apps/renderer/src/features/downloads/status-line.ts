@@ -158,11 +158,11 @@ function progressText(download: Download): string {
 const restartsOnResume = (download: Download): boolean =>
   download.status === DownloadStatus.Paused && !download.resumable && download.downloadedBytes > 0;
 
-// A line that must not lose its end wraps: a failure's, which ends with its remedy, the one that
-// says a resume loses the bytes, and the one of a file Windows will not warn about. Any other is cut where the row ends: it changes while a
+// A line that must not lose its end wraps: a failure's, which ends with its remedy, and the one
+// that says a resume loses the bytes. Any other is cut where the row ends: it changes while a
 // download runs, and one that wrapped and unwrapped would move the list.
 export const statusLineWraps = (download: Download): boolean =>
-  download.status === DownloadStatus.Failed || restartsOnResume(download) || download.unmarked;
+  download.status === DownloadStatus.Failed || restartsOnResume(download);
 
 // The one line under a file's name: where it is, how fast, how long. Facts first; that it
 // goes through a service comes last, and stays when the file is there.

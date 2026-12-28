@@ -184,6 +184,12 @@ describe('groupLine', () => {
     expect(line.wraps).toBe(false);
   });
 
+  it('says of how many files Windows will not warn, at the end of the line (#34)', () => {
+    expect(lineOf([completed({ unmarked: true }), completed()])).toMatch(
+      / · Completed · Windows will not warn about 1 file$/,
+    );
+  });
+
   it('names no service the files do not all share, and weighs a stream by its bytes', () => {
     expect(
       lineOf([

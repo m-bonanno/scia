@@ -84,8 +84,18 @@ export function groupLine(files: readonly Download[]): GroupLine {
 
   if (done === total) {
     const size = files.reduce((sum, file) => sum + (file.totalBytes ?? file.downloadedBytes), 0);
+    // As on a file's own row: a closed group would hide it (#34).
+    const unmarked = files.filter((file) => file.unmarked).length;
+    const warning =
+      unmarked > 0 ? [text(`Windows will not warn about ${countOf(unmarked, 'file')}`)] : [];
     return {
-      parts: [text(countOf(total, 'file')), text(formatBytes(size)), text('Completed'), ...via],
+      parts: [
+        text(countOf(total, 'file')),
+        text(formatBytes(size)),
+        text('Completed'),
+        ...via,
+        ...warning,
+      ],
       wraps: false,
     };
   }
