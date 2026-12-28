@@ -44,6 +44,7 @@ function currentScheme(): ColourScheme {
 export class MainWindow {
   readonly #window: BrowserWindow;
   readonly #platform: string;
+  readonly #answered: string[] = [];
   #port = 0;
   #shownOnce = false;
   #theme: Theme;
@@ -105,6 +106,9 @@ export class MainWindow {
       sessionEnded = true;
       options.onSessionEnd(event.reasons);
     });
+    this.#window.once('closed', () => {
+      for (const channel of this.#answered) ipcMain.removeHandler(channel);
+    });
     // Shown now, in the theme's background, rather than once a page has loaded: the engine's
     // page comes when the engine is ready, which a cold start takes a minute to be.
     this.#window.loadURL(startingPage(this.#theme)).catch(() => undefined);
@@ -118,9 +122,7 @@ export class MainWindow {
       this.#refuseOutsiders(event);
       return handler(...args);
     });
-    this.#window.once('closed', () => {
-      ipcMain.removeHandler(channel);
-    });
+    this.#answered.push(channel);
   }
 
   // A named notice to the page, with nothing in it: the page asks what it needs to know. Sent only
