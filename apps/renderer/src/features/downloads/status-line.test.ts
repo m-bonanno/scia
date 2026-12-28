@@ -73,6 +73,17 @@ describe('statusLine', () => {
     ).toBe('1,000\u00a0MB · Completed');
   });
 
+  it('says of a file its disk could not mark that Windows will not warn about it (#34)', () => {
+    const unmarked = aDownload({
+      status: DownloadStatus.Completed,
+      downloadedBytes: 1000 * MIB,
+      unmarked: true,
+    });
+    expect(statusLine(unmarked)).toBe(
+      '1,000\u00a0MB · Completed · Windows will not warn about this file',
+    );
+  });
+
   it('says what went wrong, then what to do where something can be done', () => {
     const failed = (overrides: Partial<Download>) =>
       statusLine(aDownload({ status: DownloadStatus.Failed, ...overrides }));

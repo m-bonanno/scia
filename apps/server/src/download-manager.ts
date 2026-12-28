@@ -1753,6 +1753,7 @@ export class DownloadManager {
       postItem: null,
       createdAt: new Date(this.#now()).toISOString(),
       completedAt: null,
+      unmarked: false,
     };
   }
 
@@ -1831,6 +1832,7 @@ export class DownloadManager {
       accountMagnet: record.accountMagnet,
       createdAt: record.createdAt,
       completedAt: record.completedAt,
+      unmarked: record.unmarked,
     };
   }
 
@@ -2808,7 +2810,8 @@ export class DownloadManager {
       throw new DiskError('The finished file could not be put in place.', { cause: error });
     }
     // A disk without streams (FAT, some shares) refuses the mark: the file is whole all the same.
-    if (!mark.left) {
+    record.unmarked = !mark.left;
+    if (record.unmarked) {
       this.#deps.logger.warn('mark_refused', {
         id: record.id,
         error: describeFailure(mark.refusal),

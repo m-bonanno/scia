@@ -186,6 +186,8 @@ export function statusLine(download: Download): string {
         formatBytes(download.totalBytes ?? download.downloadedBytes),
         'Completed',
         ...origin,
+        // Only Windows' engine marks, so only there can a disk refuse it (docs/adr/0003).
+        ...(download.unmarked ? ['Windows will not warn about this file'] : []),
       ].join(SEPARATOR);
     case DownloadStatus.Failed:
       return failureText(download);
