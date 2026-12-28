@@ -17,6 +17,8 @@ import { copyNames } from './copied-names.ts';
 export interface SelectionBarHandle {
   // Its last action takes the focus and asks; it never answers a question already asked.
   askRemove(): void;
+  // Its first action takes it.
+  focus(): void;
 }
 
 export interface BarAct {
@@ -94,6 +96,9 @@ export function ActionBar({
     () => ({
       askRemove: () => {
         lastButton.current?.press();
+      },
+      focus: () => {
+        toolbar.current?.querySelector<HTMLElement>('[data-holds] button')?.focus();
       },
     }),
     [],

@@ -46,6 +46,7 @@ const still = (selected: ReadonlySet<string>): Selection => ({
   extend: vi.fn(),
   drag: vi.fn(),
   all: vi.fn(),
+  only: vi.fn(),
   none: vi.fn(),
 });
 

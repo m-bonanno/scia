@@ -1,5 +1,8 @@
 import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
 import { mkdir, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { DownloadStatus } from '@scia/core';
 import { startRangeServer } from '@scia/server/testing/range-server.ts';
@@ -155,9 +158,9 @@ describe('the ready row of a video’s page, in the real app (#285)', () => {
         const row = filters?.parentElement;
         // The question gives its button its width before it is asked.
         for (const words of row?.querySelectorAll('button span') ?? []) {
-          if (words.childElementCount === 0 && words.textContent === 'Clear 1 completed') {
-            words.textContent = 'Clear 888 completed';
-          }
+          if (words.childElementCount > 0) continue;
+          if (words.textContent === 'Clear 1 completed') words.textContent = 'Clear 888 completed';
+          if (words.textContent === 'Select 2 failed') words.textContent = 'Select 888 failed';
         }
         return { height: row?.getBoundingClientRect().height, text: filters?.textContent };
       });
@@ -195,6 +198,33 @@ describe('the ready row of a video’s page, in the real app (#285)', () => {
     ]);
     await page.getByRole('textbox', { name: 'Links to download' }).click();
     await search.waitFor({ state: 'detached' });
+
+    // What failed adds a button (#682), beside "Start all" and then without it.
+    const nothing = createServer((_request, response) => response.writeHead(404).end());
+    await once(nothing.listen(0, '127.0.0.1'), 'listening');
+    run.keep({ close: async () => void nothing.close() });
+    const gone = `http://127.0.0.1:${String((nothing.address() as AddressInfo).port)}`;
+    await paste(page, `${gone}/one.bin`, `${gone}/two.bin`);
+    const failed = page.getByRole('button', { name: /^Select \d+ failed$/ });
+    await failed.waitFor();
+    for (const width of [1040, 640]) {
+      await viewportOf(page, width, 720);
+      expect((await lineOf()).height, `What failed, ${String(width)}`).toBe(32);
+    }
+    await page.getByRole('button', { name: 'Start all' }).click();
+    await page.getByRole('button', { name: 'Start all' }).waitFor({ state: 'detached' });
+    for (const width of [1040, 640]) {
+      await viewportOf(page, width, 720);
+      expect((await lineOf()).height, `Nothing ready, ${String(width)}`).toBe(32);
+    }
+
+    await failed.press('Enter');
+    const bar = page.getByRole('toolbar', { name: 'Selected downloads' });
+    await bar.getByRole('button', { name: 'Remove' }).click();
+    await bar.getByRole('button', { name: /^(Delete|Remove) \d+/ }).click();
+    await until(async () =>
+      (await downloadsOf(page)).every((download) => download.status !== 'failed'),
+    );
   });
 
   // docs/design/ready-links.png and its light variant, taken from the real app by CI: a video's page

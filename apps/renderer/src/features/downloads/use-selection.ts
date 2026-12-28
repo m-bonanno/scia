@@ -20,6 +20,7 @@ export interface Selection {
   readonly extend: (from: string, to: string) => void;
   readonly drag: (from: string, to: string, base: ReadonlySet<string>) => void;
   readonly all: () => void;
+  readonly only: (keys: readonly string[]) => void;
   readonly none: () => void;
 }
 
@@ -80,6 +81,9 @@ export function useSelection(
     },
     all: () => {
       choose(shown);
+    },
+    only: (keys) => {
+      choose(new Set(keys));
     },
     none: () => {
       if (kept.size > 0) choose(NOTHING);
