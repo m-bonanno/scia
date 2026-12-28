@@ -382,14 +382,13 @@ describe('the real app, from start to quit', () => {
     const host = run.keep(await startRangeServer({ body, holdAfterBytes: 512 * 1024 }));
     const first = await run.launch(profile);
     await paste(first.page, host.url);
-    // At the checkpoint's own pace: a file read every few milliseconds is one its writer cannot
-    // rename onto (.claude/gotchas.md, Specs).
-    await until(async () => {
-      // eslint-disable-next-line scia/no-fixed-sleep -- the case itself: a read at the engine's pace
-      await sleep(500);
-      const [kept] = await keptDownloads(profile);
-      return kept?.segments.some(({ downloaded }) => downloaded > 0) ?? false;
-    });
+    await until(async () =>
+      (await downloadsOf(first.page)).some((download) => download.downloadedBytes > 0),
+    );
+    // Never by reading state.json meanwhile: on Windows its writer cannot rename onto a file being
+    // read (.claude/gotchas/specs.md).
+    // eslint-disable-next-line scia/no-fixed-sleep -- the case itself: killed after a checkpoint, 5 s apart
+    await sleep(8000);
 
     await kill(first);
     const [kept] = await keptDownloads(profile);
