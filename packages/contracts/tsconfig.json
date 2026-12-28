@@ -1,4 +1,8 @@
 {
   "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // `crypto` and `TextEncoder`, which Node and a browser both have (`pairing.ts`).
+    "lib": ["ES2024", "DOM"]
+  },
   "include": ["src"]
 }

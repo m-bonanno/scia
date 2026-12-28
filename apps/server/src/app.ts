@@ -28,6 +28,7 @@ import {
   startBundleSchema,
   TORRENT_MOST_BYTES,
 } from '@scia/contracts';
+import { extensionTokenOf } from '@scia/contracts/pairing';
 import type { Theme } from '@scia/contracts/theme';
 import { isServiceFailure, ServiceFailure, UnlockFailure } from '@scia/core';
 import { Hono } from 'hono';
@@ -52,8 +53,9 @@ export interface AppDeps {
   readonly integrations: Integrations;
   // The desktop app's own token: every route.
   readonly apiToken: string;
-  // The browser extension's token: it may add downloads and nothing else (docs/adr/0002).
-  readonly extensionToken: string;
+  // The code that pairs the browser extension. The token made from it may add downloads and nothing
+  // else (docs/adr/0002); the code itself opens nothing (docs/adr/0034).
+  readonly extensionCode: string;
   readonly version: string;
   // The port the engine listens on, known only once it does.
   readonly port: () => number;
@@ -142,6 +144,7 @@ export function createApp(deps: AppDeps): Hono {
     return c.json({ data: health });
   });
 
+  const extensionToken = extensionTokenOf(deps.extensionCode);
   app.use(`${API_PREFIX}/*`, async (c, next) => {
     const token = /^Bearer (.+)$/.exec(c.req.header('authorization') ?? '')?.[1];
     if (token === undefined) {
@@ -149,7 +152,7 @@ export function createApp(deps: AppDeps): Hono {
     }
     const caller = sameToken(token, deps.apiToken)
       ? Caller.App
-      : sameToken(token, deps.extensionToken)
+      : sameToken(token, await extensionToken)
         ? Caller.Extension
         : undefined;
     if (caller === undefined) {
@@ -493,7 +496,7 @@ export function createApp(deps: AppDeps): Hono {
   });
 
   app.get(`${API_PREFIX}/extension/pairing`, (c) => {
-    const pairing: Pairing = { token: deps.extensionToken, port: deps.port() };
+    const pairing: Pairing = { token: deps.extensionCode, port: deps.port() };
     return c.json({ data: pairing });
   });
 
