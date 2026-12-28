@@ -1,3 +1,4 @@
+import type { TakeDownload } from '@scia/contracts';
 import { API_PREFIX } from '@scia/contracts/endpoint';
 import { extensionTokenOf } from '@scia/contracts/pairing';
 
@@ -57,6 +58,21 @@ export async function sendToScia(
       method: 'POST',
       headers: await authorized(pairing),
       body: JSON.stringify({ urls: links, ...(isHttp(referrer) ? { referrer } : {}) }),
+    });
+    return answered(response);
+  } catch {
+    return SendOutcome.Unreachable;
+  }
+}
+
+// Asks Scia to take the place of a download of the browser: refused when it cannot reach the file.
+export async function takeByScia(pairing: Pairing, download: TakeDownload): Promise<SendOutcome> {
+  if (pairing.token === '') return SendOutcome.NotPaired;
+  try {
+    const response = await fetch(`${origin(pairing.port)}${API_PREFIX}/downloads/take`, {
+      method: 'POST',
+      headers: await authorized(pairing),
+      body: JSON.stringify(download),
     });
     return answered(response);
   } catch {

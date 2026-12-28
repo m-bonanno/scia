@@ -253,6 +253,14 @@ input[type='number'] {
   font-weight: 400;
 }
 
+.options .actions button {
+  flex-shrink: 0;
+}
+
+.options .actions[hidden] {
+  display: none;
+}
+
 .options .actions {
   display: flex;
   align-items: center;

@@ -263,6 +263,26 @@ describe('the engine API', () => {
     });
   });
 
+  it('takes the place of the browser’s download only when Scia reaches the same file (#207)', async () => {
+    const reaches = vi.spyOn(manager, 'reaches').mockResolvedValue(false);
+    const download = { url: 'https://a.test/x.zip', totalBytes: 5000 };
+    const take = (body: object) =>
+      call('/downloads/take', {
+        method: 'POST',
+        token: EXTENSION_TOKEN,
+        body: JSON.stringify(body),
+      });
+
+    expect((await take(download)).status).toBe(409);
+    expect((await take({ url: download.url })).status).toBe(400);
+    expect(manager.snapshot().downloads).toEqual([]);
+    expect(reaches.mock.calls).toEqual([[download]]);
+
+    reaches.mockResolvedValue(true);
+    expect((await take(download)).status).toBe(201);
+    expect(manager.snapshot().downloads).toHaveLength(1);
+  });
+
   it('refuses what is not an http address', async () => {
     for (const urls of [[], ['file:///etc/passwd'], ['javascript:alert(1)'], 'https://a.test']) {
       const response = await call('/downloads', {
