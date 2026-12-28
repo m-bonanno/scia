@@ -68,6 +68,22 @@ describe('the committed icons', () => {
     ).toEqual([16, 24, 32, 48, 64, 128, 256, 512].map((size) => [size]));
   });
 
+  // The extension's build copies the files its manifest names from the folder above (#293).
+  it('are the ones the extension wears, on its page and on the toolbar', () => {
+    const { icons, action } = JSON.parse(
+      read('../extension/static/manifest.json').toString('utf8'),
+    ) as { icons: Record<string, string>; action: { default_icon: Record<string, string> } };
+
+    expect(Object.keys(icons)).toEqual(['16', '32', '48', '128']);
+    for (const [size, path] of Object.entries(icons))
+      expect(ICON_OUTPUTS).toContainEqual({
+        path: `build/${path}`,
+        format: 'png',
+        sizes: [Number(size)],
+      });
+    expect(action.default_icon).toEqual(icons);
+  });
+
   // The page's logo draws the same data (#88): a stroke of the mark changed fails here until the
   // icons are drawn again.
   it('were drawn from the mark the page’s logo draws, on its tile', () => {
