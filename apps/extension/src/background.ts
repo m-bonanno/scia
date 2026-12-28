@@ -1,6 +1,6 @@
 import { mediaOf } from './media.ts';
-import { needsPairing, SendOutcome, sendToScia } from './scia-client.ts';
-import { forgetMedia, loadSettings, rememberMedia } from './storage.ts';
+import { isHttp, needsPairing, SendOutcome, sendToScia } from './scia-client.ts';
+import { forgetMedia, loadSettings, mediaOfTab, rememberMedia } from './storage.ts';
 
 const MENU_ID = 'scia-download';
 const BADGE_COLOUR = '#c94a14';
@@ -14,10 +14,9 @@ async function showCount(tabId: number, count: number): Promise<void> {
 // The badge says for a moment how a send went, without a notification to dismiss.
 async function showOutcome(tabId: number | undefined, outcome: SendOutcome): Promise<void> {
   if (tabId === undefined || tabId < 0) return;
-  const before = await chrome.action.getBadgeText({ tabId });
   await chrome.action.setBadgeText({ tabId, text: outcome === SendOutcome.Sent ? '✓' : '!' });
   setTimeout(() => {
-    void chrome.action.setBadgeText({ tabId, text: before });
+    void mediaOfTab(tabId).then((media) => showCount(tabId, media.length));
   }, FEEDBACK_MS);
 }
 
@@ -37,11 +36,13 @@ chrome.runtime.onInstalled.addListener(() => {
     id: MENU_ID,
     title: 'Download with Scia',
     contexts: ['link', 'video', 'audio', 'image'],
+    targetUrlPatterns: ['http://*/*', 'https://*/*'],
   });
 });
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
-  const url = info.linkUrl ?? info.srcUrl;
+  // A picture in a link to no file, such as an e-mail address: the picture.
+  const url = [info.linkUrl, info.srcUrl].find(isHttp);
   if (info.menuItemId !== MENU_ID || url === undefined) return;
   void deliver([url], info.pageUrl, tab?.id);
 });

@@ -1,5 +1,5 @@
 import { DEFAULT_API_PORT } from '@scia/contracts/endpoint';
-import { checkPairing, OUTCOME_TEXT, SendOutcome } from './scia-client.ts';
+import { checkPairing, OUTCOME_TEXT, type Pairing, SendOutcome } from './scia-client.ts';
 import { loadSettings, saveSettings } from './storage.ts';
 
 function element<T extends HTMLElement>(id: string, type: new () => T): T {
@@ -19,6 +19,22 @@ async function show(): Promise<void> {
   token.value = settings.token;
   port.value = String(settings.port);
   intercept.checked = settings.interceptDownloads;
+  // A wrong code opens this page: it says so at once.
+  if (settings.token !== '') await check(settings);
+}
+
+let latest: Pairing | undefined;
+
+async function check(pairing: Pairing): Promise<void> {
+  latest = pairing;
+  const outcome = await checkPairing(pairing);
+  // A slower answer about a code replaced meanwhile.
+  if (latest !== pairing) return;
+  result.textContent =
+    outcome === SendOutcome.Sent
+      ? 'Paired: Scia answers and recognizes the code.'
+      : OUTCOME_TEXT[outcome];
+  result.className = outcome === SendOutcome.Sent ? 'muted' : 'problem';
 }
 
 async function save(): Promise<void> {
@@ -33,12 +49,7 @@ async function save(): Promise<void> {
   };
   await saveSettings(settings);
   port.value = String(settings.port);
-  const outcome = await checkPairing(settings);
-  result.textContent =
-    outcome === SendOutcome.Sent
-      ? 'Paired: Scia answers and recognizes the code.'
-      : OUTCOME_TEXT[outcome];
-  result.className = outcome === SendOutcome.Sent ? 'muted' : 'problem';
+  await check(settings);
 }
 
 form.addEventListener('submit', (event) => {
