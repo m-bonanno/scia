@@ -1,11 +1,11 @@
-import { type DownloadActivity, unfinished } from './download-activity.ts';
+import { type AskedActivity, unfinished } from './download-activity.ts';
 
 export const CloseOutcome = { Ignored: 'ignored', Hidden: 'hidden', Quit: 'quit' } as const;
 export type CloseOutcome = (typeof CloseOutcome)[keyof typeof CloseOutcome];
 
 export type CloseResult =
   | { readonly outcome: typeof CloseOutcome.Ignored | typeof CloseOutcome.Quit }
-  | { readonly outcome: typeof CloseOutcome.Hidden; readonly activity: DownloadActivity };
+  | { readonly outcome: typeof CloseOutcome.Hidden; readonly activity: AskedActivity };
 
 export interface CloseRequest {
   // Whether a tray icon is shown to bring the window back, asked at the close (engine/tray-host.ts).
@@ -19,12 +19,13 @@ export interface CloseRequest {
   readonly hide: () => void;
   readonly quit: () => void;
   // Rejects when the engine does not answer in time.
-  readonly activity: () => Promise<DownloadActivity>;
+  readonly activity: () => Promise<AskedActivity>;
 }
 
 // What closing the window means. It goes at once, whatever is decided next: an X that waits for
 // an answer is an X that does nothing. Then Scia stays, out of sight, only while it has work to
-// finish and a way back: a window hidden with no tray would be an app nobody can reach or quit.
+// finish, or everything paused for the tray to resume (the owner, #654), and a way back: a window
+// hidden with no tray would be an app nobody can reach or quit.
 export class WindowCloser {
   readonly #request: CloseRequest;
   #deciding = false;
@@ -64,7 +65,7 @@ export class WindowCloser {
     const activity = await request.activity().catch(() => undefined);
     if (overtaken()) return { outcome: CloseOutcome.Ignored };
     // An engine that did not say what it is doing is not worth staying for.
-    if (activity === undefined || unfinished(activity) === 0) {
+    if (activity === undefined || (unfinished(activity) === 0 && !activity.awaitsResume)) {
       request.quit();
       return { outcome: CloseOutcome.Quit };
     }

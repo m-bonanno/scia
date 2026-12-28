@@ -398,3 +398,7 @@ The roadmap gave these without a date; the issue holds it.
   - "Resume all": "Tutti quelli in pausa (Recommended)", those paused by hand before too, over only those the command had paused.
   - the same two commands in the tray's menu: "Sì, subito dopo (Recommended)" (#649).
   - a row's Pause, which that person had not found: "Lasciala così (Recommended)", an icon alone.
+
+## 28 December 2026
+
+- #654, the window closed while everything is paused, left open by #649: "Resta vicino all'orologio (Recommended)" — after "Pause all", with a download to resume, Scia stays in the tray, where "Resume all" is — over quitting as before. A download paused by its own row alone does not keep it.

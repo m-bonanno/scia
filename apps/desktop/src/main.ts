@@ -69,7 +69,7 @@ import { ServerSupervisor } from './engine/server-supervisor.ts';
 import { ShownNotices } from './engine/shown-notices.ts';
 import { supportPageOpener } from './engine/support-page.ts';
 import { trayShown } from './engine/tray-host.ts';
-import { HIDDEN_TO_TRAY_NOTICE, trayTooltip } from './engine/tray-presentation.ts';
+import { hiddenNotice, trayTooltip } from './engine/tray-presentation.ts';
 import { RelaunchBy, relaunchOf } from './engine/relaunch.ts';
 import { keepNotInstalled, oneWriteAtATime, readNotInstalled } from './engine/update-record.ts';
 import { updaterKind } from './engine/updater-kind.ts';
@@ -274,8 +274,9 @@ async function boot(): Promise<void> {
   });
   const notices = new ShownNotices(new JsonFile(layout.noticesPath), log);
 
-  // The window goes at once; then Scia stays in the tray while it has downloads to finish and a
-  // tray is shown, and quits otherwise (engine/close-policy.ts, engine/tray-host.ts).
+  // The window goes at once; then Scia stays in the tray while it has downloads to finish, or all of
+  // them paused at once, and a tray is shown, and quits otherwise (engine/close-policy.ts,
+  // engine/tray-host.ts).
   const closer = new WindowCloser({
     trayAvailable: async () => {
       const shown = await trayShown({
@@ -446,11 +447,9 @@ async function boot(): Promise<void> {
     if (result.outcome !== CloseOutcome.Hidden) return;
     log.info('window_hidden_to_tray', { ...result.activity });
     // Asked in this order: a notice is recorded as shown only where it can be shown.
-    if (Notification.isSupported() && (await notices.firstTime(HIDDEN_TO_TRAY_NOTICE.id))) {
-      notice = new Notification({
-        title: HIDDEN_TO_TRAY_NOTICE.title,
-        body: HIDDEN_TO_TRAY_NOTICE.body,
-      });
+    const { id, title, body } = hiddenNotice(result.activity);
+    if (Notification.isSupported() && (await notices.firstTime(id))) {
+      notice = new Notification({ title, body });
       notice.on('click', openWindow);
       notice.show();
     }

@@ -1,11 +1,17 @@
-import { API_PREFIX, type Download, downloadSchema } from '@scia/contracts';
+import { API_PREFIX, type Download, downloadListSchema } from '@scia/contracts';
 import { DownloadStatus } from '@scia/core';
-import { z } from 'zod';
 import type { EngineAccess } from './engine-access.ts';
 
 export interface DownloadActivity {
   readonly downloading: number;
   readonly queued: number;
+}
+
+// What the engine answers when it is asked.
+export interface AskedActivity extends DownloadActivity {
+  // Everything was paused at once, and something waits for "Resume all" (#648): a download paused
+  // by its own row alone does not count.
+  readonly awaitsResume: boolean;
 }
 
 // What still needs Scia to be running. A paused, failed or ready download waits for the person,
@@ -27,11 +33,15 @@ export function activityOf(downloads: readonly Download[]): DownloadActivity {
 export async function downloadActivity(
   engine: EngineAccess,
   limitMs: number,
-): Promise<DownloadActivity> {
+): Promise<AskedActivity> {
   const response = await engine.fetch(`${engine.origin}${API_PREFIX}/downloads`, {
     headers: { authorization: `Bearer ${engine.apiToken}` },
     signal: AbortSignal.timeout(limitMs),
   });
   if (!response.ok) throw new Error('The engine did not list its downloads.');
-  return activityOf(z.object({ data: z.array(downloadSchema) }).parse(await response.json()).data);
+  const { data, paused } = downloadListSchema.parse(await response.json());
+  return {
+    ...activityOf(data),
+    awaitsResume: paused && data.some((download) => download.status === DownloadStatus.Paused),
+  };
 }

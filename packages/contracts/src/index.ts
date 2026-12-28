@@ -191,6 +191,13 @@ export const snapshotSchema = z.object({
 });
 export type Snapshot = z.infer<typeof snapshotSchema>;
 
+// What GET /downloads answers: the list, and whether everything is paused, of one moment.
+export const downloadListSchema = z.object({
+  data: snapshotSchema.shape.downloads,
+  paused: snapshotSchema.shape.paused,
+});
+export type DownloadList = z.infer<typeof downloadListSchema>;
+
 // The event the engine sends on GET /events, its data a Snapshot.
 export const SNAPSHOT_EVENT = 'snapshot';
 // How long the engine lets GET /events stay silent: with nothing to send it writes a comment,

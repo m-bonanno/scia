@@ -11,6 +11,7 @@ import {
   connectIntegrationSchema,
   deleteLinksSchema,
   downloadFolderSchema,
+  type DownloadList,
   type DownloadsRemoved,
   type StartedNow,
   EVENTS_KEEP_ALIVE_MS,
@@ -162,7 +163,10 @@ export function createApp(deps: AppDeps): Hono {
     return undefined;
   });
 
-  app.get(`${API_PREFIX}/downloads`, (c) => c.json({ data: manager.snapshot().downloads }));
+  app.get(`${API_PREFIX}/downloads`, (c) => {
+    const { downloads, paused } = manager.snapshot();
+    return c.json({ data: downloads, paused } satisfies DownloadList);
+  });
 
   app.post(`${API_PREFIX}/downloads`, async (c) => {
     const parsed = addDownloadsSchema.safeParse(await c.req.json().catch(() => null));
