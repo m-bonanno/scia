@@ -39,7 +39,7 @@ describe('statusLine', () => {
     ).toBe('Ready');
   });
 
-  it('says which site a ready video is on, once its title stands in the place of its address (#209)', () => {
+  it('says which site a ready video is on, once its title stands in the place of its address (#701)', () => {
     const ready = {
       status: DownloadStatus.Ready,
       url: 'https://www.youtube.com/watch?v=a',

@@ -176,7 +176,7 @@ export function statusLine(download: Download): string {
   ];
   switch (download.status) {
     // Taken from the clipboard: nothing is known of the file before its Start. A video's title
-    // takes the place of its address, so its site is said here (#209).
+    // takes the place of its address, so its site is said here (#701).
     case DownloadStatus.Ready:
       return download.title === null ? 'Ready' : ['Ready', siteOf(download.url)].join(SEPARATOR);
     case DownloadStatus.Queued:
