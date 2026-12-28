@@ -604,6 +604,23 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
     }
   });
 
+  it('keeps the site’s own words for the log, without the page they name', async () => {
+    const causeOf = async (path: string) => {
+      const error: unknown = await reader()
+        .read(`https://site.example/${path}`, never)
+        .catch((reason: unknown) => reason);
+      return error instanceof Error ? error.cause : error;
+    };
+    const audience = await causeOf('instagram-audience');
+    expect(audience).toMatch(/^This content isn't available to everyone/);
+    expect(String(audience).length).toBeLessThanOrEqual(300);
+    for (const path of ['tiktok-login', 'youtube-bot', 'geo', 'other', 'garbage']) {
+      const said = await causeOf(path);
+      expect(said, path).toEqual(expect.any(String));
+      expect(said, path).not.toMatch(/https?:|^ERROR|^\[/);
+    }
+  });
+
   it('says which refusals a session may mend, and never one of a robot, a place or a removal', async () => {
     const mendable = async (path: string) => {
       const error: unknown = await reader()
@@ -699,6 +716,15 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
         .catch((reason: unknown) => reason);
 
       expect(error).toMatchObject({ failure: PageFailure.Unreadable });
+      expect((error as Error).cause).toBe('SyntaxError');
+    });
+
+    it('keeps none of its words of a refusal', async () => {
+      const error: unknown = await reader()
+        .read('https://site.example/instagram-audience', never, session)
+        .catch((reason: unknown) => reason);
+
+      expect(error).toMatchObject({ failure: PageFailure.SignIn });
       expect((error as Error).cause).toBeUndefined();
     });
   });

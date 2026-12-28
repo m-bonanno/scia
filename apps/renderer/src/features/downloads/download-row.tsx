@@ -8,6 +8,7 @@ import {
   FileArchive,
   FileText,
   Film,
+  Flag,
   FolderOpen,
   Image,
   type LucideIcon,
@@ -53,6 +54,8 @@ export interface RowActions {
   // Only inside the desktop app: a browser tab cannot open a folder.
   readonly reveal: ((id: string) => void) | undefined;
   readonly open: ((id: string) => void) | undefined;
+  // Of a failed download: main opens the form in the person's browser.
+  readonly reportProblem: ((id: string) => void) | undefined;
 }
 
 export interface Main {
@@ -74,6 +77,8 @@ const MAIN: Readonly<Record<DownloadStatus, Main | undefined>> = {
 
 // Beside a queued row's Pause: "Start" is a ready row's, which only queues it (#492).
 const START_NOW = { label: 'Start now', Icon: Play } as const;
+
+const REPORT = { label: 'Report a problem', Icon: Flag } as const;
 
 // One element whatever it says, so that the focus stays on it and the second click of a double
 // click — which may land after the state, and the button, changed — is not a press of its own.
@@ -123,7 +128,7 @@ export const DownloadRow = memo(function DownloadRow({
   const completed = status === DownloadStatus.Completed;
   const main = MAIN[status];
   const program = download.kind === FileKind.Program;
-  const { open, reveal, trash } = actions;
+  const { open, reveal, reportProblem, trash } = actions;
   const openButton = useRef<ConfirmButtonHandle>(null);
   const nameId = useId();
   const lineId = useId();
@@ -202,6 +207,16 @@ export const DownloadRow = memo(function DownloadRow({
                   action={main}
                   onPress={() => {
                     actions[main.press](id);
+                  }}
+                />
+              </span>
+            )}
+            {status === DownloadStatus.Failed && reportProblem !== undefined && (
+              <span className="contents" ref={handOnToRow}>
+                <MainAction
+                  action={REPORT}
+                  onPress={() => {
+                    reportProblem(id);
                   }}
                 />
               </span>

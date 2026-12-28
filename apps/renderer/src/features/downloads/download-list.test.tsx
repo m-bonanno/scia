@@ -32,6 +32,7 @@ const rowActions = (): RowActions => ({
   trash: vi.fn(),
   reveal: undefined,
   open: undefined,
+  reportProblem: vi.fn(),
 });
 
 // A selection that stays as given: what is drawn of it, no gesture.

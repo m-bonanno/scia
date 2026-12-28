@@ -23,11 +23,28 @@ function actions(overrides: Partial<RowActions> = {}): RowActions {
     trash: vi.fn(),
     reveal: vi.fn(),
     open: vi.fn(),
+    reportProblem: vi.fn(),
     ...overrides,
   };
 }
 
 describe('DownloadRow', () => {
+  it('offers to report a failed download, and no other', async () => {
+    const row = actions();
+    const failed = aDownload({ status: DownloadStatus.Failed, failure: DownloadFailure.Network });
+    const { rerender } = render(<DownloadRow place={PLACE} download={failed} actions={row} />);
+
+    await userEvent.dblClick(screen.getByRole('button', { name: 'Report a problem' }));
+    expect(row.reportProblem).toHaveBeenCalledExactlyOnceWith('d1');
+
+    rerender(<DownloadRow place={PLACE} download={aDownload()} actions={row} />);
+    expect(screen.queryByRole('button', { name: 'Report a problem' })).toBeNull();
+    // A page in a plain browser has no main to ask.
+    const alone = actions({ reportProblem: undefined });
+    rerender(<DownloadRow place={PLACE} download={failed} actions={alone} />);
+    expect(screen.queryByRole('button', { name: 'Report a problem' })).toBeNull();
+  });
+
   it('shows the file, its progress and the pause of a running download', async () => {
     const row = actions();
     render(<DownloadRow place={PLACE} download={aDownload()} actions={row} />);

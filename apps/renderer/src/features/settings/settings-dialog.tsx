@@ -24,6 +24,7 @@ import { SettingSwitch } from './setting-switch.tsx';
 import { SettingsSection } from './settings-section.tsx';
 import { SiteAccountsSection } from './site-accounts.tsx';
 import { SpeedLimit } from './speed-limit.tsx';
+import { ReportProblem } from './report-problem.tsx';
 import { SupportScia } from './support-scia.tsx';
 import { ThemeChoice } from './theme-choice.tsx';
 import { type KeptServices, useKeptServices } from './use-kept-services.ts';
@@ -314,6 +315,7 @@ function SettingsContent({
           <Text size="s" tone="muted">
             Scia {shell?.version ?? 'development'}
           </Text>
+          <ReportProblem />
           <SupportScia />
         </Stack>
       </Stack>

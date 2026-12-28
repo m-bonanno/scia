@@ -1,3 +1,4 @@
+import { ProblemReport } from '@scia/contracts/bridge';
 // What the desktop shell gives the page beyond HTTP. Fields are required so a half-wired bridge
 // does not compile. `window.scia` is absent in a plain browser during development, where the
 // Vite proxy adds the dev token instead.
@@ -35,6 +36,9 @@ export interface SciaBridge {
   // Main opens Scia's support page, at its fixed address, in the person's browser: the page
   // names nothing.
   openSupportPage(): Promise<unknown>;
+  // Main copies a report of a problem — of a failed download, named by its id, or of Scia — and
+  // opens GitHub's form for it: `ProblemReport` (@scia/contracts/bridge). It sends nothing.
+  reportProblem(id?: string): Promise<unknown>;
   // The bytes of the next .torrent file opened with Scia from the system, or null when none waits:
   // main reads it, and the page is told no path.
   takeOpenedTorrent(): Promise<unknown>;
@@ -45,6 +49,12 @@ declare global {
   interface Window {
     scia?: SciaBridge;
   }
+}
+
+// Rejects when no browser took the form.
+export async function askToReport(shell: SciaBridge, id?: string): Promise<void> {
+  const answer = await shell.reportProblem(id);
+  if (answer !== ProblemReport.Opened) throw new Error('No page was opened.');
 }
 
 export function bridge(): SciaBridge | undefined {

@@ -184,12 +184,13 @@ macOS comes after Linux, a milestone of its own (#299; the owner, 23 and 24 Nove
 
 After `v1.0.0` too, not ordered: live streams (#121), streams that change partway (#123), a file that could not be marked said on its row (#34), the folder (#39) and the speed limit (#42) of one download, a second failure notified (#55), a notification's click leading to the row (#57), the decisions of 24 November 2026 still to build — #13's two, #134's four, #43's whole values, #282, #296's two, #323, #329 and #321 (the owner, 25 November 2026, #339) — the rest of M3 and M4.
 
-| Item                                                                                           | Issue      | Built | Proven by           | Not seen                | In v1.0.0 |
-| ---------------------------------------------------------------------------------------------- | ---------- | ----- | ------------------- | ----------------------- | --------- |
-| [Other languages (i18n), Italian first, after M4](./evidence.md#other-languages)               | —          | no    | —                   | —                       | no        |
-| [Every download paused at once](./evidence.md#every-download-paused-at-once)                   | #648       | yes   | E2E, Script (Linux) | a hand; Windows by hand | no        |
-| ["Pause all" and "Resume all" in the tray's menu](./evidence.md#every-download-paused-at-once) | #649, #654 | yes   | E2E, Script (Linux) | a hand; Windows by hand | no        |
-| macOS, after Linux                                                                             | #299       | no    | —                   | —                       | no        |
+| Item                                                                                                     | Issue      | Built | Proven by           | Not seen                                              | In v1.0.0 |
+| -------------------------------------------------------------------------------------------------------- | ---------- | ----- | ------------------- | ----------------------------------------------------- | --------- |
+| [Other languages (i18n), Italian first, after M4](./evidence.md#other-languages)                         | —          | no    | —                   | —                                                     | no        |
+| [Every download paused at once](./evidence.md#every-download-paused-at-once)                             | #648       | yes   | E2E, Script (Linux) | a hand; Windows by hand                               | no        |
+| ["Pause all" and "Resume all" in the tray's menu](./evidence.md#every-download-paused-at-once)           | #649, #654 | yes   | E2E, Script (Linux) | a hand; Windows by hand                               | no        |
+| [A problem reported from Scia, and the log of the last days](./evidence.md#a-problem-reported-from-scia) | #679       | yes   | E2E, Script (Linux) | the form filled in by GitHub; a hand; Windows by hand | no        |
+| macOS, after Linux                                                                                       | #299       | no    | —                   | —                                                     | no        |
 
 ## Specs in quarantine
 

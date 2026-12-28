@@ -19,6 +19,7 @@ function aShell() {
     showUpdateFile: vi.fn(async (): Promise<unknown> => false),
     openCodePage: vi.fn(async () => undefined),
     openSupportPage: vi.fn(async () => undefined),
+    reportProblem: vi.fn(async () => 'opened'),
     takeOpenedTorrent: vi.fn(async () => null),
     onTorrentsOpened: vi.fn(() => () => undefined),
   };

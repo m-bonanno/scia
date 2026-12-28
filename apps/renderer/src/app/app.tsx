@@ -68,7 +68,7 @@ import { SettingsDialog, type SettingsLayer } from '@/features/settings/settings
 import { useLearnedSettings } from '@/features/settings/use-learned-settings.ts';
 import { UpdateOffer } from '@/features/update/update-offer.tsx';
 import { api, ApiError } from '@/lib/api.ts';
-import { bridge } from '@/lib/bridge.ts';
+import { askToReport, bridge } from '@/lib/bridge.ts';
 import { Connection, useLive } from '@/lib/live.ts';
 import {
   bundleActionMessage,
@@ -81,6 +81,7 @@ import {
   trashRefusedMessage,
   magnetActionMessage,
   pastedNotTakenMessage,
+  REPORT_PAGE_NOT_OPENED,
   torrentsNotTakenMessage,
   updateNotInstalledNotice,
 } from '@/lib/messages.ts';
@@ -431,6 +432,14 @@ export function App(): ReactNode {
           : (id) => {
               shell.openDownload(id).catch(() => {
                 tell(FILE_NOT_OPENED);
+              });
+            },
+      reportProblem:
+        shell === undefined
+          ? undefined
+          : (id) => {
+              askToReport(shell, id).catch(() => {
+                tell(REPORT_PAGE_NOT_OPENED);
               });
             },
     };

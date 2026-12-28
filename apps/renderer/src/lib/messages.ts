@@ -7,7 +7,7 @@ import {
   type SettingsPatch,
   TORRENT_MOST_BYTES,
 } from '@scia/contracts';
-import { RELEASES_PAGE, SUPPORT_PAGE } from '@scia/contracts/bridge';
+import { RELEASES_PAGE, REPORT_PAGE, SUPPORT_PAGE } from '@scia/contracts/bridge';
 import {
   BundleFailure,
   MagnetFailure,
@@ -49,6 +49,10 @@ export const trashRefusedMessage = (refused: number): string =>
 // Main says only that it failed: no browser took the page. The place is how a person types it.
 const supportPage = new URL(SUPPORT_PAGE);
 export const SUPPORT_PAGE_NOT_OPENED = `Scia could not open the page. Go to ${supportPage.host}${supportPage.pathname}.`;
+
+// The form's own words say, where it opens, that the report was copied.
+const issuesPage = new URL('.', REPORT_PAGE);
+export const REPORT_PAGE_NOT_OPENED = `Scia could not open the page. The report is copied: paste it at ${issuesPage.host}${issuesPage.pathname.replace(/\/$/, '')}.`;
 
 // Said only when main answers that the engine refused the folder the person chose: one it
 // cannot make, or cannot write to. Any other failure of that ask is not about a folder.

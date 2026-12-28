@@ -729,6 +729,14 @@ Brought before `v1.0.0` by the owner (#412, 27 November 2026), built in #415, #4
 
 **A software centre's page for the `.deb`** (#434): seen by the owner on `v1.0.0-beta.61` in COSMIC's installer — the name "scia", a stock icon, a developer's sentence with `??` for its em dash, "scia Developers". The package had no synopsis, `Section: default` and no AppStream metainfo. Fixed: a synopsis and a description for a person, `Section: net`, and the metainfo in `/usr/share/metainfo/`, its `pkgname` tying it to the package; held by specs, validated by `appstreamcli` in CI and read installed by the smoke test. **Seen by the owner's hand** (1 December 2026, builds of the branch at 0.9.2 and 0.9.3): COSMIC's page for the file shows the new synopsis and description, with no `??` and no space before it; once installed, after `appstreamcli refresh-cache`, the system's AppStream pool knows Scia by its name, its developer and its package (`appstreamcli get`). **Not reached by the package**: COSMIC's page for a `.deb` file names it after the package ("scia"), its developer "scia Developers", with a stock icon, installed or not; and the COSMIC Store did not list the installed Scia. Not seen: GNOME Software, KDE Discover; the name and the icon in any software centre (#436).
 
+### A problem reported from Scia
+
+**The report, the address of the form and the days of the log are held by specs** (#679; [ADR 0036](../adr/0036-a-problem-reported-by-the-person.md)): what is taken out, one spec for each kind; the fields and the choices the address fills, read in `bug.yml` itself; an address within 2,000 characters; the lines older than 7 days gone from a real file. An E2E spec presses the button on a failed download of the built app, and reads what is copied and what would be opened.
+
+**Used in the built app on Linux by a script** (28 December 2026), on a screen of its own: a link that answers 404, the flag on its row, what was copied and the address read whole; a line of 1 December in the log gone at the start, one of the day before kept; no browser to open, said on the row's notice and in Settings. What takes the personal things out was run on the owner's own log, 112 KB of real days, counting only: 28 times the home folder and the person's name before, none after.
+
+**Not seen**: the form as GitHub draws it from that address, which was never opened; the buttons by a person's hand; Windows but in CI.
+
 ### Other languages
 
 The interface in other languages (i18n), a feature of its own. Italian will be the first one added.

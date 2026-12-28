@@ -55,6 +55,7 @@ function rowActions(overrides: Partial<RowActions> = {}): RowActions {
     trash: vi.fn(),
     reveal: vi.fn(),
     open: vi.fn(),
+    reportProblem: vi.fn(),
     ...overrides,
   };
 }

@@ -46,11 +46,11 @@ body:
     id: version
     attributes:
       label: Version of Scia
-      description: At the bottom of Settings.
+      description: Beside the name, at the top of the window.
       placeholder: '1.2.0'
   - type: textarea
     id: log
     attributes:
       label: Technical details
-      description: The last lines of `logs/main.log` in Scia's data folder, if you can. Remove user names and private addresses.
+      description: '"Report a problem", on a failed download or at the bottom of Settings, copies them: paste them here. Read them first, and remove what you do not want in public.'
       render: text

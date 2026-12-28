@@ -19,6 +19,9 @@ export const BridgeChannel = {
   UpdateShowFile: 'updates.showFile',
   OpenCodePage: 'integrations.openCodePage',
   OpenSupportPage: 'support.openPage',
+  // Copies a report of a problem and opens GitHub's form for it: `ProblemReport`. The page names a
+  // failed download by id, or nothing (#679).
+  ReportProblem: 'support.reportProblem',
   // The bytes of the next .torrent file a person opened with Scia from the system (#598), or null
   // when none waits. The page names nothing.
   TakeOpenedTorrent: 'torrents.takeOpened',
@@ -30,6 +33,17 @@ export type BridgeChannel = (typeof BridgeChannel)[keyof typeof BridgeChannel];
 // Where a person can support Scia (#271). The page asks main to open it and names nothing: main
 // opens this address alone, in the person's browser.
 export const SUPPORT_PAGE = 'https://ko-fi.com/notsosnake';
+
+// Where a problem is reported (#679): GitHub's form of a bug.
+export const REPORT_PAGE = 'https://github.com/m-bonanno/scia/issues/new?template=bug.yml';
+
+// What main answers to `reportProblem`.
+export const ProblemReport = {
+  Opened: 'opened',
+  // No browser took the page: the report is on the clipboard all the same.
+  Copied: 'copied',
+} as const;
+export type ProblemReport = (typeof ProblemReport)[keyof typeof ProblemReport];
 
 // Where every release of Scia is, its packages with it: an update a quit could not install is
 // downloaded from there by hand when main cannot show its file (#455).
