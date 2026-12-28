@@ -1,8 +1,7 @@
-import type { BrowserDownload } from '@scia/contracts';
 import manifest from '../static/manifest.json' with { type: 'json' };
 import { mediaOf } from './media.ts';
 import { ownOf, readerOf, WHICH_POST } from './posts.ts';
-import { isHttp, needsPairing, SendOutcome, sendToScia } from './scia-client.ts';
+import { isHttp, needsPairing, SendOutcome, sendToScia, takeByScia } from './scia-client.ts';
 import { sendLinks } from './session.ts';
 import {
   atAddress,
@@ -127,19 +126,19 @@ chrome.tabs.onUpdated.addListener((tabId, { url }) => {
 // stopped only once Scia has taken the link: a closed Scia, or a file it cannot reach, loses nothing.
 async function takenByScia(item: chrome.downloads.DownloadItem): Promise<boolean> {
   const settings = await loadSettings();
-  if (!settings.interceptDownloads) return false;
   const url = item.finalUrl === '' ? item.url : item.finalUrl;
-  const referrer = item.referrer === '' ? undefined : item.referrer;
-  const file: BrowserDownload = {
-    totalBytes: item.totalBytes > 0 ? item.totalBytes : null,
-    isPage: item.mime.startsWith('text/html'),
-  };
-  const outcome = item.incognito
-    ? await sendToScia(settings, [url], referrer, undefined, file)
-    : await sendLinks(settings, [url], referrer, undefined, file);
+  // Another extension's is its own, and one of unknown size cannot be told from a login's page.
+  if (!settings.interceptDownloads || item.byExtensionId !== undefined) return false;
+  if (!isHttp(url) || item.totalBytes <= 0) return false;
+  const outcome = await takeByScia(settings, {
+    url,
+    totalBytes: item.totalBytes,
+    ...(isHttp(item.referrer) ? { referrer: item.referrer } : {}),
+  });
   if (outcome !== SendOutcome.Sent) return false;
   await chrome.downloads.cancel(item.id);
-  await chrome.downloads.erase({ id: item.id });
+  // One that ended meanwhile is a file on the disk: it stays in the browser's list.
+  await chrome.downloads.erase({ id: item.id, state: 'interrupted' });
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
   await showOutcome(tab?.id, outcome);
   return true;
@@ -147,11 +146,28 @@ async function takenByScia(item: chrome.downloads.DownloadItem): Promise<boolean
 
 // Heard before the browser names the file: it waits for `suggest`, and until then asks nobody where
 // to save it and ends no download, however small.
-chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
+function beforeNamed(item: chrome.downloads.DownloadItem, suggest: () => void): true {
   void takenByScia(item)
     .catch(() => false)
     .then((taken) => {
       if (!taken) suggest();
     });
   return true;
+}
+
+// While anyone listens there, Chrome forgets the names other extensions give to their downloads: it
+// is listened to only while the person wants it. Added at once all the same, or the event that
+// wakes the worker would find nobody.
+const naming = chrome.downloads.onDeterminingFilename;
+naming.addListener(beforeNamed);
+
+async function listenWhileWanted(): Promise<void> {
+  const { interceptDownloads } = await loadSettings();
+  if (!interceptDownloads) naming.removeListener(beforeNamed);
+  else if (!naming.hasListener(beforeNamed)) naming.addListener(beforeNamed);
+}
+
+chrome.storage.onChanged.addListener((changes) => {
+  if ('interceptDownloads' in changes) void listenWhileWanted();
 });
+void listenWhileWanted();

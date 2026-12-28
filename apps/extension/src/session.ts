@@ -8,7 +8,7 @@ import {
   SessionIntent,
   siteOfLink,
 } from '@scia/contracts/site-sessions';
-import type { BrowserDownload, SealedSession, SessionCookie } from '@scia/contracts';
+import type { SealedSession, SessionCookie } from '@scia/contracts';
 import {
   answered,
   authorized,
@@ -166,7 +166,6 @@ export async function sendLinks(
   urls: readonly string[],
   referrer: string | undefined,
   browser: Browser = thisBrowser(),
-  inPlaceOf?: BrowserDownload,
 ): Promise<SendOutcome> {
   const sites = new Set(urls.map(siteOfLink));
   if (browser.cookies !== undefined && sites.size > (sites.has(undefined) ? 1 : 0)) {
@@ -179,5 +178,5 @@ export async function sendLinks(
       if (sites.has(site)) await handOver(pairing, site, SessionIntent.Renew, inTime);
     }
   }
-  return sendToScia(pairing, urls, referrer, browser.fetch, inPlaceOf);
+  return sendToScia(pairing, urls, referrer, browser.fetch);
 }

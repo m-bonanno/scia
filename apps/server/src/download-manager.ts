@@ -7,7 +7,6 @@ import {
   type AccountMagnet,
   type AccountMagnetActed,
   AccountMagnetRefusal,
-  type BrowserDownload,
   type Bundle,
   type CodeConnectFailed,
   type Download,
@@ -17,6 +16,7 @@ import {
   type SettingsPatch,
   type Snapshot,
   type StartedNow,
+  type TakeDownload,
   type TrashPlan,
 } from '@scia/contracts';
 import {
@@ -631,25 +631,13 @@ export class DownloadManager {
   }
 
   // Whether the host gives Scia the file it is giving the browser, which may be signed in there.
-  async reaches(
-    {
-      urls,
-      referrer,
-    }: { readonly urls: readonly string[]; readonly referrer?: string | undefined },
-    { totalBytes, isPage }: BrowserDownload,
-  ): Promise<boolean> {
-    const headers = referrer === undefined ? {} : { referer: referrer };
+  // Never for a link a service would be asked for: the browser already has the file itself.
+  async reaches({ url, referrer, totalBytes }: TakeDownload): Promise<boolean> {
+    const signal = AbortSignal.timeout(REACH_LIMIT_MS);
     try {
-      const files = await Promise.all(
-        urls.map((url) =>
-          this.#deps.source.probe(url, headers, AbortSignal.timeout(REACH_LIMIT_MS)),
-        ),
-      );
-      return files.every((file) =>
-        file.totalBytes === null || totalBytes === null
-          ? isPage || !file.isPage
-          : file.totalBytes === totalBytes,
-      );
+      if ((await this.#deps.resolver?.serviceFor(url, signal)) !== undefined) return false;
+      const headers = referrer === undefined ? {} : { referer: referrer };
+      return (await this.#deps.source.probe(url, headers, signal)).totalBytes === totalBytes;
     } catch {
       return false;
     }

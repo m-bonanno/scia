@@ -14,7 +14,8 @@ describe('the service worker', () => {
   const sent = vi.fn(async (_url: string, _init: RequestInit) => new Response(null));
   const create = vi.fn();
   const nothing = { addListener: () => undefined };
-  let names: (item: object, suggest: () => void) => unknown;
+  let names: ((item: object, suggest: () => void) => unknown) | undefined;
+  let changed: (changes: object) => void;
   let settings: object;
   const cancel = vi.fn(async (_id: number) => undefined);
   const erase = vi.fn(async (_query: object) => []);
@@ -45,12 +46,17 @@ describe('the service worker', () => {
         get: async () => ({ url: 'https://www.instagram.com/' }),
       },
       downloads: {
-        onDeterminingFilename: { addListener: (run: typeof names) => (names = run) },
+        onDeterminingFilename: {
+          addListener: (run: typeof names) => (names = run),
+          removeListener: () => (names = undefined),
+          hasListener: () => names !== undefined,
+        },
         cancel,
         erase,
       },
       storage: {
         local: { get: async () => settings },
+        onChanged: { addListener: (run: typeof changed) => (changed = run) },
         session: { get: async () => ({ 'media:1': [{}, {}] }) },
       },
     });
@@ -175,45 +181,43 @@ describe('the service worker', () => {
         return new Response(null, { status });
       });
       const before = settled();
-      expect(names({ ...item, ...more }, suggest)).toBe(true);
+      expect(names?.({ ...item, ...more }, suggest)).toBe(true);
       await vi.waitFor(() => {
         expect(settled()).toBe(before + 1);
       });
     };
-    beforeEach(() => {
+    beforeEach(async () => {
       vi.clearAllMocks();
       vi.stubGlobal('fetch', sent);
       badge = '';
       settings = { token: 'code', interceptDownloads: true };
+      changed({ interceptDownloads: {} });
+      await vi.waitFor(() => {
+        expect(names).toBeDefined();
+      });
     });
 
     it('stops one once Scia has taken it, and the browser asks nobody where to save it', async () => {
       await starts(201);
 
       expect(JSON.parse(sent.mock.calls[0]![1].body as string)).toEqual({
-        urls: [item.finalUrl],
+        url: item.finalUrl,
         referrer: item.referrer,
-        inPlaceOf: { totalBytes: 5000, isPage: false },
+        totalBytes: 5000,
       });
       expect(cancel).toHaveBeenCalledWith(7);
-      expect(erase).toHaveBeenCalledWith({ id: 7 });
+      expect(erase).toHaveBeenCalledWith({ id: 7, state: 'interrupted' });
       await vi.waitFor(() => {
         expect(badge).toBe('✓');
       });
       expect(suggest).not.toHaveBeenCalled();
     });
 
-    it('says to Scia when the browser does not know the size', async () => {
-      await starts(201, { totalBytes: -1, mime: 'text/html; charset=utf-8' });
-
-      expect(JSON.parse(sent.mock.calls[0]![1].body as string)).toMatchObject({
-        inPlaceOf: { totalBytes: null, isPage: true },
-      });
-    });
-
     it.each([
       { what: 'a file Scia cannot reach', status: 409, more: {} },
       { what: 'one that has no address to fetch', status: 201, more: { finalUrl: 'blob:x' } },
+      { what: 'one whose size it does not know', status: 201, more: { totalBytes: -1 } },
+      { what: 'one another extension started', status: 201, more: { byExtensionId: 'other' } },
     ])('leaves to the browser $what', async ({ status, more }) => {
       await starts(status, more);
 
@@ -221,16 +225,21 @@ describe('the service worker', () => {
       expect(cancel).not.toHaveBeenCalled();
     });
 
-    it('leaves every one to the browser until the person asks, and with Scia closed', async () => {
-      settings = { token: 'code' };
-      await starts(201);
-      expect(sent).not.toHaveBeenCalled();
-      expect(suggest).toHaveBeenCalledTimes(1);
-
-      settings = { token: 'code', interceptDownloads: true };
+    it('leaves every one to the browser with Scia closed', async () => {
       await starts(0);
-      expect(suggest).toHaveBeenCalledTimes(2);
+
+      expect(suggest).toHaveBeenCalledTimes(1);
       expect(cancel).not.toHaveBeenCalled();
+    });
+
+    // Chrome forgets the names of other extensions' downloads while anyone listens.
+    it('hears none while the person does not want it', async () => {
+      settings = { token: 'code' };
+      changed({ interceptDownloads: {} });
+
+      await vi.waitFor(() => {
+        expect(names).toBeUndefined();
+      });
     });
   });
 

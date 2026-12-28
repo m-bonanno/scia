@@ -122,20 +122,22 @@ export const MAX_URLS_PER_REQUEST = 200;
 
 // A link that opens into several files is not added as a download: it is a bundle of the snapshot
 // (#181), and the answer lists the downloads alone.
-export const addDownloadsSchema = z
-  .object({
-    urls: z.array(httpUrl).min(1).max(MAX_URLS_PER_REQUEST),
-    // The page the links were on: some hosts serve a file only to who comes from their page.
-    referrer: httpUrl.optional(),
-    // The browser's own download this one takes the place of (#207), as the browser saw it. Taken
-    // only when the host gives Scia the same file: one behind a login stays the browser's.
-    inPlaceOf: z
-      .object({ totalBytes: z.number().int().positive().nullable(), isPage: z.boolean() })
-      .optional(),
-  })
-  .refine(({ urls, inPlaceOf }) => inPlaceOf === undefined || urls.length === 1);
-export type BrowserDownload = NonNullable<z.infer<typeof addDownloadsSchema>['inPlaceOf']>;
+export const addDownloadsSchema = z.object({
+  urls: z.array(httpUrl).min(1).max(MAX_URLS_PER_REQUEST),
+  // The page the links were on: some hosts serve a file only to who comes from their page.
+  referrer: httpUrl.optional(),
+});
 export type AddDownloads = z.infer<typeof addDownloadsSchema>;
+
+// A download the browser has begun, of the size its host told the browser (#207). Scia takes it only
+// when the host gives Scia the same file: one behind a login stays the browser's. A route of its
+// own: a Scia that does not know it refuses, and the browser keeps its download.
+export const takeDownloadSchema = z.object({
+  url: httpUrl,
+  referrer: httpUrl.optional(),
+  totalBytes: z.number().int().positive(),
+});
+export type TakeDownload = z.infer<typeof takeDownloadSchema>;
 
 // Rows of any kind — downloads, magnets, links waiting for a choice — acted on in one request
 // (#214, #411). No upper bound: the selection acts on the whole list, which has none, and a bound

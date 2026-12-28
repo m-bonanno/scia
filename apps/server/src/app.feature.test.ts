@@ -265,25 +265,21 @@ describe('the engine API', () => {
 
   it('takes the place of the browser’s download only when Scia reaches the same file (#207)', async () => {
     const reaches = vi.spyOn(manager, 'reaches').mockResolvedValue(false);
-    const inPlaceOf = { totalBytes: 5000, isPage: false };
-    const add = (urls: string[]) =>
-      app.request(`${ORIGIN}${API_PREFIX}/downloads`, {
+    const download = { url: 'https://a.test/x.zip', totalBytes: 5000 };
+    const take = (body: object) =>
+      call('/downloads/take', {
         method: 'POST',
-        headers: {
-          authorization: `Bearer ${EXTENSION_TOKEN}`,
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify({ urls, inPlaceOf }),
+        token: EXTENSION_TOKEN,
+        body: JSON.stringify(body),
       });
-    const url = 'https://a.test/x.zip';
 
-    expect((await add([url])).status).toBe(409);
+    expect((await take(download)).status).toBe(409);
+    expect((await take({ url: download.url })).status).toBe(400);
     expect(manager.snapshot().downloads).toEqual([]);
-    expect(reaches).toHaveBeenCalledWith({ urls: [url] }, inPlaceOf);
+    expect(reaches.mock.calls).toEqual([[download]]);
 
     reaches.mockResolvedValue(true);
-    expect((await add([url, url])).status).toBe(400);
-    expect((await add([url])).status).toBe(201);
+    expect((await take(download)).status).toBe(201);
     expect(manager.snapshot().downloads).toHaveLength(1);
   });
 
