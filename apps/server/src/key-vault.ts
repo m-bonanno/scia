@@ -1,14 +1,15 @@
-import { type IntegrationId, KEY_SEAL_LIMIT_MS } from '@scia/contracts';
+import { KEY_SEAL_LIMIT_MS, type VaultName } from '@scia/contracts';
 import type { ParentPort } from './parent-port.ts';
 
-// The PORT the key of a connected service is kept through (docs/adr/0004). The engine holds a
+// The PORT the key of a connected service is kept through (docs/adr/0004), and the session of a
+// site as a key is (docs/adr/0034). The engine holds a
 // key in memory and nowhere else: what keeps it between two runs is the operating system's
 // protected storage, which only main can reach.
 export interface KeyVault {
   // Undefined when no key is kept under the name.
-  read(name: IntegrationId): Promise<string | undefined>;
-  write(name: IntegrationId, key: string): Promise<void>;
-  remove(name: IntegrationId): Promise<void>;
+  read(name: VaultName): Promise<string | undefined>;
+  write(name: VaultName, key: string): Promise<void>;
+  remove(name: VaultName): Promise<void>;
 }
 
 // What the engine asks main, and what main answers, on the channel between the two.
@@ -59,19 +60,19 @@ export class ParentVault implements KeyVault {
     });
   }
 
-  async read(name: IntegrationId): Promise<string | undefined> {
+  async read(name: VaultName): Promise<string | undefined> {
     return (await this.#ask('read', name)).key;
   }
 
-  async write(name: IntegrationId, key: string): Promise<void> {
+  async write(name: VaultName, key: string): Promise<void> {
     await this.#ask('write', name, key);
   }
 
-  async remove(name: IntegrationId): Promise<void> {
+  async remove(name: VaultName): Promise<void> {
     await this.#ask('remove', name);
   }
 
-  #ask(action: KeyRequest['action'], name: IntegrationId, key?: string): Promise<KeyAnswer> {
+  #ask(action: KeyRequest['action'], name: VaultName, key?: string): Promise<KeyAnswer> {
     this.#lastId += 1;
     const id = this.#lastId;
     return new Promise<KeyAnswer>((resolve, reject) => {
@@ -108,18 +109,18 @@ export class ParentVault implements KeyVault {
 // Under plain Node — the specs, `npm run dev` — nobody keeps a key: it lasts as long as the
 // engine does, and is never written anywhere.
 export class MemoryVault implements KeyVault {
-  readonly #keys = new Map<IntegrationId, string>();
+  readonly #keys = new Map<VaultName, string>();
 
-  read(name: IntegrationId): Promise<string | undefined> {
+  read(name: VaultName): Promise<string | undefined> {
     return Promise.resolve(this.#keys.get(name));
   }
 
-  write(name: IntegrationId, key: string): Promise<void> {
+  write(name: VaultName, key: string): Promise<void> {
     this.#keys.set(name, key);
     return Promise.resolve();
   }
 
-  remove(name: IntegrationId): Promise<void> {
+  remove(name: VaultName): Promise<void> {
     this.#keys.delete(name);
     return Promise.resolve();
   }

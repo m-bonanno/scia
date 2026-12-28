@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import { isIntegrationId, KEY_SEAL_LIMIT_MS } from '@scia/contracts';
+import { isVaultName, KEY_SEAL_LIMIT_MS } from '@scia/contracts';
 import type { KeyAnswer, KeyRequest } from '@scia/server';
 import { failureCode } from './failure-code.ts';
 
@@ -31,7 +31,8 @@ export function holdsSealingKey(localState: string): boolean {
   }
 }
 
-// Where the sealed keys are, one file per service. A name it is given is a service's id.
+// Where the sealed keys are, one file per service, and per site whose session is held. A name it is
+// given is the id of one.
 export interface KeyFiles {
   // Undefined when nothing is kept under the name.
   readonly read: (name: string) => Promise<Uint8Array | undefined>;
@@ -118,14 +119,14 @@ export class KeyVault {
   async #answer(message: KeyRequestLike): Promise<KeyAnswer> {
     const { id, action, name } = message;
     try {
-      // The name becomes a file's name: only a service's id is one.
-      if (!isIntegrationId(name)) throw new Error('Not a service.');
+      // The name becomes a file's name: only the id of a service or a site is one.
+      if (!isVaultName(name)) throw new Error('Not a service, nor a site.');
       const key = await this.#act(action, name, message.key);
       return { type: 'key', id, ok: true, ...(key === undefined ? {} : { key }) };
     } catch (error) {
       this.#deps.log.warn('key_refused', {
         action,
-        service: isIntegrationId(name) ? name : 'unknown',
+        service: isVaultName(name) ? name : 'unknown',
         // A file's refusal by its code alone: its message names the profile's whole path.
         error: error instanceof Error && 'code' in error ? failureCode(error) : String(error),
       });

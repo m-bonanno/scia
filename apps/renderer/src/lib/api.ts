@@ -30,6 +30,9 @@ import {
   settingsSchema,
   type StartedNow,
   startedNowSchema,
+  type KeptSite,
+  keptSiteSchema,
+  type SiteId,
 } from '@scia/contracts';
 import { z } from 'zod';
 import { bridge } from './bridge.ts';
@@ -186,6 +189,10 @@ export const api = {
   settings: (): Promise<Settings> => request('/settings', settingsSchema),
   updateSettings: (patch: SettingsPatch): Promise<Settings> =>
     request('/settings', settingsSchema, { method: 'PATCH', body: JSON.stringify(patch) }),
+  // The sites whose session Scia keeps, never a cookie of theirs.
+  siteSessions: (): Promise<KeptSite[]> => request('/sessions', z.array(keptSiteSchema)),
+  forgetSiteSession: (site: SiteId): Promise<void> =>
+    request(`/sessions/${encodeURIComponent(site)}`, null, { method: 'DELETE' }),
   integrations: (): Promise<Integration[]> => request('/integrations', z.array(integrationSchema)),
   integrationLeft: (id: IntegrationId): Promise<IntegrationLeft> =>
     request(`/integrations/${encodeURIComponent(id)}/left`, integrationLeftSchema),

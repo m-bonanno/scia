@@ -16,6 +16,7 @@ import { DownloadManager } from './download-manager.ts';
 import { createJsonLogger, type Logger } from './logger.ts';
 import { Integrations } from './integrations.ts';
 import { type KeyVault, MemoryVault } from './key-vault.ts';
+import { SiteSessions } from './site-sessions.ts';
 import { JsonStateStore } from './state-store.ts';
 import { type AllDebridServer, startAllDebridServer } from './testing/alldebrid-server.ts';
 import { scratchFolder, silentLogger } from './testing/scratch.ts';
@@ -24,6 +25,11 @@ import { silentSource } from './testing/silent-source.ts';
 const APP_TOKEN = 'app-token-0000000000000000';
 const EXTENSION_CODE = 'extension-code-000000000000';
 const EXTENSION_TOKEN = await extensionTokenOf(EXTENSION_CODE);
+const SESSIONS = await SiteSessions.open({
+  vault: new MemoryVault(),
+  code: EXTENSION_CODE,
+  logger: silentLogger,
+});
 const ORIGIN = `http://127.0.0.1:${String(DEFAULT_API_PORT)}`;
 // Made up: no account anywhere has these keys.
 const KEY = 'spec-key-0000000000000000';
@@ -47,6 +53,7 @@ describe('the engine API, for the services Scia connects to', () => {
       }),
       apiToken: APP_TOKEN,
       extensionCode: EXTENSION_CODE,
+      sessions: SESSIONS,
       version: '1.2.3',
       port: () => DEFAULT_API_PORT,
       staticDir: undefined,
@@ -503,6 +510,7 @@ describe('the engine API, for the services Scia connects to', () => {
         integrations,
         apiToken: APP_TOKEN,
         extensionCode: EXTENSION_CODE,
+        sessions: SESSIONS,
         version: '1.2.3',
         port: () => DEFAULT_API_PORT,
         staticDir: undefined,

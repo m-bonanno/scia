@@ -17,8 +17,8 @@ Only the latest stable release gets fixes. A beta gets them in the next one.
 What lets someone do through Scia what its rules say they cannot, for example:
 
 - reach the engine's API without its token, from a web page or from another program;
-- read the key of a service, the API's token or a direct link a service gave, where Scia's rules say none is kept: a log, an answer of the API, an address, or a file outside Scia's profile;
-- read the key of a service from Scia's profile without the system that sealed it;
+- read the key of a service, the session of a site, the API's token or a direct link a service gave, where Scia's rules say none is kept: a log, an answer of the API, an address, or a file outside Scia's profile;
+- read the key of a service, or the session of a site, from Scia's profile without the system that sealed it;
 - have Scia write outside the folder of a download, or over a file;
 - have Scia run a program, or an update whose signature or sum it did not check;
 - have the browser extension reach more than it is allowed to.

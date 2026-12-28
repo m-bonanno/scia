@@ -158,7 +158,15 @@ describe('KeyVault', () => {
     const remove = vi.spyOn(store.files, 'remove');
     const { vault } = aVault(aCipher(), store);
 
-    for (const name of ['../engine/state', 'C:\\Windows\\win', 'ALLDEBRID', '', 7, null]) {
+    for (const name of [
+      '../engine/state',
+      'C:\\Windows\\win',
+      'ALLDEBRID',
+      'youtube',
+      '',
+      7,
+      null,
+    ]) {
       for (const action of ['read', 'write', 'remove']) {
         expect(await vault.answer({ type: 'key', id: 1, action, name, key: KEY })).toEqual({
           type: 'key',
@@ -171,6 +179,21 @@ describe('KeyVault', () => {
     expect(read).not.toHaveBeenCalled();
     expect(write).not.toHaveBeenCalled();
     expect(remove).not.toHaveBeenCalled();
+  });
+
+  it('keeps the session of a site as it keeps a key', async () => {
+    const { vault, kept } = aVault();
+
+    const answer = await vault.answer({
+      type: 'key',
+      id: 1,
+      action: 'write',
+      name: 'instagram',
+      key: KEY,
+    });
+
+    expect(answer).toEqual({ type: 'key', id: 1, ok: true });
+    expect([...kept.keys()]).toEqual(['instagram']);
   });
 
   it('refuses to keep what is not a key', async () => {

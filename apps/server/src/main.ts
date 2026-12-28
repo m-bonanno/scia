@@ -15,6 +15,7 @@ import { createJsonLogger, describeFailure, type Logger } from './logger.ts';
 import { signingKeyOf } from './openpgp.ts';
 import type { PageReader } from './page-reader.ts';
 import { parentPort } from './parent-port.ts';
+import { SiteSessions } from './site-sessions.ts';
 import { JsonStateStore } from './state-store.ts';
 import { TorrentFiles } from './torrent-files.ts';
 import { runPrefixOf, YtDlp } from './yt-dlp.ts';
@@ -98,8 +99,11 @@ export async function main(
   // Main keeps the keys of the services, where the system protects them. Under plain Node
   // there is no main: a key lasts as long as this process, and is written nowhere.
   const keeper = parentPort();
+  const vault = keeper === undefined ? new MemoryVault() : new ParentVault(keeper);
+  const extensionCode = await extensionCodeIn(config.dataDir);
+  const sessions = await SiteSessions.open({ vault, code: extensionCode, logger });
   const integrations = await Integrations.open({
-    vault: keeper === undefined ? new MemoryVault() : new ParentVault(keeper),
+    vault,
     alldebrid: new AllDebrid({ api: config.alldebridApi, userAgent: `Scia/${config.version}` }),
     logger,
     hostsFile: join(config.dataDir, 'alldebrid-hosts.json'),
@@ -126,7 +130,8 @@ export async function main(
     manager,
     integrations,
     apiToken: config.apiToken,
-    extensionCode: await extensionCodeIn(config.dataDir),
+    sessions,
+    extensionCode,
     version: config.version,
     port: () => port,
     staticDir: config.staticDir,

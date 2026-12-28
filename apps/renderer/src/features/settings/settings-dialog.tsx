@@ -22,6 +22,7 @@ import { SettingNumber } from './setting-number.tsx';
 import { SettingRow } from './setting-row.tsx';
 import { SettingSwitch } from './setting-switch.tsx';
 import { SettingsSection } from './settings-section.tsx';
+import { SiteAccountsSection } from './site-accounts.tsx';
 import { SpeedLimit } from './speed-limit.tsx';
 import { SupportScia } from './support-scia.tsx';
 import { ThemeChoice } from './theme-choice.tsx';
@@ -275,6 +276,11 @@ function SettingsContent({
           </SettingsSection>
         )}
         <IntegrationsSection services={services} onError={onError} />
+        <SiteAccountsSection
+          services={services}
+          onError={onError}
+          takeFocus={() => body.current?.focus({ preventScroll: true })}
+        />
         {settings !== null && (
           <SettingsSection title="App">
             <ThemeChoice

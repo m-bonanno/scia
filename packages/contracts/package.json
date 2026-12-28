@@ -11,6 +11,7 @@
     "./locale": "./src/locale.ts",
     "./mark": "./src/mark.ts",
     "./pairing": "./src/pairing.ts",
+    "./site-sessions": "./src/site-sessions.ts",
     "./theme": "./src/theme.ts"
   },
   "scripts": {
