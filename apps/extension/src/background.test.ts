@@ -163,6 +163,15 @@ describe('the service worker', () => {
       });
     });
 
+    it('sends the story the page says it is of, not the piece under the pointer', async () => {
+      const story = 'https://www.instagram.com/stories/someone/12';
+      sendMessage.mockResolvedValue(story);
+      click({ menuItemId: 'scia-download', srcUrl }, { id: 1, url: `${story}/` });
+      await vi.waitFor(() => {
+        expect(urls()).toEqual([[story]]);
+      });
+    });
+
     it('sends the story of the page when the page does not answer', async () => {
       sendMessage.mockRejectedValue(new Error('Receiving end does not exist.'));
       const url = 'https://www.instagram.com/stories/someone/12/';
