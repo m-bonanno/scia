@@ -38,7 +38,9 @@ export class SessionReader implements PageReader {
     } catch (error) {
       if (!forgotten.aborted) {
         if (!(error instanceof PageError) || !saysNoToTheAccount(error)) throw error;
-        throw new PageError(PageFailure.SessionRefused, 'The site refused the session too.');
+        throw new PageError(PageFailure.SessionRefused, 'The site refused the session too.', {
+          cause: refusal.cause,
+        });
       }
     }
     // Forgotten meanwhile: as if it had never been held.

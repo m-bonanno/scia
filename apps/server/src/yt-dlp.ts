@@ -345,6 +345,18 @@ function refusalOf(stderr: string): PageError | undefined {
   return refusal;
 }
 
+const MOST_SAID_CHARS = 300;
+
+// The site's own words, for the log a person pastes into a report (#679): without the page's id,
+// which yt-dlp puts first, nor an address.
+function saidIn(stderr: string): string {
+  return errorsIn(stderr)
+    .replace(/\n.*/s, '')
+    .replace(/^ERROR: (?:\[[^\]]*\] (?:[^\s:]+: )?)?/, '')
+    .replace(/\bhttps?:\/\/\S+/gi, '<link>')
+    .slice(0, MOST_SAID_CHARS);
+}
+
 function errorsIn(stderr: string): string {
   return stderr
     .split(/\r?\n/)
@@ -563,6 +575,8 @@ export class YtDlp implements PageReader {
     if (run.code !== 0) {
       const refusal = refusalOf(run.stderr);
       if (refusal === undefined) return undefined;
+      // Never of a read with a session (docs/adr/0034).
+      if (session === undefined) refusal.cause = saidIn(run.stderr);
       throw refusal;
     }
     let info: z.infer<typeof infoSchema>;
@@ -572,8 +586,8 @@ export class YtDlp implements PageReader {
       throw new PageError(
         PageFailure.Unreadable,
         'The reader said something Scia does not understand.',
-        // yt-dlp prints a format's cookies, and a parser quotes what it could not read.
-        session === undefined ? { cause: error } : undefined,
+        // Its kind alone: a parser quotes what it could not read, a format's cookies among it.
+        { cause: error instanceof Error ? error.name : undefined },
       );
     }
     try {

@@ -56,6 +56,8 @@ contextBridge.exposeInMainWorld(
       ipcRenderer.invoke(BridgeChannel.TrashDownloads, ids) as Promise<unknown>,
     // The page asks and names nothing: main opens Scia's support page.
     openSupportPage: () => ipcRenderer.invoke(BridgeChannel.OpenSupportPage) as Promise<unknown>,
+    reportProblem: (id?: string) =>
+      ipcRenderer.invoke(BridgeChannel.ReportProblem, id) as Promise<unknown>,
     // The page asks and names nothing: main gives the bytes of the next .torrent file the system
     // asked Scia to open, or null.
     takeOpenedTorrent: () =>

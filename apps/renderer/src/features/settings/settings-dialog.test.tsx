@@ -62,6 +62,7 @@ describe('SettingsDialog', () => {
       showUpdateFile: vi.fn(async (): Promise<unknown> => false),
       openCodePage: vi.fn(async () => undefined),
       openSupportPage: vi.fn(async () => undefined),
+      reportProblem: vi.fn(async () => 'opened'),
       takeOpenedTorrent: vi.fn(async () => null),
       onTorrentsOpened: vi.fn(() => () => undefined),
     };
@@ -139,13 +140,32 @@ describe('SettingsDialog', () => {
     expect(screen.getByText('Scia 1.0.0')).toBeInTheDocument();
   });
 
-  it('reaches "Support Scia" by Tab, after the last setting', async () => {
+  it('offers to report a problem, and says where when no page opened (#679)', async () => {
+    aShell(async () => 'kept');
+    const reportProblem = vi.fn(async () => 'opened');
+    window.scia = { ...window.scia!, reportProblem };
+    render(<Dialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />);
+
+    const button = await screen.findByRole('button', { name: 'Report a problem' });
+    await userEvent.click(button);
+    expect(reportProblem).toHaveBeenCalledExactlyOnceWith(undefined);
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    reportProblem.mockResolvedValue('copied');
+    await userEvent.click(button);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Scia could not open the page. The report is copied: paste it at github.com/m-bonanno/scia/issues.',
+    );
+  });
+
+  it('reaches the buttons beside the version by Tab, after the last setting', async () => {
     aShell(async () => 'kept');
     render(<Dialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />);
     (await screen.findByRole('switch', { name: 'Beta versions' })).focus();
 
     await userEvent.tab();
-
+    expect(screen.getByRole('button', { name: 'Report a problem' })).toHaveFocus();
+    await userEvent.tab();
     expect(screen.getByRole('button', { name: 'Support Scia' })).toHaveFocus();
   });
 

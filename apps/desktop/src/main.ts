@@ -1,6 +1,7 @@
 import { loadForeground } from './foreground-window.ts';
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { release } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { BridgeChannel, UpdateRestart, type UpdateState } from '@scia/contracts/bridge';
@@ -32,6 +33,7 @@ import {
   groupFolderPath,
   isFile,
   isFolder,
+  downloadOf,
 } from './engine/download-location.ts';
 import { trashDownloads } from './engine/trash.ts';
 import { codePageAddress } from './engine/integration-code.ts';
@@ -67,6 +69,8 @@ import { resolveRuntimeLayout } from './engine/runtime-layout.ts';
 import { buildServerEnv } from './engine/server-env.ts';
 import { ServerSupervisor } from './engine/server-supervisor.ts';
 import { ShownNotices } from './engine/shown-notices.ts';
+import { dropOldDays, readLog } from './engine/log-days.ts';
+import { reportProblem } from './engine/problem-report.ts';
 import { supportPageOpener } from './engine/support-page.ts';
 import { trayShown } from './engine/tray-host.ts';
 import { hiddenNotice, trayTooltip } from './engine/tray-presentation.ts';
@@ -145,6 +149,8 @@ async function boot(): Promise<void> {
   });
 
   const logPath = join(layout.logsDir, 'main.log');
+  const olderLogPath = join(layout.logsDir, 'main.old.log');
+  dropOldDays([olderLogPath, logPath], new Date());
   log.transports.file.resolvePathFn = () => logPath;
   // electron-log's default shows a modal for an uncaught error, which blocks main until someone
   // presses OK: after a close nobody sees it and the app stays alive. The log is enough.
@@ -718,6 +724,20 @@ async function boot(): Promise<void> {
     BridgeChannel.OpenSupportPage,
     supportPageOpener((url) => shell.openExternal(url)),
   );
+  window.answer(BridgeChannel.ReportProblem, async (id) => {
+    const answer = await reportProblem(id, {
+      version: app.getVersion(),
+      platform: process.platform,
+      system: `${process.platform} ${release()} ${process.arch}`,
+      now: () => new Date(),
+      log: () => readLog(olderLogPath) + readLog(logPath),
+      addressOf: async (asked) => (await downloadOf(asked, engine(), ENGINE_ANSWER_LIMIT_MS)).url,
+      copy: (text) => clipboard.writeText(text),
+      open: (url) => shell.openExternal(url),
+    });
+    log.info('problem_reported', { answer });
+    return answer;
+  });
 
   try {
     port = await supervisor.start();

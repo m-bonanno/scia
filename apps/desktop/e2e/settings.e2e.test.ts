@@ -1,5 +1,8 @@
 import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, parse } from 'node:path';
 import { startAllDebridServer } from '@scia/server/testing/alldebrid-server.ts';
@@ -534,6 +537,48 @@ describe('the real app, with what Settings says', () => {
       'https://ko-fi.com/notsosnake',
       'https://ko-fi.com/notsosnake',
     ]);
+  });
+
+  it('copies a report of a failed download, with no link in it, and opens the form of a bug (#679)', async () => {
+    const profile = await run.profile();
+    const host = createServer((_request, response) => response.writeHead(404).end());
+    await once(host.listen(0, '127.0.0.1'), 'listening');
+    run.keep({ close: async () => void host.close() });
+    const link = `http://127.0.0.1:${String((host.address() as AddressInfo).port)}/private-name.bin`;
+    const scia = await run.launch(profile);
+    const { page } = scia;
+    await scia.app.evaluate(({ clipboard, shell }) => {
+      const opened: string[] = [];
+      const copied: string[] = [];
+      Object.assign(globalThis, { opened, copied });
+      shell.openExternal = (url) => {
+        opened.push(url);
+        return Promise.resolve();
+      };
+      // Never the clipboard of who runs this.
+      clipboard.writeText = (text) => {
+        copied.push(text);
+        return Promise.resolve();
+      };
+    });
+    await paste(page, link);
+
+    await page.getByRole('button', { name: 'Report a problem' }).click();
+    await until(async () => (await openedBy(scia)).length > 0);
+
+    const [copied = ''] = await scia.app.evaluate(
+      () => (globalThis as unknown as { copied: string[] }).copied,
+    );
+    expect(copied).toContain('A download from 127.0.0.1 failed:');
+    expect(copied).toContain('"event":"download_failed"');
+    expect(copied).toContain('boot');
+    expect(copied).not.toMatch(/https?:\/\//);
+    expect(copied).not.toContain('private-name');
+    expect(copied).not.toContain(profile.path);
+    const [opened = ''] = await openedBy(scia);
+    const form = new URL(opened);
+    expect(`${form.origin}${form.pathname}`).toBe('https://github.com/m-bonanno/scia/issues/new');
+    expect(form.searchParams.get('log')).toContain('"event":"download_failed"');
   });
 });
 
