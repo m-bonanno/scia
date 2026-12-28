@@ -47,9 +47,8 @@ const READ = ['--dump-single-json'] as const;
 const START_OF_A_LIST = ['--flat-playlist', '--playlist-items', '1'] as const;
 // A ready row's title (#285) is printed alone: as JSON — every character past ASCII escaped, so
 // that no code page of the system changes it — on a line of its own, one for each video of a list.
-// The videos of a list are not read one by one for it: a page that turns out to be a list stays
-// one request.
-const TITLE = ['--print', '%(title)j', '--flat-playlist'] as const;
+// Two of them say that the page is a list, so no more of it is asked for (#659).
+const TITLE = ['--print', '%(title)j', '--flat-playlist', '--playlist-items', '1:2'] as const;
 // A post of a site whose post may be a picture (#451, `post-sites.ts`), and only such a post: told
 // to give a post with no format, as it gives its picture, and its title read with what names it.
 // Told to every site, the option would turn a refusal into a warning, which is not read.

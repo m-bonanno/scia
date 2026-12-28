@@ -907,6 +907,16 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
       );
     });
 
+    it('asks of a list no more than the two titles that say it is one (#659)', async () => {
+      await failureOf(reader().readTitle('https://site.example/playlist', never));
+      const { args } = given();
+      expect(args[args.indexOf('--playlist-items') + 1]).toBe('1:2');
+
+      // A post's own line, the last, comes after every item of it.
+      await reader().readTitle('https://www.instagram.com/p/instagram-carousel/', never);
+      expect(given().args).not.toContain('--playlist-items');
+    });
+
     it('says why a site would not give the title', async () => {
       expect(await failureOf(reader().readTitle('https://site.example/private', never))).toBe(
         PageFailure.VideoUnavailable,
