@@ -170,7 +170,7 @@ The default theme is Corallo, the owner's own: coral on near-black, or on light 
 
 ## Typography
 
-**Font:** Oxanium Variable in Corallo, Geist Variable in the other themes and for the alphabets Oxanium lacks, both shipped with the app, over the system's sans. The system's monospace is used once.
+**Font:** Oxanium Variable in every theme, Geist Variable for the alphabets Oxanium lacks, both shipped with the app, over the system's sans. The system's monospace is used once.
 
 ### Hierarchy
 
