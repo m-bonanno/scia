@@ -978,6 +978,22 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
     );
   });
 
+  it('reads with the program named next when the one it ran cannot be started (#126)', async () => {
+    const quarantined = join(folder.path, 'quarantined.exe');
+    let command = quarantined;
+    const failed: string[] = [];
+    const updated = reader({
+      command: () => command,
+      onNotStarted: (path) => {
+        failed.push(path);
+        command = process.execPath;
+      },
+    });
+
+    expect((await updated.read('https://site.example/video/1', never))?.title).toBe('A video');
+    expect(failed).toEqual([quarantined]);
+  });
+
   it('stops reading when it is told to, with the reason it was given, and ends the reader', async () => {
     const stopped = new AbortController();
     const reading = reader().read('https://site.example/slow', stopped.signal);

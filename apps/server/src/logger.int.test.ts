@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { rename, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, posix, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { describeFailure } from './logger.ts';
@@ -23,14 +23,17 @@ describe('describeFailure', () => {
 
   // The engine's own entry, run by Node as main runs it, with an environment built from nothing,
   // and ended well inside the spec's time should it ever start instead of failing.
-  function entryRun(env: Record<string, string>): Promise<{ code: unknown; stderr: string }> {
+  function entryRun(
+    env: Record<string, string>,
+    ...flags: string[]
+  ): Promise<{ code: unknown; stderr: string }> {
     const entry = fileURLToPath(new URL('./entry.ts', import.meta.url));
     const system =
       process.env.SystemRoot === undefined ? {} : { SystemRoot: process.env.SystemRoot };
     return new Promise((done) => {
       execFile(
         process.execPath,
-        [entry],
+        [...flags, entry],
         { env: { ...system, ...env }, timeout: 10_000 },
         (error, _out, stderr) => {
           done({ code: error === null ? 0 : error.code, stderr });
@@ -76,6 +79,41 @@ describe('describeFailure', () => {
 
     expect(JSON.stringify(described)).not.toContain(ACCOUNT);
     expect(described).toEqual({ name: 'Error', code: 'ENOENT', syscall: 'spawn' });
+  });
+
+  it.each([
+    ['an error nobody caught', 'throw error;'],
+    ['a promise nobody caught', 'void Promise.reject(error);'],
+  ])('writes %s without the path it names, and exits with 1 (#361)', async (_what, fails) => {
+    const stack = [
+      `Error: ${ACCOUNT}`,
+      `    at reads (${posix.join('/home', ACCOUNT, 'server.cjs')}:12:3)`,
+      `    at ${win32.join('C:', ACCOUNT, 'server.cjs')}:4:5`,
+    ].join('\n');
+    const crash = `setTimeout(() => {
+      const error = Object.assign(new Error('EACCES: ${ACCOUNT}'), { code: 'EACCES', syscall: 'open' });
+      error.stack = ${JSON.stringify(stack)};
+      ${fails}
+    }, 300);`;
+    const { code, stderr } = await entryRun(
+      {
+        SCIA_API_TOKEN: 'a-token-made-up-for-this-spec',
+        SCIA_PORT: '0',
+        SCIA_DATA_DIR: join(folder.path, 'profile'),
+        SCIA_DOWNLOAD_DIR: join(folder.path, 'downloads'),
+      },
+      '--import',
+      `data:text/javascript,${encodeURIComponent(crash)}`,
+    );
+
+    expect(code).toBe(1);
+    expect(stderr).not.toContain(ACCOUNT);
+    expect(JSON.parse(stderr.trim())).toEqual({
+      level: 'error',
+      event: 'engine_crashed',
+      error: { name: 'Error', code: 'EACCES', syscall: 'open' },
+      at: ['reads server.cjs:12:3', 'server.cjs:4:5'],
+    });
   });
 
   it("writes the engine's failure to start without the profile's path, and exits with 1", async () => {

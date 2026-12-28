@@ -159,18 +159,20 @@ describe('HlsTask against a real HTTP host', () => {
       piece.downloaded > 0 ? [index] : [],
     );
 
-    const second = task(`${host.url}/ts/index.m3u8`);
-    await second.run(new AbortController().signal);
-
-    // Counted per piece, not after a moment: a request the first task sent before the pause can
-    // reach the host after it (#127).
-    const timesAsked = (index: number) =>
-      host.asked.filter((path) => path.endsWith(`/segment${String(index)}.mpegts`)).length;
-    expect(kept.length).toBeGreaterThan(0);
-    for (const index of [0, 1, 2]) {
-      if (kept.includes(index)) expect(timesAsked(index), `segment${String(index)}`).toBe(1);
-      else expect(timesAsked(index), `segment${String(index)}`).toBeGreaterThanOrEqual(1);
+    // A host of its own: a request the first task sent before the pause can reach its host after it
+    // (#127), and here every request is the second's.
+    const later = await startFolderServer({ root: FIXTURES });
+    try {
+      await task(`${later.url}/ts/index.m3u8`).run(new AbortController().signal);
+    } finally {
+      await later.close();
     }
+
+    expect(kept.length).toBeGreaterThan(0);
+    const lacked = [0, 1, 2].filter((index) => !kept.includes(index));
+    expect(later.asked.toSorted()).toEqual(
+      ['/ts/index.m3u8', ...lacked.map((index) => `/ts/segment${String(index)}.mpegts`)].toSorted(),
+    );
     expectAnMp4Of(await output(), 3);
   });
 

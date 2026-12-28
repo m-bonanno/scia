@@ -59,4 +59,27 @@ describe('the reader of pages, as the engine starts it', () => {
       await letGo();
     }
   }, 30_000);
+
+  it('reads pages with the build it ships when the updater cannot be opened (#126)', async () => {
+    const dataDir = join(folder.path, 'engine');
+    await mkdir(dataDir);
+    await writeFile(join(dataDir, 'yt-dlp'), 'a file where its folder goes');
+    const logger = recordingLogger();
+
+    const { pageReader, updates } = await pageReaderOf(
+      {
+        ytDlp: FAKE,
+        ytDlpUpdates: { version: '2026.10.26', asset: 'yt-dlp' },
+        ytDlpReleases: 'http://127.0.0.1:9/',
+        tempDir: join(folder.path, 'temp'),
+        dataDir,
+        version: '0.0.0',
+      },
+      logger,
+      await SiteSessions.open({ vault: new MemoryVault(), code: 'a-code', logger }),
+    );
+
+    expect(updates).toBeUndefined();
+    expect(pageReader).toBeInstanceOf(SessionReader);
+  });
 });

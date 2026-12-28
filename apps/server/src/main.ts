@@ -88,6 +88,7 @@ export async function pageReaderOf(
         });
   const reader = await YtDlp.open({
     command: () => updates?.command() ?? shipped,
+    onNotStarted: (command) => updates?.setAside(command),
     timeoutMs: PAGE_READ_LIMIT_MS,
     tempDir: config.tempDir,
     runPrefix: runPrefixOf(config.dataDir),

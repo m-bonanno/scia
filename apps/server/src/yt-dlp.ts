@@ -372,10 +372,18 @@ function causeOf(stderr: string): PageError | undefined {
   return new PageError(PageFailure.Unreadable, 'The page could not be read.');
 }
 
+class NotStarted extends PageError {
+  constructor(cause: unknown) {
+    super(PageFailure.Unreadable, 'The reader of pages could not be started.', { cause });
+  }
+}
+
 export interface YtDlpOptions {
   // The program to run: yt-dlp itself, or whatever stands in for it. Asked at each read: the build
   // in use changes when a newer one is taken (docs/adr/0011), and a read under way keeps its own.
   readonly command: string | (() => string);
+  // Told of a program that could not be started. When another is named after it, the read runs that.
+  readonly onNotStarted?: (command: string) => void;
   // Arguments that come before Scia's own: a script, when `command` is an interpreter.
   readonly prefix?: readonly string[];
   // A page that has said nothing by then is given up, and so is its title alone: a build that
@@ -637,7 +645,16 @@ export class YtDlp implements PageReader {
         // This account's alone to read; on Windows, as its temporary folder is.
         await writeFile(cookieFile, cookieFileOf(session), { mode: 0o600, flag: 'wx' });
       }
-      return await this.#run(url, temp, signal, ask, cookieFile);
+      const command = this.#command();
+      try {
+        return await this.#run(command, url, temp, signal, ask, cookieFile);
+      } catch (error) {
+        if (!(error instanceof NotStarted)) throw error;
+        this.#options.onNotStarted?.(command);
+        const next = this.#command();
+        if (next === command) throw error;
+        return await this.#run(next, url, temp, signal, ask, cookieFile);
+      }
     } finally {
       // By itself and first: the folder may be held, the session does not wait for it.
       if (cookieFile !== undefined) await this.#remove(cookieFile, 'session_file_not_removed');
@@ -655,7 +672,13 @@ export class YtDlp implements PageReader {
     }
   }
 
+  #command(): string {
+    const { command } = this.#options;
+    return typeof command === 'string' ? command : command();
+  }
+
   #run(
+    command: string,
     url: string,
     temp: string,
     signal: AbortSignal,
@@ -670,8 +693,6 @@ export class YtDlp implements PageReader {
       }
       const { prefix = [] } = this.#options;
       const { told, timeoutMs, mostOutputBytes } = ask;
-      const command =
-        typeof this.#options.command === 'string' ? this.#options.command : this.#options.command();
       const cookies = cookieFile === undefined ? ['--no-cookies'] : ['--cookies', cookieFile];
       const child = spawn(command, [...prefix, ...told, ...ALWAYS, ...cookies, '--', url], {
         env: environmentOf(temp),
@@ -735,11 +756,7 @@ export class YtDlp implements PageReader {
       });
       child.on('error', (error) => {
         end(() => {
-          reject(
-            new PageError(PageFailure.Unreadable, 'The reader of pages could not be started.', {
-              cause: error,
-            }),
-          );
+          reject(new NotStarted(error));
         });
         // A program that never started never closes.
         outcome?.();
