@@ -1400,6 +1400,20 @@ describe('DownloadManager', () => {
     expect(Buffer.compare(await readFile(inDownloads('once.bin')), body)).toBe(0);
   });
 
+  it('counts the times a download failed, so that a second is told from the first (#55)', async () => {
+    const { url } = await host({ status: 404 });
+    const downloads = await open();
+    const [added] = downloads.add({ urls: [url] });
+    const failures = () => downloads.find(added!.id).failures;
+
+    expect(failures()).toBe(0);
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Failed);
+    expect(failures()).toBe(1);
+    downloads.resume(added!.id);
+    await until(() => failures() === 2);
+    expect(statusOf(downloads, added!.id)).toBe(DownloadStatus.Failed);
+  });
+
   it('keeps in the state none of what it fetched when no sync of the part file lands (#347)', async () => {
     const slow = await host(UNFINISHED);
     const partPath = inDownloads(`slow.bin${PART_SUFFIX}`);
