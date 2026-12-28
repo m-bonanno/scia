@@ -177,6 +177,25 @@ describe('the popup', () => {
     });
   });
 
+  it('offers the post of a site of posts, and none of the files its player loaded', async () => {
+    await open([item('piece.mp4')], 204, 'https://www.instagram.com/p/abc/?img_index=2');
+
+    expect(button('Download')).toEqual([]);
+    button('Download this post')[0]!.click();
+    await vi.waitFor(() => {
+      expect(sent()).toEqual([['https://www.instagram.com/p/abc']]);
+      expect(document.getElementById('status')?.textContent).toBe('Sent to Scia.');
+    });
+    expect(document.activeElement).toBe(button('Download this post')[0]);
+  });
+
+  it('says how to come to a post where the page is of none', async () => {
+    await open([], 204, 'https://www.instagram.com/');
+
+    expect(document.getElementById('status')?.textContent).toMatch(/^Open a post of Instagram/);
+    expect(button('Download this post')).toEqual([]);
+  });
+
   it('offers no account in a private window', async () => {
     await open([], 204, 'https://www.instagram.com/p/abc/', true);
 

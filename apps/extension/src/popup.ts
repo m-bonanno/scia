@@ -1,6 +1,7 @@
 import { LOCALE } from '@scia/contracts/locale';
 import { SessionIntent, SITE_NAME, type SiteId, siteOfLink } from '@scia/contracts/site-sessions';
 import type { MediaItem } from './media.ts';
+import { postOf } from './posts.ts';
 import {
   checkPairing,
   needsPairing,
@@ -33,6 +34,7 @@ function megabytes(bytes: number): string {
 const status = element('status', HTMLParagraphElement);
 const list = element('media', HTMLUListElement);
 const all = element('all', HTMLButtonElement);
+const thisPost = element('post', HTMLButtonElement);
 const pair = element('pair', HTMLButtonElement);
 const account = element('account', HTMLElement);
 const accountText = element('account-text', HTMLParagraphElement);
@@ -115,10 +117,33 @@ async function offerAccount(pairing: Pairing, tab: chrome.tabs.Tab | undefined):
   });
 }
 
+// The post the page is of, in the place of the files its player loaded: pieces, of other posts too.
+function offerPost(
+  site: SiteId,
+  post: string,
+  deliver: (urls: readonly string[]) => Promise<SendOutcome>,
+): void {
+  say(`A post of ${SITE_NAME[site]}`);
+  thisPost.hidden = false;
+  thisPost.addEventListener('click', () => {
+    thisPost.disabled = true;
+    void deliver([post]).then((outcome) => {
+      say(OUTCOME_TEXT[outcome], outcome !== SendOutcome.Sent);
+      // It can be sent again: disabled, it would lose the focus.
+      thisPost.disabled = false;
+      thisPost.focus();
+      offerOptions(outcome);
+    });
+  });
+}
+
 async function start(): Promise<void> {
   const settings = await loadSettings();
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   const media = tab?.id === undefined ? [] : await mediaOfTab(tab.id);
+
+  const deliver = (urls: readonly string[]): Promise<SendOutcome> =>
+    (tab?.incognito === true ? sendToScia : sendLinks)(settings, urls, tab?.url);
 
   // The files Scia has not taken yet, each with its button.
   const unsent = new Map<MediaItem, HTMLButtonElement>();
@@ -126,11 +151,7 @@ async function start(): Promise<void> {
   const send = async (items: readonly MediaItem[]): Promise<void> => {
     // One send at a time: its answer says which files are left.
     for (const button of [all, ...unsent.values()]) button.disabled = true;
-    const outcome = await (tab?.incognito === true ? sendToScia : sendLinks)(
-      settings,
-      items.map((item) => item.url),
-      tab?.url,
-    );
+    const outcome = await deliver(items.map((item) => item.url));
     say(OUTCOME_TEXT[outcome], outcome !== SendOutcome.Sent);
     if (outcome === SendOutcome.Sent) for (const item of items) unsent.delete(item);
     for (const button of unsent.values()) button.disabled = false;
@@ -151,8 +172,19 @@ async function start(): Promise<void> {
 
   void offerAccount(settings, tab);
 
+  const site = tab?.url === undefined ? undefined : siteOfLink(tab.url);
+  const post = postOf(tab?.url);
+  if (site !== undefined && post !== undefined) {
+    offerPost(site, post, deliver);
+    return;
+  }
+
   if (media.length === 0) {
-    say('No video or audio on this page. For a link, right-click it: “Download with Scia”.');
+    say(
+      site === undefined
+        ? 'No video or audio on this page. For a link, right-click it: “Download with Scia”.'
+        : `Open a post of ${SITE_NAME[site]}, or right-click one: “Download this post with Scia”.`,
+    );
     return;
   }
   say(media.length === 1 ? '1 file on this page' : `${String(media.length)} files on this page`);

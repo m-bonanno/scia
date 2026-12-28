@@ -4,7 +4,7 @@ import { build } from 'esbuild';
 import manifest from './static/manifest.json' with { type: 'json' };
 
 await build({
-  entryPoints: ['src/background.ts', 'src/popup.ts', 'src/options.ts'],
+  entryPoints: ['src/background.ts', 'src/popup.ts', 'src/options.ts', 'src/post-under-pointer.ts'],
   outdir: 'dist',
   bundle: true,
   platform: 'browser',

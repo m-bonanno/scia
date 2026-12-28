@@ -1,9 +1,12 @@
+import { cookieHostsOf, SiteId, siteOfLink } from '@scia/contracts/site-sessions';
 import { mediaOf } from './media.ts';
+import { postOf, WHICH_POST } from './posts.ts';
 import { isHttp, needsPairing, SendOutcome, sendToScia } from './scia-client.ts';
 import { sendLinks } from './session.ts';
 import { forgetMedia, loadSettings, mediaOfTab, rememberMedia } from './storage.ts';
 
 const MENU_ID = 'scia-download';
+const POST_MENU_ID = 'scia-download-post';
 const BADGE_COLOUR = '#c94a14';
 const FEEDBACK_MS = 1500;
 
@@ -40,13 +43,47 @@ chrome.runtime.onInstalled.addListener(() => {
     contexts: ['link', 'video', 'audio', 'image'],
     targetUrlPatterns: ['http://*/*', 'https://*/*'],
   });
+  // Where the browser sees neither a link nor a picture, as Instagram lays a layer over its photos,
+  // and on a player's `blob:` video, which the patterns above leave out. On a video with an address
+  // of its own both are offered, and the browser puts them in a menu of the extension's.
+  chrome.contextMenus.create({
+    id: POST_MENU_ID,
+    title: 'Download this post with Scia',
+    contexts: ['page', 'video'],
+    documentUrlPatterns: Object.values(SiteId)
+      .flatMap(cookieHostsOf)
+      .map((host) => `*://*.${host}/*`),
+  });
 });
 
+// What the page's script says was right-clicked; the page's own address when it does not answer, as
+// in a tab opened before the extension was.
+async function postClicked(
+  info: chrome.contextMenus.OnClickData,
+  tab: chrome.tabs.Tab | undefined,
+): Promise<string | undefined> {
+  const page = tab?.url ?? info.pageUrl;
+  if (tab?.id === undefined || page === undefined || siteOfLink(page) === undefined) {
+    return undefined;
+  }
+  try {
+    const said: unknown = await chrome.tabs.sendMessage(tab.id, WHICH_POST, { frameId: 0 });
+    return postOf(typeof said === 'string' ? said : undefined);
+  } catch {
+    return postOf(page);
+  }
+}
+
 chrome.contextMenus.onClicked.addListener((info, tab) => {
-  // A picture in a link to no file, such as an e-mail address: the picture.
-  const url = [info.linkUrl, info.srcUrl].find(isHttp);
-  if (info.menuItemId !== MENU_ID || url === undefined) return;
-  void deliver([url], info.pageUrl, tab);
+  if (info.menuItemId !== MENU_ID && info.menuItemId !== POST_MENU_ID) return;
+  void (async () => {
+    // A picture in a link to no file, such as an e-mail address: the picture. What a post shows is
+    // the post: its video alone is a piece of it, with a name that says nothing.
+    const link = [info.linkUrl].find(isHttp);
+    const url = link ?? (await postClicked(info, tab)) ?? [info.srcUrl].find(isHttp);
+    if (url === undefined) await showOutcome(tab?.id, SendOutcome.Unsupported);
+    else await deliver([url], info.pageUrl, tab);
+  })();
 });
 
 // The media a page loads, seen in the answers it receives. Nothing is changed or held back.
