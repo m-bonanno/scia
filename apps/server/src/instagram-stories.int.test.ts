@@ -1,11 +1,18 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { join } from 'node:path';
+import { inspect } from 'node:util';
 import type { SessionCookie } from '@scia/contracts';
-import { PageFailure } from '@scia/core';
+import { DownloadStatus, PageFailure } from '@scia/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { DownloadManager } from './download-manager.ts';
+import { HttpSource } from './http-source.ts';
 import { InstagramStories, storyOf } from './instagram-stories.ts';
 import type { PageError } from './media-choice.ts';
 import type { PageReader } from './page-reader.ts';
+import { SessionReader } from './session-reader.ts';
+import { JsonStateStore } from './state-store.ts';
+import { scratchFolder, silentLogger, until } from './testing/scratch.ts';
 
 const STORY = 'https://www.instagram.com/stories/lake.house/';
 const cookie = (name: string, given: Partial<SessionCookie> = {}): SessionCookie => ({
@@ -101,6 +108,10 @@ beforeEach(async () => {
       cookie: request.headers.cookie,
       agent: request.headers['user-agent'],
     });
+    if (request.url === '/missing') {
+      response.writeHead(404).end();
+      return;
+    }
     response.writeHead(answer.status ?? 200, { 'content-type': 'text/html', ...answer.headers });
     response.end(answer.body ?? '');
   });
@@ -173,12 +184,13 @@ describe('InstagramStories (docs/adr/0034)', () => {
       title: 'Story by lake.house',
       items: [
         { id: '11', place: 1, media: { formats: [{ ext: 'jpg' }] } },
-        { id: '12', place: 2, failure: PageFailure.Unreadable },
+        { id: '12', place: 2, failure: PageFailure.FormatUnsupported },
         { id: '22', place: 3, media: { formats: [{ ext: 'mp4' }] } },
       ],
     });
     answer = { body: page(reel(video('22'))) };
-    expect(await read(STORY)).toMatchObject({ formats: [{ ext: 'mp4' }] });
+    // One alone is still a list, for the next read.
+    expect(await read(STORY)).toMatchObject({ items: [{ id: '22', place: 1 }] });
   });
 
   it('never takes the story of somebody else', async () => {
@@ -189,8 +201,13 @@ describe('InstagramStories (docs/adr/0034)', () => {
   it.each([
     ['ended', { body: page([]) }, PageFailure.VideoUnavailable],
     ['ended, others left', { body: page(reel(video('33'))) }, PageFailure.VideoUnavailable],
-    ['written another way', { body: '<html></html>' }, PageFailure.Unreadable],
-    ['broken', { body: page(reel()).replaceAll('[{', '[') }, PageFailure.Unreadable],
+    ['not a word of them', { body: '<html></html>' }, PageFailure.Unreadable],
+    [
+      'a video with its cover alone',
+      { body: page(reel({ ...picture('22'), media_type: 2 })) },
+      PageFailure.FormatUnsupported,
+    ],
+    ['broken', { body: page(reel()).replaceAll('[{', '[') }, PageFailure.FormatUnsupported],
     [
       'signed out',
       { status: 302, headers: { location: '/accounts/login/?next=x' } },
@@ -229,9 +246,18 @@ describe('InstagramStories (docs/adr/0034)', () => {
 
   it('stops when it is told to, and gives up on a page with no end', async () => {
     answer = { body: 'x'.repeat(17 * 1024 * 1024) };
+    expect(await refusal(STORY)).toMatchObject({ failure: PageFailure.FormatUnsupported });
+    answer = { body: '<script type="application/json"'.repeat(500_000) };
     expect(await refusal(STORY)).toMatchObject({ failure: PageFailure.Unreadable });
     const stop = AbortSignal.abort(new Error('stopped'));
     await expect(reader().read(STORY, stop, SESSION)).rejects.toThrow('stopped');
+  });
+
+  it('says nothing of the session when the site cannot be reached', async () => {
+    const away = new InstagramStories(other, { userAgent: 'x', site: 'http://127.0.0.1:1' });
+    const error = await away.read(STORY, signal, SESSION).catch((said: unknown) => said);
+    expect(error).toMatchObject({ failure: PageFailure.SiteBusy });
+    expect(inspect(error, { depth: 9 })).not.toContain('value');
   });
 
   it('leaves every other page to the other reader, and reads no title', async () => {
@@ -241,5 +267,56 @@ describe('InstagramStories (docs/adr/0034)', () => {
     expect(others).toEqual([post, post]);
     expect(await reader().readTitle(STORY, signal)).toBeUndefined();
     expect(asked).toEqual([]);
+  });
+});
+
+describe('the stories of a person, in the manager', () => {
+  let folder: Awaited<ReturnType<typeof scratchFolder>>;
+  let downloads: DownloadManager;
+
+  beforeEach(async () => {
+    folder = await scratchFolder();
+    const files = new HttpSource('scia-test');
+    downloads = await DownloadManager.open({
+      source: {
+        probe: async (url, headers, stop) => ({
+          ...(await files.probe(url === STORY ? site : url, headers, stop)),
+          isPage: url === STORY,
+        }),
+        open: (...asked) => files.open(...asked),
+      },
+      store: new JsonStateStore(join(folder.path, 'data', 'state.json')),
+      defaultDirectory: join(folder.path, 'downloads'),
+      logger: silentLogger,
+      retryDelayMs: () => 1,
+      pageReader: new SessionReader(reader(), {
+        lend: () => ({ cookies: SESSION, forgotten: signal }),
+      }),
+    });
+  });
+  afterEach(async () => {
+    await downloads.close();
+    await folder.remove();
+  });
+
+  it('retries the one that failed after the others ended', async () => {
+    const at = (pk: string, path: string) => ({
+      pk,
+      video_versions: [{ url: `${site}/${path}` }],
+    });
+    answer = { body: page(reel(at('1', 'a.mp4'), at('2', 'b.mp4'), at('3', 'missing'))) };
+    downloads.add({ urls: [STORY] });
+    const rows = () => downloads.snapshot().downloads;
+    const ended = (count: number, status: DownloadStatus) =>
+      until(() => rows().filter((row) => row.status === status).length === count);
+    await ended(2, DownloadStatus.Completed);
+    await ended(1, DownloadStatus.Failed);
+
+    answer = { body: page(reel(at('3', 'c.mp4'))) };
+    downloads.resume(rows().find((row) => row.status === DownloadStatus.Failed)!.id);
+    await ended(3, DownloadStatus.Completed);
+    expect(new Set(rows().map((row) => row.directory))).toEqual(
+      new Set([join(folder.path, 'downloads', 'Story by lake.house')]),
+    );
   });
 });

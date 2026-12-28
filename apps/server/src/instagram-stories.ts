@@ -30,6 +30,7 @@ export function storyOf(link: string): Story | undefined {
 const versionSchema = z.object({ url: z.url() });
 const itemSchema = z.object({
   pk: z.string(),
+  media_type: z.number().nullish(),
   // Each the same video, the first the one the page plays.
   video_versions: z.array(versionSchema).nullish(),
   image_versions2: z
@@ -44,6 +45,7 @@ type Reel = z.infer<typeof reelSchema>;
 
 const SCRIPT = '<script type="application/json"';
 const REELS = 'reels_media';
+const VIDEO = 2;
 
 function reelsUnder(value: unknown): unknown[] | undefined {
   // By a list of its own, not by recursion: how deep the page goes is the page's to say.
@@ -51,17 +53,19 @@ function reelsUnder(value: unknown): unknown[] | undefined {
   for (let next = left.pop(); next !== undefined; next = left.pop()) {
     if (typeof next !== 'object' || next === null) continue;
     const found = (next as Record<string, unknown>)[REELS];
+    if (found === null) return [];
     if (Array.isArray(found)) return found as unknown[];
     for (const each of Object.values(next)) if (each !== undefined) left.push(each);
   }
   return undefined;
 }
 
-// The people's stories a page holds; undefined for a page that says nothing of stories.
+// The people's stories a page holds; undefined for a page whose stories Scia cannot read.
 function reelsIn(page: string): Reel[] | undefined {
   for (let at = page.indexOf(SCRIPT); at !== -1; at = page.indexOf(SCRIPT, at + 1)) {
     const end = page.indexOf('</script>', at);
-    const text = page.slice(page.indexOf('>', at) + 1, end === -1 ? undefined : end);
+    if (end === -1) break;
+    const text = page.slice(page.indexOf('>', at) + 1, end);
     if (!text.includes(REELS)) continue;
     try {
       const reels = reelsUnder(JSON.parse(text));
@@ -74,12 +78,19 @@ function reelsIn(page: string): Reel[] | undefined {
 }
 
 function mediaOf(item: unknown, title: string): PageMedia {
-  const { video_versions: videos, image_versions2: images } = itemSchema.parse(item);
+  const {
+    media_type: kind,
+    video_versions: videos,
+    image_versions2: images,
+  } = itemSchema.parse(item);
   const [video] = videos ?? [];
   const [largest] = (images?.candidates ?? []).toSorted((a, b) => b.width - a.width);
   const format =
     video === undefined ? largest && oneFileOf(largest.url) : oneFileOf(video.url, 'mp4');
-  if (format === undefined) throw new PageError(PageFailure.Unreadable, 'A story with no file.');
+  // The picture of a video is its cover, never the story.
+  if (format === undefined || (kind === VIDEO && video === undefined)) {
+    throw new PageError(PageFailure.FormatUnsupported, 'A story with no file Scia takes.');
+  }
   return { title, formats: [format] };
 }
 
@@ -163,9 +174,12 @@ export class InstagramStories implements PageReader {
     if (story === undefined) return this.#others.read(url, signal, session);
     // Shown to nobody else: not asked in vain.
     if (session === undefined) throw signIn();
-    const reels = reelsIn(await this.#page(story, signal, session));
+    const page = await this.#page(story, signal, session);
+    const reels = reelsIn(page);
     if (reels === undefined) {
-      throw new PageError(PageFailure.Unreadable, 'The page says nothing of stories.');
+      // Not a word of stories is a page the account may not see; else Instagram writes them anew.
+      const failure = page.includes(REELS) ? PageFailure.FormatUnsupported : PageFailure.Unreadable;
+      throw new PageError(failure, 'No stories Scia can read on the page.');
     }
     const theirs = reels.find(
       ({ user }) => user?.username?.toLowerCase() === story.name.toLowerCase(),
@@ -173,11 +187,12 @@ export class InstagramStories implements PageReader {
     const all = theirs?.items ?? [];
     const items = story.id === undefined ? all : all.filter((item) => pkOf(item) === story.id);
     const title = `Story by ${story.name}`;
-    if (items.length > 1) {
-      return { title, items: items.map((item, at) => itemOf(item, at, title)) };
-    }
     if (items.length === 0) {
       throw new PageError(PageFailure.VideoUnavailable, 'The story is not there, or has ended.');
+    }
+    // A post even with one: the next read may find more, or fewer.
+    if (story.id === undefined) {
+      return { title, items: items.map((item, at) => itemOf(item, at, title)) };
     }
     const only = itemOf(items[0], 0, title);
     if ('failure' in only) throw new PageError(only.failure, 'A story Scia cannot read.');
@@ -215,7 +230,10 @@ export class InstagramStories implements PageReader {
       for await (const chunk of body ?? []) {
         size += chunk.byteLength;
         if (size > MOST_PAGE_BYTES) {
-          throw new PageError(PageFailure.Unreadable, 'The page is larger than any Scia reads.');
+          throw new PageError(
+            PageFailure.FormatUnsupported,
+            'The page is larger than any Scia reads.',
+          );
         }
         chunks.push(chunk);
       }
