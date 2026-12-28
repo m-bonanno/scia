@@ -29,6 +29,13 @@ describe('releaseProblems', () => {
     }
   });
 
+  it('passes over a tag with no release while a Release run is going: it may be making it (#197)', () => {
+    const tagged = { ...healthy, tags: [...healthy.tags, 'v1.0.0-beta.26'] };
+
+    expect(releaseProblems({ ...tagged, releasing: true })).toEqual([]);
+    expect(releaseProblems({ ...tagged, releasing: false })).toHaveLength(2);
+  });
+
   it('names a tag with no release, and a tag with no notes (#160)', () => {
     expect(
       releaseProblems({

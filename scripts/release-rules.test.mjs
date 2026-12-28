@@ -72,6 +72,38 @@ describe('the release a squash merge makes', () => {
 });
 
 describe('the release notes', () => {
+  it('list a hotfix as a fix, breaking or not (#369)', async () => {
+    const notes = await notesOf([
+      'hotfix: keep the part file\n\nCloses #1',
+      'hotfix!: keep the state elsewhere\n\nCloses #2',
+    ]);
+
+    expect(notes).toMatch(
+      /### Bug Fixes\n\n\* keep the part file .*\n\* keep the state elsewhere /,
+    );
+    expect(notes).not.toMatch(/### hotfix/i);
+  });
+
+  it('list the types that release, and no other', async () => {
+    const notes = await notesOf(
+      ['feat', 'fix', 'perf', 'docs', 'style', 'chore', 'refactor', 'test', 'build', 'ci'].map(
+        (type) => `${type}: tidy the engine\n\nCloses #1`,
+      ),
+    );
+
+    expect(notes.match(/^### .*$/gm)).toEqual([
+      '### Features',
+      '### Bug Fixes',
+      '### Performance Improvements',
+    ]);
+  });
+
+  it('list a breaking change of a type that releases nothing under a heading in words', async () => {
+    const notes = await notesOf(['refactor!: name the settings anew\n\nCloses #1']);
+
+    expect(notes).toMatch(/### Code Refactoring\n\n\* name the settings anew /);
+  });
+
   it('list a breaking change once: by its footer, or by its title when the ! stands alone', async () => {
     const notes = await notesOf([
       'feat!: read a new state\n\nCloses #1',
