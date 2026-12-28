@@ -67,6 +67,8 @@ const Id = {
 
 // A site's file is as hostile as any: one frame of the largest picture is a few megabytes.
 const MOST_ELEMENT_BYTES = 16 * 1024 * 1024;
+// And of the elements inside one that is read whole: a real one has a few dozen.
+const MOST_CHILDREN = 10_000;
 // A millisecond, which webm's guidelines ask for and every site writes.
 const SCALE = 1_000_000;
 
@@ -125,6 +127,7 @@ function childrenOf(bytes: Uint8Array): Child[] {
     const dataStart = at + header.length;
     const end = dataStart + header.size;
     if (end > bytes.length) throw unreadable('An element runs past the one it is in.');
+    if (children.length >= MOST_CHILDREN) throw unsupported('An element holds too many.');
     children.push({ id: header.id, start: at, dataStart, end });
     at = end;
   }
@@ -162,10 +165,13 @@ const sizeBytes = (size: number) => {
   return bytes;
 };
 
-function element(id: number, ...parts: readonly Uint8Array[]): Uint8Array {
+// Its parts as a list: a call takes no more than some hundred thousand arguments, and a long video
+// has more frames and cues than that.
+function elementOf(id: number, parts: readonly Uint8Array[]): Uint8Array {
   const size = parts.reduce((sum, part) => sum + part.length, 0);
   return joined([idBytes(id), sizeBytes(size), ...parts]);
 }
+const element = (id: number, ...parts: readonly Uint8Array[]) => elementOf(id, parts);
 
 const uint = (id: number, value: number) => element(id, bytesOf(value, 8));
 const text = (id: number, value: string) =>
@@ -371,6 +377,7 @@ export interface WebmPatch {
 // time in two bytes, and this much.
 const MOST_CLUSTER_MS = 30_000;
 const MOST_CLUSTER_BYTES = 32 * 1024 * 1024;
+const MOST_CLUSTER_FRAMES = 10_000;
 
 // The joined file: its head, then its clusters as the frames of both come in the order they play,
 // then its end, with what to write over the head.
@@ -434,6 +441,7 @@ export class WebmWriter {
       first !== undefined &&
       ((frame.kind === 'picture' && frame.key) ||
         Math.abs(frame.atMs - first.atMs) > MOST_CLUSTER_MS ||
+        this.#frames.length >= MOST_CLUSTER_FRAMES ||
         this.#heldBytes + frame.bytes.length > MOST_CLUSTER_BYTES);
     const whole = starts ? this.#cluster() : undefined;
     this.#frames.push(frame);
@@ -446,7 +454,7 @@ export class WebmWriter {
     const last = this.#cluster();
     if (this.#cues.length === 0) throw unreadable('No picture can be started from.');
     const cuesAt = this.#position;
-    const cues = element(Id.Cues, ...this.#cues);
+    const cues = elementOf(Id.Cues, this.#cues);
     const duration = new Uint8Array(8);
     new DataView(duration.buffer).setFloat64(0, this.#durationMs);
     return {
@@ -466,7 +474,8 @@ export class WebmWriter {
     const frames = this.#frames;
     const [first] = frames;
     if (first === undefined) return new Uint8Array(0);
-    const from = first.atMs;
+    // A cluster has no time before the start; a frame may, counted from it.
+    const from = Math.max(0, first.atMs);
     for (const { atMs, bytes, timeAt } of frames) {
       new DataView(bytes.buffer, bytes.byteOffset + timeAt, 2).setInt16(0, atMs - from);
     }
@@ -483,11 +492,10 @@ export class WebmWriter {
         ),
       );
     }
-    const cluster = element(
-      Id.Cluster,
+    const cluster = elementOf(Id.Cluster, [
       uint(Id.Timestamp, from),
       ...frames.map((frame) => frame.bytes),
-    );
+    ]);
     this.#position += cluster.length;
     this.#frames = [];
     this.#heldBytes = 0;

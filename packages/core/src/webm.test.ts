@@ -24,7 +24,13 @@ const track = (type: number, codec: string, ...more: number[][]) =>
   );
 const tracks = (...entries: number[][]) => element('1654ae6b', ...entries);
 // Track 7, `at` after its cluster's time, its flags, then what it holds.
-const block = (at: number, flags: number, data: number) => [0x87, at >> 8, at & 0xff, flags, data];
+const block = (at: number, flags: number, data: number) => [
+  0x87,
+  (at >> 8) & 0xff,
+  at & 0xff,
+  flags,
+  data,
+];
 const cluster = (atMs: number, ...inside: number[][]) =>
   element('1f43b675', element('e7', [atMs >> 8, atMs & 0xff]), ...inside);
 const KEY = 0x80;
@@ -178,6 +184,31 @@ describe('WebmWriter', () => {
     expect(writer.add(first)).toBeUndefined();
     expect(writer.add(near)).toBeUndefined();
     expect(writer.add(far)).toBeDefined();
+  });
+
+  it('writes a frame that plays before the start in a cluster at the start', () => {
+    const { sound, picture, writer } = both();
+    for (const frame of read(sound, cluster(0, element('a3', block(-7, KEY, 2)))))
+      writer.add(frame);
+    const [next] = framesIn(picture, 0, KEY, 1);
+    if (next === undefined) throw new Error('No frame.');
+
+    const written = writer.add(next) ?? [];
+
+    // The cluster's id and size, then its time; the frame's own time, counted from it, at the end.
+    expect([...written.slice(12, 29)]).toEqual(hex('e70100000000000008' + '00'.repeat(8)));
+    expect([...written.slice(-4, -2)]).toEqual(hex('fff9'));
+  });
+
+  it('writes more frames and cues than a call takes arguments', () => {
+    const { picture, writer } = both();
+    let clusters = 0;
+    for (let i = 0; i < 150_000; i += 1) {
+      const [frame] = framesIn(picture, i % 60_000, KEY, 1);
+      if (frame !== undefined && writer.add(frame) !== undefined) clusters += 1;
+    }
+    expect(clusters).toBe(149_999);
+    expect(writer.end().bytes.length).toBeGreaterThan(150_000);
   });
 
   it('refuses two files with no track, and a picture no player can start from', () => {

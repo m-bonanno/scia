@@ -29,35 +29,58 @@ describe('joinIntoWebm', () => {
       (error: unknown) => (error instanceof PageError ? error.failure : error),
     );
 
-  // Each frame of one kind: when it plays, whether a player may start there, and its bytes but for
-  // its track and its place in its cluster.
+  // Each frame of a file: when it plays, and its bytes from after its place in its cluster.
   async function framesOf(name: string, kind: WebmKind): Promise<string[]> {
     const reader = new WebmReader(kind);
     const frames = reader.push(await readFile(at(name)));
     reader.end();
     return frames.map(
-      ({ atMs, key, bytes, timeAt }) =>
-        `${String(atMs)} ${String(key)} ${Buffer.from(bytes.subarray(timeAt + 2)).toString('hex')}`,
+      ({ atMs, bytes, timeAt }) =>
+        `${String(atMs)} ${Buffer.from(bytes.subarray(timeAt + 2)).toString('hex')}`,
     );
   }
 
-  it('writes one webm anew, whatever stood at its path, with every frame of both as it was', async () => {
+  // The same of the joined file, by track, read here and not by what wrote it.
+  function framesByTrack(file: Buffer): Map<number, string[]> {
+    const tracks = new Map<number, string[]>();
+    let clusterMs = 0;
+    const walk = (from: number, to: number) => {
+      for (let at = from; at < to;) {
+        const idAt = at + Math.clz32(file.readUInt8(at)) - 23;
+        const width = Math.clz32(file.readUInt8(idAt)) - 23;
+        const start = idAt + width;
+        const size = file.readUIntBE(idAt, Math.min(width, 6)) % 2 ** (7 * Math.min(width, 6));
+        const end = start + (width === 8 ? file.readUIntBE(idAt + 2, 6) : size);
+        const id = file.subarray(at, idAt).toString('hex');
+        if (id === '18538067' || id === '1f43b675') walk(start, end);
+        if (id === 'e7') clusterMs = file.readUIntBE(start + 2, 6);
+        if (id === 'a3' || id === 'a0') {
+          // A group's block comes first in it, its own header before it.
+          const inner =
+            id === 'a0' ? start + 1 + Math.clz32(file.readUInt8(start + 1)) - 23 : start;
+          const track = file.readUInt8(inner) & 0x7f;
+          const frame = `${String(clusterMs + file.readInt16BE(inner + 1))} ${file.subarray(inner + 3, end).toString('hex')}`;
+          tracks.set(track, [...(tracks.get(track) ?? []), frame]);
+        }
+        at = end;
+      }
+    };
+    walk(0, file.byteLength);
+    return tracks;
+  }
+
+  it('writes one webm anew, whatever stood at its path, with every frame of both at its time', async () => {
     await writeFile(at('joined'), Buffer.alloc(1024 * 1024, 7));
 
     await joinThem();
 
-    const joined = await readFile(at('joined'));
-    const { size: pictureSize } = await stat(at('picture'));
-    const { size: soundSize } = await stat(at('sound'));
-    expect(joined.byteLength).toBeLessThan(pictureSize + soundSize + 4096);
-    const heldIn = (frames: string[]) =>
-      frames.filter((frame) => joined.includes(Buffer.from(frame.split(' ')[2] ?? '', 'hex')));
+    const joined = framesByTrack(await readFile(at('joined')));
     const pictures = await framesOf('picture', 'picture');
     const sounds = await framesOf('sound', 'sound');
     expect(pictures).toHaveLength(30);
     expect(sounds.length).toBeGreaterThan(100);
-    expect(heldIn(pictures)).toEqual(pictures);
-    expect(heldIn(sounds)).toEqual(sounds);
+    expect(joined.get(1)).toEqual(pictures);
+    expect(joined.get(2)).toEqual(sounds);
   });
 
   it('stops when it is told to', async () => {
