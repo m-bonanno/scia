@@ -27,6 +27,13 @@ export interface RangeServerOptions {
   // Sends this many bodies at once, and answers any other request with a 503, as Bunkr's file
   // servers do (#579).
   readonly atOnce?: number;
+  // Busy for this long from its first request on: a 503 to every request until then, each saying to
+  // come back after `retryAfter` (#656).
+  readonly busyForMs?: number;
+  // Busy so for all but the first byte: a link that says what the file is, and gives none of it yet.
+  readonly firstByteWhileBusy?: boolean;
+  // The `Retry-After` of every 503.
+  readonly retryAfter?: string;
   // Answers 403 and no body to a link — a path and query — this does not accept: as Bunkr's file
   // servers answer one their signing service did not sign (#398).
   readonly accepts?: (link: string) => boolean;
@@ -146,6 +153,13 @@ export async function startRangeServer(options: RangeServerOptions): Promise<Ran
         ? holding
         : undefined;
 
+  let busyUntil: number | undefined;
+  const isBusy = (firstByte: boolean) => {
+    if (firstByte && options.firstByteWhileBusy === true) return false;
+    busyUntil ??= performance.now() + (options.busyForMs ?? 0);
+    return performance.now() < busyUntil;
+  };
+
   const server = createServer((request, response) => {
     const link = request.url ?? '';
     ranges.push(request.headers.range);
@@ -162,7 +176,7 @@ export async function startRangeServer(options: RangeServerOptions): Promise<Ran
       options.status ??
       refused ??
       expired.get(link) ??
-      (answering.size >= (options.atOnce ?? Infinity) ? 503 : undefined) ??
+      (isBusy(firstByte) || answering.size >= (options.atOnce ?? Infinity) ? 503 : undefined) ??
       (firstByte ? undefined : options.refusesRanges);
     if (status === 'page') {
       const page = Buffer.from('<!doctype html><title>This link has expired</title>');
@@ -172,7 +186,14 @@ export async function startRangeServer(options: RangeServerOptions): Promise<Ran
       return;
     }
     if (status !== undefined) {
-      response.writeHead(status).end();
+      response
+        .writeHead(
+          status,
+          status === 503 && options.retryAfter !== undefined
+            ? { 'retry-after': options.retryAfter }
+            : {},
+        )
+        .end();
       return;
     }
     answering.set(response, link);

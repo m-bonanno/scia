@@ -14,7 +14,13 @@ import {
   type Segment,
 } from '@scia/core';
 import { PageError } from './media-choice.ts';
-import { DiskError, RemoteError, type RemoteSource, type RequestHeaders } from './remote-source.ts';
+import {
+  DiskError,
+  RemoteError,
+  type RemoteSource,
+  type RequestHeaders,
+  retryWaitMs,
+} from './remote-source.ts';
 import type { Allowance } from './throttle.ts';
 import { createTransmuxer } from './transmuxer.ts';
 
@@ -314,9 +320,8 @@ export class HlsTask {
         }
         // A pause in the wait ends it, with the reason it was given: the download's, or the failure
         // of another piece that ended every connection.
-        await sleep(this.#options.retryDelayMs?.(attempt) ?? 1000 * attempt, undefined, {
-          signal,
-        }).catch(() => {
+        const ownMs = this.#options.retryDelayMs?.(attempt) ?? 1000 * attempt;
+        await sleep(retryWaitMs(attempt, failure, ownMs), undefined, { signal }).catch(() => {
           throw signal.reason;
         });
       } finally {

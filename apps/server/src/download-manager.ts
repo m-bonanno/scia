@@ -85,6 +85,7 @@ import {
   type RemoteFile,
   type RemoteSource,
   type RequestHeaders,
+  retryWaitMs,
 } from './remote-source.ts';
 import { ServiceError } from './service-error.ts';
 import {
@@ -2464,8 +2465,9 @@ export class DownloadManager {
         return await this.#deps.source.probe(url, headers, signal);
       } catch (error) {
         if (signal.aborted || !isBusy(error) || attempt >= MAX_ATTEMPTS) throw error;
+        const ownMs = (this.#deps.retryDelayMs ?? defaultRetryDelayMs)(attempt);
+        await sleep(retryWaitMs(attempt, error, ownMs), undefined, { signal });
       }
-      await sleep((this.#deps.retryDelayMs ?? defaultRetryDelayMs)(attempt), undefined, { signal });
     }
   }
 

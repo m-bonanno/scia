@@ -13,6 +13,7 @@ import {
   RemoteError,
   type RemoteSource,
   type RequestHeaders,
+  retryAfterOf,
 } from './remote-source.ts';
 
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
@@ -33,12 +34,13 @@ interface Answer {
   readonly redirected: boolean;
 }
 
-function refusal(status: number): RemoteError {
+function refusal(response: IncomingMessage): RemoteError {
+  const status = response.statusCode ?? 0;
   return new RemoteError(
     DownloadFailure.HttpStatus,
     status >= 500 || BUSY.has(status),
     `The host answered ${String(status)}.`,
-    { status },
+    { status, retryAfterMs: retryAfterOf(headerOf(response, 'retry-after')) },
   );
 }
 
@@ -139,7 +141,7 @@ export class HttpSource implements RemoteSource {
     const { response } = answer;
     response.destroy();
     const status = response.statusCode ?? 0;
-    if (status !== 200 && status !== 206) throw refusal(status);
+    if (status !== 200 && status !== 206) throw refusal(response);
     const totalBytes =
       status === 206
         ? totalOfContentRange(response)
@@ -178,7 +180,7 @@ export class HttpSource implements RemoteSource {
         ? new RemoteError(DownloadFailure.HttpStatus, false, 'The host ignored the range.', {
             status,
           })
-        : refusal(status);
+        : refusal(response);
     }
     // Another range's bytes would be written where the ones asked go, the file damaged with nothing
     // said (#573). One that starts there and ends elsewhere is for its reader to count.

@@ -44,17 +44,23 @@ export class RemoteError extends Error {
   // Worth another attempt: a dropped connection, a busy host. A 404 is not.
   readonly retryable: boolean;
   readonly status: number | null;
+  // How long the host asked to be left alone, when it said.
+  readonly retryAfterMs: number | undefined;
 
   constructor(
     failure: DownloadFailure,
     retryable: boolean,
     message: string,
-    options: ErrorOptions & { readonly status?: number } = {},
+    options: ErrorOptions & {
+      readonly status?: number;
+      readonly retryAfterMs?: number | undefined;
+    } = {},
   ) {
     super(message, options);
     this.failure = failure;
     this.retryable = retryable;
     this.status = options.status ?? null;
+    this.retryAfterMs = options.retryAfterMs;
   }
 }
 
@@ -68,12 +74,30 @@ export class FileReplaced extends RemoteError {
 // What a host answers a request it would take with fewer of them under way: too many of them (429),
 // or no place for another now (503), as Bunkr's file servers do from the third (#579). A site's page
 // that says the same is `SiteBusy`: how long it asks to be left alone is its reader's to follow.
-export function isBusy(error: unknown): boolean {
+export function isBusy(error: unknown): error is RemoteError {
   return (
     error instanceof RemoteError &&
     error.failure === DownloadFailure.HttpStatus &&
     (error.status === 429 || error.status === 503)
   );
+}
+
+// `Retry-After` as seconds, or as a date: a date is the system's clock by what it is, read once.
+export function retryAfterOf(value: string | null | undefined): number | undefined {
+  const text = value?.trim() ?? '';
+  if (/^\d+$/.test(text)) return Number(text) * 1000;
+  const at = Date.parse(text);
+  return Number.isNaN(at) ? undefined : Math.max(0, at - Date.now());
+}
+
+export const RETRY_AFTER_LIMIT_MS = 60_000;
+
+// How long a download waits before it asks its host again: Scia's own wait, or a busy host's when it
+// asks longer (#656). Not at a first refusal, since the place Scia has just left may not be free yet,
+// and not past a minute: a host that asks for more is asked as one that says nothing.
+export function retryWaitMs(attempt: number, error: unknown, ownMs: number): number {
+  const askedMs = (isBusy(error) ? error.retryAfterMs : undefined) ?? 0;
+  return attempt === 1 || askedMs > RETRY_AFTER_LIMIT_MS ? ownMs : Math.max(ownMs, askedMs);
 }
 
 export class DiskError extends Error {

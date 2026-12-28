@@ -294,6 +294,28 @@ describe('HlsTask against a real HTTP host', () => {
     expect(Buffer.compare(await output(), whole)).toBe(0);
   });
 
+  it('waits as long as a busy host asks before it asks for a piece again (#656)', async () => {
+    const host = await serve();
+    let busyUntil: number | undefined;
+    const busy: HlsTaskOptions['source'] = {
+      probe: (...asked) => source.probe(...asked),
+      open: (url, ...asked) => {
+        if (url.endsWith('/segment0.mpegts')) {
+          busyUntil ??= performance.now() + 900;
+          if (performance.now() < busyUntil) {
+            const said = { status: 503, retryAfterMs: 1000 };
+            return Promise.reject(new RemoteError(DownloadFailure.HttpStatus, true, 'Busy.', said));
+          }
+        }
+        return source.open(url, ...asked);
+      },
+    };
+
+    await task(`${host.url}/ts/index.m3u8`, { source: busy }).run(new AbortController().signal);
+
+    expectAnMp4Of(await output(), 3);
+  });
+
   it('asks again for a short piece also when the host will not say how long its file is', async () => {
     const { site, whole } = await rangesOfOneFile();
     server = await startFolderServer({ root: site, missesRange: { by: 10, times: 1 } });
