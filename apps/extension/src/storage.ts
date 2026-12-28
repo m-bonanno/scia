@@ -60,8 +60,45 @@ export function rememberMedia(tabId: number, item: MediaItem): Promise<number> {
   return write;
 }
 
-export function forgetMedia(tabId: number): Promise<void> {
-  const write = writes.then(() => chrome.storage.session.remove(mediaKey(tabId)));
+// An address without its place in the page (`#…`), which is no other page.
+const pageOf = (address: string): string => address.split('#')[0] ?? '';
+
+function addressKey(tabId: number): string {
+  return `address:${String(tabId)}`;
+}
+
+// The tab loads `address`, the same page again too, of which the browser tells no new address.
+export function atNewPage(tabId: number, address: string): Promise<void> {
+  const write = writes.then(async () => {
+    await chrome.storage.session.remove(mediaKey(tabId));
+    await chrome.storage.session.set({ [addressKey(tabId)]: pageOf(address) });
+  });
+  writes = write.catch(() => undefined);
+  return write;
+}
+
+// The tab shows `address`: its media are forgotten when that is another page and none was loaded
+// (#675). Says whether it was one.
+export function atAddress(tabId: number, address: string): Promise<boolean> {
+  const write = writes.then(async () => {
+    const page = pageOf(address);
+    const key = addressKey(tabId);
+    const before = (await chrome.storage.session.get(key))[key];
+    if (before === page) return false;
+    await chrome.storage.session.set({ [key]: page });
+    // The first address heard of a tab may be that of the page already there.
+    if (before === undefined) return false;
+    await chrome.storage.session.remove(mediaKey(tabId));
+    return true;
+  });
+  writes = write.catch(() => undefined);
+  return write;
+}
+
+export function forgetTab(tabId: number): Promise<void> {
+  const write = writes.then(() =>
+    chrome.storage.session.remove([mediaKey(tabId), addressKey(tabId)]),
+  );
   writes = write.catch(() => undefined);
   return write;
 }

@@ -14,6 +14,14 @@
       <p id="status" class="muted" role="status"></p>
       <button id="pair" class="quiet" hidden>Pair with Scia</button>
       <button id="post" hidden>Download this post</button>
+      <div id="narrow" class="narrow" hidden>
+        <input id="search" type="text" placeholder="Search" aria-label="Search the files" />
+        <select id="kind" aria-label="Kind of file">
+          <option value="">All</option>
+          <option value="video">Video</option>
+          <option value="audio">Audio</option>
+        </select>
+      </div>
       <ul id="media" class="media"></ul>
       <section id="account" class="account" hidden>
         <p id="account-text" class="muted" role="status"></p>

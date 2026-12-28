@@ -3,7 +3,14 @@ import { mediaOf } from './media.ts';
 import { postOf, WHICH_POST } from './posts.ts';
 import { isHttp, needsPairing, SendOutcome, sendToScia } from './scia-client.ts';
 import { sendLinks } from './session.ts';
-import { forgetMedia, loadSettings, mediaOfTab, rememberMedia } from './storage.ts';
+import {
+  atAddress,
+  atNewPage,
+  forgetTab,
+  loadSettings,
+  mediaOfTab,
+  rememberMedia,
+} from './storage.ts';
 
 const MENU_ID = 'scia-download';
 const POST_MENU_ID = 'scia-download-post';
@@ -103,14 +110,20 @@ chrome.webRequest.onHeadersReceived.addListener(
 // A new page in the tab: what the old one played is gone.
 chrome.webRequest.onBeforeRequest.addListener(
   (details) => {
-    if (details.tabId >= 0) void forgetMedia(details.tabId);
+    if (details.tabId >= 0) void atNewPage(details.tabId, details.url);
     return undefined;
   },
   { urls: ['http://*/*', 'https://*/*'], types: ['main_frame'] },
 );
 
 chrome.tabs.onRemoved.addListener((tabId) => {
-  void forgetMedia(tabId);
+  void forgetTab(tabId);
+});
+
+// A site that changes the address of its page and loads none, as many do now.
+chrome.tabs.onUpdated.addListener((tabId, { url }) => {
+  if (url === undefined) return;
+  void atAddress(tabId, url).then((moved) => (moved ? showCount(tabId, 0) : undefined));
 });
 
 // The browser's own downloads, when the person asked for them to go to Scia. The browser's

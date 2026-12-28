@@ -1,5 +1,6 @@
 import { LOCALE } from '@scia/contracts/locale';
 import { SessionIntent, SITE_NAME, type SiteId, siteOfLink } from '@scia/contracts/site-sessions';
+import { matchesWords, searchWords } from '@scia/core';
 import type { MediaItem } from './media.ts';
 import { postOf } from './posts.ts';
 import {
@@ -13,6 +14,8 @@ import {
 import { handOver, heldByScia, sendLinks, SessionOutcome } from './session.ts';
 import { loadSettings, mediaOfTab } from './storage.ts';
 
+// With no more than these, the list is seen whole: nothing to search.
+const FEW = 6;
 const KIND_LABEL: Readonly<Record<MediaItem['kind'], string>> = { video: 'Video', audio: 'Audio' };
 
 function element<T extends HTMLElement>(id: string, type: new () => T): T {
@@ -35,6 +38,9 @@ const status = element('status', HTMLParagraphElement);
 const list = element('media', HTMLUListElement);
 const all = element('all', HTMLButtonElement);
 const thisPost = element('post', HTMLButtonElement);
+const narrowing = element('narrow', HTMLDivElement);
+const search = element('search', HTMLInputElement);
+const kind = element('kind', HTMLSelectElement);
 const pair = element('pair', HTMLButtonElement);
 const account = element('account', HTMLElement);
 const accountText = element('account-text', HTMLParagraphElement);
@@ -137,6 +143,70 @@ function offerPost(
   });
 }
 
+const filesText = (count: number): string =>
+  count === 1 ? '1 file on this page' : `${String(count)} files on this page`;
+
+interface Row {
+  readonly item: MediaItem;
+  readonly title: string;
+  readonly row: HTMLLIElement;
+}
+
+// What the page is called, which says more than the name its site gives a file.
+function titleOf(
+  tab: chrome.tabs.Tab | undefined,
+  item: MediaItem,
+  place: number | undefined,
+): string {
+  const page = tab?.title?.trim() ?? '';
+  if (page === '') return item.fileName;
+  return place === undefined ? page : `${String(place)}. ${page}`;
+}
+
+// The video itself, at its first second, asked of its own host once its row is seen; nothing where
+// the host does not give it to the extension.
+function pictureOf(item: MediaItem): HTMLVideoElement {
+  const picture = document.createElement('video');
+  picture.className = 'picture';
+  picture.muted = true;
+  picture.preload = 'metadata';
+  picture.ariaHidden = 'true';
+  new IntersectionObserver(([seen], observer) => {
+    if (seen?.isIntersecting !== true) return;
+    observer.disconnect();
+    picture.src = `${item.url.split('#')[0] ?? ''}#t=1`;
+  }).observe(picture);
+  return picture;
+}
+
+function rowOf(
+  item: MediaItem,
+  title: string,
+  button: HTMLButtonElement,
+  pictured: boolean,
+): HTMLLIElement {
+  const row = document.createElement('li');
+  const text = document.createElement('div');
+  text.className = 'text';
+  const name = document.createElement('p');
+  name.className = 'name';
+  name.textContent = title;
+  name.title = title;
+  const details = document.createElement('p');
+  details.className = 'muted details';
+  details.textContent = [
+    KIND_LABEL[item.kind],
+    ...(item.size === null ? [] : [megabytes(item.size)]),
+    ...(title === item.fileName ? [] : [item.fileName]),
+  ].join(' · ');
+  details.title = item.fileName;
+  text.append(name, details);
+  button.ariaLabel = `Download ${title}`;
+  if (pictured && item.kind === 'video') row.append(pictureOf(item));
+  row.append(text, button);
+  return row;
+}
+
 async function start(): Promise<void> {
   const settings = await loadSettings();
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -148,14 +218,22 @@ async function start(): Promise<void> {
   // The files Scia has not taken yet, each with its button.
   const unsent = new Map<MediaItem, HTMLButtonElement>();
 
+  let shown: readonly Row[] = [];
+  let sending = false;
+  const offerAll = (): void => {
+    all.disabled = sending || !shown.some(({ item }) => unsent.has(item));
+  };
+
   const send = async (items: readonly MediaItem[]): Promise<void> => {
+    sending = true;
     // One send at a time: its answer says which files are left.
     for (const button of [all, ...unsent.values()]) button.disabled = true;
     const outcome = await deliver(items.map((item) => item.url));
     say(OUTCOME_TEXT[outcome], outcome !== SendOutcome.Sent);
     if (outcome === SendOutcome.Sent) for (const item of items) unsent.delete(item);
     for (const button of unsent.values()) button.disabled = false;
-    all.disabled = unsent.size === 0;
+    sending = false;
+    offerAll();
     offerOptions(outcome);
   };
 
@@ -187,37 +265,41 @@ async function start(): Promise<void> {
     );
     return;
   }
-  say(media.length === 1 ? '1 file on this page' : `${String(media.length)} files on this page`);
-
   // Latest first: what just started playing is what the person came for.
-  for (const item of media.toReversed()) {
-    const row = document.createElement('li');
-    const text = document.createElement('div');
-    text.className = 'text';
-    const name = document.createElement('p');
-    name.className = 'name';
-    name.textContent = item.fileName;
-    name.title = item.fileName;
-    const details = document.createElement('p');
-    details.className = 'muted';
-    details.textContent =
-      item.size === null
-        ? KIND_LABEL[item.kind]
-        : `${KIND_LABEL[item.kind]} · ${megabytes(item.size)}`;
-    text.append(name, details);
+  const rows = media.toReversed().map((item, at): Row => {
+    const title = titleOf(tab, item, media.length > 1 ? at + 1 : undefined);
     const button = document.createElement('button');
     button.textContent = 'Download';
     button.addEventListener('click', () => {
       void send([item]);
     });
     unsent.set(item, button);
-    row.append(text, button);
-    list.append(row);
-  }
+    // A private window's page is not asked for anything from the ordinary one.
+    return { item, title, row: rowOf(item, title, button, tab?.incognito !== true) };
+  });
+  list.append(...rows.map(({ row }) => row));
 
-  all.hidden = media.length < 2;
+  const narrow = (): void => {
+    const words = searchWords(search.value);
+    shown = rows.filter(
+      ({ item, title }) =>
+        (kind.value === '' || kind.value === item.kind) &&
+        matchesWords([title, item.fileName], words),
+    );
+    for (const each of rows) each.row.hidden = !shown.includes(each);
+    const narrowed = shown.length < rows.length;
+    say(narrowed ? `${String(shown.length)} of ${filesText(rows.length)}` : filesText(rows.length));
+    all.textContent = narrowed ? 'Download these' : 'Download all';
+    all.hidden = shown.length < 2;
+    offerAll();
+  };
+  search.addEventListener('input', narrow);
+  kind.addEventListener('change', narrow);
+  narrowing.hidden = rows.length <= FEW;
+  narrow();
+
   all.addEventListener('click', () => {
-    void send(media.filter((item) => unsent.has(item)));
+    void send(shown.map(({ item }) => item).filter((item) => unsent.has(item)));
   });
 }
 
