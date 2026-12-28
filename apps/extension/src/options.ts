@@ -13,6 +13,8 @@ const token = element('token', HTMLInputElement);
 const port = element('port', HTMLInputElement);
 const intercept = element('intercept', HTMLInputElement);
 const result = element('result', HTMLParagraphElement);
+const offer = element('offer', HTMLDivElement);
+const take = element('take', HTMLButtonElement);
 
 async function show(): Promise<void> {
   const settings = await loadSettings();
@@ -35,6 +37,7 @@ async function check(pairing: Pairing): Promise<void> {
       ? 'Paired: Scia answers and recognizes the code.'
       : OUTCOME_TEXT[outcome];
   result.className = outcome === SendOutcome.Sent ? 'muted' : 'problem';
+  offer.hidden = outcome !== SendOutcome.Sent || intercept.checked;
 }
 
 async function save(): Promise<void> {
@@ -54,6 +57,12 @@ async function save(): Promise<void> {
 
 form.addEventListener('submit', (event) => {
   event.preventDefault();
+  void save();
+});
+
+take.addEventListener('click', () => {
+  intercept.checked = true;
+  offer.hidden = true;
   void save();
 });
 

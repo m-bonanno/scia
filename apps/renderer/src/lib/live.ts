@@ -2,6 +2,7 @@ import {
   API_PREFIX,
   type Bundle,
   type Download,
+  EVENTS_SILENCE_LIMIT_MS,
   type Group,
   type IntegrationId,
   type Magnet,
@@ -79,18 +80,32 @@ async function listen(signal: AbortSignal): Promise<void> {
   const stopped = () => signal.aborted;
   let retryMs = FIRST_RETRY_MS;
   while (!stopped()) {
+    // An engine that stopped talking ends nothing by itself: the stream is given up here (#712).
+    const silent = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const heard = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        silent.abort();
+      }, EVENTS_SILENCE_LIMIT_MS);
+    };
+    heard();
     try {
-      const response = await fetch(`${API_PREFIX}/events`, { headers: authorization(), signal });
+      const response = await fetch(`${API_PREFIX}/events`, {
+        headers: authorization(),
+        signal: AbortSignal.any([signal, silent.signal]),
+      });
       if (response.ok && response.body !== null) {
         retryMs = FIRST_RETRY_MS;
-        for await (const event of readServerSentEvents(response.body)) {
+        for await (const event of readServerSentEvents(response.body, heard)) {
           const lists = event.event === SNAPSHOT_EVENT ? snapshotOf(event.data) : undefined;
           if (lists !== undefined) set({ connection: Connection.Live, ...lists });
         }
       }
     } catch {
-      // The engine is restarting, or the page is closing: the loop decides which.
+      // The engine is restarting or silent, or the page is closing: the loop decides which.
     }
+    clearTimeout(timer);
     if (stopped()) return;
     // The last list stays on screen: what was downloading is still true enough to read.
     set({ ...state, connection: Connection.Offline });

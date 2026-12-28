@@ -30,6 +30,34 @@ describe('the options page', () => {
     });
   });
 
+  it('offers the browser’s downloads once paired, and turns them on at one press (#207)', async () => {
+    const set = vi.fn(async (_settings: object) => undefined);
+    const offer = () => document.querySelector<HTMLElement>('#offer')?.hidden;
+    await open('old', 401);
+    await vi.waitFor(() => {
+      expect(result()).not.toBe('');
+    });
+    expect(offer()).toBe(true);
+
+    await open('code', 204);
+    await vi.waitFor(() => {
+      expect(offer()).toBe(false);
+    });
+    vi.stubGlobal('chrome', { storage: { local: { get: async () => ({}), set } } });
+    document.querySelector<HTMLButtonElement>('#take')?.click();
+
+    expect(offer()).toBe(true);
+    await vi.waitFor(() => {
+      expect(set).toHaveBeenCalledWith(
+        expect.objectContaining({ token: 'code', interceptDownloads: true }),
+      );
+    });
+    await vi.waitFor(() => {
+      expect(result()).toMatch(/^Paired/);
+    });
+    expect(offer()).toBe(true);
+  });
+
   it('says nothing before a code was ever saved', async () => {
     await open('', 401);
     // What a check says of no code is drawn within these turns: it asks nothing of Scia.
