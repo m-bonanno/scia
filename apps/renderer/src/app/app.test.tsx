@@ -146,6 +146,8 @@ describe('App', () => {
       reportProblem: vi.fn(async () => 'opened'),
       takeOpenedTorrent: vi.fn(async () => null),
       onTorrentsOpened: vi.fn(() => () => undefined),
+      takeRowAsked: vi.fn(async () => null),
+      onRowAsked: vi.fn(() => () => undefined),
     };
     render(<App />);
 
@@ -764,6 +766,8 @@ describe('App', () => {
       reportProblem: vi.fn(async () => 'opened'),
       takeOpenedTorrent: vi.fn(async () => null),
       onTorrentsOpened: vi.fn(() => () => undefined),
+      takeRowAsked: vi.fn(async () => null),
+      onRowAsked: vi.fn(() => () => undefined),
     };
     const add = vi.spyOn(api, 'addDownloads').mockResolvedValue([]);
     render(<App />);
@@ -908,15 +912,15 @@ describe('App', () => {
         // Nothing is watched after it was measured.
       }
     }
-    const scrolled = vi.fn<(this: Element, options?: ScrollIntoViewOptions) => void>();
+    const scrolled = vi.fn<Element['scrollIntoView']>();
     beforeEach(() => {
       vi.stubGlobal('ResizeObserver', Measured);
       scrolled.mockReset();
-      Element.prototype.scrollIntoView = scrolled;
+      vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(scrolled);
     });
     afterEach(() => {
       vi.unstubAllGlobals();
-      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+      vi.restoreAllMocks();
     });
 
     async function aNotice() {
@@ -1582,6 +1586,8 @@ describe('App', () => {
         reportProblem: vi.fn(async () => 'opened'),
         takeOpenedTorrent: vi.fn(async () => null),
         onTorrentsOpened: vi.fn(() => () => undefined),
+        takeRowAsked: vi.fn(async () => null),
+        onRowAsked: vi.fn(() => () => undefined),
       };
     }
 
@@ -2041,6 +2047,8 @@ describe('App', () => {
         reportProblem: vi.fn(async () => 'opened'),
         takeOpenedTorrent: vi.fn(async () => null),
         onTorrentsOpened: vi.fn(() => () => undefined),
+        takeRowAsked: vi.fn(async () => null),
+        onRowAsked: vi.fn(() => () => undefined),
       };
       return themeChanged;
     }
@@ -4234,6 +4242,8 @@ describe('App, its version and an update', () => {
       reportProblem: vi.fn(async () => 'opened'),
       takeOpenedTorrent: vi.fn(async () => null),
       onTorrentsOpened: vi.fn(() => () => undefined),
+      takeRowAsked: vi.fn(async () => null),
+      onRowAsked: vi.fn(() => () => undefined),
       ...overrides,
     };
     window.scia = shell;
@@ -4272,6 +4282,53 @@ describe('App, its version and an update', () => {
     // What was added is in sight.
     await vi.waitFor(() => {
       expect(screen.getByRole('button', { name: /^All/ })).toHaveAttribute('aria-pressed', 'true');
+    });
+  });
+
+  it('leads to the row of a clicked notification, and clears what hides it (#57)', async () => {
+    live.downloads = [
+      aDownload({ id: 'a', status: DownloadStatus.Failed }),
+      aDownload({ id: 'b', status: DownloadStatus.Completed }),
+    ];
+    const asked: unknown[] = [];
+    let tell: () => void = () => undefined;
+    aShell({
+      takeRowAsked: async () => asked.shift() ?? null,
+      onRowAsked: (listener) => {
+        tell = listener;
+        return () => undefined;
+      },
+    });
+    render(<App />);
+    const all = () => screen.getByRole('button', { name: /^All/ });
+    await userEvent.click(screen.getByRole('button', { name: /^Completed/ }));
+
+    // One removed since hides nothing: what the person was looking at stays.
+    asked.push({ kind: 'download', id: 'gone' }, 'nothing of a row');
+    tell();
+    tell();
+    await vi.waitFor(() => {
+      expect(asked).toEqual([]);
+    });
+    expect(all()).toHaveAttribute('aria-pressed', 'false');
+
+    asked.push({ kind: 'download', id: 'a' });
+    tell();
+
+    await vi.waitFor(() => {
+      expect(document.activeElement).toHaveAttribute('data-row', 'download:a');
+    });
+    expect(all()).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('asks for the row of a notification clicked before the page was there (#57)', async () => {
+    live.downloads = [aDownload({ id: 'a', status: DownloadStatus.Completed })];
+    aShell({ takeRowAsked: async () => ({ kind: 'download', id: 'a' }) });
+
+    render(<App />);
+
+    await vi.waitFor(() => {
+      expect(document.activeElement).toHaveAttribute('data-row', 'download:a');
     });
   });
 
