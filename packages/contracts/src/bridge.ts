@@ -27,6 +27,8 @@ export const BridgeChannel = {
   TakeOpenedTorrent: 'torrents.takeOpened',
   // Sent by main to the page, with nothing in it: files were opened; the page asks.
   TorrentsOpened: 'torrents.opened',
+  TakeRowAsked: 'downloads.takeRowAsked',
+  RowAsked: 'downloads.rowAsked',
 } as const;
 export type BridgeChannel = (typeof BridgeChannel)[keyof typeof BridgeChannel];
 
@@ -117,3 +119,15 @@ export function isFolderChange(value: unknown): value is FolderChange {
 // there, and Settings offers the betas only there. Electron's names, as `window.scia.platform`
 // says them.
 export const SELF_UPDATING_PLATFORMS = ['win32', 'linux'] as const;
+
+// The row a clicked notification leads to: a download's, or its group's (#57).
+export interface RowAsked {
+  readonly kind: 'download' | 'group';
+  readonly id: string;
+}
+
+export function isRowAsked(value: unknown): value is RowAsked {
+  if (typeof value !== 'object' || value === null) return false;
+  const row = value as Record<string, unknown>;
+  return (row.kind === 'download' || row.kind === 'group') && typeof row.id === 'string';
+}

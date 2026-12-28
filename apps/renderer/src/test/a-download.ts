@@ -23,6 +23,7 @@ export function aDownload(overrides: Partial<Download> = {}): Download {
     segments: [],
     failure: null,
     failureStatus: null,
+    failures: 0,
     via: null,
     media: null,
     timeline: null,

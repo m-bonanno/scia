@@ -28,6 +28,8 @@ describe('SupportScia', () => {
       reportProblem: vi.fn(async () => 'opened'),
       takeOpenedTorrent: vi.fn(async () => null),
       onTorrentsOpened: vi.fn(() => () => undefined),
+      takeRowAsked: vi.fn(async () => null),
+      onRowAsked: vi.fn(() => () => undefined),
     };
   });
   afterEach(() => {

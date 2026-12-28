@@ -1,3 +1,4 @@
+import type { RowAsked } from '@scia/contracts/bridge';
 import { LOCALE } from '@scia/contracts/locale';
 import { splitExtension } from '@scia/core';
 import { type Ended, Ending } from './ended-downloads.ts';
@@ -96,4 +97,11 @@ export function endedNotice(ended: readonly Ended[], context: EndedNoticeContext
     title: titleOf(completed.length, failed.length),
     body: [...named, ...idle].join('\n'),
   };
+}
+
+// Where a click on the notification leads: the first it names, one that failed before the others.
+export function rowOfEnded(ended: readonly Ended[]): RowAsked | null {
+  const first = ended.find((download) => download.ending === Ending.Failed) ?? ended[0];
+  if (first === undefined) return null;
+  return { kind: first.files === null ? 'download' : 'group', id: first.id };
 }

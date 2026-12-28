@@ -69,11 +69,13 @@ The menu worked with the mouse and the keys, in the packaged app, and the title 
 
 ### The notification when a download ends
 
-A notification when a download ends (#45); "Open" and "Show in folder" are already there. Only while the window is not in front — read in review as "not the window in use"; one for each file, shared by those that end together; a click opens the window; no switch in Settings for now. For the last download of a Scia put away in the tray — completed or failed — it also says that nothing else is downloading and that Scia is still in the system tray, where it stays until it is quit from its menu.
+A notification when a download ends (#45); "Open" and "Show in folder" are already there. Only while the window is not in front — read in review as "not the window in use"; one for each file, shared by those that end together; a click opens the window, and leads to the row (#57); no switch in Settings for now. For the last download of a Scia put away in the tray — completed or failed — it also says that nothing else is downloading and that Scia is still in the system tray, where it stays until it is quit from its menu.
 
 **Written, covered by specs, and verified by script in the real app on Windows.** The script read main's log: how many downloads ended and how, where the window was, the title main handed the system, how many lines its body had and whether the tray's sentence was among them, and that the system answered "shown". By that: nothing is asked of the system while main takes the window for in front; a download that completes is notified with the window shown and not the one in use, and with it minimised; with it minimised five that end together share one notification, and one that fails is notified; so is the last download of a Scia put away in the tray, with the tray's sentence; it goes on after the engine is started again; and a Scia left idle for eleven minutes keeps hearing its engine.
 
 **Held by specs only**: the names in the body, a Scia that was in use and is left by a click into another window, a failure as the last download of a hidden Scia. A notification looked at, and one clicked: seen in [the trial machine](#seen-on-windows-in-a-trial-machine) (#13). Linux: on COSMIC the first-hide notice was decided (`notices_kept`); no notification was looked at or clicked (#334).
+
+**A click leads to the row** (#57, after `v1.0.0`): of the first download the notification names, one that failed before the others; what hides the row — the filter, the search, the kind, the AllDebrid page — is cleared. A row removed since changes nothing, and Settings, when open, stays open over the list. Held by specs and by the E2E suite, which clicks the notification inside Electron; a click on one the system drew was not seen.
 
 ### The window really in use
 
@@ -83,7 +85,7 @@ Before #62 was built: a window that was shown while another was in use could bel
 
 ### A second failure notified
 
-When a download fails again within a quarter of a second of being tried again, while something else downloads, its second failure is not said to a person who leaves the window within two seconds (#55).
+#55. A download that failed, was tried again and failed again within the quarter of a second between two of the engine's lists was said once. The engine now counts the failures of each download since it started (`failures`), and main says one more. **Held by specs**: the comparison, and the count of a real engine whose host refuses twice. Not seen: the second notification itself.
 
 ### Links taken from the clipboard
 

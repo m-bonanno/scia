@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type Ended, Ending } from './ended-downloads.ts';
-import { endedNotice } from './ended-notice.ts';
+import { endedNotice, rowOfEnded } from './ended-notice.ts';
 
 const completed = (fileName: string): Ended => ({
   id: fileName,
@@ -222,5 +222,19 @@ describe('endedNotice', () => {
     expect(endedNotice([group(name, 80)], going).body).toBe(
       'A very long course…e line end · 80 files',
     );
+  });
+});
+
+describe('rowOfEnded (#57)', () => {
+  it('is the row of the first one the notification names', () => {
+    expect(rowOfEnded([completed('Film.mkv'), completed('b.zip')])).toEqual({
+      kind: 'download',
+      id: 'Film.mkv',
+    });
+    expect(rowOfEnded([completed('Film.mkv'), group('Python course', 80, 2)])).toEqual({
+      kind: 'group',
+      id: 'Python course',
+    });
+    expect(rowOfEnded([])).toBeNull();
   });
 });
