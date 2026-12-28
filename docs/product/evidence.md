@@ -69,6 +69,8 @@ A file that could not be marked — on a disk without streams — says so on its
 
 The menu worked with the mouse and the keys, in the packaged app, and the title bar with a limit in light: seen on Windows in [the trial machine](#seen-on-windows-in-a-trial-machine). A key held on the menu too, on `v1.0.0-beta.100`. Not seen (#43): the list it opens, which the system draws, in the light variant — but once, read from the system in the review of #52: its rows the theme's, its chosen row Chromium's own blue; the row of a download that waits its turn; HTTPS in the app (measured with scripts, not in it); a host that is not local read from this slowly, or going silent; Linux. The limit of one download: not built (#42).
 
+**For one download, from its row's menu (#42)**: written and covered by specs, and by CI's E2E suite on the built app: one download held under its limit while the next ends, then let go. **Seen on 28 December 2026 on Linux**, in a headless Chrome with the real engine, in dark and in light: 40 MB held at 512 KB/s, its line saying the limit, while another ended; the limit lifted from the keyboard while it ran, and the file done at once. **Not seen**: a hand, Windows.
+
 ### The notification when a download ends
 
 A notification when a download ends (#45); "Open" and "Show in folder" are already there. Only while the window is not in front — read in review as "not the window in use"; one for each file, shared by those that end together; a click opens the window, and leads to the row (#57); no switch in Settings for now. For the last download of a Scia put away in the tray — completed or failed — it also says that nothing else is downloading and that Scia is still in the system tray, where it stays until it is quit from its menu.

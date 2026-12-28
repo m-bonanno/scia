@@ -30,6 +30,7 @@ const aDownload = (id: string) => ({
   createdAt: '2026-11-21T10:00:00.000Z',
   completedAt: null,
   unmarked: false,
+  speedLimitBytesPerSecond: null,
 });
 
 function anEngine(answer: () => Promise<Response>) {

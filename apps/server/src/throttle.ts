@@ -24,7 +24,34 @@ export interface Allowance {
 
 const NO_HOLD: Hold = { ms: 0, over: () => Promise.resolve() };
 
-// The speed limit as connections meet it: one for every connection of every download. A
+// Under two limits at once, a download's own and the one for all (#42): booked with both, a read
+// waits for the later, and each has back what was not read. The one for all is booked before the
+// download's own wait is over: at a start, or when a limit changes, the others may wait behind one
+// read of each of its connections.
+export function underBoth(one: Allowance, other: Allowance): Allowance {
+  return {
+    next: () => {
+      const [first, second] = [one.next(), other.next()];
+      return {
+        ms: Math.max(first.ms, second.ms),
+        over: async (signal) => {
+          await Promise.all([first.over(signal), second.over(signal)]);
+        },
+      };
+    },
+    took: (bytes) => {
+      one.took(bytes);
+      other.took(bytes);
+    },
+    settle: () => {
+      one.settle();
+      other.settle();
+    },
+  };
+}
+
+// The speed limit as connections meet it: one for every connection of every download, and
+// one for those of a download that has its own (`underBoth`). A
 // connection reads only against room booked before the read — a whole read's before its first,
 // then room for the largest read it has made — and gives back what it did not read, so a
 // download that is paused or removed leaves nothing owed.

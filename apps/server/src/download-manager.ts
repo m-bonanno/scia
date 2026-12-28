@@ -103,7 +103,7 @@ import {
   type MagnetRecord,
   type StateStore,
 } from './state-store.ts';
-import { Throttle } from './throttle.ts';
+import { type Allowance, Throttle, underBoth } from './throttle.ts';
 import { readTorrent } from './torrent-file.ts';
 import type { TorrentFiles } from './torrent-files.ts';
 
@@ -217,6 +217,8 @@ interface Running {
   readonly controller: AbortController;
   readonly meter: SpeedMeter;
   readonly smoothed: SpeedMeter;
+  // Its own speed limit, under the one for all.
+  readonly throttle: Throttle;
   task: DownloadTask | HlsTask | PairTask | undefined;
   intent: StopIntent | undefined;
   settled: Promise<void>;
@@ -1368,6 +1370,25 @@ export class DownloadManager {
     return this.#settings;
   }
 
+  // One download held under a limit of its own (#42), at once when it runs, and kept with it.
+  limitSpeed(id: string, bytesPerSecond: number | null): Download {
+    const record = this.#record(id);
+    if (record.status === DownloadStatus.Completed) {
+      throw new ManagerError(ManagerRefusal.Conflict, 'A finished download has no speed.');
+    }
+    record.speedLimitBytesPerSecond = bytesPerSecond;
+    this.#running.get(id)?.throttle.limit(bytesPerSecond);
+    this.#changed();
+    return this.find(id);
+  }
+
+  #allowanceOf(running: Running, expectedBytes: number | null): Allowance {
+    return underBoth(
+      running.throttle.allowance(expectedBytes),
+      this.#throttle.allowance(expectedBytes),
+    );
+  }
+
   // One download sent to a folder of its own (#39), while no byte of it is on the disk. The files of
   // a group stay in the group's folder.
   async setDirectory(id: string, directory: string): Promise<Download> {
@@ -1822,6 +1843,7 @@ export class DownloadManager {
       createdAt: new Date(this.#now()).toISOString(),
       completedAt: null,
       unmarked: false,
+      speedLimitBytesPerSecond: null,
     };
   }
 
@@ -1901,6 +1923,7 @@ export class DownloadManager {
       createdAt: record.createdAt,
       completedAt: record.completedAt,
       unmarked: record.unmarked,
+      speedLimitBytesPerSecond: record.speedLimitBytesPerSecond,
     };
   }
 
@@ -2092,6 +2115,7 @@ export class DownloadManager {
       controller: new AbortController(),
       meter: new SpeedMeter(),
       smoothed: new SpeedMeter(SMOOTHING_MS),
+      throttle: new Throttle(record.speedLimitBytesPerSecond),
       task: undefined,
       intent: undefined,
       settled: Promise.resolve(),
@@ -2229,6 +2253,7 @@ export class DownloadManager {
         download.nameKept = true;
       }
       download.createdAt = record.createdAt;
+      download.speedLimitBytesPerSecond = record.speedLimitBytesPerSecond;
       return download;
     });
     // An album of one file is a plain row, its file still in the album's folder (the owner, #214).
@@ -2269,7 +2294,7 @@ export class DownloadManager {
           brought += count;
           this.#recordBytes(running, count);
         },
-        allowance: (expectedBytes) => this.#throttle.allowance(expectedBytes),
+        allowance: (expectedBytes) => this.#allowanceOf(running, expectedBytes),
         markSparse: this.#sparseFor(record),
         ...(this.#deps.retryDelayMs === undefined ? {} : { retryDelayMs: this.#deps.retryDelayMs }),
       });
@@ -2382,7 +2407,7 @@ export class DownloadManager {
       onBytes: (count) => {
         this.#recordBytes(running, count);
       },
-      allowance: (expectedBytes) => this.#throttle.allowance(expectedBytes),
+      allowance: (expectedBytes) => this.#allowanceOf(running, expectedBytes),
       ...(this.#deps.retryDelayMs === undefined ? {} : { retryDelayMs: this.#deps.retryDelayMs }),
     });
     running.task = task;
@@ -2446,7 +2471,7 @@ export class DownloadManager {
       onBytes: (count) => {
         this.#recordBytes(running, count);
       },
-      allowance: (expectedBytes) => this.#throttle.allowance(expectedBytes),
+      allowance: (expectedBytes) => this.#allowanceOf(running, expectedBytes),
       markSparse: this.#sparseFor(record),
       ...(this.#deps.retryDelayMs === undefined ? {} : { retryDelayMs: this.#deps.retryDelayMs }),
     });
@@ -2699,6 +2724,7 @@ export class DownloadManager {
       const download = this.#newRecord(record.url, record.referrer, DownloadStatus.Queued);
       download.directory = root;
       download.createdAt = record.createdAt;
+      download.speedLimitBytesPerSecond = record.speedLimitBytesPerSecond;
       download.postItem = { id: item.id, place: item.place };
       // A post's item, read from a page: never fetched as one, also when its `video` is refused.
       download.fromPage = true;

@@ -425,6 +425,9 @@ export function App(): ReactNode {
       resume: (id) => {
         api.resume(id).catch(report);
       },
+      limitSpeed: (id, limit) => {
+        api.limitSpeed(id, limit).catch(report);
+      },
       remove: (id) => {
         api.remove(id).catch(report);
       },

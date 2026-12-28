@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { folderName, useRowMenu } from './row-menu.tsx';
+import { formatSpeed } from '@/lib/format.ts';
 import { aDownload } from '@/test/a-download.ts';
 
 const ready = aDownload({
@@ -16,11 +17,13 @@ const ready = aDownload({
 function List({
   download = ready,
   chooseFolder,
+  limitSpeed = vi.fn(),
 }: {
   readonly download?: typeof ready;
-  readonly chooseFolder: ((id: string) => void) | undefined;
+  readonly chooseFolder?: ((id: string) => void) | undefined;
+  readonly limitSpeed?: (id: string, limit: number | null) => void;
 }): ReactNode {
-  const { onContextMenu, menu } = useRowMenu([download], { chooseFolder });
+  const { onContextMenu, menu } = useRowMenu([download], { chooseFolder, limitSpeed });
   return (
     <>
       <div role="treegrid" onContextMenu={onContextMenu}>
@@ -55,21 +58,76 @@ describe('the menu of a download’s row (#39)', () => {
     { what: 'one that has begun', download: { ...ready, downloadedBytes: 1 } },
     { what: 'one that runs', download: { ...ready, status: DownloadStatus.Downloading } },
     { what: 'a file of a group', download: { ...ready, group: 'g' } },
-  ])('is not there for $what', ({ download }) => {
-    render(<List download={download} chooseFolder={vi.fn()} />);
+    { what: 'one in a browser tab', download: ready, chooseFolder: undefined },
+  ])('offers no folder for $what', async ({ download, ...rest }) => {
+    render(<List download={download} chooseFolder={vi.fn()} {...rest} />);
+    fireEvent.contextMenu(screen.getByRole('row'));
 
-    // Not prevented: the system may show what it has.
-    expect(fireEvent.contextMenu(screen.getByRole('row'))).toBe(true);
-    expect(screen.queryByRole('menu')).toBeNull();
+    expect(await screen.findByRole('menuitem', { name: 'Speed limit' })).toBeVisible();
+    expect(screen.queryByRole('menuitem', { name: /Save in/ })).toBeNull();
   });
 
-  it('is not there in a browser’s tab, which has no folder dialog', () => {
-    render(<List chooseFolder={undefined} />);
+  it('limits the speed of one, from the same values as Settings, the one it has checked (#42)', async () => {
+    const limitSpeed = vi.fn();
+    const running = {
+      ...ready,
+      status: DownloadStatus.Downloading,
+      speedLimitBytesPerSecond: 3000,
+    };
+    const { rerender } = render(<List download={running} limitSpeed={limitSpeed} />);
+    const choose = async (name: string) => {
+      fireEvent.contextMenu(screen.getByRole('row'));
+      await userEvent.click(await screen.findByRole('menuitem', { name: 'Speed limit' }));
+      await userEvent.click(await screen.findByRole('menuitemradio', { name }));
+      await waitFor(() => {
+        expect(screen.queryByRole('menu')).toBeNull();
+        expect(screen.getByRole('row')).toHaveFocus();
+      });
+    };
 
-    expect(fireEvent.contextMenu(screen.getByRole('row'))).toBe(true);
+    fireEvent.contextMenu(screen.getByRole('row'));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Speed limit' }));
+    const values = await screen.findAllByRole('menuitemradio');
+    expect(values.filter((value) => value.getAttribute('aria-checked') === 'true')).toEqual([
+      screen.getByRole('menuitemradio', { name: formatSpeed(3000) }),
+    ]);
+    await userEvent.keyboard('{Escape}{Escape}');
+
+    await choose(formatSpeed(1024 * 1024));
+    expect(limitSpeed).toHaveBeenLastCalledWith('a', 1024 * 1024);
+    rerender(
+      <List
+        download={{ ...running, speedLimitBytesPerSecond: 1024 * 1024 }}
+        limitSpeed={limitSpeed}
+      />,
+    );
+    await choose('No limit');
+    expect(limitSpeed).toHaveBeenLastCalledWith('a', null);
   });
 
-  it('closes when its download begins', async () => {
+  it('chooses no limit for an Enter held down since the menu (#42)', async () => {
+    const limitSpeed = vi.fn();
+    render(
+      <List download={{ ...ready, speedLimitBytesPerSecond: 3000 }} limitSpeed={limitSpeed} />,
+    );
+    fireEvent.contextMenu(screen.getByRole('row'));
+    const trigger = await screen.findByRole('menuitem', { name: 'Speed limit' });
+    trigger.focus();
+
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    const none = await screen.findByRole('menuitemradio', { name: 'No limit' });
+    await waitFor(() => {
+      expect(none).toHaveFocus();
+    });
+    fireEvent.keyDown(none, { key: 'Enter', repeat: true });
+    fireEvent.keyUp(none, { key: 'Enter' });
+    expect(limitSpeed).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(none, { key: 'Enter' });
+    expect(limitSpeed).toHaveBeenCalledExactlyOnceWith('a', null);
+  });
+
+  it('closes when its download begins, the focus back on the row', async () => {
     const { rerender } = render(<List chooseFolder={vi.fn()} />);
     fireEvent.contextMenu(screen.getByRole('row'));
     await screen.findByRole('menu');
@@ -79,9 +137,23 @@ describe('the menu of a download’s row (#39)', () => {
     );
     await waitFor(() => {
       expect(screen.queryByRole('menu')).toBeNull();
+      expect(screen.getByRole('row')).toHaveFocus();
     });
-    // Back in the queue, it opens nothing by itself.
-    rerender(<List chooseFolder={vi.fn()} />);
+  });
+
+  it('is not there for a finished download, and closes for good when one finishes', async () => {
+    const { rerender } = render(<List />);
+    fireEvent.contextMenu(screen.getByRole('row'));
+    await screen.findByRole('menu');
+
+    rerender(<List download={{ ...ready, status: DownloadStatus.Completed }} />);
+    await waitFor(() => {
+      expect(screen.queryByRole('menu')).toBeNull();
+    });
+    rerender(<List />);
+    expect(screen.queryByRole('menu')).toBeNull();
+    rerender(<List download={{ ...ready, status: DownloadStatus.Completed }} />);
+    fireEvent.contextMenu(screen.getByRole('row'));
     expect(screen.queryByRole('menu')).toBeNull();
   });
 

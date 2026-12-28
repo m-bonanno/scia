@@ -56,6 +56,8 @@ export interface RowActions {
   readonly open: ((id: string) => void) | undefined;
   // Of one that has not begun, from the row's menu: main shows the system's folder dialog (#39).
   readonly chooseFolder: ((id: string) => void) | undefined;
+  // Bytes per second, null for none: one download's own, from the row's menu (#42).
+  readonly limitSpeed: (id: string, limit: number | null) => void;
   // Of a failed download: main opens the form in the person's browser.
   readonly reportProblem: ((id: string) => void) | undefined;
 }

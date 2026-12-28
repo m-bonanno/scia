@@ -212,6 +212,10 @@ export function statusLine(download: Download): string {
         progressText(download),
         formatSpeed(download.bytesPerSecond),
         ...timeLeftText(download),
+        // Why it is slower than the others (#42).
+        ...(download.speedLimitBytesPerSecond === null
+          ? []
+          : [`limit ${formatSpeed(download.speedLimitBytesPerSecond)}`]),
         ...origin,
       ].join(SEPARATOR);
     }

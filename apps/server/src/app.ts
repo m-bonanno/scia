@@ -11,6 +11,7 @@ import {
   connectIntegrationSchema,
   deleteLinksSchema,
   downloadFolderSchema,
+  downloadLimitSchema,
   type DownloadList,
   type DownloadsRemoved,
   type StartedNow,
@@ -384,6 +385,15 @@ export function createApp(deps: AppDeps): Hono {
       return fail(400, ApiErrorCode.InvalidRequest, 'Name the folder.');
     }
     return c.json({ data: await manager.setDirectory(c.req.param('id'), parsed.data.directory) });
+  });
+
+  app.put(`${API_PREFIX}/downloads/:id/speed-limit`, async (c) => {
+    const parsed = downloadLimitSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return fail(400, ApiErrorCode.InvalidRequest, 'Name a limit in bytes per second, or none.');
+    }
+    const { speedLimitBytesPerSecond } = parsed.data;
+    return c.json({ data: manager.limitSpeed(c.req.param('id'), speedLimitBytesPerSecond) });
   });
 
   app.post(`${API_PREFIX}/downloads/:id/start-now`, async (c) =>

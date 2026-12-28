@@ -138,6 +138,21 @@ describe('a Bunkr album', () => {
     return downloads.find(id).failure;
   };
 
+  it('gives each file of the album the limit its link was given (#42)', async () => {
+    const on = await bunkr();
+    const downloads = await open(on);
+
+    const [album] = downloads.add({ urls: [`${on.url}/a/AbCd12`] });
+    downloads.limitSpeed(album!.id, 50 * 1024 * 1024);
+    await until(() => allDone(downloads, 3));
+
+    expect(downloads.snapshot().downloads.map((file) => file.speedLimitBytesPerSecond)).toEqual([
+      50 * 1024 * 1024,
+      50 * 1024 * 1024,
+      50 * 1024 * 1024,
+    ]);
+  });
+
   it('downloads every file of the album into a folder named after it, byte for byte', async () => {
     const on = await bunkr();
     const downloads = await open(on);
