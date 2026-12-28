@@ -82,6 +82,44 @@ describe('the real app, its window in the background (#335)', () => {
     expect(await focused(scia)).toMatch(/^button In progress/);
   });
 
+  // The system draws no notification on a runner: the one Scia made is held and clicked in main.
+  it('leads to the row of a clicked notification, which the filter was hiding (#57)', async () => {
+    const profile = await run.profile();
+    const host = run.keep(
+      await startRangeServer({
+        body: randomBytes(256 * KIB),
+        fileName: 'film.mkv',
+        holdAfterBytes: 64 * KIB,
+      }),
+    );
+    const scia = await run.launch(profile);
+    const { page } = scia;
+    await scia.app.evaluate(({ Notification }) => {
+      Notification.isSupported = () => true;
+      Notification.prototype.show = function (this: Electron.Notification) {
+        Object.assign(globalThis, { shownNotice: this });
+      };
+    });
+    await paste(page, host.url);
+    const filters = page.getByRole('group', { name: 'Filter downloads' });
+    await filters.getByRole('button', { name: /^In progress/ }).click();
+    const row = rowOf(page, 'film.mkv');
+    await row.waitFor();
+    await toFront(scia);
+    await toBackground(scia);
+    host.release();
+    await row.waitFor({ state: 'detached', timeout: 60_000 });
+    await until(async () => (await profile.log()).includes('ended_notice_asked'));
+
+    await scia.app.evaluate(() => {
+      (globalThis as unknown as { shownNotice: Electron.Notification }).shownNotice.emit('click');
+    });
+
+    await row.waitFor();
+    expect(await focused(scia)).toMatch(/^row /);
+    expect(await profile.log()).toContain('ended_notice_clicked');
+  });
+
   it('hands the focus of a magnet that leaves the account to the heading of the account’s page', async () => {
     const profile = await run.profile();
     const service = run.keep(

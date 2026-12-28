@@ -63,5 +63,8 @@ contextBridge.exposeInMainWorld(
     takeOpenedTorrent: () =>
       ipcRenderer.invoke(BridgeChannel.TakeOpenedTorrent) as Promise<unknown>,
     onTorrentsOpened: heardOn(BridgeChannel.TorrentsOpened),
+    // The page asks and names nothing: main gives the row of the notification just clicked, or null.
+    takeRowAsked: () => ipcRenderer.invoke(BridgeChannel.TakeRowAsked) as Promise<unknown>,
+    onRowAsked: heardOn(BridgeChannel.RowAsked),
   }),
 );
