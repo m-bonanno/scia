@@ -6,6 +6,7 @@ import { serve } from '@hono/node-server';
 import { AllDebrid } from './alldebrid.ts';
 import { createApp } from './app.ts';
 import { Bunkr } from './bunkr.ts';
+import { InstagramStories } from './instagram-stories.ts';
 import { parseConfig, type ServerConfig } from './config.ts';
 import { DownloadManager } from './download-manager.ts';
 import { HttpSource } from './http-source.ts';
@@ -50,6 +51,10 @@ async function extensionCodeIn(dataDir: string): Promise<string> {
 // waits up to 30 s on a silent site itself (`--socket-timeout`), and may ask a site several times.
 const PAGE_READ_LIMIT_MS = 90_000;
 
+// What the hosts of files and pages are told Scia is.
+const userAgentOf = ({ version }: Pick<ServerConfig, 'version'>) =>
+  `Mozilla/5.0 (compatible; Scia/${version})`;
+
 // A yt-dlp that is named and missing reads no page: pages are fetched as they stand, as without
 // one, rather than every page failing for a program that is not there. One that main says the
 // release of is brought up to date (docs/adr/0011), and each read runs the build in use then.
@@ -88,7 +93,8 @@ export async function pageReaderOf(
     runPrefix: runPrefixOf(config.dataDir),
     logger,
   });
-  const pageReader = new SessionReader(reader, sessions);
+  const stories = new InstagramStories(reader, { userAgent: userAgentOf(config) });
+  const pageReader = new SessionReader(stories, sessions);
   return updates === undefined ? { pageReader } : { pageReader, updates };
 }
 
@@ -113,7 +119,7 @@ export async function main(
   });
 
   const { pageReader, updates } = await pageReaderOf(config, logger, sessions);
-  const userAgent = `Mozilla/5.0 (compatible; Scia/${config.version})`;
+  const userAgent = userAgentOf(config);
   const source = new HttpSource(userAgent);
   const manager = await DownloadManager.open({
     source,
