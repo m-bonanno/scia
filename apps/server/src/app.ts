@@ -30,6 +30,7 @@ import {
   isSiteId,
   nonceSchema,
   sealedSessionSchema,
+  takeDownloadSchema,
 } from '@scia/contracts';
 import { extensionTokenOf } from '@scia/contracts/pairing';
 import type { Theme } from '@scia/contracts/theme';
@@ -82,6 +83,7 @@ type Caller = (typeof Caller)[keyof typeof Caller];
 // nothing and changes nothing else.
 const EXTENSION_ROUTES: ReadonlySet<string> = new Set([
   `POST ${API_PREFIX}/downloads`,
+  `POST ${API_PREFIX}/downloads/take`,
   `GET ${API_PREFIX}/extension/check`,
   `GET ${API_PREFIX}/extension/sessions`,
   `PUT ${API_PREFIX}/extension/sessions`,
@@ -194,6 +196,18 @@ export function createApp(deps: AppDeps): Hono {
       return fail(400, ApiErrorCode.InvalidRequest, 'Give one or more http(s) addresses.');
     }
     return c.json({ data: manager.add(parsed.data) }, 201);
+  });
+
+  app.post(`${API_PREFIX}/downloads/take`, async (c) => {
+    const parsed = takeDownloadSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return fail(400, ApiErrorCode.InvalidRequest, 'Give an http(s) address and a size.');
+    }
+    if (!(await manager.reaches(parsed.data))) {
+      return fail(409, ApiErrorCode.Conflict, 'The host does not give Scia this file.');
+    }
+    const { url, referrer } = parsed.data;
+    return c.json({ data: manager.add({ urls: [url], referrer }) }, 201);
   });
 
   // The links main read on the clipboard (docs/adr/0012): the app's token only, as every route

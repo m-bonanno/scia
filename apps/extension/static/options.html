@@ -27,13 +27,17 @@
         <span>
           Send the browser’s downloads to Scia
           <span class="muted" style="display: block">
-            Files from sites that need a login may not start: Scia does not receive your session.
+            A file Scia cannot reach, such as one behind a login, stays with the browser.
           </span>
         </span>
       </label>
       <div class="actions">
         <button type="submit">Save and check</button>
         <p id="result" role="status"></p>
+      </div>
+      <div id="offer" class="actions" hidden>
+        <p>Scia can also take the downloads you start in this browser.</p>
+        <button id="take" type="button">Send them to Scia</button>
       </div>
     </form>
     <script type="module" src="options.js"></script>

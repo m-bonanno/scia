@@ -142,6 +142,39 @@ describe('DownloadManager', () => {
   const statusOf = (downloads: DownloadManager, id: string) => downloads.find(id).status;
   const inDownloads = (name: string) => join(folder.path, 'downloads', name);
 
+  it('reaches a file only when its host gives Scia what it gives the browser (#207)', async () => {
+    const downloads = await open();
+    const file = await host();
+    const unsized = await host({ ranges: false, announcesLength: false });
+    const refused = await host({ status: 403 });
+    const reaches = (server: RangeServer, totalBytes: number, manager = downloads) =>
+      manager.reaches({ url: server.url, referrer: 'https://a.test/page', totalBytes });
+
+    expect(await reaches(file, body.length)).toBe(true);
+    expect(file.asked[0]?.referer).toBe('https://a.test/page');
+    // What a login shows in the file's place.
+    expect(await reaches(file, body.length + 1)).toBe(false);
+    expect(await reaches(unsized, body.length)).toBe(false);
+    expect(await reaches(refused, body.length)).toBe(false);
+  });
+
+  it('leaves to the browser a file of a host its service would be asked for (#207)', async () => {
+    const file = await host();
+    const never = async () => {
+      throw new Error('Never asked.');
+    };
+    const resolver: LinkResolver = {
+      hasService: () => true,
+      serviceFor: async () => IntegrationId.AllDebrid,
+      unlock: never,
+      open: never,
+    };
+    const downloads = await open({ resolver });
+
+    expect(await downloads.reaches({ url: file.url, totalBytes: body.length })).toBe(false);
+    expect(file.asked).toEqual([]);
+  });
+
   // The files of one group as a link that opened into several leaves them in `state.json`, one
   // download at a time: what a request does to a group, it does to every file listed.
   async function openWithGroup(
