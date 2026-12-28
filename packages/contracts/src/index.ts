@@ -132,6 +132,16 @@ export const addDownloadsSchema = z.object({
 });
 export type AddDownloads = z.infer<typeof addDownloadsSchema>;
 
+// A download the browser has begun, of the size its host told the browser (#207). Scia takes it only
+// when the host gives Scia the same file: one behind a login stays the browser's. A route of its
+// own: a Scia that does not know it refuses, and the browser keeps its download.
+export const takeDownloadSchema = z.object({
+  url: httpUrl,
+  referrer: httpUrl.optional(),
+  totalBytes: z.number().int().positive(),
+});
+export type TakeDownload = z.infer<typeof takeDownloadSchema>;
+
 // Rows of any kind — downloads, magnets, links waiting for a choice — acted on in one request
 // (#214, #411). No upper bound: the selection acts on the whole list, which has none, and a bound
 // would split one request into several.
@@ -213,6 +223,8 @@ export const SNAPSHOT_EVENT = 'snapshot';
 // from one that has stopped talking — and a client that ends an answer after minutes without
 // a byte, as Node's does after five, never meets one.
 export const EVENTS_KEEP_ALIVE_MS = 15_000;
+// Three of its signs of life missed are an engine that stopped talking.
+export const EVENTS_SILENCE_LIMIT_MS = 3 * EVENTS_KEEP_ALIVE_MS;
 
 export const SETTINGS_LIMITS = {
   maxConcurrentDownloads: { min: 1, max: 10 },

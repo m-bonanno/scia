@@ -16,6 +16,7 @@ import {
   type SettingsPatch,
   type Snapshot,
   type StartedNow,
+  type TakeDownload,
   type TrashPlan,
 } from '@scia/contracts';
 import {
@@ -119,6 +120,9 @@ const WORKING_SUFFIXES = [
 // A connection is not opened for less than this.
 const MIN_SEGMENT_BYTES = 1024 * 1024;
 const CHECKPOINT_MS = 5000;
+// How long a host has to show a file the browser is already downloading: the browser gives the
+// extension fifteen seconds before it goes on by itself.
+const REACH_LIMIT_MS = 5000;
 // The name of a page's video whose site does not say what it is called.
 const UNTITLED = 'video';
 // How long a link copied to the clipboard waits for the service to say whether it is a file
@@ -634,6 +638,19 @@ export class DownloadManager {
     return () => {
       this.#busyListeners.delete(listener);
     };
+  }
+
+  // Whether the host gives Scia the file it is giving the browser, which may be signed in there.
+  // Never for a link a service would be asked for: the browser already has the file itself.
+  async reaches({ url, referrer, totalBytes }: TakeDownload): Promise<boolean> {
+    const signal = AbortSignal.timeout(REACH_LIMIT_MS);
+    try {
+      if ((await this.#deps.resolver?.serviceFor(url, signal)) !== undefined) return false;
+      const headers = referrer === undefined ? {} : { referer: referrer };
+      return (await this.#deps.source.probe(url, headers, signal)).totalBytes === totalBytes;
+    } catch {
+      return false;
+    }
   }
 
   add(input: {

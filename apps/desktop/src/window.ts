@@ -201,9 +201,13 @@ export class MainWindow {
   // Also before the engine is ready: the window then says Scia is starting.
   focus(): void {
     if (this.#window.isDestroyed()) return;
+    // Before it is restored: a window minimised, then hidden, is told by `show` that it is back.
+    const open = this.#window.isVisible();
     if (this.#window.isMinimized()) this.#window.restore();
     if (this.isPutAway()) keepSizeWhenShown(this.#window);
-    this.#window.show();
+    // `show` asks to come forward too, and on Wayland a click's permission is good for one ask:
+    // GNOME answers the next ones with a notification of its own, "Scia is ready" (#714).
+    if (!open) this.#window.show();
     this.#window.focus();
   }
 

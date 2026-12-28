@@ -5,8 +5,7 @@ import { listsFiles } from './posts.ts';
 import type { Pairing } from './scia-client.ts';
 
 export interface ExtensionSettings extends Pairing {
-  // Off until the person asks: Scia does not receive the browser's session, so a file behind
-  // a login would fail there and never start here.
+  // Off until the person asks, and offered once the extension is paired (the owner, #207).
   readonly interceptDownloads: boolean;
 }
 

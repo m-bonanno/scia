@@ -7,7 +7,7 @@ import { startRangeServer } from '@scia/server/testing/range-server.ts';
 import type { Page } from 'playwright-core';
 import { describe, expect, it } from 'vitest';
 import { holdsSealingKey } from '../src/engine/key-vault.ts';
-import { downloadsOf, endProcess, paste, rowOf, type Scia, until, useRun } from './scia.ts';
+import { downloadsOf, kill, paste, rowOf, until, useRun } from './scia.ts';
 
 // A key the simulated service was given: made up, as every key of a spec.
 const KEY = 'e2e-made-up-key-0123456789';
@@ -21,13 +21,6 @@ async function connectByKey(page: Page): Promise<void> {
   await page.getByLabel('AllDebrid API key').fill(KEY);
   await page.getByRole('button', { name: 'Connect', exact: true }).click();
   await page.getByRole('button', { name: 'Disconnect' }).waitFor();
-}
-
-// Killed as the run of #69 killed it: main and every process it started, by force, with no quit.
-async function kill(scia: Scia): Promise<void> {
-  const main = await scia.app.evaluate(() => process.pid);
-  await endProcess(main);
-  await scia.exited;
 }
 
 // What main said of the keys it kept, and of what opens them: the measure of #69, in CI's record.
