@@ -22,22 +22,23 @@ function endingOf(status: DownloadStatus): Ending | undefined {
 
 // Follows the engine's list from one look to the next and names what ended in between. What
 // had already ended at the first look is old news: only what ends while Scia runs is said. It
-// is kept across an engine that restarts, whose list is the same downloads.
-//
-// Its limit: an end is told from the one before only by a list in between that shows the
-// download as something else. A download that failed, was tried again and failed again before
-// the engine sent such a list — the engine sends one every quarter of a second while anything
-// runs — is seen as having failed once. The engine would have to say when a download ended.
+// is kept across an engine that restarts, whose list is the same downloads and whose count of
+// failures starts again: fewer than before is no new one.
 export class EndedDownloads {
-  #statuses: ReadonlyMap<string, DownloadStatus> | undefined;
+  #last: ReadonlyMap<string, Download> | undefined;
 
   seen(downloads: readonly Download[], groups: readonly Group[]): Ended[] {
-    const before = this.#statuses;
-    this.#statuses = new Map(downloads.map((download) => [download.id, download.status]));
+    const before = this.#last;
+    this.#last = new Map(downloads.map((download) => [download.id, download]));
     if (before === undefined) return [];
     // A pause, a removal and a wait in the queue are the person's doing, or no end at all.
-    const endedNow = (download: Download) =>
-      endingOf(download.status) !== undefined && before.get(download.id) !== download.status;
+    const endedNow = (download: Download) => {
+      const last = before.get(download.id);
+      return (
+        endingOf(download.status) !== undefined &&
+        (last?.status !== download.status || download.failures > last.failures)
+      );
+    };
     const grouped = new Set(groups.map((group) => group.id));
     const alone = downloads.flatMap((download): Ended[] => {
       const ending = endingOf(download.status);
