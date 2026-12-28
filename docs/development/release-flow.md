@@ -4,10 +4,11 @@
 
 ## Channels
 
-| Branch    | A merge produces                       | What is published                                                                                    |
-| --------- | -------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `develop` | `vX.Y.Z-beta.N` (a GitHub pre-release) | The tag, its notes, the Windows installer, the Linux AppImage and `.deb`, and what the updaters read |
-| `main`    | `vX.Y.Z` (a GitHub release)            | The same                                                                                             |
+| Branch                  | A merge produces                             | What is published                                                                                    |
+| ----------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `develop`               | `vX.Y.Z-beta.N` (a GitHub pre-release)       | The tag, its notes, the Windows installer, the Linux AppImage and `.deb`, and what the updaters read |
+| `main`                  | `vX.Y.Z` (a GitHub release)                  | The same                                                                                             |
+| `develop`, every Monday | `vX.Y.Z` (a GitHub release), of all it holds | The same                                                                                             |
 
 Which commit moves which number (`.releaserc.json`, the Conventional Commits preset — the parser commitlint checks titles with). This table is the one list of what each type releases; `CLAUDE.md` and [`git-flow.md`](./git-flow.md) point here (#114):
 
@@ -60,6 +61,10 @@ Mending it moves a tag, so it is done **only on the owner's word**:
 On `main` the case does not show itself. semantic-release keeps a stable tag whatever its notes say (`get-last-release.js` in version 25), so the next run takes the unreleased stable as released and goes on, green: later runs never fail on `git tag`, and only the first run's failure, the missing release and the missing notes ref show it. A stable tag with no release is mended before the next merge into `main`, and before `main` is merged back into `develop`, whose next beta would otherwise be counted from the unreleased stable.
 
 ## Releasing
+
+**A stable is made by itself every Monday**, just before nine in Italy, of all that `develop` holds, with no PR (the owner, 28 December 2026, #700; [ADR 0039](../adr/0039-a-stable-every-monday.md)): `release.yml`, on a schedule. With nothing a commit's type releases since the last stable, it ends green and makes nothing. On another day, on the owner's word: `gh workflow run release.yml -f stable=true`. A run that says `develop` moved during its gates is started again with the same command. A person then tries what point 4 below leaves to a hand.
+
+The steps below are for a stable made through `main`, as `v1.0.0` was, which no week needs.
 
 1. `develop` is green and holds what the release should contain.
 2. Open a PR `develop` → `main`, titled `release: vX.Y.Z` (the number is a forecast; semantic-release decides), as [`git-flow.md`](./git-flow.md), "The two PRs that have no issue", says. Body: the user-facing changes. It holds nothing `develop` has not had reviewed, so nobody reviews it again; it is merged with its checks green, only on the owner's word.
