@@ -372,9 +372,30 @@ function causeOf(stderr: string): PageError | undefined {
   return new PageError(PageFailure.Unreadable, 'The page could not be read.');
 }
 
+const NOT_STARTED = 'The reader of pages could not be started.';
+
 class NotStarted extends PageError {
   constructor(cause: unknown) {
-    super(PageFailure.Unreadable, 'The reader of pages could not be started.', { cause });
+    super(PageFailure.Unreadable, NOT_STARTED, { cause });
+  }
+}
+
+// Said of a system short of something, not of the program: the same one may start a moment later.
+const SHORT_OF = new Set(['EMFILE', 'ENFILE', 'EAGAIN', 'ENOMEM']);
+
+function notStarted(cause: unknown): Error {
+  const { code = '' } = cause as { code?: string };
+  return SHORT_OF.has(code)
+    ? new PageError(PageFailure.Unreadable, NOT_STARTED, { cause })
+    : new NotStarted(cause);
+}
+
+// Node tells some refusals of the system by the child's `error`, and throws the others at once.
+function started<T>(start: () => T): T {
+  try {
+    return start();
+  } catch (error) {
+    throw notStarted(error);
   }
 }
 
@@ -694,12 +715,14 @@ export class YtDlp implements PageReader {
       const { prefix = [] } = this.#options;
       const { told, timeoutMs, mostOutputBytes } = ask;
       const cookies = cookieFile === undefined ? ['--no-cookies'] : ['--cookies', cookieFile];
-      const child = spawn(command, [...prefix, ...told, ...ALWAYS, ...cookies, '--', url], {
-        env: environmentOf(temp),
-        stdio: ['ignore', 'pipe', 'pipe'],
-        windowsHide: true,
-        detached: APART,
-      });
+      const child = started(() =>
+        spawn(command, [...prefix, ...told, ...ALWAYS, ...cookies, '--', url], {
+          env: environmentOf(temp),
+          stdio: ['ignore', 'pipe', 'pipe'],
+          windowsHide: true,
+          detached: APART,
+        }),
+      );
       const out: Buffer[] = [];
       const err: Buffer[] = [];
       let outBytes = 0;
@@ -756,7 +779,7 @@ export class YtDlp implements PageReader {
       });
       child.on('error', (error) => {
         end(() => {
-          reject(new NotStarted(error));
+          reject(notStarted(error));
         });
         // A program that never started never closes.
         outcome?.();

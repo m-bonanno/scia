@@ -978,8 +978,13 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
     );
   });
 
-  it('reads with the program named next when the one it ran cannot be started (#126)', async () => {
-    const quarantined = join(folder.path, 'quarantined.exe');
+  it.each([
+    ['is not there', ['quarantined.exe']],
+    // Refused at once, by a throw: as Windows refuses a file an antivirus holds.
+    ['is refused at once', ['held.exe', 'yt-dlp']],
+  ])('reads with the program named next when the one it ran %s (#126)', async (_how, path) => {
+    await writeFile(join(folder.path, 'held.exe'), '');
+    const quarantined = join(folder.path, ...path);
     let command = quarantined;
     const failed: string[] = [];
     const updated = reader({

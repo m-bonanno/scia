@@ -88,10 +88,10 @@ describe('describeFailure', () => {
     const stack = [
       `Error: ${ACCOUNT}`,
       `    at reads (${posix.join('/home', ACCOUNT, 'server.cjs')}:12:3)`,
-      `    at ${win32.join('C:', ACCOUNT, 'server.cjs')}:4:5`,
+      `    at ${win32.join('C:', `${ACCOUNT} (work)`, 'server.cjs')}:4:5`,
     ].join('\n');
     const crash = `setTimeout(() => {
-      const error = Object.assign(new Error('EACCES: ${ACCOUNT}'), { code: 'EACCES', syscall: 'open' });
+      const error = Object.assign(new Error('cannot read ${ACCOUNT}'), { code: 'ERR_MADE_UP' });
       error.stack = ${JSON.stringify(stack)};
       ${fails}
     }, 300);`;
@@ -111,7 +111,7 @@ describe('describeFailure', () => {
     expect(JSON.parse(stderr.trim())).toEqual({
       level: 'error',
       event: 'engine_crashed',
-      error: { name: 'Error', code: 'EACCES', syscall: 'open' },
+      error: { name: 'Error', code: 'ERR_MADE_UP' },
       at: ['reads server.cjs:12:3', 'server.cjs:4:5'],
     });
   });

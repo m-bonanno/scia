@@ -46,15 +46,21 @@ export function startFailedLine(error: unknown): string {
 // The last line of an engine that ends on an error nobody caught. Left to it, Node writes the
 // error whole: its message and its stack name files by their whole path (#361).
 export function crashedLine(error: unknown): string {
-  const stack = error instanceof Error ? (error.stack ?? '') : '';
+  const {
+    name,
+    code,
+    syscall,
+    stack = '',
+  }: Partial<SystemFailure & Error> = error instanceof Error ? error : { name: typeof error };
   // Where, by function and place in the engine's own file: `at read (server.cjs:12:3)`.
-  const at = [...stack.matchAll(/^ +at (?:(.+) \()?(?:.*[/\\])?([^/\\()]+:\d+:\d+)\)?$/gm)]
+  const at = [...stack.matchAll(/^ +at (?:([^/\\]+?) \()?(?:.*[/\\])?([^/\\()]+:\d+:\d+)\)?$/gm)]
     .slice(0, 8)
     .map(([, name = '', place = '']) => `${name} ${place}`.trim());
   return JSON.stringify({
     level: 'error',
     event: 'engine_crashed',
-    error: describeFailure(error),
+    // Never the message, whoever wrote it: it may name a file.
+    error: { name, code, syscall: syscall?.split(' ')[0] },
     at,
   });
 }
