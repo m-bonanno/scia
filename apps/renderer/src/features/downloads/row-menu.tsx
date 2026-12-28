@@ -14,6 +14,8 @@ interface Asked {
   // The row, which takes the focus back, and where in the window the menu opens.
   readonly row: HTMLElement;
   readonly at: { readonly x: number; readonly y: number };
+  // Whether its folder could still change.
+  readonly folder: boolean;
 }
 
 // A point of the window as the box a menu opens beside.
@@ -52,8 +54,10 @@ export function useRowMenu(
       (each) => rowKeyOf('download', each.id) === key && each.status !== DownloadStatus.Completed,
     );
   const download = asked === null ? undefined : offered(rowKeyOf('download', asked.id));
-  // One that ends, or leaves, while its menu is open closes it for good.
-  if (open && download === undefined) setOpen(false);
+  // One that begins, ends or leaves while its menu is open closes it for good: the choice under the
+  // focus may be gone.
+  const begun = asked?.folder === true && download !== undefined && !changesFolder(download);
+  if (open && (download === undefined || begun)) setOpen(false);
 
   return {
     onContextMenu: (event) => {
@@ -62,7 +66,12 @@ export function useRowMenu(
       const found = offered(row?.dataset.row);
       if (!row || found === undefined) return;
       event.preventDefault();
-      setAsked({ id: found.id, row, at: { x: event.clientX, y: event.clientY } });
+      setAsked({
+        id: found.id,
+        row,
+        at: { x: event.clientX, y: event.clientY },
+        folder: changesFolder(found),
+      });
       setOpen(true);
     },
     menu: (
@@ -94,7 +103,7 @@ export function useRowMenu(
                 </Menu.Item>
               )}
               <Menu.Submenu>
-                <Menu.SubmenuTrigger>Speed limit</Menu.SubmenuTrigger>
+                <Menu.SubmenuTrigger onKeyDown={swallowHeldEnter}>Speed limit</Menu.SubmenuTrigger>
                 <Menu.Popup side="inline-end">
                   <Menu.RadioGroup
                     value={limitValue(download.speedLimitBytesPerSecond)}

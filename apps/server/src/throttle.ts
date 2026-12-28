@@ -25,7 +25,9 @@ export interface Allowance {
 const NO_HOLD: Hold = { ms: 0, over: () => Promise.resolve() };
 
 // Under two limits at once, a download's own and the one for all (#42): booked with both, a read
-// waits for the later, and each has back what was not read.
+// waits for the later, and each has back what was not read. The one for all is booked before the
+// download's own wait is over: at a start, or when a limit changes, the others may wait behind one
+// read of each of its connections.
 export function underBoth(one: Allowance, other: Allowance): Allowance {
   return {
     next: () => {

@@ -179,7 +179,8 @@ describe('DownloadManager and a link that is a page', () => {
       }));
       const downloads = await open({ pageReader: reader });
 
-      downloads.add({ urls: [site.url] });
+      const [post] = downloads.add({ urls: [site.url] });
+      downloads.limitSpeed(post!.id, 50 * 1024 * 1024);
       await until(
         () =>
           downloads.snapshot().downloads.length === 2 &&
@@ -196,6 +197,11 @@ describe('DownloadManager and a link that is a page', () => {
       expect(rows.map((row) => row.media)).toEqual([
         { ext: 'jpg', height: null },
         { ext: 'mp4', height: 1080 },
+      ]);
+      // The limit its link was given (#42).
+      expect(rows.map((row) => row.speedLimitBytesPerSecond)).toEqual([
+        50 * 1024 * 1024,
+        50 * 1024 * 1024,
       ]);
       // Read once: each item keeps what that read chose.
       expect(asked).toEqual([site.url]);

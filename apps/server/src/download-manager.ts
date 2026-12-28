@@ -2225,6 +2225,7 @@ export class DownloadManager {
         download.nameKept = true;
       }
       download.createdAt = record.createdAt;
+      download.speedLimitBytesPerSecond = record.speedLimitBytesPerSecond;
       return download;
     });
     // An album of one file is a plain row, its file still in the album's folder (the owner, #214).
@@ -2691,6 +2692,7 @@ export class DownloadManager {
       const download = this.#newRecord(record.url, record.referrer, DownloadStatus.Queued);
       download.directory = root;
       download.createdAt = record.createdAt;
+      download.speedLimitBytesPerSecond = record.speedLimitBytesPerSecond;
       download.postItem = { id: item.id, place: item.place };
       // A post's item, read from a page: never fetched as one, also when its `video` is refused.
       download.fromPage = true;
