@@ -19,6 +19,8 @@ A stable was made by a PR `develop` → `main`, merged on the owner's word, then
 ## Consequences
 
 - No person looks at a stable before it is out, and an installed Scia takes it by itself: a bad one is followed by a mended one, never taken back. What only a hand can see is seen on the betas, or after.
-- A `develop` that moves while the gates run ends the run in red, with the command that starts it again.
+- When `develop` moves while the gates run, the run starts itself again on the new head.
 - `main` stays at `v1.0.0`, and a merge into it still releases as before; it stays on the owner's word. Nothing merges back.
-- No key, no permission and no protection changed.
+- It amends [ADR 0008](./0008-the-delivery-pipeline.md): a stable is installed over the previous one by a person after it is out, not before.
+- No key was added and no protection changed; one job may start a workflow.
+- The stable and the last beta are on one commit. Which of the two GitHub's feed lists first is not documented: an installed Scia that takes the betas may stay on that beta, the same program, until the next one. To be looked at on the first.

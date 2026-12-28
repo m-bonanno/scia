@@ -52,6 +52,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
+      moved: ${{ steps.tag.outputs.moved }}
     env:
       STABLE: ${{ (github.event_name == 'schedule' || inputs.stable) && github.ref_name == 'develop' && 'yes' || '' }}
     steps:
@@ -66,6 +67,10 @@ jobs:
           cache: npm
       # No install scripts: this job reads commits, it never needs Electron's binary.
       - run: npm ci --ignore-scripts
+      # A tag another run made of this commit, such as Monday's, has its files out already: built
+      # again they would take the place of what the updaters have read.
+      - name: The tags already here
+        run: git tag --points-at HEAD > "$RUNNER_TEMP/tags-before"
       - name: semantic-release
         env:
           HUSKY: '0'
@@ -73,27 +78,36 @@ jobs:
         if: ${{ !env.STABLE }}
         run: npx --no-install semantic-release
       # develop as the one release branch: its commits since the last stable, without `-beta.N`.
-      # semantic-release passes over a develop that moved during the gates, green: said here in red.
       - name: semantic-release, a stable
         if: env.STABLE
         env:
           HUSKY: '0'
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          if [ "$(git ls-remote origin refs/heads/develop | cut -f1)" != "$(git rev-parse HEAD)" ]; then
-            echo "::error::develop moved during the gates: start this again (gh workflow run release.yml -f stable=true)."
-            exit 1
-          fi
-          git tag --points-at HEAD > "$RUNNER_TEMP/tags-before"
-          npx --no-install semantic-release --branches develop
+        run: npx --no-install semantic-release --branches develop
       - name: Detect the tag this run created
         id: tag
         run: |
-          # A Monday with nothing new finds last week's tag here, whose files are out already.
-          touch "$RUNNER_TEMP/tags-before"
           TAG="$(git tag --points-at HEAD | grep -vxFf "$RUNNER_TEMP/tags-before" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$' | head -1 || true)"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "Tag at HEAD: ${TAG:-none}"
+          echo "Tag this run made: ${TAG:-none}"
+          # semantic-release makes nothing, green, of a commit its branch has left behind: a push's
+          # own run follows, a stable's has to be asked again.
+          if [ -n "$STABLE" ] && [ -z "$TAG" ] && [ "$(git ls-remote origin refs/heads/develop | cut -f1)" != "$(git rev-parse HEAD)" ]; then
+            echo "moved=yes" >> "$GITHUB_OUTPUT"
+          fi
+
+  again:
+    name: The stable again, develop having moved
+    needs: release
+    if: needs.release.outputs.moved == 'yes'
+    permissions:
+      actions: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref develop -f stable=true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   # Every tag the release made, beta or stable: the beta switch of Settings reads the betas' files.
   installers:
