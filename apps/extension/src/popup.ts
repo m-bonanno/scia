@@ -2,7 +2,7 @@ import { LOCALE } from '@scia/contracts/locale';
 import { SessionIntent, SITE_NAME, type SiteId, siteOfLink } from '@scia/contracts/site-sessions';
 import { matchesWords, searchWords } from '@scia/core';
 import type { MediaItem } from './media.ts';
-import { postOf } from './posts.ts';
+import { listsFiles, postOf } from './posts.ts';
 import {
   checkPairing,
   needsPairing,
@@ -40,7 +40,7 @@ const all = element('all', HTMLButtonElement);
 const thisPost = element('post', HTMLButtonElement);
 const narrowing = element('narrow', HTMLDivElement);
 const search = element('search', HTMLInputElement);
-const kind = element('kind', HTMLSelectElement);
+const kinds = [...element('kinds', HTMLDivElement).querySelectorAll('button')];
 const pair = element('pair', HTMLButtonElement);
 const account = element('account', HTMLElement);
 const accountText = element('account-text', HTMLParagraphElement);
@@ -101,24 +101,27 @@ async function offerAccount(pairing: Pairing, tab: chrome.tabs.Tab | undefined):
   }
   letScia.hidden = false;
   letScia.addEventListener('click', () => {
-    letScia.disabled = true;
+    // Not `disabled`, which would lose the focus.
+    if (letScia.ariaDisabled === 'true') return;
+    letScia.ariaDisabled = 'true';
     // Asked inside the press, as the browser wants.
     void chrome.permissions
       .request({ permissions: ['cookies'] })
+      .catch(() => false)
       .then(async (granted) => {
         if (!granted) {
           sayOfAccount('The browser did not let the extension read the sign-in.', true);
-          return;
+          return false;
         }
         const outcome = await handOver(pairing, site, SessionIntent.Press);
         const handed = outcome === SessionOutcome.Handed;
-        sayOfAccount(sessionText(outcome, site), !handed);
-        if (handed) letScia.textContent = again;
+        sayOfAccount(`${handed ? 'Sent. ' : ''}${sessionText(outcome, site)}`, !handed);
+        // It stays pressed: the same sentence again would look as if nothing had happened.
+        if (handed) letScia.textContent = 'Sign-in sent';
+        return handed;
       })
-      .finally(() => {
-        letScia.disabled = false;
-        // Disabled, it lost it.
-        letScia.focus();
+      .then((handed) => {
+        letScia.ariaDisabled = String(handed);
       });
   });
 }
@@ -210,7 +213,10 @@ function rowOf(
 async function start(): Promise<void> {
   const settings = await loadSettings();
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  const media = tab?.id === undefined ? [] : await mediaOfTab(tab.id);
+  const media =
+    tab?.id === undefined || (tab.url !== undefined && !listsFiles(tab.url))
+      ? []
+      : await mediaOfTab(tab.id);
 
   const deliver = (urls: readonly string[]): Promise<SendOutcome> =>
     (tab?.incognito === true ? sendToScia : sendLinks)(settings, urls, tab?.url);
@@ -219,6 +225,7 @@ async function start(): Promise<void> {
   const unsent = new Map<MediaItem, HTMLButtonElement>();
 
   let shown: readonly Row[] = [];
+  let kind = '';
   let sending = false;
   const offerAll = (): void => {
     all.disabled = sending || !shown.some(({ item }) => unsent.has(item));
@@ -283,8 +290,7 @@ async function start(): Promise<void> {
     const words = searchWords(search.value);
     shown = rows.filter(
       ({ item, title }) =>
-        (kind.value === '' || kind.value === item.kind) &&
-        matchesWords([title, item.fileName], words),
+        (kind === '' || kind === item.kind) && matchesWords([title, item.fileName], words),
     );
     for (const each of rows) each.row.hidden = !shown.includes(each);
     const narrowed = shown.length < rows.length;
@@ -294,7 +300,13 @@ async function start(): Promise<void> {
     offerAll();
   };
   search.addEventListener('input', narrow);
-  kind.addEventListener('change', narrow);
+  for (const button of kinds) {
+    button.addEventListener('click', () => {
+      kind = button.value;
+      for (const each of kinds) each.ariaPressed = String(each === button);
+      narrow();
+    });
+  }
   narrowing.hidden = rows.length <= FEW;
   narrow();
 

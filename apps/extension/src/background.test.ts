@@ -7,6 +7,7 @@ describe('the service worker', () => {
   let badge = '2';
   let installed: () => void;
   let click: Click;
+  let seen: (details: object) => void;
   let loads: (details: object) => void;
   let moved: (tabId: number, change: { url?: string }) => void;
   const sendMessage = vi.fn<() => Promise<unknown>>();
@@ -28,13 +29,14 @@ describe('the service worker', () => {
       runtime: { onInstalled: { addListener: (run: () => void) => (installed = run) } },
       contextMenus: { create, onClicked: { addListener: (run: Click) => (click = run) } },
       webRequest: {
-        onHeadersReceived: nothing,
+        onHeadersReceived: { addListener: (run: typeof seen) => (seen = run) },
         onBeforeRequest: { addListener: (run: typeof loads) => (loads = run) },
       },
       tabs: {
         onRemoved: nothing,
         onUpdated: { addListener: (run: typeof moved) => (moved = run) },
         sendMessage,
+        get: async () => ({ url: 'https://www.instagram.com/' }),
       },
       downloads: { onCreated: nothing },
       storage: {
@@ -117,6 +119,32 @@ describe('the service worker', () => {
     kept['media:1'] = [{}, {}];
     await movesTo('https://a.test/three');
     expect(kept['media:1']).toBeUndefined();
+
+    // A feed's player loads pieces; a story is the file itself.
+    const plays = async () => {
+      seen({
+        tabId: 1,
+        url: 'https://cdn.test/a.mp4',
+        method: 'GET',
+        statusCode: 200,
+        responseHeaders: [
+          { name: 'content-type', value: 'video/mp4' },
+          { name: 'content-length', value: '9000000' },
+        ],
+      });
+      await vi.advanceTimersByTimeAsync(1);
+    };
+    await movesTo('https://www.instagram.com/');
+    await plays();
+    expect(kept['media:1']).toBeUndefined();
+    expect(badge).toBe('');
+    // A tab open since before the extension, whose address was never told.
+    delete kept['address:1'];
+    await plays();
+    expect(kept['media:1']).toBeUndefined();
+    await movesTo('https://www.instagram.com/stories/someone/12/');
+    await plays();
+    expect(kept['media:1']).toHaveLength(1);
   });
 
   it('offers its menu only on what Scia can fetch', () => {

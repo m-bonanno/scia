@@ -121,14 +121,13 @@ describe('the popup', () => {
 
     await open([...some, { ...item('song.mp3'), kind: 'audio' }]);
     expect(document.getElementById('narrow')?.hidden).toBe(false);
-    const kind = document.getElementById('kind') as HTMLSelectElement;
-    kind.value = 'audio';
-    kind.dispatchEvent(new Event('change'));
+    button('Audio')[0]!.click();
+    expect(button('Audio')[0]!.ariaPressed).toBe('true');
+    expect(button('All')[0]!.ariaPressed).toBe('false');
     expect(names()).toEqual(['1. A trip to the lake']);
     expect(status()).toBe('1 of 7 files on this page');
 
-    kind.value = '';
-    kind.dispatchEvent(new Event('change'));
+    button('All')[0]!.click();
     const search = document.getElementById('search') as HTMLInputElement;
     search.value = 'MP4';
     search.dispatchEvent(new Event('input'));
@@ -216,15 +215,28 @@ describe('the popup', () => {
       expect(said()).toMatch(/sign-in.*on this computer.*may limit/);
       expect(request).not.toHaveBeenCalled();
 
+      button(LET)[0]!.focus();
       button(LET)[0]!.click();
 
       await vi.waitFor(() => {
-        expect(said()).toMatch(/^Scia can use your Instagram account/);
+        expect(said()).toMatch(/^Sent. Scia can use your Instagram account/);
       });
       expect(request).toHaveBeenCalledExactlyOnceWith({ permissions: ['cookies'] });
       expect(puts()).toHaveLength(1);
       expect(button(LET)).toEqual([]);
-      expect(document.activeElement).toBe(button('Send the sign-in again')[0]);
+      expect(document.activeElement).toBe(button('Sign-in sent')[0]);
+      button('Sign-in sent')[0]!.click();
+      expect(request).toHaveBeenCalledOnce();
+    });
+
+    it('offers the press again when the browser fails', async () => {
+      request.mockRejectedValueOnce(new Error('No window.'));
+      await onInstagram();
+      button(LET)[0]!.click();
+      await vi.waitFor(() => {
+        expect(said()).toMatch(/did not let/);
+      });
+      expect(button(LET)[0]!.ariaDisabled).not.toBe('true');
     });
 
     it('sends nothing when the browser is not allowed to, or nobody is signed in', async () => {
@@ -237,7 +249,7 @@ describe('the popup', () => {
       });
       jar = [];
       await vi.waitFor(() => {
-        expect(button(LET)[0]!.disabled).toBe(false);
+        expect(button(LET)[0]!.ariaDisabled).toBe('false');
       });
       button(LET)[0]!.click();
       await vi.waitFor(() => {
@@ -251,7 +263,9 @@ describe('the popup', () => {
 
       expect(said()).toMatch(/^Scia can use your Instagram account/);
       button('Send the sign-in again')[0]!.click();
-
+      await vi.waitFor(() => {
+        expect(said()).toMatch(/^Sent. Scia can use/);
+      });
       await vi.waitFor(() => {
         expect(puts()).toHaveLength(1);
       });
@@ -269,6 +283,13 @@ describe('the popup', () => {
       expect(document.getElementById('status')?.textContent).toBe('Sent to Scia.');
     });
     expect(document.activeElement).toBe(button('Download this post')[0]);
+  });
+
+  it('lists no piece of a feed gathered before the extension knew the tab’s address', async () => {
+    await open([item('piece.mp4')], 204, 'https://www.instagram.com/');
+
+    expect(document.getElementById('status')?.textContent).toMatch(/^Open a post of Instagram/);
+    expect(button('Download')).toEqual([]);
   });
 
   it('says how to come to a post where the page is of none', async () => {
