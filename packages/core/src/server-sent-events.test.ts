@@ -40,4 +40,16 @@ describe('ServerSentEvents', () => {
     expect(events.push(': ping\n\n\nid: 7\nevent: lost\n\n')).toEqual([]);
     expect(events.push('retry: 1\ndata: a\n\n')).toEqual([{ event: 'message', data: 'a' }]);
   });
+
+  // Looking again at all it holds at every piece took this one 27 s here, and grows with the square.
+  it('reads a long line in many pieces in time that grows with its length (#56)', () => {
+    const events = new ServerSentEvents();
+    const piece = 'x'.repeat(1000);
+    const from = Date.now();
+    events.push('data: ');
+    for (let sent = 0; sent < 10_000; sent += 1) events.push(piece);
+    const [event] = events.push('\n\n');
+    expect(event?.data).toHaveLength(10_000_000);
+    expect(Date.now() - from).toBeLessThan(1000);
+  });
 });
