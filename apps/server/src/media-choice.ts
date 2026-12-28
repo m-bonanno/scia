@@ -50,7 +50,7 @@ export function requestBytesOf(value: unknown): number | null {
 
 // The format a download fetches, and what the row says of it.
 // How its bytes are fetched: as one file, as the pieces of an HLS stream made into an mp4, or as
-// a picture and a sound in two files, joined into one mp4 (docs/adr/0021).
+// a picture and a sound in two files, joined into one (docs/adr/0021, 0040).
 export type MediaKind = 'file' | 'hls' | 'pair';
 
 export interface MediaSource {
@@ -134,26 +134,26 @@ function isOneVideoWithSound(format: PageFormat): boolean {
   );
 }
 
-// The picture codecs Scia joins (the owner, #99): H.264, which every player opens, and AV1, for a
-// higher quality. Never HEVC, which Windows plays only with a paid extension, nor VP9, offered in
-// a webm.
-const H264 = /^(avc1|avc3|h264)\b/i;
-const AV1 = /^av01\b/i;
-const AAC = /^mp4a\b/i;
+// What Scia joins (the owner, #99, #239). In an mp4, H.264, which every player opens, and AV1, for
+// a higher quality; never HEVC, which Windows plays only with a paid extension. In a webm, VP9 and
+// AV1. The first of each is the one taken at as many lines: VP9's second profile is for screens of
+// more colours, and looks washed out on the others.
+const PAIRS = {
+  mp4: {
+    pictures: [/^(avc1|avc3|h264)\b/i, /^av01\b/i],
+    sounds: ['m4a', 'mp4'],
+    sound: /^mp4a\b/i,
+  },
+  webm: {
+    pictures: [/^(vp9$|vp9\.0|vp09\.00)/i, /^(vp9|vp09|av01)\b/i],
+    sounds: ['webm'],
+    sound: /^(opus|vorbis)\b/i,
+  },
+} as const;
+export type JoinedContainer = keyof typeof PAIRS;
+export const JOINED_CONTAINERS = ['mp4', 'webm'] as const satisfies readonly JoinedContainer[];
 
 const isOneFile = (format: PageFormat) => ONE_FILE.has(format.protocol) && !format.hasDrm;
-
-const isPicture = (format: PageFormat) =>
-  isOneFile(format) &&
-  format.ext === 'mp4' &&
-  format.acodec === 'none' &&
-  (H264.test(format.vcodec ?? '') || AV1.test(format.vcodec ?? ''));
-
-const isSound = (format: PageFormat) =>
-  isOneFile(format) &&
-  (format.ext === 'm4a' || format.ext === 'mp4') &&
-  format.vcodec === 'none' &&
-  AAC.test(format.acodec ?? '');
 
 // How one file, a pair and a stream stand at as many lines: one file is fetched as it stands, a
 // pair is two files to join, a stream pieces to put together.
@@ -161,14 +161,10 @@ const WAY = { file: 2, pair: 1, hls: 0 } as const;
 
 // Higher is better: an mp4 — every player opens one, and it is what the owner asked for (#89) —
 // then the lines of picture, then the way it is fetched.
-function rank(format: PageFormat): readonly number[] {
-  return [containerOf(format) === 'mp4' ? 1 : 0, format.height ?? -1, WAY[kindOf(format)]];
-}
-
-// Of pictures: the lines, then H.264 over AV1.
-const pictureRank = (format: PageFormat): readonly number[] => [
-  format.height ?? -1,
-  H264.test(format.vcodec ?? '') ? 1 : 0,
+const rank = ({ info, kind }: ChosenMedia): readonly number[] => [
+  info.ext === 'mp4' ? 1 : 0,
+  info.height ?? -1,
+  WAY[kind],
 ];
 
 // Of sounds: the video's own language, then the bitrate.
@@ -184,68 +180,91 @@ function isAtLeast(a: readonly number[], b: readonly number[]): boolean {
   return true;
 }
 
-// The best of the formats by `by`; between equals the later one.
-function bestOf(
-  formats: readonly PageFormat[],
-  by: (format: PageFormat) => readonly number[],
-): PageFormat | undefined {
-  let best: PageFormat | undefined;
-  for (const format of formats) {
-    if (best === undefined || isAtLeast(by(format), by(best))) best = format;
+// The best by `by`; between equals the later one.
+function bestOf<T>(offered: readonly T[], by: (one: T) => readonly number[]): T | undefined {
+  let best: T | undefined;
+  for (const one of offered) {
+    if (best === undefined || isAtLeast(by(one), by(best))) best = one;
   }
   return best;
 }
 
+// One file or a stream, as it is fetched.
+function asChosen(format: PageFormat): ChosenMedia {
+  const kind = kindOf(format);
+  return {
+    url: format.url,
+    headers: format.headers,
+    // A stream's pieces are each a request of their own.
+    requestBytes: kind === 'file' ? format.requestBytes : null,
+    kind,
+    // A container of a video: isOneVideoWithSound took no other.
+    info: { ext: containerOf(format) as VideoContainer, height: format.height },
+  };
+}
+
+// The best picture and the best sound offered apart that are joined into one `ext`, if any.
+function pairOf(formats: readonly PageFormat[], ext: JoinedContainer): ChosenMedia | undefined {
+  const { pictures, sounds, sound: soundCodec } = PAIRS[ext];
+  const codecOf = ({ vcodec }: PageFormat) =>
+    pictures.findIndex((codec) => codec.test(vcodec ?? ''));
+  const picture = bestOf(
+    formats.filter(
+      (format) =>
+        isOneFile(format) &&
+        format.ext === ext &&
+        format.acodec === 'none' &&
+        codecOf(format) !== -1,
+    ),
+    (format) => [format.height ?? -1, -codecOf(format)],
+  );
+  const sound = bestOf(
+    formats.filter(
+      (format) =>
+        isOneFile(format) &&
+        sounds.some((each) => each === format.ext) &&
+        format.vcodec === 'none' &&
+        soundCodec.test(format.acodec ?? ''),
+    ),
+    soundRank,
+  );
+  if (picture === undefined || sound === undefined) return undefined;
+  return {
+    url: picture.url,
+    headers: picture.headers,
+    requestBytes: picture.requestBytes,
+    kind: 'pair',
+    info: { ext, height: picture.height },
+    sound: { url: sound.url, headers: sound.headers, requestBytes: sound.requestBytes },
+  };
+}
+
 // The best the site offers that Scia can fetch, not protected: one file or a stream with picture
-// and sound, or a picture and a sound offered apart, which Scia joins into an mp4
-// (docs/adr/0021). Between equals the later one the site lists, which its reader orders from
-// worst to best. Throws a PageError that says why there is none.
+// and sound, or a picture and a sound offered apart, which Scia joins (docs/adr/0021, 0040). A
+// webm is taken over an mp4 only for more lines of picture (the owner, #239). Between equals the
+// later one the site lists, which its reader orders from worst to best. Throws a PageError that
+// says why there is none.
 // `container`, when given, is the only one taken: a download that already holds bytes of an mp4
-// goes on as an mp4, or not at all. `joins` false takes no pair: a download whose join Scia
-// refused chooses among one files and streams only (#241).
+// goes on as an mp4, or not at all. `joins` are the containers a pair is joined into: a download
+// whose join Scia refused is not offered another in that one (#241).
 export function chooseMedia(
   formats: readonly PageFormat[],
   container?: string,
-  { joins = true }: { readonly joins?: boolean } = {},
+  { joins = JOINED_CONTAINERS }: { readonly joins?: readonly JoinedContainer[] } = {},
 ): ChosenMedia {
-  const best = bestOf(
-    formats.filter(
-      (format) =>
-        isOneVideoWithSound(format) &&
-        (container === undefined || containerOf(format) === container),
-    ),
-    rank,
-  );
-  const picture =
-    joins && (container === undefined || container === 'mp4')
-      ? bestOf(formats.filter(isPicture), pictureRank)
-      : undefined;
-  const sound = picture === undefined ? undefined : bestOf(formats.filter(isSound), soundRank);
-  if (
-    picture !== undefined &&
-    sound !== undefined &&
-    (best === undefined || isAtLeast([1, picture.height ?? -1, WAY.pair], rank(best)))
-  ) {
-    return {
-      url: picture.url,
-      headers: picture.headers,
-      requestBytes: picture.requestBytes,
-      kind: 'pair',
-      info: { ext: 'mp4', height: picture.height },
-      sound: { url: sound.url, headers: sound.headers, requestBytes: sound.requestBytes },
-    };
-  }
+  const offered = [
+    ...formats.filter(isOneVideoWithSound).map(asChosen),
+    ...joins.map((ext) => pairOf(formats, ext)).filter((pair) => pair !== undefined),
+  ].filter(({ info }) => container === undefined || info.ext === container);
+  const best = bestOf(offered, rank);
   if (best !== undefined) {
-    const kind = kindOf(best);
-    return {
-      url: best.url,
-      headers: best.headers,
-      // A stream's pieces are each a request of their own.
-      requestBytes: kind === 'file' ? best.requestBytes : null,
-      kind,
-      // A container of a video: isOneVideoWithSound took no other.
-      info: { ext: containerOf(best) as VideoContainer, height: best.height },
-    };
+    const webm = bestOf(
+      offered.filter(({ info }) => info.ext === 'webm'),
+      rank,
+    );
+    // Lines the site does not name are no reason to leave the mp4.
+    const hasMore = best.info.height !== null && (webm?.info.height ?? 0) > best.info.height;
+    return webm !== undefined && hasMore ? webm : best;
   }
   // The image of a post (#451): taken only when the page offers nothing but images, never beside
   // a video. Before the checks below, which would read an image, with no codec named, as a picture

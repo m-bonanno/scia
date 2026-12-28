@@ -62,6 +62,20 @@ ffmpeg(
   join(here, 'sound-movie-samples.m4a'),
 );
 
+// The same two as a site offers them in a webm (docs/adr/0040), and no other bytes in them at a
+// second run.
+const webm = ['-fflags', '+bitexact', '-flags', '+bitexact'];
+ffmpeg(
+  ...picture.slice(0, 5),
+  ...['-c:v', 'libvpx-vp9', '-pix_fmt', 'yuv420p', '-g', '10', '-b:v', '40k', ...webm],
+  join(here, 'picture.webm'),
+);
+ffmpeg(
+  ...sound.slice(0, 5),
+  ...['-c:a', 'libopus', '-ac', '1', '-b:a', '24k', ...webm],
+  join(here, 'sound.webm'),
+);
+
 for (const [name, source] of [
   ['picture-fragmented.mp4', picture],
   ['sound-fragmented.m4a', sound],

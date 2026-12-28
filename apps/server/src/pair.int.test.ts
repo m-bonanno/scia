@@ -254,6 +254,62 @@ describe('DownloadManager and a picture and a sound offered apart (docs/adr/0021
     ).toBe(true);
   });
 
+  const webmPictureAt = (url: string) => format(url, { ext: 'webm', vcodec: 'vp9', height: 128 });
+  const webmSoundAt = (url: string) =>
+    format(url, { ext: 'webm', vcodec: 'none', acodec: 'opus', height: null });
+
+  it('joins a picture and a sound of more lines in webm into one webm (#239)', async () => {
+    const { site, picture, sound } = await pairOf('picture.webm', 'sound.webm');
+    const downloads = await open({
+      pageReader: reader(() => ({
+        title: 'A finer video',
+        formats: [
+          pictureAt('http://127.0.0.1:1/unasked.mp4'),
+          soundAt('http://127.0.0.1:1/unasked.m4a'),
+          webmPictureAt(picture.url),
+          webmSoundAt(sound.url),
+        ],
+      })),
+    });
+
+    const [added] = downloads.add({ urls: [site.url] });
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
+
+    expect(await readdir(downloadsFolder())).toEqual(['A finer video.webm']);
+    const joined = await readFile(join(downloadsFolder(), 'A finer video.webm'));
+    expect(joined.subarray(0, 4).toString('hex')).toBe('1a45dfa3');
+    const done = downloads.find(added!.id);
+    expect(done.media).toEqual({ ext: 'webm', height: 128 });
+    expect(done.totalBytes).toBe(joined.byteLength);
+  });
+
+  it('joins the mp4 pair at the retry after a webm it refused, also after a restart (#239)', async () => {
+    // The webm "picture" is a sound: no picture to join.
+    const { site, picture, sound } = await pairOf('picture.mp4', 'sound.m4a');
+    const notPicture = await host({ body: await fixture('sound.webm') });
+    const pageReader = reader(() => ({
+      title: 'Fallen back',
+      formats: [
+        pictureAt(picture.url),
+        soundAt(sound.url),
+        webmPictureAt(notPicture.url),
+        webmSoundAt(notPicture.url),
+      ],
+    }));
+    const [added] = (await open({ pageReader })).add({ urls: [site.url] });
+    await until(() => statusOf(manager!, added!.id) === DownloadStatus.Failed);
+    expect(manager!.find(added!.id).failure).toBe(PageFailure.NotJoined);
+    expect(await readdir(downloadsFolder())).toEqual([]);
+
+    await manager!.close();
+    const downloads = await open({ pageReader });
+    downloads.resume(added!.id);
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
+
+    expect(await readdir(downloadsFolder())).toEqual(['Fallen back.mp4']);
+    expect(downloads.find(added!.id).media).toEqual({ ext: 'mp4', height: 64 });
+  });
+
   it('asks for the picture and the sound to be made sparse, and joins them all the same when they cannot be (#182)', async () => {
     const { site, picture, sound } = await pairOf('picture.mp4', 'sound.m4a');
     const marked: string[] = [];

@@ -99,21 +99,68 @@ describe('chooseMedia', () => {
     expect(chosen.info).toEqual({ ext: 'mp4', height: 240 });
   });
 
-  it('takes an mp4, which every player opens, over a format with more lines of picture in another container', () => {
-    expect(
-      chooseMedia([
-        file({ url: 'https://cdn.example/a.webm', ext: 'webm', height: 1080 }),
-        file({ url: 'https://cdn.example/b.mp4', ext: 'mp4', height: 240 }),
-        file({ url: 'https://cdn.example/c.ogv', ext: 'ogv', height: 304 }),
-      ]).url,
-    ).toBe('https://cdn.example/b.mp4');
+  it('takes an mp4, which every player opens, over another container, but a webm of more lines (the owner, #239)', () => {
+    const chosenOf = (...formats: PageFormat[]) => chooseMedia(formats).url;
+    const mp4 = file({ url: 'https://cdn.example/b.mp4', ext: 'mp4', height: 480 });
+    const webm = (height: number | null) =>
+      file({ url: 'https://cdn.example/a.webm', ext: 'webm', height });
+    const ogv = file({ url: 'https://cdn.example/c.ogv', ext: 'ogv', height: 720 });
+
+    expect(chosenOf(mp4, ogv, webm(480))).toBe(mp4.url);
+    expect(chosenOf(mp4, ogv, webm(481))).toBe('https://cdn.example/a.webm');
+    // Lines not named are not more lines.
+    expect(chosenOf(mp4, webm(null))).toBe(mp4.url);
+    expect(chosenOf(file({ url: mp4.url, height: null }), webm(1080))).toBe(mp4.url);
     // With no mp4 at all, the most lines of picture in whatever container.
-    expect(
-      chooseMedia([
-        file({ url: 'https://cdn.example/a.webm', ext: 'webm', height: 480 }),
-        file({ url: 'https://cdn.example/c.ogv', ext: 'ogv', height: 304 }),
-      ]).url,
-    ).toBe('https://cdn.example/a.webm');
+    expect(chosenOf(webm(480), ogv)).toBe(ogv.url);
+  });
+
+  it('joins a picture and a sound offered apart in webm only for more lines than any mp4 (the owner, #239)', () => {
+    const vp9 = (height: number) =>
+      picture({
+        url: `https://cdn.example/${String(height)}.webm`,
+        ext: 'webm',
+        vcodec: 'vp9',
+        height,
+      });
+    const opus = sound({ url: 'https://cdn.example/opus.webm', ext: 'webm', acodec: 'opus' });
+    const chosenOf = (...formats: PageFormat[]) => {
+      const { url, info, sound: with_ } = chooseMedia(formats);
+      return [url, info.ext, with_?.url];
+    };
+    const mp4 = [picture({ height: 1080 }), sound()];
+
+    expect(chosenOf(...mp4, vp9(1080), opus)).toEqual([mp4[0]?.url, 'mp4', mp4[1]?.url]);
+    expect(chosenOf(...mp4, vp9(1080), vp9(2160), opus)).toEqual([vp9(2160).url, 'webm', opus.url]);
+    // Each with a sound of its own container, or not at all.
+    expect(chosenOf(...mp4, vp9(2160))).toEqual([mp4[0]?.url, 'mp4', mp4[1]?.url]);
+    // A download that holds bytes of an mp4 goes on as one.
+    expect(chooseMedia([...mp4, vp9(2160), opus], 'mp4').info.ext).toBe('mp4');
+    expect(chooseMedia([...mp4, vp9(2160), opus], 'webm').info.ext).toBe('webm');
+    // A join refused in one container leaves the other's.
+    expect(chooseMedia([...mp4, vp9(2160), opus], undefined, { joins: ['mp4'] }).info.ext).toBe(
+      'mp4',
+    );
+  });
+
+  it("takes VP9's first profile, which every screen shows as it is, at as many lines (#239)", () => {
+    const inWebm = (url: string, vcodec: string, height = 2160) =>
+      picture({ url: `https://cdn.example/${url}`, ext: 'webm', vcodec, height });
+    const opus = sound({ ext: 'webm', acodec: 'opus' });
+
+    for (const plain of ['vp9', 'vp9.0', 'vp09.00.50.08']) {
+      const chosen = chooseMedia([
+        inWebm('plain', plain),
+        inWebm('hdr', 'vp9.2'),
+        inWebm('hdr-named', 'vp09.02.50.10'),
+        inWebm('av1', 'av01.0.12M.08'),
+        opus,
+      ]);
+      expect(chosen.url).toBe('https://cdn.example/plain');
+    }
+    expect(chooseMedia([inWebm('plain', 'vp9'), inWebm('more', 'vp9.2', 4320), opus]).url).toBe(
+      'https://cdn.example/more',
+    );
   });
 
   it('takes the later one the site lists between equals', () => {
@@ -214,7 +261,7 @@ describe('chooseMedia', () => {
     const apart = () =>
       chooseMedia([
         picture({ ext: 'webm', vcodec: 'vp09.00.40.08', height: 2160 }),
-        sound({ ext: 'webm', acodec: 'opus' }),
+        sound({ acodec: 'mp4a.40.2' }),
       ]);
 
     expect(streams).toThrow(PageError);
@@ -352,15 +399,15 @@ describe('chooseMedia', () => {
     ];
 
     expect(chooseMedia(formats).kind).toBe('pair');
-    const chosen = chooseMedia(formats, undefined, { joins: false });
+    const chosen = chooseMedia(formats, undefined, { joins: [] });
     expect([chosen.url, chosen.kind]).toEqual(['https://cdn.example/720/index.m3u8', 'hls']);
-    expect(chooseMedia(formats, 'mp4', { joins: false }).kind).toBe('hls');
+    expect(chooseMedia(formats, 'mp4', { joins: [] }).kind).toBe('hls');
   });
 
   it('says a page that offers nothing but a pair refused is in a form it cannot download (#241)', () => {
-    expect(() =>
-      chooseMedia([picture({ height: 1080 }), sound()], 'mp4', { joins: false }),
-    ).toThrow(expect.objectContaining({ failure: PageFailure.FormatUnsupported }));
+    expect(() => chooseMedia([picture({ height: 1080 }), sound()], 'mp4', { joins: [] })).toThrow(
+      expect.objectContaining({ failure: PageFailure.FormatUnsupported }),
+    );
   });
 
   it('joins nothing for a download whose bytes are of another container than an mp4', () => {
