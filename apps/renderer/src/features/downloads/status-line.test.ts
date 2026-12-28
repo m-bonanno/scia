@@ -295,7 +295,7 @@ describe('statusLine', () => {
     ],
     [
       PageFailure.SessionRefused,
-      'Scia could not see this with your account. If you see it in your browser, send the sign-in again from Scia’s extension, then retry.',
+      'Scia could not see this with your account. If you see it in your browser, download it again from there with Scia’s extension.',
     ],
     [
       PageFailure.NotJoined,

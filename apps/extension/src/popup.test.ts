@@ -15,6 +15,8 @@ const fetchFn = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>();
 const openOptionsPage = vi.fn();
 const request = vi.fn<() => Promise<boolean>>();
 let jar: { name: string; value: string; domain: string }[] = [];
+let handedOver: SiteId[] = [];
+let mayReadCookies = true;
 const button = (name: string) =>
   [...document.querySelectorAll('button')].filter((one) => !one.hidden && one.textContent === name);
 const sent = () =>
@@ -53,9 +55,12 @@ async function open(
     runtime: { openOptionsPage },
     tabs: { query: async () => [{ id: 1, url, incognito, title }] },
     permissions: { request },
-    cookies: { getAll: async () => jar },
+    ...(mayReadCookies && { cookies: { getAll: async () => jar } }),
     storage: {
-      local: { get: async () => ({ token: 'code', port: 47821 }), set: async () => undefined },
+      local: {
+        get: async () => ({ token: 'code', port: 47821, handedOver }),
+        set: async () => undefined,
+      },
       session: { get: async () => ({ 'media:1': media }) },
     },
   });
@@ -207,6 +212,8 @@ describe('the popup', () => {
 
     beforeEach(() => {
       request.mockResolvedValue(true);
+      handedOver = [];
+      mayReadCookies = true;
       jar = [{ name: 'sessionid', value: 'made up', domain: '.instagram.com' }];
     });
 
@@ -258,11 +265,36 @@ describe('the popup', () => {
       expect(puts()).toEqual([]);
     });
 
-    it('says that Scia has it already, and sends it again at a press', async () => {
+    it('asks for nothing where each link renews the sign-in by itself (#686)', async () => {
+      handedOver = [SiteId.Instagram];
       await onInstagram([SiteId.Instagram]);
 
-      expect(said()).toMatch(/^Scia can use your Instagram account/);
-      button('Send the sign-in again')[0]!.click();
+      expect(said()).toMatch(
+        /^Scia can use your Instagram account.*Each Instagram link you send from this browser renews/,
+      );
+      expect(document.getElementById('let')?.hidden).toBe(true);
+    });
+
+    it('offers a site handed over from here again once Scia has forgotten it', async () => {
+      handedOver = [SiteId.Instagram];
+      await onInstagram();
+
+      expect(button(LET)).toHaveLength(1);
+    });
+
+    it('offers it where the browser no longer lets the extension read the sign-in', async () => {
+      handedOver = [SiteId.Instagram];
+      mayReadCookies = false;
+      await onInstagram([SiteId.Instagram]);
+
+      expect(button('Send this browser’s sign-in')).toHaveLength(1);
+    });
+
+    it('sends this browser’s at a press where Scia has one of another', async () => {
+      await onInstagram([SiteId.Instagram]);
+
+      expect(said()).toMatch(/^Scia can use your Instagram account.*not renewed from this browser/);
+      button('Send this browser’s sign-in')[0]!.click();
       await vi.waitFor(() => {
         expect(said()).toMatch(/^Sent. Scia can use/);
       });

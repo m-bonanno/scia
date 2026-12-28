@@ -12,7 +12,7 @@ import {
   sendToScia,
 } from './scia-client.ts';
 import { handOver, heldByScia, sendLinks, SessionOutcome } from './session.ts';
-import { loadSettings, mediaOfTab } from './storage.ts';
+import { handedSites, loadSettings, mediaOfTab } from './storage.ts';
 
 // With no more than these, the list is seen whole: nothing to search.
 const FEW = 6;
@@ -66,7 +66,7 @@ function sessionText(outcome: SessionOutcome, site: SiteId): string {
   const name = SITE_NAME[site];
   switch (outcome) {
     case SessionOutcome.Handed:
-      return `Scia can use your ${name} account. To take it back, open Scia’s Settings.`;
+      return `Scia can use your ${name} account. Each ${name} link you send from this browser renews the sign-in. To take it back, open Scia’s Settings.`;
     case SessionOutcome.SignedOut:
       return `Sign in to ${name} in this browser first.`;
     case SessionOutcome.NotKept:
@@ -79,6 +79,11 @@ function sessionText(outcome: SessionOutcome, site: SiteId): string {
   }
 }
 
+// Whether a link sent from here renews the session by itself: then a press has nothing to add.
+async function renews(site: SiteId): Promise<boolean> {
+  return 'cookies' in chrome && (await handedSites()).includes(site);
+}
+
 // On a page of a site whose session Scia may use (docs/adr/0034): the way to hand it over, or that
 // Scia has it.
 async function offerAccount(pairing: Pairing, tab: chrome.tabs.Tab | undefined): Promise<void> {
@@ -89,10 +94,13 @@ async function offerAccount(pairing: Pairing, tab: chrome.tabs.Tab | undefined):
   if (held === undefined) return;
   account.hidden = false;
   const name = SITE_NAME[site];
-  const again = 'Send the sign-in again';
   if (held.sites.includes(site)) {
-    sayOfAccount(sessionText(SessionOutcome.Handed, site));
-    letScia.textContent = again;
+    if (await renews(site)) {
+      sayOfAccount(sessionText(SessionOutcome.Handed, site));
+      return;
+    }
+    sayOfAccount(`Scia can use your ${name} account, but it is not renewed from this browser.`);
+    letScia.textContent = 'Send this browser’s sign-in';
   } else {
     sayOfAccount(
       `Scia can download what ${name} shows only to you. It gets this browser’s ${name} sign-in, now and with each ${name} link you send, and keeps it on this computer. ${name} may limit an account that a program uses.`,
