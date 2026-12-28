@@ -23,6 +23,7 @@ function actions(overrides: Partial<RowActions> = {}): RowActions {
     trash: vi.fn(),
     reveal: vi.fn(),
     open: vi.fn(),
+    chooseFolder: undefined,
     reportProblem: vi.fn(),
     ...overrides,
   };

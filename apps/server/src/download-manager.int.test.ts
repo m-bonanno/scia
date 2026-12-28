@@ -543,6 +543,37 @@ describe('DownloadManager', () => {
     expect((await open()).settings().downloadDirectory).toBe(elsewhere);
   });
 
+  it('sends one download that has not begun to a folder of its own (#39)', async () => {
+    const downloads = await open();
+    const server = await host();
+    const films = join(folder.path, 'films');
+    const [one] = await downloads.offer([new URL('one.iso', server.url).href]);
+    if (one === undefined) throw new Error('Nothing was added.');
+
+    expect((await downloads.setDirectory(one.id, films)).directory).toBe(films);
+    expect(downloads.settings().downloadDirectory).not.toBe(films);
+
+    downloads.start(one.id);
+    await until(() => downloads.find(one.id).status === DownloadStatus.Completed);
+    expect(await readFile(join(films, downloads.find(one.id).fileName))).toEqual(body);
+    // Its file is where it is: a folder chosen now would say what is not so.
+    await expect(downloads.setDirectory(one.id, folder.path)).rejects.toThrow(
+      'Only a download that has not begun changes folder.',
+    );
+  });
+
+  it('keeps the folder of a download when the one chosen cannot be used (#39)', async () => {
+    const downloads = await open();
+    const [one] = await downloads.offer(['https://a.test/x.zip']);
+    if (one === undefined) throw new Error('Nothing was added.');
+    await writeFile(join(folder.path, 'a-file'), '');
+
+    await expect(
+      downloads.setDirectory(one.id, join(folder.path, 'a-file', 'inside')),
+    ).rejects.toThrow('The folder cannot be made or written to.');
+    expect(downloads.find(one.id).directory).toBe(one.directory);
+  });
+
   it('refuses a folder it cannot use, and changes nothing', async () => {
     const downloads = await open();
     const before = downloads.settings().downloadDirectory;

@@ -364,6 +364,14 @@ export function createApp(deps: AppDeps): Hono {
     c.json({ data: manager.start(c.req.param('id')) }),
   );
 
+  app.put(`${API_PREFIX}/downloads/:id/directory`, async (c) => {
+    const parsed = downloadFolderSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return fail(400, ApiErrorCode.InvalidRequest, 'Name the folder.');
+    }
+    return c.json({ data: await manager.setDirectory(c.req.param('id'), parsed.data.directory) });
+  });
+
   app.post(`${API_PREFIX}/downloads/:id/start-now`, async (c) =>
     c.json({ data: await manager.startNow(c.req.param('id')) }),
   );

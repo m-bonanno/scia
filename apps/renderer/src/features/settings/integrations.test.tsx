@@ -702,6 +702,7 @@ describe('IntegrationsSection', () => {
         openGroupFolder: vi.fn(async () => undefined),
         trashDownloads: vi.fn(async () => ({ removed: 0, refused: 0 })),
         chooseDownloadFolder: vi.fn(async () => undefined),
+        chooseFolderOf: vi.fn(async () => undefined),
         themeChanged: vi.fn(async () => undefined),
         openCodePage,
         openSupportPage: vi.fn(async () => undefined),

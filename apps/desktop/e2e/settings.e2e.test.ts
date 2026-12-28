@@ -9,7 +9,17 @@ import { startAllDebridServer } from '@scia/server/testing/alldebrid-server.ts';
 import { startRangeServer } from '@scia/server/testing/range-server.ts';
 import type { ElectronApplication, Locator, Page } from 'playwright-core';
 import { describe, expect, it } from 'vitest';
-import { allCompleted, choose, paste, rowOf, tokenOf, until, useRun } from './scia.ts';
+import {
+  allCompleted,
+  choose,
+  downloadsOf,
+  offer,
+  paste,
+  rowOf,
+  tokenOf,
+  until,
+  useRun,
+} from './scia.ts';
 import { captureTo, scrollToEnd, viewportOf } from './under-notices.ts';
 
 const KIB = 1024;
@@ -68,6 +78,31 @@ describe('the real app, with what Settings says', () => {
     await rowOf(page, 'sample.bin').getByRole('button', { name: 'Show in folder' }).waitFor();
     const written = await readFile(join(chosen, 'sample.bin'));
     expect(Buffer.compare(written, body)).toBe(0);
+  });
+
+  it('downloads one link into the folder chosen from its row, and the next into the default (#39)', async () => {
+    const profile = await run.profile();
+    const chosen = join(profile.path, 'chosen');
+    await mkdir(chosen);
+    const body = randomBytes(256 * KIB);
+    const host = run.keep(await startRangeServer({ body }));
+    const { app, page } = await run.launch(profile);
+    await app.evaluate(({ dialog }, folder) => {
+      dialog.showOpenDialog = () => Promise.resolve({ canceled: false, filePaths: [folder] });
+    }, chosen);
+    await page.getByRole('button', { name: 'Settings' }).waitFor();
+    await offer(page, [new URL('one.zip', host.url).href, new URL('two.zip', host.url).href]);
+
+    await rowOf(page, 'one.zip').click({ button: 'right' });
+    await page.getByRole('menuitem', { name: /^Save in…/ }).click();
+    await until(async () =>
+      (await downloadsOf(page)).some((download) => download.directory === chosen),
+    );
+    await page.getByRole('button', { name: 'Start all' }).click();
+    await until(() => allCompleted(page));
+
+    expect(Buffer.compare(await readFile(join(chosen, 'one.zip')), body)).toBe(0);
+    expect(Buffer.compare(await readFile(join(profile.downloads, 'two.zip')), body)).toBe(0);
   });
 
   // The path is beside the button that it describes: over the path, the tooltip lay on the button.

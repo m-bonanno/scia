@@ -13,6 +13,8 @@ export interface SciaBridge {
   openGroupFolder(id: string): Promise<unknown>;
   // Main shows the system's folder dialog and tells the engine: the page sends no path.
   chooseDownloadFolder(): Promise<unknown>;
+  // The same for one download that has not begun, which the page names by its id (#39).
+  chooseFolderOf(id: string): Promise<unknown>;
   // The window's own colours are main's: the page says that the theme changed, and once it has
   // learned the settings after reaching the engine, and main asks the engine which it is.
   themeChanged(): Promise<unknown>;

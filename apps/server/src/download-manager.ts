@@ -1333,18 +1333,47 @@ export class DownloadManager {
     return this.#settings;
   }
 
-  // Where what is added from now on goes. A download already in the list keeps the folder it
-  // was added with. The folder is made if it is not there; one that cannot be made or written
-  // to is refused, and the settings do not change.
+  // Where what is added from now on goes. A download already in the list keeps its own folder.
+  async setDownloadDirectory(directory: string): Promise<Settings> {
+    const folder = await this.#usableFolder(directory);
+    this.#settings = { ...this.#settings, downloadDirectory: folder };
+    this.#changed();
+    return this.#settings;
+  }
+
+  // One download sent to a folder of its own (#39), while nothing of it is on the disk. The files of
+  // a group stay in the group's folder.
+  async setDirectory(id: string, directory: string): Promise<Download> {
+    const notBegun = () => {
+      const record = this.#record(id);
+      const waits =
+        record.status === DownloadStatus.Ready || record.status === DownloadStatus.Queued;
+      if (!waits || record.named || record.group !== null || this.#running.has(id)) {
+        throw new ManagerError(
+          ManagerRefusal.Conflict,
+          'Only a download that has not begun changes folder.',
+        );
+      }
+      return record;
+    };
+    notBegun();
+    const folder = await this.#usableFolder(directory);
+    // It may have begun while the folder was tried.
+    notBegun().directory = folder;
+    this.#changed();
+    return this.find(id);
+  }
+
+  // The folder, as the system names it: one folder is one string, however it was written. Made if
+  // it is not there; one that cannot be made or written to is refused.
   //
   // Writing is proven by writing: a file of Scia's own is made in the folder and removed. What
   // the system answers when asked whether a folder is writable is not the truth on Windows,
   // where it says yes for every folder that exists.
-  async setDownloadDirectory(directory: string): Promise<Settings> {
+  async #usableFolder(directory: string): Promise<string> {
     if (!isAbsolute(directory)) {
       throw new ManagerError(ManagerRefusal.Invalid, 'The folder has to be an absolute path.');
     }
-    // As the system names it: one folder is one string, however it was written.
     const folder = resolve(directory);
     const probe = join(folder, `.scia-${randomUUID()}${PART_SUFFIX}`);
     try {
@@ -1354,9 +1383,7 @@ export class DownloadManager {
     } catch {
       throw new ManagerError(ManagerRefusal.Invalid, 'The folder cannot be made or written to.');
     }
-    this.#settings = { ...this.#settings, downloadDirectory: folder };
-    this.#changed();
-    return this.#settings;
+    return folder;
   }
 
   // The magnets of the connected service's account, as it lists them (#138; docs/adr/0016): also

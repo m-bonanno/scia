@@ -1,6 +1,6 @@
 import { FolderChange } from '@scia/contracts/bridge';
 import { describe, expect, it, vi } from 'vitest';
-import { chooseDownloadFolder, oneAtATime } from './download-folder.ts';
+import { chooseDownloadFolder, chooseFolderOf, oneAtATime } from './download-folder.ts';
 import type { EngineAccess } from './engine-access.ts';
 
 const settings = {
@@ -136,6 +136,72 @@ describe('chooseDownloadFolder', () => {
 
     expect(pick).not.toHaveBeenCalled();
     expect(engine.fetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('chooseFolderOf (#39)', () => {
+  const download = {
+    id: 'a-1',
+    url: 'https://example.com/film.mkv',
+    fileName: 'film.mkv',
+    title: null,
+    directory: '/home/me/Downloads',
+    kind: 'video',
+    status: 'ready',
+    totalBytes: null,
+    downloadedBytes: 0,
+    bytesPerSecond: 0,
+    smoothedBytesPerSecond: 0,
+    stalled: false,
+    etaSeconds: null,
+    resumable: true,
+    segments: [],
+    failure: null,
+    failureStatus: null,
+    failures: 0,
+    via: null,
+    media: null,
+    timeline: null,
+    group: null,
+    accountMagnet: null,
+    createdAt: '2026-12-28T10:00:00.000Z',
+    completedAt: null,
+    unmarked: false,
+  };
+  const engineOf = (status: number) =>
+    engineWith(async (_url, init) =>
+      Response.json({ data: download }, { status: init.method === 'PUT' ? status : 200 }),
+    );
+  const films = async () => '/home/me/Films';
+  const going = () => false;
+
+  it('opens the dialog on the folder of the download, and tells the engine the one chosen', async () => {
+    const engine = engineOf(200);
+    const pick = vi.fn(films);
+
+    expect(await chooseFolderOf('a-1', pick, engine, 1000, going)).toBe(FolderChange.Changed);
+
+    expect(pick).toHaveBeenCalledExactlyOnceWith('/home/me/Downloads');
+    const [url, init] = engine.fetch.mock.calls[1]!;
+    expect(url).toBe('http://127.0.0.1:47821/api/v1/downloads/a-1/directory');
+    expect(init.body).toBe(JSON.stringify({ directory: '/home/me/Films' }));
+  });
+
+  it('says a download that began meanwhile, and a folder that cannot be used', async () => {
+    expect(await chooseFolderOf('a-1', films, engineOf(409), 1000, going)).toBe(FolderChange.Begun);
+    expect(await chooseFolderOf('a-1', films, engineOf(400), 1000, going)).toBe(
+      FolderChange.Refused,
+    );
+  });
+
+  it('asks the engine of nothing but a download’s id, and opens no dialog as Scia quits', async () => {
+    const engine = engineOf(200);
+    const pick = vi.fn(films);
+
+    await expect(chooseFolderOf('../settings', pick, engine, 1000, going)).rejects.toThrow();
+    expect(await chooseFolderOf('a-1', pick, engine, 1000, () => true)).toBe(FolderChange.Kept);
+    expect(engine.fetch).not.toHaveBeenCalled();
+    expect(pick).not.toHaveBeenCalled();
   });
 });
 

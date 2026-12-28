@@ -1,5 +1,5 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import {
   AccountMagnetRefusal,
   API_PREFIX,
@@ -261,6 +261,32 @@ describe('the engine API', () => {
       expect(asked.mock.calls.at(-1)?.[1]?.aborted).toBe(true);
       expect(cleared).toHaveBeenCalledWith(stillHere?.value);
     });
+  });
+
+  it('sends one download that has not begun to another folder (#39)', async () => {
+    const directory = resolve('films');
+    const move = vi
+      .spyOn(manager, 'setDirectory')
+      .mockImplementation(async (id) => manager.find(id));
+    const { data: downloads } = (await (
+      await call('/downloads', {
+        method: 'POST',
+        token: APP_TOKEN,
+        body: JSON.stringify({ urls: ['https://a.test/x.zip'] }),
+      })
+    ).json()) as { data: { id: string }[] };
+    const put = (token: string, body: object) =>
+      call(`/downloads/${downloads[0]?.id ?? ''}/directory`, {
+        method: 'PUT',
+        token,
+        body: JSON.stringify(body),
+      });
+
+    expect((await put(EXTENSION_TOKEN, { directory })).status).toBe(403);
+    expect((await put(APP_TOKEN, {})).status).toBe(400);
+    expect(move).not.toHaveBeenCalled();
+    expect((await put(APP_TOKEN, { directory })).status).toBe(200);
+    expect(move).toHaveBeenCalledExactlyOnceWith(downloads[0]?.id, directory);
   });
 
   it('refuses what is not an http address', async () => {

@@ -54,6 +54,8 @@ export interface RowActions {
   // Only inside the desktop app: a browser tab cannot open a folder.
   readonly reveal: ((id: string) => void) | undefined;
   readonly open: ((id: string) => void) | undefined;
+  // Of one that has not begun, from the row's menu: main shows the system's folder dialog (#39).
+  readonly chooseFolder: ((id: string) => void) | undefined;
   // Of a failed download: main opens the form in the person's browser.
   readonly reportProblem: ((id: string) => void) | undefined;
 }

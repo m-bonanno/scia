@@ -346,6 +346,23 @@ export async function downloadsOf(page: Page): Promise<Download[]> {
   }, API_PREFIX);
 }
 
+// Links in the list as main adds those it reads on the clipboard: ready, waiting for a Start.
+export async function offer(page: Page, urls: string[]): Promise<void> {
+  const taken = await page.evaluate(
+    async ({ prefix, urls }) => {
+      const { apiToken } = (window as unknown as { scia: { apiToken: string } }).scia;
+      const response = await fetch(`${prefix}/downloads/offered`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${apiToken}` },
+        body: JSON.stringify({ urls }),
+      });
+      return response.ok;
+    },
+    { prefix: API_PREFIX, urls },
+  );
+  if (!taken) throw new Error('The engine did not take the links.');
+}
+
 // The row of a download, by the file name it shows. A group's files are rows beside its own, not
 // inside it.
 export function rowOf(page: Page, fileName: string) {

@@ -63,6 +63,12 @@ export const FOLDER_REFUSED =
 // what the page does not know, and the folder read again is the one before (#142).
 export const FOLDER_NOT_CHANGED = 'Scia could not change the download folder. Try again.';
 
+// Of one download, from its row's menu (#39).
+export const FOLDER_CHANGED = 'The download will be saved in the folder you chose.';
+export const FOLDER_TOO_LATE = 'The download has already started, so it keeps its folder.';
+export const FOLDER_OF_ONE_NOT_CHANGED =
+  'Scia could not change the folder of the download. Try again.';
+
 // Said when the engine refused, as no request it takes, what the page sent of a paste or of the
 // field: the page reads them by the engine's own contract and sends at most MAX_URLS_PER_REQUEST
 // at a time, so no cause a person can mend is known (#142). Under the field, which keeps what was
