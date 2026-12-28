@@ -39,6 +39,18 @@ describe('statusLine', () => {
     ).toBe('Ready');
   });
 
+  it('says which site a ready video is on, once its title stands in the place of its address (#701)', () => {
+    const ready = {
+      status: DownloadStatus.Ready,
+      url: 'https://www.youtube.com/watch?v=a',
+      totalBytes: null,
+      downloadedBytes: 0,
+    };
+
+    expect(statusLine(aDownload({ ...ready, title: 'A video' }))).toBe('Ready · youtube.com');
+    expect(statusLine(aDownload({ ...ready, title: null }))).toBe('Ready');
+  });
+
   it('says a download waits its turn', () => {
     expect(statusLine(aDownload({ status: DownloadStatus.Queued }))).toBe('Queued');
   });

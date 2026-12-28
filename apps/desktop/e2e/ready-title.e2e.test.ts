@@ -96,6 +96,7 @@ describe('the ready row of a video’s page, in the real app (#285)', () => {
     // Markup a site writes is text: the row holds no element it named.
     expect(await titled.getByText(TITLE, { exact: true }).innerHTML()).not.toContain('<');
     expect(await titled.locator('b').count()).toBe(0);
+    expect(await titled.getByText('Ready · youtube.com', { exact: true }).isVisible()).toBe(true);
     expect(await titled.getByRole('button', { name: 'Start' }).isVisible()).toBe(true);
     // A row whose title has not come, or never will, keeps its address.
     await rowOf(page, 'youtube.com/watch?v=YE7VzlLtp-4').waitFor();
