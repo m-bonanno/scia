@@ -2,7 +2,7 @@ import { LOCALE } from '@scia/contracts/locale';
 import { SessionIntent, SITE_NAME, type SiteId, siteOfLink } from '@scia/contracts/site-sessions';
 import { matchesWords, searchWords } from '@scia/core';
 import type { MediaItem } from './media.ts';
-import { listsFiles, postOf } from './posts.ts';
+import { believed, listsFiles, postOf, POSTS_HERE, readerOf } from './posts.ts';
 import {
   checkPairing,
   needsPairing,
@@ -11,6 +11,7 @@ import {
   SendOutcome,
   sendToScia,
 } from './scia-client.ts';
+import type { PagePost } from './sites/post-reader.ts';
 import { handOver, heldByScia, sendLinks, SessionOutcome } from './session.ts';
 import { handedSites, loadSettings, mediaOfTab } from './storage.ts';
 
@@ -136,11 +137,11 @@ async function offerAccount(pairing: Pairing, tab: chrome.tabs.Tab | undefined):
 
 // The post the page is of, in the place of the files its player loaded: pieces, of other posts too.
 function offerPost(
-  site: SiteId,
+  site: string,
   post: string,
   deliver: (urls: readonly string[]) => Promise<SendOutcome>,
 ): void {
-  say(`A post of ${SITE_NAME[site]}`);
+  say(`A post of ${site}`);
   thisPost.hidden = false;
   thisPost.addEventListener('click', () => {
     thisPost.disabled = true;
@@ -154,12 +155,22 @@ function offerPost(
   });
 }
 
-const filesText = (count: number): string =>
-  count === 1 ? '1 file on this page' : `${String(count)} files on this page`;
+type Thing = 'file' | 'post';
+const countText = (count: number, thing: Thing): string =>
+  `${String(count)} ${thing}${count === 1 ? '' : 's'} on this page`;
+
+// One line of the list: a file the page loaded, or a post it shows.
+interface Entry {
+  readonly link: string;
+  readonly title: string;
+  readonly details: string;
+  readonly hint: string;
+  readonly kind: string;
+  readonly picture: HTMLElement | undefined;
+}
 
 interface Row {
-  readonly item: MediaItem;
-  readonly title: string;
+  readonly entry: Entry;
   readonly row: HTMLLIElement;
 }
 
@@ -174,46 +185,105 @@ function titleOf(
   return place === undefined ? page : `${String(place)}. ${page}`;
 }
 
-// The video itself, at its first second, asked of its own host once its row is seen; nothing where
-// the host does not give it to the extension.
-function pictureOf(item: MediaItem): HTMLVideoElement {
-  const picture = document.createElement('video');
+function onceSeen(picture: HTMLElement, show: () => void): void {
   picture.className = 'picture';
-  picture.muted = true;
-  picture.preload = 'metadata';
   picture.ariaHidden = 'true';
   new IntersectionObserver(([seen], observer) => {
     if (seen?.isIntersecting !== true) return;
     observer.disconnect();
-    picture.src = `${item.url.split('#')[0] ?? ''}#t=1`;
+    show();
   }).observe(picture);
+}
+
+// The video itself, at its first second, asked of its own host once its row is seen; nothing where
+// the host does not give it to the extension.
+function frameOf(item: MediaItem): HTMLVideoElement {
+  const picture = document.createElement('video');
+  picture.muted = true;
+  picture.preload = 'metadata';
+  onceSeen(picture, () => {
+    picture.src = `${item.url.split('#')[0] ?? ''}#t=1`;
+  });
   return picture;
 }
 
-function rowOf(
-  item: MediaItem,
-  title: string,
-  button: HTMLButtonElement,
-  pictured: boolean,
-): HTMLLIElement {
+// The picture the page shows of a post. Fetched and drawn from memory: Instagram's host lets no
+// other page draw it by its address.
+function pictureOf({ picture: address }: PagePost): HTMLElement {
+  if (address === undefined) {
+    const none = document.createElement('div');
+    none.className = 'picture';
+    return none;
+  }
+  const picture = document.createElement('img');
+  picture.alt = '';
+  onceSeen(picture, () => {
+    void fetch(address, { credentials: 'omit' })
+      .then(async (response) => {
+        if (response.ok) picture.src = URL.createObjectURL(await response.blob());
+      })
+      // Its place stays empty.
+      .catch(() => undefined);
+  });
+  return picture;
+}
+
+// A private window's page is not asked for anything from the ordinary one: no picture there.
+function fileEntries(media: readonly MediaItem[], tab: chrome.tabs.Tab | undefined): Entry[] {
+  // Latest first: what just started playing is what the person came for.
+  return media.toReversed().map((item, at): Entry => {
+    const title = titleOf(tab, item, media.length > 1 ? at + 1 : undefined);
+    return {
+      link: item.url,
+      title,
+      details: [
+        KIND_LABEL[item.kind],
+        ...(item.size === null ? [] : [megabytes(item.size)]),
+        ...(title === item.fileName ? [] : [item.fileName]),
+      ].join(' · '),
+      hint: item.fileName,
+      kind: item.kind,
+      picture: tab?.incognito !== true && item.kind === 'video' ? frameOf(item) : undefined,
+    };
+  });
+}
+
+function postEntries(posts: readonly PagePost[], tab: chrome.tabs.Tab | undefined): Entry[] {
+  return posts.map((post) => ({
+    link: post.link,
+    title: post.title,
+    details: post.video ? KIND_LABEL.video : 'Picture',
+    hint: post.link,
+    kind: '',
+    picture: tab?.incognito === true ? undefined : pictureOf(post),
+  }));
+}
+
+// None where the page's script does not answer, as in a tab opened before the extension was.
+async function postsOf(tab: chrome.tabs.Tab | undefined): Promise<PagePost[]> {
+  if (tab?.id === undefined) return [];
+  try {
+    return believed(await chrome.tabs.sendMessage(tab.id, POSTS_HERE, { frameId: 0 }));
+  } catch {
+    return [];
+  }
+}
+
+function rowOf(entry: Entry, button: HTMLButtonElement): HTMLLIElement {
   const row = document.createElement('li');
   const text = document.createElement('div');
   text.className = 'text';
   const name = document.createElement('p');
   name.className = 'name';
-  name.textContent = title;
-  name.title = title;
+  name.textContent = entry.title;
+  name.title = entry.title;
   const details = document.createElement('p');
   details.className = 'muted details';
-  details.textContent = [
-    KIND_LABEL[item.kind],
-    ...(item.size === null ? [] : [megabytes(item.size)]),
-    ...(title === item.fileName ? [] : [item.fileName]),
-  ].join(' · ');
-  details.title = item.fileName;
+  details.textContent = entry.details;
+  details.title = entry.hint;
   text.append(name, details);
-  button.ariaLabel = `Download ${title}`;
-  if (pictured && item.kind === 'video') row.append(pictureOf(item));
+  button.ariaLabel = `Download ${entry.title}`;
+  if (entry.picture !== undefined) row.append(entry.picture);
   row.append(text, button);
   return row;
 }
@@ -229,23 +299,23 @@ async function start(): Promise<void> {
   const deliver = (urls: readonly string[]): Promise<SendOutcome> =>
     (tab?.incognito === true ? sendToScia : sendLinks)(settings, urls, tab?.url);
 
-  // The files Scia has not taken yet, each with its button.
-  const unsent = new Map<MediaItem, HTMLButtonElement>();
+  // What Scia has not taken yet, each with its button.
+  const unsent = new Map<Entry, HTMLButtonElement>();
 
   let shown: readonly Row[] = [];
   let kind = '';
   let sending = false;
   const offerAll = (): void => {
-    all.disabled = sending || !shown.some(({ item }) => unsent.has(item));
+    all.disabled = sending || !shown.some(({ entry }) => unsent.has(entry));
   };
 
-  const send = async (items: readonly MediaItem[]): Promise<void> => {
+  const send = async (entries: readonly Entry[]): Promise<void> => {
     sending = true;
     // One send at a time: its answer says which files are left.
     for (const button of [all, ...unsent.values()]) button.disabled = true;
-    const outcome = await deliver(items.map((item) => item.url));
+    const outcome = await deliver(entries.map(({ link }) => link));
     say(OUTCOME_TEXT[outcome], outcome !== SendOutcome.Sent);
-    if (outcome === SendOutcome.Sent) for (const item of items) unsent.delete(item);
+    if (outcome === SendOutcome.Sent) for (const entry of entries) unsent.delete(entry);
     for (const button of unsent.values()) button.disabled = false;
     sending = false;
     offerAll();
@@ -265,44 +335,45 @@ async function start(): Promise<void> {
 
   void offerAccount(settings, tab);
 
-  const site = tab?.url === undefined ? undefined : siteOfLink(tab.url);
+  const site = readerOf(tab?.url)?.name;
   const post = postOf(tab?.url);
   if (site !== undefined && post !== undefined) {
     offerPost(site, post, deliver);
     return;
   }
 
-  if (media.length === 0) {
+  // On a story or a live, the files; in a feed, its posts.
+  const thing: Thing = site === undefined || media.length > 0 ? 'file' : 'post';
+  const entries = thing === 'file' ? fileEntries(media, tab) : postEntries(await postsOf(tab), tab);
+  if (entries.length === 0) {
     say(
       site === undefined
         ? 'No video or audio on this page. For a link, right-click it: “Download with Scia”.'
-        : `Open a post of ${SITE_NAME[site]}, or right-click one: “Download this post with Scia”.`,
+        : `Open a post of ${site}, or right-click one: “Download this post with Scia”.`,
     );
     return;
   }
-  // Latest first: what just started playing is what the person came for.
-  const rows = media.toReversed().map((item, at): Row => {
-    const title = titleOf(tab, item, media.length > 1 ? at + 1 : undefined);
+  const rows = entries.map((entry): Row => {
     const button = document.createElement('button');
     button.textContent = 'Download';
     button.addEventListener('click', () => {
-      void send([item]);
+      void send([entry]);
     });
-    unsent.set(item, button);
-    // A private window's page is not asked for anything from the ordinary one.
-    return { item, title, row: rowOf(item, title, button, tab?.incognito !== true) };
+    unsent.set(entry, button);
+    return { entry, row: rowOf(entry, button) };
   });
   list.append(...rows.map(({ row }) => row));
 
   const narrow = (): void => {
     const words = searchWords(search.value);
     shown = rows.filter(
-      ({ item, title }) =>
-        (kind === '' || kind === item.kind) && matchesWords([title, item.fileName], words),
+      ({ entry }) =>
+        (kind === '' || kind === entry.kind) && matchesWords([entry.title, entry.hint], words),
     );
     for (const each of rows) each.row.hidden = !shown.includes(each);
     const narrowed = shown.length < rows.length;
-    say(narrowed ? `${String(shown.length)} of ${filesText(rows.length)}` : filesText(rows.length));
+    const count = countText(rows.length, thing);
+    say(narrowed ? `${String(shown.length)} of ${count}` : count);
     all.textContent = narrowed ? 'Download these' : 'Download all';
     all.hidden = shown.length < 2;
     offerAll();
@@ -316,10 +387,12 @@ async function start(): Promise<void> {
     });
   }
   narrowing.hidden = rows.length <= FEW;
+  // Told apart by their sound and picture: posts have no such kinds.
+  element('kinds', HTMLDivElement).hidden = thing === 'post';
   narrow();
 
   all.addEventListener('click', () => {
-    void send(shown.map(({ item }) => item).filter((item) => unsent.has(item)));
+    void send(shown.map(({ entry }) => entry).filter((entry) => unsent.has(entry)));
   });
 }
 
