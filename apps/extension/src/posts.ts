@@ -31,6 +31,14 @@ export function postOf(link: string | undefined): string | undefined {
   return path === undefined ? undefined : `${origin}${path}`;
 }
 
+// A story or a live is no post: there, the files its player loads are all there is to offer.
+const STORY_OR_LIVE = /^\/(?:stories|[^/]+\/live|i\/(?:broadcasts|spaces)|watch\/live)(?:\/|$)/;
+
+// Whether the files loaded by the page at this address are offered. Elsewhere on the four sites they
+// are pieces, of posts nobody asked for (docs/adr/0035).
+export const listsFiles = (address: string): boolean =>
+  siteOfLink(address) === undefined || STORY_OR_LIVE.test(new URL(address).pathname);
+
 // What a page marks as one item of a feed.
 const ITEM = 'article, [role="article"], [aria-posinset]';
 

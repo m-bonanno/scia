@@ -1,6 +1,7 @@
 import { DEFAULT_API_PORT } from '@scia/contracts/endpoint';
 import { isSiteId, type SiteId } from '@scia/contracts/site-sessions';
 import { type MediaItem, withMedia } from './media.ts';
+import { listsFiles } from './posts.ts';
 import type { Pairing } from './scia-client.ts';
 
 export interface ExtensionSettings extends Pairing {
@@ -52,6 +53,12 @@ let writes: Promise<unknown> = Promise.resolve();
 
 export function rememberMedia(tabId: number, item: MediaItem): Promise<number> {
   const write = writes.then(async () => {
+    const key = addressKey(tabId);
+    // Not recorded for a tab opened before the extension was started.
+    const address: unknown =
+      (await chrome.storage.session.get(key))[key] ??
+      (await chrome.tabs.get(tabId).catch(() => undefined))?.url;
+    if (typeof address === 'string' && !listsFiles(address)) return 0;
     const list = withMedia(await mediaOfTab(tabId), item);
     await chrome.storage.session.set({ [mediaKey(tabId)]: list });
     return list.length;

@@ -80,14 +80,14 @@ button.quiet {
   color: var(--foreground);
 }
 
-button:disabled {
+button:disabled,
+button[aria-disabled='true'] {
   opacity: 0.4;
   cursor: default;
 }
 
 button:focus-visible,
-input:focus-visible,
-select:focus-visible {
+input:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -132,14 +132,30 @@ input[type='number'] {
   display: none;
 }
 
-.narrow select {
+.narrow input {
+  flex: 1;
+  min-width: 0;
+}
+
+.kinds {
+  display: flex;
+  gap: 4px;
+}
+
+.kinds button {
   height: 36px;
-  padding: 0 8px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--foreground);
-  font: inherit;
+}
+
+.kinds button[aria-pressed='true'] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+/* Colours a person's own contrast theme replaces: the chosen kind is told by the system's. */
+@media (forced-colors: active) {
+  .kinds button[aria-pressed='true'] {
+    border: 2px solid Highlight;
+  }
 }
 
 .media {

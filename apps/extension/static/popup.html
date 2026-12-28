@@ -16,11 +16,11 @@
       <button id="post" hidden>Download this post</button>
       <div id="narrow" class="narrow" hidden>
         <input id="search" type="text" placeholder="Search" aria-label="Search the files" />
-        <select id="kind" aria-label="Kind of file">
-          <option value="">All</option>
-          <option value="video">Video</option>
-          <option value="audio">Audio</option>
-        </select>
+        <div id="kinds" class="kinds" role="group" aria-label="Kind of file">
+          <button class="quiet" value="" aria-pressed="true">All</button>
+          <button class="quiet" value="video" aria-pressed="false">Video</button>
+          <button class="quiet" value="audio" aria-pressed="false">Audio</button>
+        </div>
       </div>
       <ul id="media" class="media"></ul>
       <section id="account" class="account" hidden>

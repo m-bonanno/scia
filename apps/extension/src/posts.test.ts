@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { postAt, postOf } from './posts.ts';
+import { listsFiles, postAt, postOf } from './posts.ts';
 
 const IG = 'https://www.instagram.com';
 
@@ -52,6 +52,26 @@ describe('postOf', () => {
   ])('takes %s for no post', (link) => {
     expect(postOf(link)).toBeUndefined();
   });
+});
+
+describe('listsFiles', () => {
+  it.each([
+    'https://a.test/',
+    `${IG}/stories/someone/12/`,
+    `${IG}/someone/live/`,
+    'https://www.tiktok.com/@a/live',
+    'https://x.com/i/broadcasts/1abc',
+    'https://www.facebook.com/stories/12',
+  ])('lists what is played at %s', (address) => {
+    expect(listsFiles(address)).toBe(true);
+  });
+
+  it.each([`${IG}/`, `${IG}/someone/`, `${IG}/p/Dx1/`, 'https://x.com/home'])(
+    'lists no pieces at %s',
+    (address) => {
+      expect(listsFiles(address)).toBe(false);
+    },
+  );
 });
 
 describe('postAt', () => {
