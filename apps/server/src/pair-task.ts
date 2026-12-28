@@ -2,7 +2,6 @@ import { rm } from 'node:fs/promises';
 import { downloadedBytes, PageFailure, type Segment } from '@scia/core';
 import { DownloadTask, type TaskOptions } from './download-task.ts';
 import { PageError } from './media-choice.ts';
-import { joinIntoMp4 } from './mp4-join.ts';
 import { DiskError, type RemoteSource, type RequestHeaders } from './remote-source.ts';
 import type { MarkSparse } from './sparse-file.ts';
 import type { Allowance } from './throttle.ts';
@@ -24,8 +23,14 @@ export interface PairTaskOptions {
   readonly source: RemoteSource;
   readonly picture: PairFile;
   readonly sound: PairFile;
-  // Where the joined mp4 is made.
+  // Where the joined file is made, and what makes it.
   readonly partPath: string;
+  readonly join: (
+    picturePath: string,
+    soundPath: string,
+    outPath: string,
+    signal: AbortSignal,
+  ) => Promise<void>;
   readonly connections: number;
   // The segments of both files on one line: the picture's bytes, then the sound's.
   readonly segments: readonly Segment[];
@@ -54,9 +59,9 @@ function partOf(segments: readonly Segment[], from: number, to: number): Segment
   return part;
 }
 
-// A page's picture and its sound, offered apart (docs/adr/0021): each fetched as a file is —
+// A page's picture and its sound, offered apart (docs/adr/0021, 0040): each fetched as a file is —
 // several connections, the one speed limit, a pause that keeps its bytes — the picture first,
-// into files beside the part file; then joined into one mp4 in the part file, nothing re-encoded,
+// into files beside the part file; then joined into one in the part file, nothing re-encoded,
 // and the two files removed.
 export class PairTask {
   readonly #options: PairTaskOptions;
@@ -142,12 +147,12 @@ export class PairTask {
     await this.#sound.run(signal);
     const { partPath } = this.#options;
     // A refusal of what the two files hold, whichever: fetched again, they would hold the same.
-    await joinIntoMp4(pictureOf(partPath), soundOf(partPath), partPath, signal).catch(
-      (error: unknown) => {
+    await this.#options
+      .join(pictureOf(partPath), soundOf(partPath), partPath, signal)
+      .catch((error: unknown) => {
         if (!(error instanceof PageError)) throw error;
         throw new PageError(PageFailure.NotJoined, error.message, { cause: error });
-      },
-    );
+      });
     try {
       await rm(pictureOf(partPath), { force: true });
       await rm(soundOf(partPath), { force: true });

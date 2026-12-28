@@ -9,8 +9,8 @@ import {
   PageFailure,
   type TopBox,
 } from '@scia/core';
+import { onDisk, readAt, writeAll } from './join-files.ts';
 import { PageError } from './media-choice.ts';
-import { DiskError } from './remote-source.ts';
 
 // What is held in memory of a file, a site's file being as hostile as any.
 export interface JoinLimits {
@@ -26,40 +26,6 @@ const LIMITS: JoinLimits = { mostReadBytes: 64 * 1024 * 1024, mostReadInAll: 256
 const MOST_BOXES = 1_000_000;
 // What is copied at a time.
 const COPY_BYTES = 1024 * 1024;
-
-async function onDisk<T>(operation: () => Promise<T>): Promise<T> {
-  try {
-    return await operation();
-  } catch (error) {
-    // What the files say is not the disk's fault: the plan reads it as a refusal of its own.
-    if (error instanceof PageError || error instanceof Mp4Error) throw error;
-    throw new DiskError('The joined file could not be made.', { cause: error });
-  }
-}
-
-async function readAt(file: FileHandle, position: number, length: number): Promise<Uint8Array> {
-  const bytes = new Uint8Array(length);
-  let offset = 0;
-  while (offset < length) {
-    const { bytesRead } = await file.read(bytes, offset, length - offset, position + offset);
-    if (bytesRead === 0) break;
-    offset += bytesRead;
-  }
-  return bytes.subarray(0, offset);
-}
-
-async function writeAll(file: FileHandle, bytes: Uint8Array, position: number): Promise<void> {
-  let offset = 0;
-  while (offset < bytes.byteLength) {
-    const { bytesWritten } = await file.write(
-      bytes,
-      offset,
-      bytes.byteLength - offset,
-      position + offset,
-    );
-    offset += bytesWritten;
-  }
-}
 
 // The boxes of a file, read by their headers, with the contents of those the plan reads.
 async function sourceOf(file: FileHandle, limits: JoinLimits): Promise<Mp4Source> {
