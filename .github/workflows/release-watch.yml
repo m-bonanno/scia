@@ -4,7 +4,7 @@ name: Release watch
 # no push for a merge (#95), and nothing was released until a person noticed. Every few hours this
 # looks for a Release run on develop's head and, when there is none, starts one: the gates, then
 # semantic-release, as a push would have. main is watched by whoever merges into it
-# (docs/development/release-flow.md): a stable release is never started by a timer.
+# (docs/development/release-flow.md). The stable of every Monday is release.yml's own schedule.
 on:
   schedule:
     - cron: '41 */3 * * *'

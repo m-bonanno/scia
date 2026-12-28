@@ -1,6 +1,6 @@
 # ADR 0008 — The delivery pipeline: what runs on a PR, a beta and a stable
 
-- **Status**: accepted; the quarantine of a flaky spec (a skip) and "a red job is a red gate" amended by [ADR 0019](./0019-specs-in-quarantine.md): a quarantined spec runs in a job of its own, which is not a gate; "The E2E suite and the installer run on Windows alone" superseded by [ADR 0027](./0027-scia-on-linux-its-packages-and-their-sandbox.md): the Linux packages have a smoke test of their own
+- **Status**: accepted; the quarantine of a flaky spec (a skip) and "a red job is a red gate" amended by [ADR 0019](./0019-specs-in-quarantine.md): a quarantined spec runs in a job of its own, which is not a gate; "The E2E suite and the installer run on Windows alone" superseded by [ADR 0027](./0027-scia-on-linux-its-packages-and-their-sandbox.md): the Linux packages have a smoke test of their own; "A stable is installed over the previous stable … before the release PR is called done" amended by [ADR 0039](./0039-a-stable-every-monday.md): every Monday a stable is made with no PR, and tried over the previous one after it is out
 - **Date**: 2026-11-20
 
 ## Context
