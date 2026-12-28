@@ -18,3 +18,4 @@ export * from './title.ts';
 export * from './hls.ts';
 export * from './magnet.ts';
 export * from './mp4.ts';
+export * from './webm.ts';

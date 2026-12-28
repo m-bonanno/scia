@@ -1,6 +1,6 @@
 # ADR 0021 — A page's picture and sound, offered apart, are joined into one mp4 inside Scia
 
-- **Status**: accepted; what follows a join Scia refuses amended below, "Amendment — a join refused falls back to one file or a stream" (#241)
+- **Status**: accepted; what follows a join Scia refuses amended below, "Amendment — a join refused falls back to one file or a stream" (#241); a webm pair is joined too, for more lines, since [ADR 0040](./0040-a-webm-of-more-lines.md) (#239)
 - **Date**: 2026-11-23
 
 ## Context

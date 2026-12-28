@@ -14,6 +14,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { DownloadFailure, isComplete, planSegments, type Segment } from '@scia/core';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { DownloadTask, type TaskOptions } from './download-task.ts';
+import { joinIntoMp4 } from './mp4-join.ts';
 import { PairTask } from './pair-task.ts';
 import { HttpSource } from './http-source.ts';
 import { DiskError, RemoteError, type RemoteSource } from './remote-source.ts';
@@ -528,6 +529,7 @@ describe('DownloadTask against a real HTTP host', () => {
       },
       sound: { url: sound.url, headers: {}, totalBytes: MIB, resumable: true, requestBytes: null },
       partPath,
+      join: joinIntoMp4,
       connections: 4,
       segments: planSegments(body.length + MIB, 4, MIB),
       onBytes: () => undefined,
