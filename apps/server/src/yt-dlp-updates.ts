@@ -175,6 +175,15 @@ export class YtDlpUpdates {
     return this.#inUse.version;
   }
 
+  // A build that cannot be started, as one an antivirus took away: the build Scia ships reads the
+  // pages for the rest of the run, or until a check takes a release again.
+  setAside(path: string): void {
+    const { shipped, logger } = this.#options;
+    if (path !== this.#inUse.path || this.#inUse === shipped) return;
+    logger.warn('yt_dlp_kept_build_not_started', { version: this.#inUse.version });
+    this.#inUse = shipped;
+  }
+
   // The first check comes when the last one is a day old — at once, the first time — and the
   // next a day after it.
   start(activity: Activity): void {
