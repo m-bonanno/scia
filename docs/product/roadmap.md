@@ -182,7 +182,7 @@ Linux, once third here, was brought before `v1.0.0` by the owner on 27 November 
 
 macOS comes after Linux, a milestone of its own (#299; the owner, 23 and 24 November 2026): how Scia is built, signed or not, and updated there is an ADR's, and the Apple Developer account is decided when its work starts, with that ADR — no cost before. Once it ships, the interface stops naming one platform's keys: the empty list says "press Ctrl+V" (`apps/renderer/src/features/downloads/download-list.tsx`).
 
-After `v1.0.0` too, not ordered: live streams (#121), streams that change partway (#123), a file that could not be marked said on its row (#34), the folder (#39) and the speed limit (#42) of one download, a second failure notified (#55), the decisions of 24 November 2026 still to build — #13's two, #134's four, #43's whole values, #282, #296's two, #323, #329 and #321 (the owner, 25 November 2026, #339) — the rest of M3 and M4.
+After `v1.0.0` too, not ordered: live streams (#121), streams that change partway (#123), the folder (#39) and the speed limit (#42) of one download, the decisions of 24 November 2026 still to build — #13's two, #134's four, #43's whole values, #282, #296's two, #323, #329 and #321 (the owner, 25 November 2026, #339) — the rest of M3 and M4.
 
 | Item                                                                                                     | Issue      | Built | Proven by           | Not seen                                              | In v1.0.0 |
 | -------------------------------------------------------------------------------------------------------- | ---------- | ----- | ------------------- | ----------------------------------------------------- | --------- |
