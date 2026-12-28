@@ -125,6 +125,13 @@ export async function endProcess(main: number): Promise<void> {
   await until(() => !alive(main), CLOSE_LIMIT_MS);
 }
 
+// Killed as the run of #69 killed it: main and every process it started, by force, with no quit.
+export async function kill(scia: Scia): Promise<void> {
+  const main = await scia.app.evaluate(() => process.pid);
+  await endProcess(main);
+  await scia.exited;
+}
+
 // The process playwright-core started Electron with. Never 0: ended "by pid 0", a whole process
 // group would be — the runner's own.
 function shellOf(app: ElectronApplication): number {
