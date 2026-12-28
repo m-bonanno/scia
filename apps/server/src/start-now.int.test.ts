@@ -77,6 +77,7 @@ describe('a queued download started now (#492)', () => {
       accountMagnet: null,
       createdAt: '2026-12-08T10:00:00.000Z',
       completedAt: null,
+      unmarked: false,
     });
     await new JsonStateStore(statePath()).save({
       version: 1,

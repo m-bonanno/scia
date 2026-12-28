@@ -28,6 +28,21 @@ describe('titleOfVideo', () => {
     expect(titleOfVideo(' \r\n\u202E\u0000 ')).toBeUndefined();
   });
 
+  it('is no title when nothing of it can be seen', () => {
+    for (const unseen of [
+      '\u200B',
+      '\u2060\uFEFF',
+      '\u{E0041}',
+      '\u00AD',
+      '\u3164',
+      '\u2800 \u2800',
+      '\u180E',
+    ])
+      expect(titleOfVideo(unseen), JSON.stringify(unseen)).toBeUndefined();
+    expect(titleOfVideo('\u200Ba\u3164')).toBe('\u200Ba\u3164');
+    expect(titleOfVideo(`a${'\u0301'.repeat(500)}`)).toBeUndefined();
+  });
+
   it('shows two hundred characters at most', () => {
     expect(TITLE_MOST_CHARS).toBe(200);
   });

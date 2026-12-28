@@ -1,11 +1,12 @@
 import { ApiErrorCode, type Settings } from '@scia/contracts';
-import { isTrashAnswer, isUpdateState, type UpdateState } from '@scia/contracts/bridge';
+import { isRowAsked, isTrashAnswer, isUpdateState, type UpdateState } from '@scia/contracts/bridge';
 import { AllCommand, allCommand, DownloadStatus, type FileKind, isUnderWay } from '@scia/core';
 import {
   type CSSProperties,
   type ReactNode,
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -59,6 +60,7 @@ import {
 } from '@/features/downloads/selection-status.ts';
 import { shownName } from '@/features/downloads/shown-name.ts';
 import { isPressAround } from '@/features/downloads/use-row-grid.ts';
+import { rowKeyOf } from '@/features/downloads/row-place.ts';
 import { sendTorrents, useFilesDropped, useFilesOpened } from '@/features/downloads/torrents.ts';
 import { useSelection } from '@/features/downloads/use-selection.ts';
 import { removing, useListStatus } from '@/features/downloads/use-list-status.ts';
@@ -751,8 +753,32 @@ export function App(): ReactNode {
       setSearchText('');
       setKind(null);
     });
+    // Under Settings the page takes no focus, which is what scrolls: the row is there as it closes.
+    row()?.scrollIntoView({ block: 'nearest' });
     row()?.focus();
   }, []);
+
+  // A notification clicked leads to its row (#57), also one clicked while the page loaded. A row
+  // removed since changes nothing.
+  const leadToRow = useEffectEvent((asked: unknown) => {
+    if (!isRowAsked(asked)) return;
+    const rows = asked.kind === 'group' ? live.groups : live.downloads;
+    if (rows.some((row) => row.id === asked.id)) showRow(rowKeyOf(asked.kind, asked.id));
+  });
+  useEffect(() => {
+    const shell = bridge();
+    if (shell === undefined || !reached) return undefined;
+    const take = () => {
+      shell.takeRowAsked().then(
+        (asked) => {
+          leadToRow(asked);
+        },
+        () => undefined,
+      );
+    };
+    take();
+    return shell.onRowAsked(take);
+  }, [reached]);
 
   // How tall the notices are, for the room every area that scrolls beneath them keeps under its
   // end (`room-under-notices` in styles.css). Settings, drawn outside this element, is told on its own.

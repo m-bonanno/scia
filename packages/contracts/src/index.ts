@@ -98,6 +98,9 @@ export const downloadSchema = z.object({
   failure: z.enum(DownloadFailure).nullable(),
   // The host's answer behind an HTTP_STATUS failure.
   failureStatus: z.number().int().nullable(),
+  // How many times it has failed since the engine started: a list tells a second failure from the
+  // first also when none in between showed it tried again (#55).
+  failures: z.number().int().nonnegative(),
   // The service the link goes through, or went through: it was not fetched as it stands.
   via: z.enum(IntegrationId).nullable(),
   // The video of a page, as the site offers it: the link was a page, and this is what is
@@ -112,6 +115,9 @@ export const downloadSchema = z.object({
   accountMagnet: z.number().int().positive().nullable(),
   createdAt: z.string(),
   completedAt: z.string().nullable(),
+  // The disk refused the mark Windows keeps for what came from the network (docs/adr/0003): Windows
+  // will not warn about the file (#34).
+  unmarked: z.boolean(),
 });
 export type Download = z.infer<typeof downloadSchema>;
 

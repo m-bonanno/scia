@@ -14,6 +14,7 @@ import {
   linkNotUnlockedMessage,
   SERVICE_NAME,
 } from '@/lib/messages.ts';
+import { siteOf } from './shown-name.ts';
 
 // Said of a link that was a page, when its site's video was not downloaded. Each sentence is
 // true of every cause its code covers: "does not show this to Scia" is a private, removed or
@@ -174,9 +175,10 @@ export function statusLine(download: Download): string {
     ...(service === undefined ? [] : [`via ${service}`]),
   ];
   switch (download.status) {
-    // Taken from the clipboard: nothing is known of the file before its Start.
+    // Taken from the clipboard: nothing is known of the file before its Start. A video's title
+    // takes the place of its address, so its site is said here (#701).
     case DownloadStatus.Ready:
-      return 'Ready';
+      return download.title === null ? 'Ready' : ['Ready', siteOf(download.url)].join(SEPARATOR);
     case DownloadStatus.Queued:
       return 'Queued';
     case DownloadStatus.Completed:
@@ -184,6 +186,8 @@ export function statusLine(download: Download): string {
         formatBytes(download.totalBytes ?? download.downloadedBytes),
         'Completed',
         ...origin,
+        // Only Windows' engine marks, so only there can a disk refuse it (docs/adr/0003).
+        ...(download.unmarked ? ['Windows will not warn about this file'] : []),
       ].join(SEPARATOR);
     case DownloadStatus.Failed:
       return failureText(download);

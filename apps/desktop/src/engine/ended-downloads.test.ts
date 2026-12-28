@@ -22,6 +22,7 @@ function aDownload(id: string, status: DownloadStatus, fileName = `${id}.bin`): 
     segments: [],
     failure: null,
     failureStatus: null,
+    failures: 0,
     via: null,
     media: null,
     timeline: null,
@@ -29,6 +30,7 @@ function aDownload(id: string, status: DownloadStatus, fileName = `${id}.bin`): 
     accountMagnet: null,
     createdAt: '2026-11-20T10:00:00.000Z',
     completedAt: null,
+    unmarked: false,
   };
 }
 
@@ -107,13 +109,17 @@ describe('EndedDownloads', () => {
     ]);
   });
 
-  it('cannot tell a second failure from the first when no list in between showed anything else', () => {
+  it('tells a second failure from the first when no list in between showed anything else (#55)', () => {
     const ended = new EndedDownloads();
+    const failed = (failures: number) => ({ ...aDownload('a', DownloadStatus.Failed), failures });
     ended.seen([aDownload('a', DownloadStatus.Downloading)], []);
-    ended.seen([aDownload('a', DownloadStatus.Failed)], []);
+    ended.seen([failed(1)], []);
 
     // Tried again and failed again within the quarter of a second between two lists.
-    expect(ended.seen([aDownload('a', DownloadStatus.Failed)], [])).toEqual([]);
+    expect(ended.seen([failed(2)], [])).toHaveLength(1);
+    expect(ended.seen([failed(2)], [])).toEqual([]);
+    // The engine started again, and counts from nothing.
+    expect(ended.seen([failed(0)], [])).toEqual([]);
   });
 
   it('names a download as its row does: a video’s page by its title while its file is not named (#285)', () => {

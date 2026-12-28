@@ -4,7 +4,12 @@ import { readFileSync } from 'node:fs';
 import { release } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { BridgeChannel, UpdateRestart, type UpdateState } from '@scia/contracts/bridge';
+import {
+  BridgeChannel,
+  type RowAsked,
+  UpdateRestart,
+  type UpdateState,
+} from '@scia/contracts/bridge';
 import {
   DEFAULT_API_PORT,
   type Download,
@@ -39,7 +44,7 @@ import { trashDownloads } from './engine/trash.ts';
 import { codePageAddress } from './engine/integration-code.ts';
 import { EndedBatch } from './engine/ended-batch.ts';
 import { type Ended, EndedDownloads, Ending } from './engine/ended-downloads.ts';
-import { endedNotice, STILL_IN_TRAY } from './engine/ended-notice.ts';
+import { endedNotice, rowOfEnded, STILL_IN_TRAY } from './engine/ended-notice.ts';
 import type { EngineAccess } from './engine/engine-access.ts';
 import { Kept } from './engine/kept.ts';
 import { lastAsked } from './engine/last-asked.ts';
@@ -308,6 +313,9 @@ async function boot(): Promise<void> {
   // has shown it, while the person can still click.
   const heldNotices = new Kept<Notification>(HELD_NOTICES);
 
+  // The row of the last notification clicked, until the page takes it: one still loading asks later.
+  let rowAsked: RowAsked | null = null;
+
   // Every notification but the one a window put away shows once: only while nobody looks at the
   // window and no quit has begun, held while it can still be clicked, and a click opens the window.
   // `name` names its lines in the log; `asked` is what the log says of what was handed to the
@@ -317,6 +325,7 @@ async function boot(): Promise<void> {
     inFront: boolean,
     name: string,
     asked: Record<string, unknown> = { title: text.title },
+    leadsTo: RowAsked | null = null,
   ): void {
     if (isQuitting() || inFront || !Notification.isSupported()) return;
     const shown = new Notification(text);
@@ -324,7 +333,9 @@ async function boot(): Promise<void> {
     shown.on('click', () => {
       log.info(`${name}_notice_clicked`, {});
       heldNotices.release(shown);
+      rowAsked = leadsTo;
       openWindow();
+      window.tell(BridgeChannel.RowAsked);
     });
     shown.on('show', () => {
       log.info(`${name}_notice_shown`, {});
@@ -368,11 +379,12 @@ async function boot(): Promise<void> {
     // A person looking at the list sees its rows change.
     const text = endedNotice(downloads, { lastOfHiddenScia });
     // The title names no file: it is what was handed to the system, for whoever reads the log.
-    showNotice(text, inFront, 'ended', {
+    const handed = {
       title: text.title,
       bodyLines: text.body.split('\n').length,
       saysStillInTray: text.body.includes(STILL_IN_TRAY),
-    });
+    };
+    showNotice(text, inFront, 'ended', handed, rowOfEnded(downloads));
   }
 
   const electronClipboard: Clipboard = {
@@ -651,6 +663,12 @@ async function boot(): Promise<void> {
   window.answer(BridgeChannel.TakeOpenedTorrent, async () => {
     const path = isQuitting() ? undefined : opened.shift();
     return path === undefined ? null : readOpened(path, TORRENT_MOST_BYTES);
+  });
+
+  window.answer(BridgeChannel.TakeRowAsked, () => {
+    const taken = rowAsked;
+    rowAsked = null;
+    return Promise.resolve(taken);
   });
 
   window.answer(BridgeChannel.RevealDownload, async (id) => {

@@ -1,6 +1,6 @@
 # ADR 0003 — A file Scia downloads carries its system's mark of what came from the network
 
-- **Status**: accepted
+- **Status**: accepted; "nothing in the interface says so: only the log does" amended on 28 December 2026: the file's row says that Windows will not warn about it (the owner, #34)
 - **Date**: 2026-11-19
 
 ## Context

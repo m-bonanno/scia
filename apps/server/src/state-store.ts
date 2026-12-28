@@ -106,6 +106,8 @@ export const recordSchema = z.object({
     .default(null),
   createdAt: z.string(),
   completedAt: z.string().nullable(),
+  // The disk refused the mark of its finished file (#34). A state written before does not say.
+  unmarked: z.boolean().catch(false),
 });
 export type DownloadRecord = z.infer<typeof recordSchema>;
 

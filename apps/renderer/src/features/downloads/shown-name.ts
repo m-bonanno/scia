@@ -13,6 +13,9 @@ export function shownName(download: Download): string {
   return addressOf(download.url);
 }
 
+// The site a link is on, as people call it.
+export const siteOf = (url: string): string => new URL(url).hostname.replace(/^www\./, '');
+
 // A link as its site is called, without what every link begins with.
 export function addressOf(url: string): string {
   return url.replace(/^https?:\/\/(www\.)?/i, '');

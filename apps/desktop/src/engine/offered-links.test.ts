@@ -21,6 +21,7 @@ const aDownload = (id: string) => ({
   segments: [],
   failure: null,
   failureStatus: null,
+  failures: 0,
   via: null,
   media: null,
   timeline: null,
@@ -28,6 +29,7 @@ const aDownload = (id: string) => ({
   accountMagnet: null,
   createdAt: '2026-11-21T10:00:00.000Z',
   completedAt: null,
+  unmarked: false,
 });
 
 function anEngine(answer: () => Promise<Response>) {

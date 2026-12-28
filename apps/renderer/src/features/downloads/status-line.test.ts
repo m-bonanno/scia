@@ -39,6 +39,18 @@ describe('statusLine', () => {
     ).toBe('Ready');
   });
 
+  it('says which site a ready video is on, once its title stands in the place of its address (#701)', () => {
+    const ready = {
+      status: DownloadStatus.Ready,
+      url: 'https://www.youtube.com/watch?v=a',
+      totalBytes: null,
+      downloadedBytes: 0,
+    };
+
+    expect(statusLine(aDownload({ ...ready, title: 'A video' }))).toBe('Ready · youtube.com');
+    expect(statusLine(aDownload({ ...ready, title: null }))).toBe('Ready');
+  });
+
   it('says a download waits its turn', () => {
     expect(statusLine(aDownload({ status: DownloadStatus.Queued }))).toBe('Queued');
   });
@@ -59,6 +71,17 @@ describe('statusLine', () => {
     expect(
       statusLine(aDownload({ status: DownloadStatus.Completed, downloadedBytes: 1000 * MIB })),
     ).toBe('1,000\u00a0MB · Completed');
+  });
+
+  it('says of a file its disk could not mark that Windows will not warn about it (#34)', () => {
+    const unmarked = aDownload({
+      status: DownloadStatus.Completed,
+      downloadedBytes: 1000 * MIB,
+      unmarked: true,
+    });
+    expect(statusLine(unmarked)).toBe(
+      '1,000\u00a0MB · Completed · Windows will not warn about this file',
+    );
   });
 
   it('says what went wrong, then what to do where something can be done', () => {

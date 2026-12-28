@@ -24,6 +24,7 @@ function aDownload(id: string, status: string) {
     segments: [],
     failure: null,
     failureStatus: null,
+    failures: 0,
     via: null,
     media: null,
     timeline: null,
@@ -31,6 +32,7 @@ function aDownload(id: string, status: string) {
     accountMagnet: null,
     createdAt: '2026-11-19T10:00:00.000Z',
     completedAt: null,
+    unmarked: false,
   };
 }
 

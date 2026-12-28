@@ -1,20 +1,31 @@
 name: Release
 
 # develop → vX.Y.Z-beta.N, main → vX.Y.Z, once the gates are green on the merged commit: each with
-# its notes, the installer and what the updater reads (docs/adr/0007-automatic-updates.md). Dispatch
-# with `installer_tag` to build them again for a tag that already exists.
+# its notes, the installer and what the updater reads (docs/adr/0007-automatic-updates.md). Every
+# Monday what develop holds becomes a stable by itself, with no PR into main (the owner, #700;
+# docs/adr/0039-a-stable-every-monday.md); dispatch with `stable` for one on another day, with
+# `installer_tag` to build the installers again for a tag that already exists.
 on:
   push:
     branches: [main, develop]
+  schedule:
+    # Not on the hour, when GitHub delays schedules most.
+    - cron: '53 8 * * 1'
+      timezone: 'Europe/Rome'
   workflow_dispatch:
     inputs:
+      stable:
+        description: 'Make a stable of what develop holds, as every Monday does.'
+        type: boolean
+        default: false
       installer_tag:
         description: 'Build + attach the installers for an EXISTING tag (e.g. v1.2.0 or v1.3.0-beta.2). Blank = normal release run.'
         required: false
         default: ''
 
 concurrency:
-  group: ${{ github.event.inputs.installer_tag != '' && format('release-installer-{0}', github.event.inputs.installer_tag) || format('release-{0}', github.ref_name) }}
+  # A stable in a group of its own: a pending run gives its place to the next push's.
+  group: ${{ (github.event_name == 'schedule' || inputs.stable) && 'release-stable' || github.event.inputs.installer_tag != '' && format('release-installer-{0}', github.event.inputs.installer_tag) || format('release-{0}', github.ref_name) }}
   cancel-in-progress: false
 
 permissions: {}
@@ -41,6 +52,9 @@ jobs:
     timeout-minutes: 10
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
+      moved: ${{ steps.tag.outputs.moved }}
+    env:
+      STABLE: ${{ (github.event_name == 'schedule' || inputs.stable) && github.ref_name == 'develop' && 'yes' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -53,17 +67,47 @@ jobs:
           cache: npm
       # No install scripts: this job reads commits, it never needs Electron's binary.
       - run: npm ci --ignore-scripts
+      # A tag another run made of this commit, such as Monday's, has its files out already: built
+      # again they would take the place of what the updaters have read.
+      - name: The tags already here
+        run: git tag --points-at HEAD > "$RUNNER_TEMP/tags-before"
       - name: semantic-release
         env:
           HUSKY: '0'
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        if: ${{ !env.STABLE }}
         run: npx --no-install semantic-release
+      # develop as the one release branch: its commits since the last stable, without `-beta.N`.
+      - name: semantic-release, a stable
+        if: env.STABLE
+        env:
+          HUSKY: '0'
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npx --no-install semantic-release --branches develop
       - name: Detect the tag this run created
         id: tag
         run: |
-          TAG="$(git tag --points-at HEAD | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$' | head -1 || true)"
+          TAG="$(git tag --points-at HEAD | grep -vxFf "$RUNNER_TEMP/tags-before" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$' | head -1 || true)"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "Tag at HEAD: ${TAG:-none}"
+          echo "Tag this run made: ${TAG:-none}"
+          # semantic-release makes nothing, green, of a commit its branch has left behind: a push's
+          # own run follows, a stable's has to be asked again.
+          if [ -n "$STABLE" ] && [ -z "$TAG" ] && [ "$(git ls-remote origin refs/heads/develop | cut -f1)" != "$(git rev-parse HEAD)" ]; then
+            echo "moved=yes" >> "$GITHUB_OUTPUT"
+          fi
+
+  again:
+    name: The stable again, develop having moved
+    needs: release
+    if: needs.release.outputs.moved == 'yes'
+    permissions:
+      actions: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref develop -f stable=true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   # Every tag the release made, beta or stable: the beta switch of Settings reads the betas' files.
   installers:

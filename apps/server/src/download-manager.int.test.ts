@@ -180,6 +180,7 @@ describe('DownloadManager', () => {
       accountMagnet: null,
       createdAt: '2026-11-30T10:00:00.000Z',
       completedAt: null,
+      unmarked: false,
       ...patch,
     });
     await new JsonStateStore(join(folder.path, 'data', 'state.json')).save({
@@ -265,6 +266,7 @@ describe('DownloadManager', () => {
     await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
 
     expect(marked).toEqual([{ path: inDownloads(`setup.exe${PART_SUFFIX}`), alreadyNamed: false }]);
+    expect(downloads.find(added!.id).unmarked).toBe(false);
   });
 
   it('looks at the name only after the mark: a file that takes the name meanwhile is left alone', async () => {
@@ -314,6 +316,10 @@ describe('DownloadManager', () => {
     expect(warned.map((warning) => warning.event)).toEqual(['mark_refused']);
     expect(warned[0]?.details).toMatchObject({ id: added!.id });
     expect(JSON.stringify(warned)).not.toContain('Film.mkv');
+    // Its row says it, also after a restart (#34).
+    expect(downloads.find(added!.id).unmarked).toBe(true);
+    await downloads.close();
+    expect((await open()).find(added!.id).unmarked).toBe(true);
   });
 
   it.runIf(process.platform === 'win32')(
@@ -944,6 +950,7 @@ describe('DownloadManager', () => {
       accountMagnet: null,
       createdAt: '2026-11-30T10:00:00.000Z',
       completedAt: '2026-11-30T10:01:00.000Z',
+      unmarked: false,
     });
     const saved: PersistedState[] = [];
     const downloads = await open({
@@ -1398,6 +1405,20 @@ describe('DownloadManager', () => {
     downloads.resume(added!.id);
     await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
     expect(Buffer.compare(await readFile(inDownloads('once.bin')), body)).toBe(0);
+  });
+
+  it('counts the times a download failed, so that a second is told from the first (#55)', async () => {
+    const { url } = await host({ status: 404 });
+    const downloads = await open();
+    const [added] = downloads.add({ urls: [url] });
+    const failures = () => downloads.find(added!.id).failures;
+
+    expect(failures()).toBe(0);
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Failed);
+    expect(failures()).toBe(1);
+    downloads.resume(added!.id);
+    await until(() => failures() === 2);
+    expect(statusOf(downloads, added!.id)).toBe(DownloadStatus.Failed);
   });
 
   it('keeps in the state none of what it fetched when no sync of the part file lands (#347)', async () => {
