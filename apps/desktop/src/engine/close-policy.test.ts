@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CloseOutcome, WindowCloser } from './close-policy.ts';
-import type { DownloadActivity } from './download-activity.ts';
+import type { AskedActivity, DownloadActivity } from './download-activity.ts';
 
 describe('WindowCloser', () => {
   function closing(
@@ -9,6 +9,7 @@ describe('WindowCloser', () => {
       activity?: () => Promise<DownloadActivity>;
       quitting?: () => boolean;
       visible?: () => boolean;
+      awaitsResume?: boolean;
     } = {},
   ) {
     const calls: string[] = [];
@@ -25,9 +26,12 @@ describe('WindowCloser', () => {
       quit: () => {
         calls.push('quit');
       },
-      activity: () => {
+      activity: async () => {
         calls.push('ask');
-        return (overrides.activity ?? (async () => ({ downloading: 0, queued: 0 })))();
+        const activity = await (
+          overrides.activity ?? (async () => ({ downloading: 0, queued: 0 }))
+        )();
+        return { ...activity, awaitsResume: overrides.awaitsResume ?? false };
       },
     });
     return { calls, closer };
@@ -41,7 +45,7 @@ describe('WindowCloser', () => {
     expect(calls).toEqual(['hide', 'tray', 'ask']);
     expect(result).toEqual({
       outcome: CloseOutcome.Hidden,
-      activity: { downloading: 1, queued: 2 },
+      activity: { downloading: 1, queued: 2, awaitsResume: false },
     });
   });
 
@@ -56,6 +60,30 @@ describe('WindowCloser', () => {
 
     expect(await closer.close()).toEqual({ outcome: CloseOutcome.Quit });
     expect(calls).toEqual(['hide', 'tray', 'ask', 'quit']);
+  });
+
+  // "Resume all" is in the tray's menu: out of reach once Scia has quit (the owner, #654).
+  it('stays hidden, with nothing to download, while everything is paused', async () => {
+    const { calls, closer } = closing({ awaitsResume: true });
+
+    expect(await closer.close()).toEqual({
+      outcome: CloseOutcome.Hidden,
+      activity: { downloading: 0, queued: 0, awaitsResume: true },
+    });
+    expect(calls).toEqual(['hide', 'tray', 'ask']);
+  });
+
+  it('quits while everything is paused where there is no tray, or the engine does not answer', async () => {
+    const noTray = closing({ awaitsResume: true, tray: async () => false });
+    expect(await noTray.closer.close()).toEqual({ outcome: CloseOutcome.Quit });
+
+    const silent = closing({
+      awaitsResume: true,
+      activity: async () => {
+        throw new Error('no answer in time');
+      },
+    });
+    expect(await silent.closer.close()).toEqual({ outcome: CloseOutcome.Quit });
   });
 
   it('quits when the engine does not answer', async () => {
@@ -197,7 +225,7 @@ describe('WindowCloser', () => {
     expect(second).toEqual({ outcome: CloseOutcome.Ignored });
     expect(await first).toEqual({
       outcome: CloseOutcome.Hidden,
-      activity: { downloading: 1, queued: 0 },
+      activity: { downloading: 1, queued: 0, awaitsResume: false },
     });
     // The second close, while the tray is asked, hides too — an X always does something — and asks
     // nothing again: one tray, one engine.
@@ -207,7 +235,7 @@ describe('WindowCloser', () => {
   it('hides again a window brought back and closed again while the engine was asked', async () => {
     let visible = false;
     let asked = false;
-    let answer: (activity: DownloadActivity) => void = () => undefined;
+    let answer: (activity: AskedActivity) => void = () => undefined;
     const closer = new WindowCloser({
       trayAvailable: async () => true,
       quitting: () => false,
@@ -229,7 +257,7 @@ describe('WindowCloser', () => {
     });
     visible = true;
     await closer.close();
-    answer({ downloading: 1, queued: 0 });
+    answer({ downloading: 1, queued: 0, awaitsResume: false });
 
     // The window is hidden again, so the first decision stands: Scia stays in the tray.
     expect(visible).toBe(false);

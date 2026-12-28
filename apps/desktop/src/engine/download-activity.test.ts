@@ -42,6 +42,7 @@ function engineAnswering(body: unknown, status = 200) {
 describe('downloadActivity', () => {
   it('counts what is running and what waits its turn, and nothing else', async () => {
     const engine = engineAnswering({
+      paused: false,
       data: [
         aDownload('a', 'downloading'),
         aDownload('b', 'downloading'),
@@ -56,7 +57,8 @@ describe('downloadActivity', () => {
 
     const activity = await downloadActivity(engine, 1000);
 
-    expect(activity).toEqual({ downloading: 2, queued: 1 });
+    // One is paused, by its own row: "Resume all" is not what it waits for.
+    expect(activity).toEqual({ downloading: 2, queued: 1, awaitsResume: false });
     expect(unfinished(activity)).toBe(3);
     const [url, init] = engine.fetch.mock.calls[0]!;
     expect(url).toBe('http://127.0.0.1:47821/api/v1/downloads');
@@ -77,19 +79,28 @@ describe('downloadActivity', () => {
   });
 
   it('counts nothing in an empty list', async () => {
-    expect(await downloadActivity(engineAnswering({ data: [] }), 1000)).toEqual({
+    expect(await downloadActivity(engineAnswering({ data: [], paused: false }), 1000)).toEqual({
       downloading: 0,
       queued: 0,
+      awaitsResume: false,
     });
+  });
+
+  it('says that something waits for everything to be resumed (#654)', async () => {
+    const asked = async (...data: unknown[]) =>
+      (await downloadActivity(engineAnswering({ data, paused: true }), 1000)).awaitsResume;
+
+    expect(await asked(aDownload('a', 'completed'), aDownload('b', 'paused'))).toBe(true);
+    expect(await asked(aDownload('a', 'completed'))).toBe(false);
   });
 
   it('fails when the engine refuses or answers something else', async () => {
     // A well-formed list with a refusal: only the status can make this one fail.
-    await expect(downloadActivity(engineAnswering({ data: [] }, 401), 1000)).rejects.toThrow(
-      'did not list',
-    );
     await expect(
-      downloadActivity(engineAnswering({ data: [{ id: 'x' }] }), 1000),
+      downloadActivity(engineAnswering({ data: [], paused: false }, 401), 1000),
+    ).rejects.toThrow('did not list');
+    await expect(
+      downloadActivity(engineAnswering({ data: [{ id: 'x' }], paused: false }), 1000),
     ).rejects.toThrow();
   });
 

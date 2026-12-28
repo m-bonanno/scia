@@ -1,6 +1,6 @@
 import { LOCALE } from '@scia/contracts/locale';
 import { AllCommand } from '@scia/core';
-import type { DownloadActivity } from './download-activity.ts';
+import { type DownloadActivity, unfinished } from './download-activity.ts';
 
 export const TrayCommand = { Open: 'open', Quit: 'quit' } as const;
 export type TrayCommand = (typeof TrayCommand)[keyof typeof TrayCommand];
@@ -45,10 +45,20 @@ export function trayTooltip(activity: DownloadActivity | undefined, paused = fal
   ].join(SEPARATOR);
 }
 
-// Said once, the first time the window goes away while Scia stays: a window that vanishes with
-// no word looks like a crash, and a download that goes on unseen looks like a leak.
 export const HIDDEN_TO_TRAY_NOTICE = {
   id: 'hidden-to-tray',
   title: 'Scia is still downloading',
   body: 'Click its icon in the system tray to open it, right-click to quit.',
 } as const;
+const HIDDEN_PAUSED_NOTICE = {
+  id: 'hidden-to-tray-paused',
+  title: 'Scia is paused',
+  body: 'Click its icon in the system tray to open it, right-click to resume or quit.',
+} as const;
+
+// Each said once, the first time the window goes away while Scia stays: a window that vanishes with
+// no word looks like a crash, and a download that goes on unseen looks like a leak. With nothing
+// running or waiting, Scia stays only because everything is paused.
+export function hiddenNotice(activity: DownloadActivity) {
+  return unfinished(activity) === 0 ? HIDDEN_PAUSED_NOTICE : HIDDEN_TO_TRAY_NOTICE;
+}

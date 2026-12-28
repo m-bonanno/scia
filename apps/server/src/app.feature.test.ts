@@ -342,6 +342,11 @@ describe('the engine API', () => {
     expect(paused.status).toBe(200);
     expect(await paused.json()).toEqual({ data: { count: 2 } });
     expect(manager.snapshot().paused).toBe(true);
+    // Said beside the list too: main asks both at once when the window closes (#654).
+    expect(await (await call('/downloads', { token: APP_TOKEN })).json()).toMatchObject({
+      data: [{ status: 'paused' }, { status: 'paused' }],
+      paused: true,
+    });
     // The extension's link waits with the others.
     const sent = await call('/downloads', {
       method: 'POST',

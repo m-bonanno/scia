@@ -409,7 +409,9 @@ Each of twenty-five holds was seen failing with one line of the app taken away, 
 
 **The tray's menu, seen on Linux the same way** (#649): its entries read and pressed over the session's bus, as a panel does. With two downloads running and the window put away, "Pause all" paused both and Scia stayed; the entry became "Resume all", and the window, opened from the menu, said "Paused"; resumed in the window, the menu said "Pause all" again, and neither once both had completed. On Windows a spec of the E2E suite presses the entries of the menu main gives the tray (`lifecycle.e2e.test.ts`).
 
-**Not seen**: a hand; Windows outside CI's E2E suite (`paused.e2e.test.ts`); a real magnet finished while Scia is paused; a screen reader.
+**The window closed with everything paused** (#654; [decisions](./decisions.md#28-december-2026)): Scia stays in the tray while a paused download waits for "Resume all", and quits as before with none, or with one paused by its own row alone. **Written, covered by specs** of the close, of what the engine answers and of the notice, and by `lifecycle.e2e.test.ts` in CI. **Seen on Linux the same way** (28 December 2026): closed right after "Pause all" and once more after "Open Scia", Scia stayed, and "Resume all" from the menu finished the download with the window put away; the notification of the first of those closes, "Scia is paused", was drawn whole; a close with nothing left, and one with a download paused by its own row, quit.
+
+**Not seen**: a hand; Windows outside CI's E2E suite (`paused.e2e.test.ts`, `lifecycle.e2e.test.ts`); a real magnet finished while Scia is paused; a screen reader.
 
 ### Seen on Windows in a trial machine
 

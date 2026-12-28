@@ -158,6 +158,15 @@ describe('the real app, from start to quit', () => {
     await offers('Resume all');
     expect(await labels()).toEqual(['Open Scia', 'Resume all', 'Quit']);
 
+    // Opened and closed again with everything paused: Scia stays, for its tray to resume (#654).
+    const visible = () =>
+      scia.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.isVisible());
+    await press('Open Scia');
+    await until(async () => (await visible()) === true);
+    await scia.closeWindow();
+    await until(async () => (await profile.log()).split('window_hidden_to_tray').length === 3);
+    expect(await visible()).toBe(false);
+
     host.release();
     await press('Resume all');
     await until(() => allCompleted(page), 60_000);
