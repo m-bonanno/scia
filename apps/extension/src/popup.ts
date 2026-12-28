@@ -1,12 +1,15 @@
 import { LOCALE } from '@scia/contracts/locale';
+import { SessionIntent, SITE_NAME, type SiteId, siteOfLink } from '@scia/contracts/site-sessions';
 import type { MediaItem } from './media.ts';
 import {
   checkPairing,
   needsPairing,
   OUTCOME_TEXT,
+  type Pairing,
   SendOutcome,
   sendToScia,
 } from './scia-client.ts';
+import { handOver, heldByScia, sendLinks, SessionOutcome } from './session.ts';
 import { loadSettings, mediaOfTab } from './storage.ts';
 
 const KIND_LABEL: Readonly<Record<MediaItem['kind'], string>> = { video: 'Video', audio: 'Audio' };
@@ -31,6 +34,9 @@ const status = element('status', HTMLParagraphElement);
 const list = element('media', HTMLUListElement);
 const all = element('all', HTMLButtonElement);
 const pair = element('pair', HTMLButtonElement);
+const account = element('account', HTMLElement);
+const accountText = element('account-text', HTMLParagraphElement);
+const letScia = element('let', HTMLButtonElement);
 
 function say(text: string, problem = false): void {
   status.textContent = text;
@@ -41,6 +47,72 @@ function say(text: string, problem = false): void {
 function offerOptions(outcome: SendOutcome): void {
   pair.textContent = needsPairing(outcome) ? 'Pair with Scia' : 'Open options';
   pair.hidden = outcome === SendOutcome.Sent || outcome === SendOutcome.Unsupported;
+}
+
+function sayOfAccount(text: string, problem = false): void {
+  accountText.textContent = text;
+  accountText.className = problem ? 'problem' : 'muted';
+}
+
+function sessionText(outcome: SessionOutcome, site: SiteId): string {
+  const name = SITE_NAME[site];
+  switch (outcome) {
+    case SessionOutcome.Handed:
+      return `Scia can use your ${name} account. To take it back, open Scia’s Settings.`;
+    case SessionOutcome.SignedOut:
+      return `Sign in to ${name} in this browser first.`;
+    case SessionOutcome.NotKept:
+      return 'Scia could not keep it where this computer protects it.';
+    case SessionOutcome.NotScia:
+      return OUTCOME_TEXT.unreachable;
+    case SessionOutcome.NotHeld:
+    case SessionOutcome.Refused:
+      return 'Scia did not take it. Try again.';
+  }
+}
+
+// On a page of a site whose session Scia may use (docs/adr/0034): the way to hand it over, or that
+// Scia has it.
+async function offerAccount(pairing: Pairing, tab: chrome.tabs.Tab | undefined): Promise<void> {
+  const site = tab?.url === undefined ? undefined : siteOfLink(tab.url);
+  // The cookies of a private window are not those the extension reads.
+  if (site === undefined || tab?.incognito === true) return;
+  const held = await heldByScia(pairing);
+  if (held === undefined) return;
+  account.hidden = false;
+  const name = SITE_NAME[site];
+  const again = 'Send the sign-in again';
+  if (held.sites.includes(site)) {
+    sayOfAccount(sessionText(SessionOutcome.Handed, site));
+    letScia.textContent = again;
+  } else {
+    sayOfAccount(
+      `Scia can download what ${name} shows only to you. It gets this browser’s ${name} sign-in, now and with each ${name} link you send, and keeps it on this computer. ${name} may limit an account that a program uses.`,
+    );
+    letScia.textContent = `Let Scia use your ${name} account`;
+  }
+  letScia.hidden = false;
+  letScia.addEventListener('click', () => {
+    letScia.disabled = true;
+    // Asked inside the press, as the browser wants.
+    void chrome.permissions
+      .request({ permissions: ['cookies'] })
+      .then(async (granted) => {
+        if (!granted) {
+          sayOfAccount('The browser did not let the extension read the sign-in.', true);
+          return;
+        }
+        const outcome = await handOver(pairing, site, SessionIntent.Press);
+        const handed = outcome === SessionOutcome.Handed;
+        sayOfAccount(sessionText(outcome, site), !handed);
+        if (handed) letScia.textContent = again;
+      })
+      .finally(() => {
+        letScia.disabled = false;
+        // Disabled, it lost it.
+        letScia.focus();
+      });
+  });
 }
 
 async function start(): Promise<void> {
@@ -54,7 +126,7 @@ async function start(): Promise<void> {
   const send = async (items: readonly MediaItem[]): Promise<void> => {
     // One send at a time: its answer says which files are left.
     for (const button of [all, ...unsent.values()]) button.disabled = true;
-    const outcome = await sendToScia(
+    const outcome = await (tab?.incognito === true ? sendToScia : sendLinks)(
       settings,
       items.map((item) => item.url),
       tab?.url,
@@ -76,6 +148,8 @@ async function start(): Promise<void> {
     offerOptions(pairing);
     return;
   }
+
+  void offerAccount(settings, tab);
 
   if (media.length === 0) {
     say('No video or audio on this page. For a link, right-click it: “Download with Scia”.');

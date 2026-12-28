@@ -46,6 +46,11 @@ export function siteOfLink(link: string): SiteId | undefined {
   );
 }
 
+// The hosts a session's cookies are asked for, each with the names under it.
+export function cookieHostsOf(site: SiteId): readonly string[] {
+  return SITE_HOSTS[site].own;
+}
+
 // Whether a cookie of this domain, as a browser writes it, is of the site's own hosts.
 export function isOfSite(site: SiteId, cookieDomain: string): boolean {
   return isUnder(cookieDomain.replace(/^\./, ''), SITE_HOSTS[site].own);

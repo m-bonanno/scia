@@ -1,5 +1,6 @@
 import { mediaOf } from './media.ts';
 import { isHttp, needsPairing, SendOutcome, sendToScia } from './scia-client.ts';
+import { sendLinks } from './session.ts';
 import { forgetMedia, loadSettings, mediaOfTab, rememberMedia } from './storage.ts';
 
 const MENU_ID = 'scia-download';
@@ -23,11 +24,12 @@ async function showOutcome(tabId: number | undefined, outcome: SendOutcome): Pro
 async function deliver(
   urls: readonly string[],
   referrer: string | undefined,
-  tabId: number | undefined,
+  tab: chrome.tabs.Tab | undefined,
 ): Promise<SendOutcome> {
-  const outcome = await sendToScia(await loadSettings(), urls, referrer);
+  const send = tab?.incognito === true ? sendToScia : sendLinks;
+  const outcome = await send(await loadSettings(), urls, referrer);
   if (needsPairing(outcome)) await chrome.runtime.openOptionsPage();
-  await showOutcome(tabId, outcome);
+  await showOutcome(tab?.id, outcome);
   return outcome;
 }
 
@@ -44,7 +46,7 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   // A picture in a link to no file, such as an e-mail address: the picture.
   const url = [info.linkUrl, info.srcUrl].find(isHttp);
   if (info.menuItemId !== MENU_ID || url === undefined) return;
-  void deliver([url], info.pageUrl, tab?.id);
+  void deliver([url], info.pageUrl, tab);
 });
 
 // The media a page loads, seen in the answers it receives. Nothing is changed or held back.
@@ -81,11 +83,8 @@ chrome.downloads.onCreated.addListener((item) => {
     const settings = await loadSettings();
     if (!settings.interceptDownloads) return;
     const url = item.finalUrl === '' ? item.url : item.finalUrl;
-    const outcome = await sendToScia(
-      settings,
-      [url],
-      item.referrer === '' ? undefined : item.referrer,
-    );
+    const send = item.incognito ? sendToScia : sendLinks;
+    const outcome = await send(settings, [url], item.referrer === '' ? undefined : item.referrer);
     if (outcome !== SendOutcome.Sent) return;
     await chrome.downloads.cancel(item.id);
     await chrome.downloads.erase({ id: item.id });

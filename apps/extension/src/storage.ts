@@ -1,4 +1,5 @@
 import { DEFAULT_API_PORT } from '@scia/contracts/endpoint';
+import { isSiteId, type SiteId } from '@scia/contracts/site-sessions';
 import { type MediaItem, withMedia } from './media.ts';
 import type { Pairing } from './scia-client.ts';
 
@@ -63,4 +64,18 @@ export function forgetMedia(tabId: number): Promise<void> {
   const write = writes.then(() => chrome.storage.session.remove(mediaKey(tabId)));
   writes = write.catch(() => undefined);
   return write;
+}
+
+// The sites whose session the person handed over from this browser: another browser's account is
+// never replaced by this one's without a press here.
+const HANDED = 'handedOver';
+
+export async function handedSites(): Promise<SiteId[]> {
+  const stored = (await chrome.storage.local.get(HANDED))[HANDED];
+  return Array.isArray(stored) ? stored.filter(isSiteId) : [];
+}
+
+export async function rememberHanded(site: SiteId, handed: boolean): Promise<void> {
+  const others = (await handedSites()).filter((each) => each !== site);
+  await chrome.storage.local.set({ [HANDED]: handed ? [...others, site] : others });
 }

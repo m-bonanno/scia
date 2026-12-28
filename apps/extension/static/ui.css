@@ -151,6 +151,20 @@ input[type='number'] {
   min-width: 0;
 }
 
+/* What the page's site is to Scia: beside the files, and no file. */
+.account {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.account[hidden] {
+  display: none;
+}
+
 /* Options */
 .options {
   display: flex;
