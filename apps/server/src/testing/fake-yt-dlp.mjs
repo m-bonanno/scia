@@ -3,7 +3,16 @@
 // its process id — since the adapter hands it no environment of the spec's. Like yt-dlp's builds,
 // it unpacks itself into its TEMP first, and leaves that there when it is stopped.
 import { spawn } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 
 const [given, ...args] = process.argv.slice(2);
@@ -26,7 +35,14 @@ const writeWhole = (path, text) => {
     if (!existsSync(path)) throw error;
   }
 };
-writeWhole(given, JSON.stringify({ args, env: process.env, pid: process.pid }));
+// The session it was handed: what its file holds, who may read it. Like yt-dlp, it writes back.
+const cookieFile = args.includes('--cookies') ? args[args.indexOf('--cookies') + 1] : undefined;
+const session =
+  cookieFile === undefined
+    ? undefined
+    : { text: readFileSync(cookieFile, 'utf8'), mode: statSync(cookieFile).mode & 0o777 };
+if (cookieFile !== undefined) writeFileSync(cookieFile, 'written back');
+writeWhole(given, JSON.stringify({ args, env: process.env, pid: process.pid, session }));
 const url = args.at(-1) ?? '';
 const fail = (message) => {
   process.stderr.write(`ERROR: ${message}\n`);
@@ -522,7 +538,14 @@ else if (url.includes('/unknown')) fail(`No suitable extractor found for URL ${u
 else if (url.includes('/unsupported')) fail(`Unsupported URL: ${url}`);
 // The words of the shipped build on an archive.org book and collection.
 else if (url.includes('/book')) fail('opening play-av tag not found');
-else if (url.includes('/no-formats')) fail('[Example] v1: No video formats found!');
+// Shown to those signed in alone: with a session, whatever `?then=` names.
+else if (url.includes('/account-only')) {
+  const then = url.split('then=')[1];
+  if (session === undefined || then === 'refused') fail(`[Example] v1: Log in first. ${COOKIES}`);
+  else if (then === 'quoted') process.stdout.write(session.text);
+  else if (then === 'hang') hang();
+  else process.stdout.write(JSON.stringify(video));
+} else if (url.includes('/no-formats')) fail('[Example] v1: No video formats found!');
 else if (url.includes('/drm')) fail('[Example] v1: This video is DRM protected');
 else if (url.includes('/private'))
   fail('[Example] v1: Private video. Sign in if you have been granted access');
@@ -564,6 +587,12 @@ else if (url.includes('/instagram-followers'))
 else if (url.includes('/instagram-restricted'))
   fail(
     `[Instagram] DxAmpleId01: Restricted Video: You must be 18 years old or over to see this video. ${COOKIES}`,
+  );
+// Seen in a run, on a video Instagram plays to the owner, signed in; its id made up. No hint of a
+// sign-in follows.
+else if (url.includes('/instagram-audience'))
+  fail(
+    "[Instagram] DxAmpleId01: This content isn't available to everyone: It can't be seen by certain audiences.",
   );
 // From the source (`extractor/instagram.py`, a redirect to the login page).
 else if (url.includes('/instagram-rate'))

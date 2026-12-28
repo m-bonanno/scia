@@ -1,6 +1,6 @@
 # ADR 0009 — The video of a page is found by yt-dlp and downloaded by the engine
 
-- **Status**: accepted; its plan for pieces 2 and 3 — a shipped ffmpeg — superseded by [ADR 0010](./0010-a-stream-made-into-an-mp4-inside-scia.md) and [ADR 0021](./0021-picture-and-sound-joined-into-one-mp4.md); points 3, 3a, 4, 6 and 7 amended for the picture of a post below, "Amendment — the picture of a post" (#451); point 3's "one video, never a whole list" amended for a post of several items below, "Amendment — a post of several items" (#208); point 3's "no cookie" to be amended by [ADR 0034](./0034-the-session-of-a-site.md), once its parts are built (#210)
+- **Status**: accepted; its plan for pieces 2 and 3 — a shipped ffmpeg — superseded by [ADR 0010](./0010-a-stream-made-into-an-mp4-inside-scia.md) and [ADR 0021](./0021-picture-and-sound-joined-into-one-mp4.md); points 3, 3a, 4, 6 and 7 amended for the picture of a post below, "Amendment — the picture of a post" (#451); point 3's "one video, never a whole list" amended for a post of several items below, "Amendment — a post of several items" (#208); point 3's "no cookie" amended by [ADR 0034](./0034-the-session-of-a-site.md), points 8 to 10, for the session of a site the person handed over (#673)
 - **Date**: 2026-11-20
 
 ## Context

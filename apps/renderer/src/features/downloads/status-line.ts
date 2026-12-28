@@ -30,6 +30,11 @@ const PAGE_NOT_DOWNLOADED: Readonly<Record<PageFailure, string>> = {
   // offers no remedy until the person can hand their own session over (#210).
   [PageFailure.SignIn]:
     'The site shows this only to people signed in to it. Scia does not sign in.',
+  // The session ended, or the account may not see the page: looking tells which. The button of the
+  // extension that is named works in any browser; a link sent renews the session only from the one
+  // that handed it over (docs/adr/0034).
+  [PageFailure.SessionRefused]:
+    'Scia could not see this with your account. If you see it in your browser, send the sign-in again from Scia’s extension, then retry.',
   // DASH, picture and sound apart in a form Scia does not join (docs/adr/0021), or a stream that
   // changes partway — the page may offer another form beside it: the sentence is true of all.
   [PageFailure.FormatUnsupported]: 'The site offers this in a form Scia cannot download yet.',

@@ -11,9 +11,11 @@ export const PageFailure = {
   // Scia does not solve (CLAUDE.md, "Respect the hosts").
   Robot: 'PAGE_ROBOT',
   // The site shows the page only to a signed-in person: a login wall, an age check. Scia
-  // does not sign in, nor get around any of them (CLAUDE.md, "Respect the hosts"); the person's own
-  // session is #210.
+  // does not sign in, nor get around any of them (CLAUDE.md, "Respect the hosts").
   SignIn: 'PAGE_SIGN_IN',
+  // Nor could it be read with the session the person handed over (docs/adr/0034): it ended, or their
+  // account may not see the page.
+  SessionRefused: 'PAGE_SESSION_REFUSED',
   // The video, in the form Scia would fetch, is one it does not download yet: DASH, picture and
   // sound apart in forms Scia does not join (docs/adr/0021), or a stream that changes partway
   // (#123).

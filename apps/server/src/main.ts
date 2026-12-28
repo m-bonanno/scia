@@ -15,6 +15,7 @@ import { createJsonLogger, describeFailure, type Logger } from './logger.ts';
 import { signingKeyOf } from './openpgp.ts';
 import type { PageReader } from './page-reader.ts';
 import { parentPort } from './parent-port.ts';
+import { SessionReader } from './session-reader.ts';
 import { SiteSessions } from './site-sessions.ts';
 import { JsonStateStore } from './state-store.ts';
 import { TorrentFiles } from './torrent-files.ts';
@@ -58,6 +59,7 @@ export async function pageReaderOf(
     'ytDlp' | 'ytDlpUpdates' | 'ytDlpReleases' | 'tempDir' | 'dataDir' | 'version'
   >,
   logger: Logger,
+  sessions: SiteSessions,
 ): Promise<{ pageReader?: PageReader; updates?: YtDlpUpdates }> {
   const shipped = config.ytDlp;
   if (shipped === undefined) return {};
@@ -79,13 +81,14 @@ export async function pageReaderOf(
           signingKey: signingKeyOf(YT_DLP_SIGNING_KEY),
           logger,
         });
-  const pageReader = await YtDlp.open({
+  const reader = await YtDlp.open({
     command: () => updates?.command() ?? shipped,
     timeoutMs: PAGE_READ_LIMIT_MS,
     tempDir: config.tempDir,
     runPrefix: runPrefixOf(config.dataDir),
     logger,
   });
+  const pageReader = new SessionReader(reader, sessions);
   return updates === undefined ? { pageReader } : { pageReader, updates };
 }
 
@@ -109,7 +112,7 @@ export async function main(
     hostsFile: join(config.dataDir, 'alldebrid-hosts.json'),
   });
 
-  const { pageReader, updates } = await pageReaderOf(config, logger);
+  const { pageReader, updates } = await pageReaderOf(config, logger, sessions);
   const userAgent = `Mozilla/5.0 (compatible; Scia/${config.version})`;
   const source = new HttpSource(userAgent);
   const manager = await DownloadManager.open({

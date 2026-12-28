@@ -160,6 +160,27 @@ describe('SiteSessions', () => {
     expect(await vault.read(SiteId.Instagram)).toBeUndefined();
   });
 
+  it('lends the session of a page’s own site, until the site is forgotten', async () => {
+    const PAGE = 'https://www.instagram.com/p/abc/';
+    expect(sessions.lend(PAGE)).toBeUndefined();
+    await sessions.take(await message());
+
+    const lent = sessions.lend(PAGE);
+    expect(lent?.cookies).toEqual([cookie]);
+    expect(sessions.lend('https://www.tiktok.com/@a/video/1')).toBeUndefined();
+    expect(sessions.lend('https://instagram.com.example/p/abc/')).toBeUndefined();
+
+    await sessions.take(await message({ intent: Renew }));
+    expect(lent?.forgotten.aborted).toBe(false);
+    await sessions.forget(SiteId.Instagram);
+    expect(lent?.forgotten.aborted).toBe(true);
+    expect(sessions.lend(PAGE)).toBeUndefined();
+
+    // Handed over again, it is lent anew.
+    await sessions.take(await message());
+    expect(sessions.lend(PAGE)?.forgotten.aborted).toBe(false);
+  });
+
   it('forgets a site while its session is being kept', async () => {
     const taken = sessions.take(await message());
     const forgotten = sessions.forget(SiteId.Instagram);

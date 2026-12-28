@@ -9,6 +9,7 @@ import {
   sessionCookiesSchema,
   SessionIntent,
   SiteId,
+  siteOfLink,
 } from '@scia/contracts';
 import { openSealed, signHeld } from '@scia/contracts/pairing';
 import type { KeyVault } from './key-vault.ts';
@@ -38,6 +39,12 @@ export interface SiteSessionsDeps {
 
 type Cookies = readonly SessionCookie[];
 
+// A session to read one page with, and what says that the person forgot its site meanwhile.
+export interface LentSession {
+  readonly cookies: Cookies;
+  readonly forgotten: AbortSignal;
+}
+
 // Undefined for anything but cookies of the site's own. Why is not said: a parser quotes what it
 // could not read, and this is a session.
 function cookiesIn(text: string, site: SiteId): Cookies | undefined {
@@ -57,6 +64,8 @@ function cookiesIn(text: string, site: SiteId): Cookies | undefined {
 export class SiteSessions {
   readonly #deps: SiteSessionsDeps;
   readonly #held: Map<SiteId, Cookies>;
+  // What ends the reads a site's session was lent to, once the site is forgotten.
+  readonly #lent = new Map<SiteId, AbortController>();
   // Kept, and not read back at this start.
   readonly #notRead: Set<SiteId>;
   // The numbers given out and not used, each with when it ends.
@@ -103,6 +112,16 @@ export class SiteSessions {
       .map((site) => ({ site, notRead: this.#notRead.has(site) }));
   }
 
+  // For one read of the page at `url`; undefined when its site's session is not held.
+  lend(url: string): LentSession | undefined {
+    const site = siteOfLink(url);
+    const cookies = site === undefined ? undefined : this.#held.get(site);
+    if (site === undefined || cookies === undefined) return undefined;
+    const lent = this.#lent.get(site) ?? new AbortController();
+    this.#lent.set(site, lent);
+    return { cookies, forgotten: lent.signal };
+  }
+
   async offer(nonce: string): Promise<HeldSessions> {
     const now = this.#now();
     for (const [given, endsAt] of this.#numbers) if (endsAt <= now) this.#numbers.delete(given);
@@ -128,6 +147,8 @@ export class SiteSessions {
     await this.#oneAtATime(async () => {
       await this.#deps.vault.remove(site);
       this.#held.delete(site);
+      this.#lent.get(site)?.abort();
+      this.#lent.delete(site);
       this.#notRead.delete(site);
       this.#deps.logger.info('session_forgotten', { site });
     });
