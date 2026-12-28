@@ -1,6 +1,6 @@
 # ADR 0002 — The browser extension reaches the app over localhost, with a pairing token
 
-- **Status**: accepted; amended by [ADR 0034](./0034-the-session-of-a-site.md): the pairing code itself is no longer sent; point 5, no cookies, but for the session of a site the person hands over; its permission, `cookies`, is asked at that press
+- **Status**: accepted; amended by [ADR 0034](./0034-the-session-of-a-site.md): the pairing code itself is no longer sent; point 5, no cookies, but for the session of a site the person hands over; its permission, `cookies`, is asked at that press; and by [ADR 0035](./0035-the-post-under-the-pointer.md): on four sites a script of the extension finds the post that was right-clicked
 - **Date**: 2026-11-19
 
 ## Context

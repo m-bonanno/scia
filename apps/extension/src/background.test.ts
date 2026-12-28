@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import manifest from '../static/manifest.json' with { type: 'json' };
 
 type Click = (info: object, tab: object) => void;
 
@@ -6,6 +7,8 @@ describe('the service worker', () => {
   let badge = '2';
   let installed: () => void;
   let click: Click;
+  const sendMessage = vi.fn<() => Promise<unknown>>();
+  const sent = vi.fn(async (_url: string, _init: RequestInit) => new Response(null));
   const create = vi.fn();
   const nothing = { addListener: () => undefined };
 
@@ -22,8 +25,11 @@ describe('the service worker', () => {
       },
       runtime: { onInstalled: { addListener: (run: () => void) => (installed = run) } },
       contextMenus: { create, onClicked: { addListener: (run: Click) => (click = run) } },
-      webRequest: { onHeadersReceived: nothing, onBeforeRequest: nothing },
-      tabs: { onRemoved: nothing },
+      webRequest: {
+        onHeadersReceived: nothing,
+        onBeforeRequest: nothing,
+      },
+      tabs: { onRemoved: nothing, sendMessage },
       downloads: { onCreated: nothing },
       storage: {
         local: { get: async () => ({ token: 'code' }) },
@@ -70,5 +76,54 @@ describe('the service worker', () => {
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({ targetUrlPatterns: ['http://*/*', 'https://*/*'] }),
     );
+  });
+
+  describe('on a site of posts', () => {
+    const tab = { id: 1, url: 'https://www.instagram.com/' };
+    const POST = 'https://www.instagram.com/p/abc';
+    const srcUrl = 'https://cdn.test/piece.mp4';
+    const urls = () =>
+      sent.mock.calls.map(
+        ([, init]) => (JSON.parse(init.body as string) as { urls: string[] }).urls,
+      );
+    beforeEach(() => {
+      vi.clearAllMocks();
+      vi.stubGlobal('fetch', sent);
+      badge = '';
+    });
+
+    it('offers its menu also where the browser sees neither a link nor a picture', () => {
+      installed();
+      const patterns = manifest.content_scripts[0]!.matches;
+      expect(create).toHaveBeenCalledWith(
+        expect.objectContaining({ contexts: ['page', 'video'], documentUrlPatterns: patterns }),
+      );
+    });
+
+    it('sends the post that was right-clicked, never its video alone', async () => {
+      sendMessage.mockResolvedValue(`${POST}/`);
+      click({ menuItemId: 'scia-download-post' }, tab);
+      click({ menuItemId: 'scia-download', srcUrl }, tab);
+      await vi.waitFor(() => {
+        expect(urls()).toEqual([[POST], [POST]]);
+      });
+    });
+
+    it('sends the page’s own post when the page does not answer', async () => {
+      sendMessage.mockRejectedValue(new Error('Receiving end does not exist.'));
+      click({ menuItemId: 'scia-download-post' }, { id: 1, url: `${POST}/` });
+      await vi.waitFor(() => {
+        expect(urls()).toEqual([[POST]]);
+      });
+    });
+
+    it('takes from the page the address of a post and nothing else, and says when there is none', async () => {
+      sendMessage.mockResolvedValue('https://evil.test/p/abc');
+      click({ menuItemId: 'scia-download-post' }, tab);
+      await vi.waitFor(() => {
+        expect(badge).toBe('!');
+      });
+      expect(sent).not.toHaveBeenCalled();
+    });
   });
 });
