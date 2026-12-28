@@ -68,6 +68,18 @@ it.each(['unit', 'integration', 'feature'])(
   },
 );
 
+it('says that a file broke outside its specs', () => {
+  const broken = { name: '/repo/a.test.mjs', status: 'failed', message: 'It did not load.' };
+
+  expect(quarantineSummary({ testResults: [{ ...broken, assertionResults: [] }] })).toContain(
+    '0 passed, 1 failed\n\n- failed: a.test.mjs, outside its specs. It did not load.\n',
+  );
+  const hook = [{ status: 'skipped', fullName: 'wavers [flaky #1]' }];
+  expect(quarantineSummary({ testResults: [{ ...broken, assertionResults: hook }] })).toContain(
+    '0 passed, 1 failed',
+  );
+});
+
 it('says when no spec is in quarantine', () => {
   expect(quarantineSummary({ testResults: [] })).toContain('No spec is in quarantine.');
 });

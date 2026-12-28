@@ -1,23 +1,28 @@
 import { spawn } from 'node:child_process';
 import { appendFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 // Which specs ran and how each ended, for the job's summary, from Vitest's JSON report (#198).
 export function quarantineSummary({ testResults }) {
-  const ran = testResults
-    .flatMap(({ assertionResults }) => assertionResults)
-    .filter(({ status }) => status === 'passed' || status === 'failed');
-  const count = (status) => ran.filter((spec) => spec.status === status).length;
+  const lines = testResults.flatMap(({ name, status, message, assertionResults }) => {
+    const ran = assertionResults.filter((spec) => ['passed', 'failed'].includes(spec.status));
+    // A file that did not load, or whose hook failed, is red with no spec of its own that is.
+    const broken = status === 'failed' && !ran.some((spec) => spec.status === 'failed');
+    return [
+      ...ran.map((spec) => `- ${spec.status}: ${spec.fullName}`),
+      ...(broken ? [`- failed: ${basename(name)}, outside its specs. ${message}`.trim()] : []),
+    ];
+  });
+  const count = (status) => lines.filter((line) => line.startsWith(`- ${status}:`)).length;
+  const counts = `${count('passed')} passed, ${count('failed')} failed`;
   return [
     '## Quarantine',
     '',
-    ran.length === 0
-      ? 'No spec is in quarantine.'
-      : `${count('passed')} passed, ${count('failed')} failed`,
+    lines.length === 0 ? 'No spec is in quarantine.' : counts,
     '',
-    ...ran.map(({ status, fullName }) => `- ${status}: ${fullName}`),
+    ...lines,
     '',
   ].join('\n');
 }
@@ -42,6 +47,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     const page = process.env.GITHUB_STEP_SUMMARY;
     try {
       if (page) appendFileSync(page, quarantineSummary(JSON.parse(readFileSync(report, 'utf8'))));
+    } catch {
+      appendFileSync(page, `## Quarantine\n\nVitest left no report to read (exit ${code}).\n`);
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }

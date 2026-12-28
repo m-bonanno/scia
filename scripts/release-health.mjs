@@ -60,7 +60,9 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   for (const problem of problems) console.log(`::error::${problem}`);
   if (problems.length === 0)
     console.log(
-      'Releases are healthy: no finished run on the head failed, and every tag has its release and notes.',
+      releasing
+        ? 'No finished run on the head failed. A Release run is going: the tags are left to the next watch.'
+        : 'Releases are healthy: no finished run on the head failed, and every tag has its release and notes.',
     );
   process.exitCode = problems.length === 0 ? 0 : 1;
 }
