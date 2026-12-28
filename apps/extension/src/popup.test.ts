@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { signHeld } from '@scia/contracts/pairing';
+import { SiteId } from '@scia/contracts/site-sessions';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import html from '../static/popup.html?raw';
 import type { MediaItem } from './media.ts';
@@ -11,6 +13,8 @@ const item = (name: string): MediaItem => ({
 });
 const fetchFn = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>();
 const openOptionsPage = vi.fn();
+const request = vi.fn<() => Promise<boolean>>();
+let jar: { name: string; value: string; domain: string }[] = [];
 const button = (name: string) =>
   [...document.querySelectorAll('button')].filter((one) => !one.hidden && one.textContent === name);
 const sent = () =>
@@ -18,14 +22,21 @@ const sent = () =>
     typeof init?.body === 'string' ? [(JSON.parse(init.body) as { urls: string[] }).urls] : [],
   );
 
-async function open(media: readonly MediaItem[], status = 204): Promise<void> {
+async function open(
+  media: readonly MediaItem[],
+  status = 204,
+  url = 'https://a.test/page',
+  incognito = false,
+): Promise<void> {
   fetchFn.mockImplementation(async () => new Response(null, { status }));
   vi.stubGlobal('fetch', fetchFn);
   vi.stubGlobal('chrome', {
     runtime: { openOptionsPage },
-    tabs: { query: async () => [{ id: 1, url: 'https://a.test/page' }] },
+    tabs: { query: async () => [{ id: 1, url, incognito }] },
+    permissions: { request },
+    cookies: { getAll: async () => jar },
     storage: {
-      local: { get: async () => ({ token: 'code', port: 47821 }) },
+      local: { get: async () => ({ token: 'code', port: 47821 }), set: async () => undefined },
       session: { get: async () => ({ 'media:1': media }) },
     },
   });
@@ -87,5 +98,96 @@ describe('the popup', () => {
     });
     button(name)[0]!.click();
     expect(openOptionsPage).toHaveBeenCalledOnce();
+  });
+
+  describe('on a page of a site whose session Scia may use', () => {
+    const LET = 'Let Scia use your Instagram account';
+    const said = () => document.getElementById('account-text')?.textContent ?? '';
+    const puts = () => fetchFn.mock.calls.filter(([, init]) => init?.method === 'PUT');
+
+    async function onInstagram(held: SiteId[] = []): Promise<void> {
+      await open([], 204, 'https://www.instagram.com/p/abc/');
+      answerAsScia(held);
+      vi.resetModules();
+      document.body.innerHTML = new DOMParser().parseFromString(html, 'text/html').body.innerHTML;
+      await import('./popup.ts');
+      await vi.waitFor(() => {
+        expect(said()).not.toBe('');
+      });
+    }
+    function answerAsScia(held: SiteId[]): void {
+      fetchFn.mockImplementation(async (url, init) => {
+        const nonce = new URL(url).searchParams.get('nonce');
+        if (nonce === null || init?.method === 'PUT') return new Response(null, { status: 204 });
+        const what = { sites: held, number: 'n-1' };
+        return Response.json({ data: { ...what, signature: await signHeld('code', nonce, what) } });
+      });
+    }
+
+    beforeEach(() => {
+      request.mockResolvedValue(true);
+      jar = [{ name: 'sessionid', value: 'made up', domain: '.instagram.com' }];
+    });
+
+    it('says what is sent and where, and hands it over at the press, not before', async () => {
+      await onInstagram();
+      expect(said()).toMatch(/sign-in.*on this computer.*may limit/);
+      expect(request).not.toHaveBeenCalled();
+
+      button(LET)[0]!.click();
+
+      await vi.waitFor(() => {
+        expect(said()).toMatch(/^Scia can use your Instagram account/);
+      });
+      expect(request).toHaveBeenCalledExactlyOnceWith({ permissions: ['cookies'] });
+      expect(puts()).toHaveLength(1);
+      expect(button(LET)).toEqual([]);
+      expect(document.activeElement).toBe(button('Send the sign-in again')[0]);
+    });
+
+    it('sends nothing when the browser is not allowed to, or nobody is signed in', async () => {
+      request.mockResolvedValueOnce(false);
+      await onInstagram();
+
+      button(LET)[0]!.click();
+      await vi.waitFor(() => {
+        expect(said()).toMatch(/did not let/);
+      });
+      jar = [];
+      await vi.waitFor(() => {
+        expect(button(LET)[0]!.disabled).toBe(false);
+      });
+      button(LET)[0]!.click();
+      await vi.waitFor(() => {
+        expect(said()).toBe('Sign in to Instagram in this browser first.');
+      });
+      expect(puts()).toEqual([]);
+    });
+
+    it('says that Scia has it already, and sends it again at a press', async () => {
+      await onInstagram([SiteId.Instagram]);
+
+      expect(said()).toMatch(/^Scia can use your Instagram account/);
+      button('Send the sign-in again')[0]!.click();
+
+      await vi.waitFor(() => {
+        expect(puts()).toHaveLength(1);
+      });
+      expect(request).toHaveBeenCalledOnce();
+    });
+  });
+
+  it('offers no account in a private window', async () => {
+    await open([], 204, 'https://www.instagram.com/p/abc/', true);
+
+    expect(document.getElementById('account')?.hidden).toBe(true);
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers no account on any other page', async () => {
+    await open([]);
+
+    expect(document.getElementById('account')?.hidden).toBe(true);
+    expect(fetchFn).toHaveBeenCalledTimes(1);
   });
 });

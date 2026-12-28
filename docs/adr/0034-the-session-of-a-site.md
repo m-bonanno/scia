@@ -1,6 +1,6 @@
 # ADR 0034 — The session of a site is handed over by the extension, sealed for Scia alone, and used only when the site asks for it
 
-- **Status**: accepted; points 1 and 2 are built (#667), and Scia's side of 3 to 5 and 7 (#669); the others come with the parts of #210 that follow
+- **Status**: accepted; points 1 and 2 are built (#667), Scia's side of 3 to 5 and 7 (#669), and the extension's side of 3 to 6 (#671); the others come with the parts of #210 that follow
 - **Date**: 2026-12-28
 
 ## Context
@@ -16,9 +16,9 @@ The owner's decisions: the session comes from the extension only, never pasted, 
 1. **The pairing code is never sent.** The person pastes the code as before. Both sides derive from it, with HKDF-SHA-256 and a use of its own for each, what travels between them.
 2. **The extension's token is one of these**, and opens what [ADR 0002](./0002-browser-extension-pairing.md) says. The engine refuses the code itself.
 3. **A session is sealed for Scia**, with AES-256-GCM under a key derived from the code. The seal covers the site, whether the person pressed or a link renews it, and a number the engine gave out, good once and for a minute. A program that listens in Scia's place, or passes on what it hears, reads nothing.
-4. **What Scia says it holds is signed**, over a number the extension chose, with a third derived key. The extension checks it before it reads any cookie, and renews only a site Scia holds.
+4. **What Scia says it holds is signed**, over a number the extension chose, with a third derived key. The extension checks it before it reads any cookie, and renews only a site Scia holds that was handed over from this same browser: one browser's account never takes the place of another's without a press.
 5. **Forgetting wins.** It voids every number given out, refuses a renewal of a site that is not held, and ends the reads that use the session. Only the person's press brings a site back.
-6. **The browser's permission to read cookies is asked at that press.** The extension reads the cookies of that site's own hosts, and no other's: that is Scia's rule, held by specs, whatever the browser's grant covers.
+6. **The permission to read cookies, `cookies` in the extension's `optional_permissions`, is asked at that press**: until then the extension has no way to read one. The browser shows no question of its own for it, and it covers every site the extension reaches, which is all of them (seen in Chrome and Brave 159): what tells the person is the popup's own words above the button. The extension reads the cookies of that site's own hosts, and no other's: that is Scia's rule, held by specs, whatever the browser's grant covers.
 7. **A session is kept as a service's key is** ([ADR 0004](./0004-the-key-of-a-service.md)): in the engine's memory, and between two runs sealed by the system through main. Where the system protects nothing, it is not kept. It is in no other file that lasts, no log, no error and no answer of the API.
 8. **A page is read without it first**, and once more with it only for a refusal a session can mend: a sign-in asked, an age limit the site lifts for a signed-in adult included, a private post or account, Instagram's limit for anonymous readers. Never for a busy site, a robot check, DRM, a geographic limit, a post removed or one for paying members. A title read before the download starts never uses it.
 9. **yt-dlp is given it in a file of the run's own folder**, readable by the person's account only — on Windows because the account's temporary folder is — and removed first when the run ends; one left by an engine that was killed is removed at the next start. What yt-dlp writes in it is never taken back, and yt-dlp still never reads a browser's store.

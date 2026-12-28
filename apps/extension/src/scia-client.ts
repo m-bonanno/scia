@@ -22,9 +22,9 @@ export const SendOutcome = {
 } as const;
 export type SendOutcome = (typeof SendOutcome)[keyof typeof SendOutcome];
 
-type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
+export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
-function origin(port: number): string {
+export function origin(port: number): string {
   return `http://127.0.0.1:${String(port)}`;
 }
 
@@ -32,12 +32,12 @@ export function isHttp(url: string | undefined): url is string {
   return url !== undefined && /^https?:\/\//i.test(url);
 }
 
-async function authorized(pairing: Pairing): Promise<Record<string, string>> {
+export async function authorized(pairing: Pairing): Promise<Record<string, string>> {
   const token = await extensionTokenOf(pairing.token);
   return { 'content-type': 'application/json', authorization: `Bearer ${token}` };
 }
 
-function answered(response: Response): SendOutcome {
+export function answered(response: Response): SendOutcome {
   if (response.ok) return SendOutcome.Sent;
   return response.status === 401 ? SendOutcome.WrongCode : SendOutcome.Refused;
 }
