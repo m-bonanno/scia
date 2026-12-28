@@ -1190,6 +1190,7 @@ describe('HttpSource.probe', () => {
       fileName: 'Relazione finale.pdf',
       validator: '"v1"',
       isPage: false,
+      url: server.url,
     });
   });
 
