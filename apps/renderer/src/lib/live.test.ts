@@ -71,4 +71,23 @@ describe('startLive, with an engine that stops talking (#712)', () => {
     await passes(0);
     expect(result.current.connection).toBe(Connection.Live);
   });
+
+  it('gives up an engine that never answers, and asks again', async () => {
+    let asked = 0;
+    vi.stubGlobal('fetch', (_url: string, { signal }: { signal: AbortSignal }) => {
+      asked += 1;
+      return new Promise((_resolve, reject) => {
+        signal.addEventListener('abort', () => {
+          reject(new Error('given up'));
+        });
+      });
+    });
+    stop = startLive();
+    const { result } = renderHook(() => useLive());
+
+    await passes(EVENTS_SILENCE_LIMIT_MS);
+    expect(result.current.connection).toBe(Connection.Offline);
+    await passes(1000);
+    expect(asked).toBe(2);
+  });
 });
