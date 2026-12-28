@@ -13,7 +13,7 @@ import {
 } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { Button, Grid, SROnly, Stack } from '@viraui/react';
-import { Play } from 'lucide-react';
+import { ListChecks, Play } from 'lucide-react';
 import { useFocusHandedOn } from '@/components/focus-handed-on.ts';
 import { useSpins } from '@/components/press-spins.ts';
 import { ScrollRoom } from '@/components/scroll-room.tsx';
@@ -43,10 +43,11 @@ import {
   narrowingOf,
 } from '@/features/downloads/narrowing.ts';
 import { SearchField, type SearchFieldHandle } from '@/features/downloads/search-field.tsx';
-import { barActions, type ByKind } from '@/features/downloads/bar-actions.ts';
+import { barActions, type ByKind, failedKeys } from '@/features/downloads/bar-actions.ts';
 import type { SelectionBarHandle } from '@/features/downloads/action-bar.tsx';
 import { SelectionBar } from '@/features/downloads/selection-bar.tsx';
-import { shownRows } from '@/features/downloads/selection.ts';
+import { everyItem, shownRows } from '@/features/downloads/selection.ts';
+import { formatCount } from '@/lib/format.ts';
 import {
   actionSentence,
   allSentence,
@@ -695,6 +696,8 @@ export function App(): ReactNode {
     [live.downloads, live.magnets, live.bundles],
   );
   const selecting = selection.selected.size > 0;
+  const failed = useMemo(() => failedKeys(everyItem(rows), liveRows), [rows, liveRows]);
+  const selectFailed = `Select ${formatCount(failed.length)} failed`;
   const words = narrowing.words.join(' ');
   const view = useMemo(
     (): View => [filter === Filter.All ? '' : filter, kind ?? '', words],
@@ -709,6 +712,12 @@ export function App(): ReactNode {
   // drawn again in the same change, takes it.
   const barHolder = useFocusHandedOn(() => {
     filterTabs.current?.focus();
+  });
+
+  // "Select failed" leaves as the bar comes, or as what failed does.
+  const failedHolder = useFocusHandedOn(() => {
+    if (selectionBar.current === null) focusFilter();
+    else selectionBar.current.focus();
   });
 
   // The bar takes the filters' place, and the focus with the one that had it.
@@ -908,7 +917,7 @@ export function App(): ReactNode {
                           onChange={setFilter}
                         />
                       )}
-                      {!selecting && (hasReady || completedAll > 0) && (
+                      {!selecting && (hasReady || failed.length > 1 || completedAll > 0) && (
                         <Stack direction="row" columnGap="xs">
                           {hasReady && (
                             <Button
@@ -930,6 +939,22 @@ export function App(): ReactNode {
                               }}
                             >
                               <span className="word">Start all</span>
+                            </Button>
+                          )}
+                          {/* One row has its own Retry and Remove. */}
+                          {failed.length > 1 && (
+                            <Button
+                              size="s"
+                              variant="flat"
+                              ref={failedHolder}
+                              addon={<ListChecks aria-hidden="true" />}
+                              className="folds select-failed"
+                              data-tip={selectFailed}
+                              onClick={() => {
+                                selection.only(failed);
+                              }}
+                            >
+                              <span className="word">{selectFailed}</span>
                             </Button>
                           )}
                           {/* Last, so that beside the filters it stays put when "Start all" leaves; and

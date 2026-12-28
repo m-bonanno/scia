@@ -35,6 +35,19 @@ export interface LiveRows {
 export const countOfKinds = (ids: ByKind): number =>
   ids.downloads.length + ids.magnets.length + ids.bundles.length;
 
+// What failed among the rows shown, as the selection names them (#682).
+export function failedKeys(
+  shown: ReadonlySet<string>,
+  live: Parameters<typeof barActions>[1],
+): string[] {
+  const { downloads, magnets, bundles } = barActions(shown, live, null).retry;
+  return [
+    ...downloads.map((id) => `download:${id}`),
+    ...magnets.map((id) => `magnet:${id}`),
+    ...bundles.map((id) => `bundle:${id}`),
+  ];
+}
+
 function idsOf(selected: ReadonlySet<string>, kind: string): string[] {
   const prefix = `${kind}:`;
   return [...selected]

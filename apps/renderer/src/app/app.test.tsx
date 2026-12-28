@@ -2206,7 +2206,7 @@ describe('App', () => {
     });
 
     it('stops waiting for a magnet at its Remove, and tries one that failed again at its Retry', async () => {
-      live.magnets = [{ ...magnet, status: 'failed', failure: 'MAGNET_FAILED' }];
+      live.magnets = [{ ...magnet, status: 'failed', failure: 'MAGNET_INVALID' }];
       const remove = vi.spyOn(api, 'removeMagnet').mockResolvedValue();
       const retry = vi.spyOn(api, 'retryMagnet').mockResolvedValue(magnet);
       render(<App />);
@@ -2261,7 +2261,7 @@ describe('App', () => {
     });
 
     it("says in a magnet's words that one changed before its Retry or Remove reached the engine", async () => {
-      live.magnets = [{ ...magnet, status: 'failed', failure: 'MAGNET_FAILED' }];
+      live.magnets = [{ ...magnet, status: 'failed', failure: 'MAGNET_INVALID' }];
       vi.spyOn(api, 'retryMagnet').mockRejectedValue(
         new ApiError(409, ApiErrorCode.Conflict, 'not failed'),
       );
@@ -3116,6 +3116,93 @@ describe('App', () => {
         expect(within(bar()!).getByText('1 selected')).toBeInTheDocument();
       });
 
+      it('selects every failed row at one press, to retry or remove together (#682)', async () => {
+        const retryMany = vi.spyOn(api, 'retryMany').mockResolvedValue({ count: 2 });
+        const failed = (id: string) =>
+          aDownload({ id, fileName: `${id}.zip`, status: DownloadStatus.Failed });
+        live.downloads = [failed('p1'), aDownload({ id: 'p2', fileName: 'two.zip' }), failed('p3')];
+        render(<App />);
+
+        await userEvent.click(screen.getByRole('button', { name: 'Select 2 failed' }));
+
+        expect(selectedRows()).toHaveLength(2);
+        const retry = within(bar()!).getByRole('button', { name: 'Retry' });
+        expect(retry).toHaveFocus();
+        await userEvent.click(retry);
+        expect([...(retryMany.mock.calls[0]?.[0] ?? [])].sort()).toEqual(['p1', 'p3']);
+      });
+
+      it('selects the failed files of a closed group, magnets and links alike', async () => {
+        const answer = { count: 1 };
+        const retryMany = vi.spyOn(api, 'retryMany').mockResolvedValue(answer);
+        const retryMagnets = vi.spyOn(api, 'retryMagnets').mockResolvedValue(answer);
+        const retryBundles = vi.spyOn(api, 'retryBundles').mockResolvedValue(answer);
+        live.groups = [{ id: 'g1', name: 'Python course' }];
+        live.downloads = [
+          aDownload({ id: 'f1', group: 'g1', status: DownloadStatus.Failed }),
+          aDownload({ id: 'f2', group: 'g1', status: DownloadStatus.Paused }),
+        ];
+        live.magnets = [
+          { ...aMagnet, status: 'failed', failure: 'MAGNET_INVALID' },
+          { ...aMagnet, id: 'm2' },
+        ];
+        live.bundles = [
+          {
+            ...{
+              id: 'b1',
+              name: 'Holiday films',
+              status: 'choosing',
+              failure: null,
+              files: [
+                { name: 'Day 1.mkv', size: 1024 },
+                { name: 'Day 2.mkv', size: 2048 },
+              ],
+              unavailable: 0,
+              leftOut: 0,
+              createdAt: '2026-11-23T12:00:00.000Z',
+            },
+            id: 'b1',
+            status: 'failed',
+          },
+        ];
+        render(<App />);
+
+        const offer = screen.getByRole('button', { name: 'Select 3 failed' });
+        offer.focus();
+        // Held: it opens the bar, and never presses the Retry that takes the focus.
+        await userEvent.keyboard('{Enter>4/}');
+        const retry = within(bar()!).getByRole('button', { name: 'Retry' });
+        expect(retry).toHaveFocus();
+        expect(retryMany).not.toHaveBeenCalled();
+        await userEvent.click(retry);
+
+        expect(retryMany).toHaveBeenCalledExactlyOnceWith(['f1']);
+        expect(retryMagnets).toHaveBeenCalledExactlyOnceWith(['m1']);
+        expect(retryBundles).toHaveBeenCalledExactlyOnceWith(['b1']);
+      });
+
+      it('offers to select what failed only where several failed rows are shown', async () => {
+        const offer = () => screen.queryByRole('button', { name: /^Select \d+ failed$/ });
+        const failed = (id: string) =>
+          aDownload({ id, fileName: `${id}.zip`, status: DownloadStatus.Failed });
+        live.downloads = [failed('p1')];
+        const { rerender } = render(<App />);
+        expect(offer()).not.toBeInTheDocument();
+
+        live.downloads = [failed('p1'), failed('p2')];
+        rerender(<App />);
+        expect(offer()).toBeInTheDocument();
+        await userEvent.click(screen.getByRole('button', { name: /^Completed/ }));
+        expect(offer()).not.toBeInTheDocument();
+        await userEvent.click(screen.getByRole('button', { name: /^All/ }));
+        offer()!.focus();
+
+        live.downloads = [failed('p1')];
+        rerender(<App />);
+        expect(offer()).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /^All/ })).toHaveFocus();
+      });
+
       it('counts what Remove would throw away from the list as the engine last said it', async () => {
         live.downloads = [
           aDownload({ id: 'p1', fileName: 'one.zip', status: DownloadStatus.Downloading }),
@@ -3563,7 +3650,7 @@ describe('App', () => {
             totalBytes: 400,
             downloadedBytes: 100,
             bytesPerSecond: 0,
-            failure: 'MAGNET_FAILED',
+            failure: 'MAGNET_INVALID',
             accountMagnet: null,
             createdAt: '2026-11-21T12:00:00.000Z',
           },
@@ -3670,7 +3757,7 @@ describe('App', () => {
             totalBytes: 400,
             downloadedBytes: 100,
             bytesPerSecond: 0,
-            failure: 'MAGNET_FAILED',
+            failure: 'MAGNET_INVALID',
             accountMagnet: null,
             createdAt: '2026-11-21T12:00:00.000Z',
           },

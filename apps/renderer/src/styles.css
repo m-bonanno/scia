@@ -239,7 +239,11 @@
   }
   /* Between "Start all" and "Clear completed" with their words and the end of the line there is no
      room for the word of "Pause all": it alone gives it up, and nothing else moves (#648). */
-  .filters-line:has(.folds + .clear-completed) .at-end {
+  .filters-line:has(.folds + .folds, .folds + .clear-completed) .at-end {
+    --tight: yes;
+  }
+  /* "Select N failed" and "Clear completed" have no room for their words together (#682). */
+  .filters-line:has(.select-failed + .clear-completed) {
     --tight: yes;
   }
   @container style(--tight: yes) {
