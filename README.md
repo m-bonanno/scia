@@ -57,7 +57,7 @@
 - 🔄 **Updates itself** from this repository's releases, without stopping a download.
 
 > [!NOTE]
-> All of it is held by tests, and most of it was seen in the running app, on Windows 11, on Linux (Pop!_OS, COSMIC) or on both. Other Linux desktops have not been seen: there, the AppImage and the `.deb` are tried by CI alone, on Ubuntu. The browser extension that hands Scia links is neither tried in a browser nor published. What was seen of each feature, how, and what was not: [`docs/product/evidence.md`](docs/product/evidence.md). What comes next: [`docs/product/roadmap.md`](docs/product/roadmap.md).
+> All of it is held by tests, and most of it was seen in the running app, on Windows 11, on Linux (Pop!_OS, COSMIC) or on both. The AppImage was also started and used on Fedora with GNOME, where a click on the tray or on a notification does not always bring the window forward (#697). Other Linux desktops have not been seen: there, the AppImage and the `.deb` are tried by CI alone, on Ubuntu. The browser extension that hands Scia links is neither tried in a browser nor published. What was seen of each feature, how, and what was not: [`docs/product/evidence.md`](docs/product/evidence.md). What comes next: [`docs/product/roadmap.md`](docs/product/roadmap.md).
 
 ## Get it
 
