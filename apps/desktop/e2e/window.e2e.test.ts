@@ -344,3 +344,18 @@ describe('the real app, in the colours of the system', () => {
     });
   });
 });
+
+describe('the window of the real app', () => {
+  const run = useRun();
+
+  // Past ten Node warns of a leak at every start, and a real one would hide behind that line.
+  it('listens for its closing once, however many requests the bridge has (#694)', async () => {
+    const { app } = await run.launch(await run.profile());
+
+    const listeners = await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0]?.listenerCount('closed'),
+    );
+
+    expect(listeners).toBeLessThan(10);
+  });
+});
