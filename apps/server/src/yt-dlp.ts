@@ -380,12 +380,12 @@ class NotStarted extends PageError {
   }
 }
 
-// Said of a system short of something, not of the program: the same one may start a moment later.
-const SHORT_OF = new Set(['EMFILE', 'ENFILE', 'EAGAIN', 'ENOMEM']);
+// Said of a system short of something, or of a link too long for a command, not of the program.
+const NOT_THE_PROGRAM = new Set(['EMFILE', 'ENFILE', 'EAGAIN', 'ENOMEM', 'E2BIG', 'ENAMETOOLONG']);
 
 function notStarted(cause: unknown): Error {
   const { code = '' } = cause as { code?: string };
-  return SHORT_OF.has(code)
+  return NOT_THE_PROGRAM.has(code)
     ? new PageError(PageFailure.Unreadable, NOT_STARTED, { cause })
     : new NotStarted(cause);
 }

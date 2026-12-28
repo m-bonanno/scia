@@ -999,6 +999,15 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
     expect(failed).toEqual([quarantined]);
   });
 
+  it('blames no program for a link too long to be given to one (#126)', async () => {
+    const failed: string[] = [];
+    const updated = reader({ onNotStarted: (path) => failed.push(path) });
+    const link = `https://site.example/video/${'a'.repeat(3_000_000)}`;
+
+    await expect(updated.read(link, never)).rejects.toThrow('could not be started');
+    expect(failed).toEqual([]);
+  });
+
   it('stops reading when it is told to, with the reason it was given, and ends the reader', async () => {
     const stopped = new AbortController();
     const reading = reader().read('https://site.example/slow', stopped.signal);
