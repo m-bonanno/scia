@@ -122,11 +122,19 @@ export const MAX_URLS_PER_REQUEST = 200;
 
 // A link that opens into several files is not added as a download: it is a bundle of the snapshot
 // (#181), and the answer lists the downloads alone.
-export const addDownloadsSchema = z.object({
-  urls: z.array(httpUrl).min(1).max(MAX_URLS_PER_REQUEST),
-  // The page the links were on: some hosts serve a file only to who comes from their page.
-  referrer: httpUrl.optional(),
-});
+export const addDownloadsSchema = z
+  .object({
+    urls: z.array(httpUrl).min(1).max(MAX_URLS_PER_REQUEST),
+    // The page the links were on: some hosts serve a file only to who comes from their page.
+    referrer: httpUrl.optional(),
+    // The browser's own download this one takes the place of (#207), as the browser saw it. Taken
+    // only when the host gives Scia the same file: one behind a login stays the browser's.
+    inPlaceOf: z
+      .object({ totalBytes: z.number().int().positive().nullable(), isPage: z.boolean() })
+      .optional(),
+  })
+  .refine(({ urls, inPlaceOf }) => inPlaceOf === undefined || urls.length === 1);
+export type BrowserDownload = NonNullable<z.infer<typeof addDownloadsSchema>['inPlaceOf']>;
 export type AddDownloads = z.infer<typeof addDownloadsSchema>;
 
 // Rows of any kind — downloads, magnets, links waiting for a choice — acted on in one request

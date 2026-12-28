@@ -1,3 +1,4 @@
+import type { BrowserDownload } from '@scia/contracts';
 import { API_PREFIX } from '@scia/contracts/endpoint';
 import { extensionTokenOf } from '@scia/contracts/pairing';
 
@@ -42,12 +43,14 @@ export function answered(response: Response): SendOutcome {
   return response.status === 401 ? SendOutcome.WrongCode : SendOutcome.Refused;
 }
 
-// Hands links to the desktop app. The referrer is the page they were on.
+// Hands links to the desktop app. The referrer is the page they were on; `inPlaceOf` is the
+// browser's own download the link is of, which Scia refuses when it cannot reach the same file.
 export async function sendToScia(
   pairing: Pairing,
   urls: readonly string[],
   referrer: string | undefined,
   fetchFn: Fetch = fetch,
+  inPlaceOf?: BrowserDownload,
 ): Promise<SendOutcome> {
   if (pairing.token === '') return SendOutcome.NotPaired;
   const links = urls.filter(isHttp);
@@ -56,7 +59,7 @@ export async function sendToScia(
     const response = await fetchFn(`${origin(pairing.port)}${API_PREFIX}/downloads`, {
       method: 'POST',
       headers: await authorized(pairing),
-      body: JSON.stringify({ urls: links, ...(isHttp(referrer) ? { referrer } : {}) }),
+      body: JSON.stringify({ urls: links, ...(isHttp(referrer) ? { referrer } : {}), inPlaceOf }),
     });
     return answered(response);
   } catch {

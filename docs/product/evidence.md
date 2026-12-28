@@ -536,7 +536,13 @@ Not seen with the real AllDebrid: a file host's folder, a protector's link and a
 
 Tried in Chrome and Brave first — the owner's choice (#23) — then Edge; a version for Firefox.
 
-**Seen on 28 December 2026 on Linux, in Chrome 159 and Brave 159**, headless on a scratch profile each, driven by a script against the engine: a wrong code and the right one in the options; the video and the sound of a page counted on the icon, listed and sent; a link sent as the menu sends it; the browser's downloads left to it with the hand-over off or Scia closed, and taken by Scia with it on. The consoles show the browser's lines for a request refused or unanswered and nothing else, not the error #353 expects: the extension's bundles carry no zod. What the run found is #662. **Not seen**: a hand, the menu as the browser draws it, the popup opened from the icon, Windows, Edge; Firefox needs a version of its own. With the hand-over on, a file behind a login fails in Scia and is stopped in the browser: the options page says only that it may not start, and #207 and #210 are to settle it.
+**Seen on 28 December 2026 on Linux, in Chrome 159 and Brave 159**, headless on a scratch profile each, driven by a script against the engine: a wrong code and the right one in the options; the video and the sound of a page counted on the icon, listed and sent; a link sent as the menu sends it; the browser's downloads left to it with the hand-over off or Scia closed, and taken by Scia with it on. The consoles show the browser's lines for a request refused or unanswered and nothing else, not the error #353 expects: the extension's bundles carry no zod. What the run found is #662. **Not seen**: a hand, the menu as the browser draws it, the popup opened from the icon, Windows, Edge; Firefox needs a version of its own.
+
+### The browser's own downloads
+
+A download the browser starts goes to Scia, when the person turns it on: the options page offers it once the extension is paired (#207; the owner, 26 December 2026). The browser holds it before it names the file, so it asks nobody where to save it, and gives it up only when Scia has taken the link. Before that Scia asks the host for the file itself, with no session: another size, a page in the file's place or a refusal leaves the download with the browser. The browser's stays its own also when Scia is closed, and for a file a page makes or a form asks for.
+
+**Seen on 28 December 2026 on Linux, in Chrome 159 and Brave 159**, headless on a scratch profile each, by a script against the engine: a file taken by Scia and gone from the browser's list; one behind a login, one asked by a form, one made by the page and one with Scia closed, each finished by the browser. **Not seen**: a hand, the browser's question of where to save, Windows, Edge. A link good for one use may be spent by Scia's question. Every download is taken, whatever its size; no key held keeps one in the browser.
 
 ### Published in the stores
 

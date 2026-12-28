@@ -142,6 +142,29 @@ describe('DownloadManager', () => {
   const statusOf = (downloads: DownloadManager, id: string) => downloads.find(id).status;
   const inDownloads = (name: string) => join(folder.path, 'downloads', name);
 
+  it('reaches a file only when its host gives Scia what it gives the browser (#207)', async () => {
+    const downloads = await open();
+    const file = await host();
+    const page = await host({ contentType: 'text/html' });
+    const unsized = await host({ contentType: 'text/html', ranges: false, announcesLength: false });
+    const refused = await host({ status: 403 });
+    const reaches = (server: RangeServer, totalBytes: number | null, isPage = false) =>
+      downloads.reaches(
+        { urls: [server.url], referrer: 'https://a.test/page' },
+        { totalBytes, isPage },
+      );
+
+    expect(await reaches(file, body.length)).toBe(true);
+    expect(file.asked[0]?.referer).toBe('https://a.test/page');
+    expect(await reaches(file, null)).toBe(true);
+    // What a login shows in the file's place: another size, or a page.
+    expect(await reaches(file, body.length + 1)).toBe(false);
+    expect(await reaches(page, null)).toBe(false);
+    expect(await reaches(unsized, body.length)).toBe(false);
+    expect(await reaches(page, null, true)).toBe(true);
+    expect(await reaches(refused, body.length)).toBe(false);
+  });
+
   // The files of one group as a link that opened into several leaves them in `state.json`, one
   // download at a time: what a request does to a group, it does to every file listed.
   async function openWithGroup(

@@ -193,7 +193,11 @@ export function createApp(deps: AppDeps): Hono {
     if (!parsed.success) {
       return fail(400, ApiErrorCode.InvalidRequest, 'Give one or more http(s) addresses.');
     }
-    return c.json({ data: manager.add(parsed.data) }, 201);
+    const { inPlaceOf, ...links } = parsed.data;
+    if (inPlaceOf !== undefined && !(await manager.reaches(links, inPlaceOf))) {
+      return fail(409, ApiErrorCode.Conflict, 'The host does not give Scia this file.');
+    }
+    return c.json({ data: manager.add(links) }, 201);
   });
 
   // The links main read on the clipboard (docs/adr/0012): the app's token only, as every route

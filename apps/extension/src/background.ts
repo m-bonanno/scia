@@ -1,3 +1,4 @@
+import type { BrowserDownload } from '@scia/contracts';
 import manifest from '../static/manifest.json' with { type: 'json' };
 import { mediaOf } from './media.ts';
 import { ownOf, readerOf, WHICH_POST } from './posts.ts';
@@ -122,17 +123,35 @@ chrome.tabs.onUpdated.addListener((tabId, { url }) => {
   void atAddress(tabId, url).then((moved) => (moved ? showCount(tabId, 0) : undefined));
 });
 
-// The browser's own downloads, when the person asked for them to go to Scia. The browser's
-// download is stopped only once Scia has taken the link: a closed Scia loses nothing.
-chrome.downloads.onCreated.addListener((item) => {
-  void (async () => {
-    const settings = await loadSettings();
-    if (!settings.interceptDownloads) return;
-    const url = item.finalUrl === '' ? item.url : item.finalUrl;
-    const send = item.incognito ? sendToScia : sendLinks;
-    const outcome = await send(settings, [url], item.referrer === '' ? undefined : item.referrer);
-    if (outcome !== SendOutcome.Sent) return;
-    await chrome.downloads.cancel(item.id);
-    await chrome.downloads.erase({ id: item.id });
-  })();
+// The browser's own downloads, when the person asked for them to go to Scia. The browser's is
+// stopped only once Scia has taken the link: a closed Scia, or a file it cannot reach, loses nothing.
+async function takenByScia(item: chrome.downloads.DownloadItem): Promise<boolean> {
+  const settings = await loadSettings();
+  if (!settings.interceptDownloads) return false;
+  const url = item.finalUrl === '' ? item.url : item.finalUrl;
+  const referrer = item.referrer === '' ? undefined : item.referrer;
+  const file: BrowserDownload = {
+    totalBytes: item.totalBytes > 0 ? item.totalBytes : null,
+    isPage: item.mime.startsWith('text/html'),
+  };
+  const outcome = item.incognito
+    ? await sendToScia(settings, [url], referrer, undefined, file)
+    : await sendLinks(settings, [url], referrer, undefined, file);
+  if (outcome !== SendOutcome.Sent) return false;
+  await chrome.downloads.cancel(item.id);
+  await chrome.downloads.erase({ id: item.id });
+  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  await showOutcome(tab?.id, outcome);
+  return true;
+}
+
+// Heard before the browser names the file: it waits for `suggest`, and until then asks nobody where
+// to save it and ends no download, however small.
+chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
+  void takenByScia(item)
+    .catch(() => false)
+    .then((taken) => {
+      if (!taken) suggest();
+    });
+  return true;
 });

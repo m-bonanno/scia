@@ -7,6 +7,7 @@ import {
   type AccountMagnet,
   type AccountMagnetActed,
   AccountMagnetRefusal,
+  type BrowserDownload,
   type Bundle,
   type CodeConnectFailed,
   type Download,
@@ -115,6 +116,9 @@ const WORKING_SUFFIXES = [
 // A connection is not opened for less than this.
 const MIN_SEGMENT_BYTES = 1024 * 1024;
 const CHECKPOINT_MS = 5000;
+// How long a host has to show a file the browser is already downloading: the browser gives the
+// extension fifteen seconds before it goes on by itself.
+const REACH_LIMIT_MS = 5000;
 // The name of a page's video whose site does not say what it is called.
 const UNTITLED = 'video';
 // How long a link copied to the clipboard waits for the service to say whether it is a file
@@ -624,6 +628,31 @@ export class DownloadManager {
     return () => {
       this.#busyListeners.delete(listener);
     };
+  }
+
+  // Whether the host gives Scia the file it is giving the browser, which may be signed in there.
+  async reaches(
+    {
+      urls,
+      referrer,
+    }: { readonly urls: readonly string[]; readonly referrer?: string | undefined },
+    { totalBytes, isPage }: BrowserDownload,
+  ): Promise<boolean> {
+    const headers = referrer === undefined ? {} : { referer: referrer };
+    try {
+      const files = await Promise.all(
+        urls.map((url) =>
+          this.#deps.source.probe(url, headers, AbortSignal.timeout(REACH_LIMIT_MS)),
+        ),
+      );
+      return files.every((file) =>
+        file.totalBytes === null || totalBytes === null
+          ? isPage || !file.isPage
+          : file.totalBytes === totalBytes,
+      );
+    } catch {
+      return false;
+    }
   }
 
   add(input: {
