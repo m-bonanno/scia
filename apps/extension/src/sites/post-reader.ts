@@ -7,6 +7,12 @@ export interface PagePost {
   readonly picture: string | undefined;
 }
 
+// What the page at an address is of, by itself.
+export interface PageOwn {
+  readonly link: string;
+  readonly thing: 'post' | 'story' | 'stories';
+}
+
 const TITLE_MOST = 200;
 // Smaller, a picture is a face or an emoji.
 const PICTURE_LEAST_PX = 120;
@@ -52,6 +58,12 @@ export abstract class PostReader {
 
   postOf(link: string): string | undefined {
     return this.isHere(link) ? this.postIn(new URL(link)) : undefined;
+  }
+
+  // What a page shows, by its address: more than what a link in a feed may lead to.
+  ownOf(address: string): PageOwn | undefined {
+    const link = this.postOf(address);
+    return link === undefined ? undefined : { link, thing: 'post' };
   }
 
   // The first post an item links to is its own, by its time, before one it quotes.

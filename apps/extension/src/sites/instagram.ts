@@ -1,7 +1,9 @@
 import { linkHostsOf, SITE_NAME, SiteId } from '@scia/contracts/site-sessions';
-import { PostReader, wordsOf } from './post-reader.ts';
+import { type PageOwn, PostReader, wordsOf } from './post-reader.ts';
 
 const POST = /^\/(?:(?!share\/)[\w.]+\/)?(?:p|reels?|tv)\/(?!audio\/)[\w-]+/;
+// One story, or those of a person. Not the highlights of a profile, which Scia does not read.
+const STORY = /^\/stories\/(?!highlights(?:\/|$))[\w.]+(?:\/(\d+))?(?=\/?$)/;
 const PROFILE = /^\/[\w.]+\/?$/;
 
 export class InstagramReader extends PostReader {
@@ -11,6 +13,14 @@ export class InstagramReader extends PostReader {
   protected postIn({ origin, pathname }: URL): string | undefined {
     const path = POST.exec(pathname)?.[0];
     return path === undefined ? undefined : `${origin}${path}`;
+  }
+
+  override ownOf(address: string): PageOwn | undefined {
+    if (!this.isHere(address)) return undefined;
+    const { origin, pathname } = new URL(address);
+    const [path, id] = STORY.exec(pathname) ?? [];
+    if (path === undefined) return super.ownOf(address);
+    return { link: `${origin}${path}`, thing: id === undefined ? 'stories' : 'story' };
   }
 
   // The links to whoever posted it: beside the picture of their face, then before what they wrote.
