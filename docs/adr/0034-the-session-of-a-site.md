@@ -1,6 +1,6 @@
 # ADR 0034 — The session of a site is handed over by the extension, sealed for Scia alone, and used only when the site asks for it
 
-- **Status**: accepted; points 1 and 2 are built (#667), Scia's side of 3 to 5 and 7 (#669), and the extension's side of 3 to 6 (#671); the others come with the parts of #210 that follow
+- **Status**: accepted; points 1 and 2 are built (#667), Scia's side of 3 to 5 and 7 (#669), the extension's side of 3 to 6 (#671), and 8 to 10 (#673); the others come with the parts of #210 that follow
 - **Date**: 2026-12-28
 
 ## Context
@@ -20,7 +20,7 @@ The owner's decisions: the session comes from the extension only, never pasted, 
 5. **Forgetting wins.** It voids every number given out, refuses a renewal of a site that is not held, and ends the reads that use the session. Only the person's press brings a site back.
 6. **The permission to read cookies, `cookies` in the extension's `optional_permissions`, is asked at that press**: until then the extension has no way to read one. The browser shows no question of its own for it, and it covers every site the extension reaches, which is all of them (seen in Chrome and Brave 159): what tells the person is the popup's own words above the button. The extension reads the cookies of that site's own hosts, and no other's: that is Scia's rule, held by specs, whatever the browser's grant covers.
 7. **A session is kept as a service's key is** ([ADR 0004](./0004-the-key-of-a-service.md)): in the engine's memory, and between two runs sealed by the system through main. Where the system protects nothing, it is not kept. It is in no other file that lasts, no log, no error and no answer of the API.
-8. **A page is read without it first**, and once more with it only for a refusal a session can mend: a sign-in asked, an age limit the site lifts for a signed-in adult included, a private post or account, Instagram's limit for anonymous readers. Never for a busy site, a robot check, DRM, a geographic limit, a post removed or one for paying members. A title read before the download starts never uses it.
+8. **A page is read without it first**, and once more with it only for a refusal a session can mend: a sign-in asked, an age limit the site lifts for a signed-in adult included, a post Instagram keeps from "certain audiences", a private post or account, Instagram's limit for anonymous readers. Never for a busy site, a robot check, DRM, a geographic limit, a post removed or one for paying members. A title read before the download starts never uses it.
 9. **yt-dlp is given it in a file of the run's own folder**, readable by the person's account only — on Windows because the account's temporary folder is — and removed first when the run ends; one left by an engine that was killed is removed at the next start. What yt-dlp writes in it is never taken back, and yt-dlp still never reads a browser's store.
 10. **The host of the file is sent no cookie**, unless a site of the four is seen to refuse its file without one; then only that site's own hosts.
 11. **Nothing is solved or answered in the person's place**: a challenge, a sign-in form, a verification of age the site asks for even of the signed-in account. Scia stops there and says so.
@@ -39,6 +39,7 @@ The owner's decisions: the session comes from the extension only, never pasted, 
 - A program that runs as the person can still read the code in Scia's profile, as it can a browser's own store. What is protected is the port.
 - The token made from the code is the same at every request. Whoever listened once in Scia's place can add downloads to Scia with it, until the extension is paired again, as with the code before. It reads no session, brings none back and cannot find the code: that is what the other derived keys are for.
 - An extension paired before keeps its code: only what is sent changed. An older extension is refused; none was published.
+- A reader does not always tell a page that is gone, or that holds no video, from one that asks for a sign-in: yt-dlp's reader of Facebook says the same of a public post of text alone, Instagram's of an answer that came empty (read in their source, #673). Such a page is read once with the session too.
 - A site may limit or block an account read by a program. The popup says it before the first hand-over.
 - The extension's token learns which of the four sites Scia holds: more than ADR 0002 gave it, and nothing else.
 - When Instagram changes its page, its stories stop until Scia's reader is mended; its posts and reels go on through yt-dlp.

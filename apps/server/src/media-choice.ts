@@ -71,6 +71,9 @@ export class PageError extends Error {
   readonly failure: PageFailure;
   // What the page's site calls it, when it was read before it was refused (#652).
   title: string | undefined;
+  // The site may show the page to a signed-in person: worth one more read with the session of the
+  // site, where the person handed one over (docs/adr/0034).
+  mendable = false;
 
   constructor(failure: PageFailure, message: string, options?: ErrorOptions) {
     super(message, options);

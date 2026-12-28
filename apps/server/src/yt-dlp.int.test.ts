@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { chmod, lstat, mkdir, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import type { SessionCookie } from '@scia/contracts';
 import { PageFailure, TITLE_MOST_CHARS } from '@scia/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PageError } from './media-choice.ts';
@@ -81,6 +82,7 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
       args: string[];
       env: Record<string, string>;
       pid: number;
+      session?: { text: string; mode: number };
     };
   const failureOf = (promise: Promise<unknown>) =>
     promise.then(
@@ -360,6 +362,27 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
       await stayed(logger);
     }, 30_000);
 
+    it('takes the session out of a folder that stays held (docs/adr/0034)', async () => {
+      const session = [
+        {
+          name: 'sessionid',
+          value: 'spec-session-value',
+          domain: '.instagram.com',
+          path: '/',
+          secure: true,
+          httpOnly: true,
+          hostOnly: false,
+          expires: null,
+        },
+      ];
+      await reader().read(`${HOLDS}?answers`, never, session);
+
+      expect(given().session?.text).toContain('spec-session-value');
+      const [run] = await readdir(tempDir);
+      expect(existsSync(join(tempDir, run ?? '', '_MEI1'))).toBe(true);
+      expect(existsSync(join(tempDir, run ?? '', 'cookies.txt'))).toBe(false);
+    }, 30_000);
+
     it('tries its folder again a while: one let go after the first try is removed, and nothing is logged', async () => {
       const logger = recordingLogger();
       const stopped = new AbortController();
@@ -571,6 +594,7 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
       'tiktok-classified',
       'instagram-empty',
       'instagram-restricted',
+      'instagram-audience',
       'youtube-age',
       'password-site',
     ]) {
@@ -578,6 +602,105 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
         PageFailure.SignIn,
       );
     }
+  });
+
+  it('says which refusals a session may mend, and never one of a robot, a place or a removal', async () => {
+    const mendable = async (path: string) => {
+      const error: unknown = await reader()
+        .read(`https://site.example/${path}`, never)
+        .catch((reason: unknown) => reason);
+      return error instanceof PageError ? error.mendable : error;
+    };
+    for (const path of [
+      'tiktok-login',
+      'tiktok-classified',
+      'tiktok-private',
+      'instagram-empty',
+      'instagram-followers',
+      'instagram-restricted',
+      'instagram-audience',
+      'instagram-rate',
+    ]) {
+      expect(await mendable(path), path).toBe(true);
+    }
+    for (const path of ['youtube-bot', 'youtube-captcha', 'drm', 'removed', 'geo', 'other']) {
+      expect(await mendable(path), path).toBe(false);
+    }
+  });
+
+  describe('a read with the session of its site (docs/adr/0034)', () => {
+    // Made up: no account anywhere has it.
+    const SECRET = 'spec-session-value';
+    const session: SessionCookie[] = [
+      {
+        name: 'sessionid',
+        value: SECRET,
+        domain: '.instagram.com',
+        path: '/',
+        secure: true,
+        httpOnly: true,
+        hostOnly: false,
+        expires: 1_900_000_000.75,
+      },
+      {
+        name: 'mid',
+        value: '',
+        domain: 'www.instagram.com',
+        path: '/p',
+        secure: false,
+        httpOnly: false,
+        hostOnly: true,
+        expires: null,
+      },
+    ];
+    const PAGE = 'https://site.example/account-only';
+
+    it('hands it to yt-dlp in a file of that read, this account’s alone, gone once it ends', async () => {
+      expect(one(await reader().read(PAGE, never, session))?.title).toBe('A video');
+
+      const { args, session: handed } = given();
+      expect(handed?.text).toBe(
+        '# Netscape HTTP Cookie File\n' +
+          `#HttpOnly_.instagram.com\tTRUE\t/\tTRUE\t1900000000\tsessionid\t${SECRET}\n` +
+          'www.instagram.com\tFALSE\t/p\tFALSE\t0\tmid\t\n',
+      );
+      if (process.platform !== 'win32') expect(handed?.mode).toBe(0o600);
+      expect(args).not.toContain('--no-cookies');
+      expect(args).toContain('--no-cookies-from-browser');
+      expect(args.join(' ')).not.toContain(SECRET);
+      expect(args[args.indexOf('--cookies') + 1]).toContain(PREFIX);
+      expect(await readdir(tempDir)).toEqual([]);
+    });
+
+    it('leaves none behind when it is refused, given up or stopped', async () => {
+      expect(await failureOf(reader().read(`${PAGE}?then=refused`, never, session))).toBe(
+        PageFailure.SignIn,
+      );
+      expect(await readdir(tempDir)).toEqual([]);
+
+      await rm(givenFile);
+      expect(
+        await givenUpAt(10_000, () => reader().read(`${PAGE}?then=hang`, never, session)),
+      ).toBe(PageFailure.SiteBusy);
+      expect(await readdir(tempDir)).toEqual([]);
+
+      await rm(givenFile);
+      const stopped = new AbortController();
+      const reading = reader().read(`${PAGE}?then=hang`, stopped.signal, session);
+      await until(() => existsSync(givenFile));
+      stopped.abort(new Error('paused'));
+      await expect(reading).rejects.toThrow('paused');
+      expect(await readdir(tempDir)).toEqual([]);
+    }, 20_000);
+
+    it('says nothing of what yt-dlp printed, which may hold it', async () => {
+      const error: unknown = await reader()
+        .read(`${PAGE}?then=quoted`, never, session)
+        .catch((reason: unknown) => reason);
+
+      expect(error).toMatchObject({ failure: PageFailure.Unreadable });
+      expect((error as Error).cause).toBeUndefined();
+    });
   });
 
   it('says so of a site that takes Scia for a robot, whatever hint follows (#639)', async () => {

@@ -1,3 +1,4 @@
+import type { SessionCookie } from '@scia/contracts';
 import type { PageFailure } from '@scia/core';
 import type { PageFormat } from './media-choice.ts';
 
@@ -30,8 +31,13 @@ export function isPagePost(found: PageMedia | PagePost): found is PagePost {
 export interface PageReader {
   // The video of the page, or the items of a post of several; undefined when the page is not of a
   // site the reader knows, which is then fetched as it stands. Rejects with a PageError that says
-  // why not, and the page's title when it was read, or with the reason of `signal`.
-  read(url: string, signal: AbortSignal): Promise<PageMedia | PagePost | undefined>;
+  // why not, and the page's title when it was read, or with the reason of `signal`. Read as the
+  // person whose `session` of the site is given, else as anyone (docs/adr/0034).
+  read(
+    url: string,
+    signal: AbortSignal,
+    session?: readonly SessionCookie[],
+  ): Promise<PageMedia | PagePost | undefined>;
   // What the page's site calls its video, alone, for a row that has not started (#285): one line
   // of text, cut to what a row shows (`titleOfVideo`); undefined when the site is not one the
   // reader knows or gives none. Rejects as `read` does.

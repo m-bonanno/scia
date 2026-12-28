@@ -1,7 +1,10 @@
 import { mkdir, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { MemoryVault } from './key-vault.ts';
 import { pageReaderOf } from './main.ts';
+import { SessionReader } from './session-reader.ts';
+import { SiteSessions } from './site-sessions.ts';
 import { holdingFolder, recordingLogger, scratchFolder } from './testing/scratch.ts';
 import { runPrefixOf } from './yt-dlp.ts';
 
@@ -43,9 +46,11 @@ describe('the reader of pages, as the engine starts it', () => {
           version: '0.0.0',
         },
         logger,
+        await SiteSessions.open({ vault: new MemoryVault(), code: 'a-code', logger }),
       );
 
-      expect(pageReader).toBeDefined();
+      // Without it, a session handed over would be kept and never used.
+      expect(pageReader).toBeInstanceOf(SessionReader);
       expect((await readdir(tempDir)).sort()).toEqual([`${ours}held`, `${theirs}reading`].sort());
       expect(logger.lines.map((line) => (JSON.parse(line) as { event: string }).event)).toEqual([
         'yt_dlp_run_not_removed',

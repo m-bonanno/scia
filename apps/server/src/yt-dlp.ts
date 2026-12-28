@@ -1,6 +1,6 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { lstat, mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import {
@@ -12,7 +12,7 @@ import {
   titleOfVideo,
   VIDEO_CONTAINERS,
 } from '@scia/core';
-import { mediaSchema } from '@scia/contracts';
+import { mediaSchema, type SessionCookie } from '@scia/contracts';
 import { z } from 'zod';
 import { describeFailure, type Logger } from './logger.ts';
 import { PageError, type PageFormat, requestBytesOf } from './media-choice.ts';
@@ -22,13 +22,13 @@ import { isPostReader, isPostSite, isVideoPost } from './post-sites.ts';
 // What yt-dlp is always told (docs/adr/0009). It reads one page and prints what it found; it
 // downloads nothing — the engine does. It never guesses a site it has no reader of its own for
 // (the generic one is left out), never works around a geographic restriction, never reads a
-// cookie — from a file or from a browser's store — and never reads a configuration or writes a
-// cache of its own on this computer (CLAUDE.md, "Respect the hosts").
+// cookie from a browser's store, and never reads a configuration or writes a cache of its own on
+// this computer (CLAUDE.md, "Respect the hosts"). The one cookie it reads is of the session it is
+// handed for a read, if any (docs/adr/0034).
 const ALWAYS = [
   '--no-playlist',
   '--ignore-config',
   '--no-cache-dir',
-  '--no-cookies',
   '--no-cookies-from-browser',
   '--xff',
   'never',
@@ -331,13 +331,48 @@ const UNAVAILABLE =
 // `raise_login_required` ends every such refusal with: for the authentication (a site read with
 // cookies), or for account credentials (one that takes a password). The readers' own words differ
 // site by site; the hint does not.
-const SIGN_IN = /for the authentication|account credentials/i;
+// Instagram's words for a post it keeps from some people, such as those under an age, come with no
+// hint of a sign-in: signed in, a person it may be shown to sees it.
+const SIGN_IN = /for the authentication|account credentials|seen by certain audiences/i;
 
 function refusalOf(stderr: string): PageError | undefined {
-  const errors = stderr
+  const refusal = causeOf(stderr);
+  // The hint of a sign-in ends each refusal a session may mend — a private post, and Instagram's
+  // limit for anonymous readers, which are other failures too — and a robot check's as well.
+  if (refusal !== undefined && refusal.failure !== PageFailure.Robot) {
+    refusal.mendable = SIGN_IN.test(errorsIn(stderr));
+  }
+  return refusal;
+}
+
+function errorsIn(stderr: string): string {
+  return stderr
     .split(/\r?\n/)
     .filter((line) => line.startsWith('ERROR:'))
     .join('\n');
+}
+
+// A session's cookies as yt-dlp reads them, in Netscape's format: a line each, its fields parted by
+// tabs. A cookie for the names under its host too has a domain that begins with a dot, and one that
+// says otherwise has yt-dlp refuse the whole file.
+function cookieFileOf(cookies: readonly SessionCookie[]): string {
+  const yes = (value: boolean) => (value ? 'TRUE' : 'FALSE');
+  const lines = cookies.map(({ name, value, domain, path, secure, httpOnly, hostOnly, expires }) =>
+    [
+      `${httpOnly ? '#HttpOnly_' : ''}${hostOnly ? '' : '.'}${domain.replace(/^\./, '')}`,
+      yes(!hostOnly),
+      path,
+      yes(secure),
+      String(Math.max(0, Math.floor(expires ?? 0))),
+      name,
+      value,
+    ].join('\t'),
+  );
+  return `# Netscape HTTP Cookie File\n${lines.join('\n')}\n`;
+}
+
+function causeOf(stderr: string): PageError | undefined {
+  const errors = errorsIn(stderr);
   if (NOT_A_KNOWN_SITE.test(errors) || NO_VIDEO.test(errors)) return undefined;
   if (BUSY.test(errors)) return new PageError(PageFailure.SiteBusy, 'The site did not answer.');
   if (PROTECTED.test(errors)) return new PageError(PageFailure.Drm, 'The video is protected.');
@@ -402,6 +437,8 @@ interface Ask {
   readonly told: readonly string[];
   readonly timeoutMs: number;
   readonly mostOutputBytes: number;
+  // The session of the page's site, when the page is read as the person (docs/adr/0034).
+  readonly session?: readonly SessionCookie[] | undefined;
 }
 
 interface Run {
@@ -506,12 +543,22 @@ export class YtDlp implements PageReader {
   async read(
     url: string,
     signal: AbortSignal,
-    asPost = isPostSite(url),
+    session?: readonly SessionCookie[],
+  ): Promise<PageMedia | PagePost | undefined> {
+    return this.#read(url, signal, session, isPostSite(url));
+  }
+
+  async #read(
+    url: string,
+    signal: AbortSignal,
+    session: readonly SessionCookie[] | undefined,
+    asPost: boolean,
   ): Promise<PageMedia | PagePost | undefined> {
     const run = await this.#inFolderOfItsOwn(url, signal, {
       told: [...READ, ...(asPost ? [NO_FORMAT_GIVEN] : START_OF_A_LIST)],
       timeoutMs: this.#options.timeoutMs,
       mostOutputBytes: this.#options.mostOutputBytes ?? MOST_OUTPUT_BYTES,
+      session,
     });
     if (run.code !== 0) {
       const refusal = refusalOf(run.stderr);
@@ -525,7 +572,8 @@ export class YtDlp implements PageReader {
       throw new PageError(
         PageFailure.Unreadable,
         'The reader said something Scia does not understand.',
-        { cause: error },
+        // yt-dlp prints a format's cookies, and a parser quotes what it could not read.
+        session === undefined ? { cause: error } : undefined,
       );
     }
     try {
@@ -533,7 +581,7 @@ export class YtDlp implements PageReader {
       // post of one is. Any other list is not one video.
       if (info._type === 'playlist' && isPostReader(info.extractor_key)) {
         // One that another site's page handed over was read for its first item alone.
-        return asPost ? postOf(info, url) : await this.read(url, signal, true);
+        return asPost ? postOf(info, url) : await this.#read(url, signal, session, true);
       }
       if (info._type !== undefined && info._type !== 'video') {
         throw new PageError(
@@ -598,20 +646,38 @@ export class YtDlp implements PageReader {
     signal.throwIfAborted();
     await mkdir(this.#options.tempDir, { recursive: true });
     const temp = await mkdtemp(join(this.#options.tempDir, this.#options.runPrefix));
+    const { session } = ask;
+    const cookieFile = session === undefined ? undefined : join(temp, 'cookies.txt');
     try {
-      return await this.#run(url, temp, signal, ask);
+      if (session !== undefined && cookieFile !== undefined) {
+        // This account's alone to read; on Windows, as its temporary folder is.
+        await writeFile(cookieFile, cookieFileOf(session), { mode: 0o600, flag: 'wx' });
+      }
+      return await this.#run(url, temp, signal, ask, cookieFile);
     } finally {
+      // By itself and first: the folder may be held, the session does not wait for it.
+      if (cookieFile !== undefined) await this.#remove(cookieFile, 'session_file_not_removed');
       // After the process has closed, whatever ended it. A process no tree reached may still run
       // from it (#174): the read keeps what became of it, and the folder is left to the next start.
-      try {
-        await removeRun(temp);
-      } catch (error) {
-        this.#options.logger.warn('yt_dlp_run_not_removed', { error: describeFailure(error) });
-      }
+      await this.#remove(temp, 'yt_dlp_run_not_removed');
     }
   }
 
-  #run(url: string, temp: string, signal: AbortSignal, ask: Ask): Promise<Run> {
+  async #remove(path: string, failed: string): Promise<void> {
+    try {
+      await removeRun(path);
+    } catch (error) {
+      this.#options.logger.warn(failed, { error: describeFailure(error) });
+    }
+  }
+
+  #run(
+    url: string,
+    temp: string,
+    signal: AbortSignal,
+    ask: Ask,
+    cookieFile: string | undefined,
+  ): Promise<Run> {
     return new Promise((resolve, reject) => {
       // Stopped while its folder was being made: an abort that has happened is never heard again.
       if (signal.aborted) {
@@ -622,7 +688,8 @@ export class YtDlp implements PageReader {
       const { told, timeoutMs, mostOutputBytes } = ask;
       const command =
         typeof this.#options.command === 'string' ? this.#options.command : this.#options.command();
-      const child = spawn(command, [...prefix, ...told, ...ALWAYS, '--', url], {
+      const cookies = cookieFile === undefined ? ['--no-cookies'] : ['--cookies', cookieFile];
+      const child = spawn(command, [...prefix, ...told, ...ALWAYS, ...cookies, '--', url], {
         env: environmentOf(temp),
         stdio: ['ignore', 'pipe', 'pipe'],
         windowsHide: true,

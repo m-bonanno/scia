@@ -294,6 +294,10 @@ describe('statusLine', () => {
       'The site shows this only to people signed in to it. Scia does not sign in.',
     ],
     [
+      PageFailure.SessionRefused,
+      'Scia could not see this with your account. If you see it in your browser, send the sign-in again from Scia’s extension, then retry.',
+    ],
+    [
       PageFailure.NotJoined,
       'Scia could not join the picture and sound of the best version of this video. Try again: Scia looks for another version on the page.',
     ],
