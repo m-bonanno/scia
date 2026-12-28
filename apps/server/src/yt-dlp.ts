@@ -6,8 +6,6 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import {
   AUDIO_CONTAINERS,
   type AudioContainer,
-  IMAGE_CONTAINERS,
-  type ImageContainer,
   PageFailure,
   titleOfVideo,
   VIDEO_CONTAINERS,
@@ -15,7 +13,7 @@ import {
 import { mediaSchema, type SessionCookie } from '@scia/contracts';
 import { z } from 'zod';
 import { describeFailure, type Logger } from './logger.ts';
-import { PageError, type PageFormat, requestBytesOf } from './media-choice.ts';
+import { oneFileOf, PageError, type PageFormat, requestBytesOf } from './media-choice.ts';
 import type { PageMedia, PagePost, PageReader, PostItem } from './page-reader.ts';
 import { isPostReader, isPostSite, isVideoPost } from './post-sites.ts';
 
@@ -161,7 +159,6 @@ const SOUND_CONTAINERS: ReadonlySet<string> = new Set(AUDIO_CONTAINERS);
 // Among yt-dlp's formats, a container of a video only: an image is never taken from them, only
 // from a post's picture (`imageOf`).
 const videoContainer = z.enum(VIDEO_CONTAINERS);
-const imageContainer = z.enum(IMAGE_CONTAINERS);
 
 // The picture of a post with no format, of a site whose post may be one (#451): the last of its
 // thumbnails, which its reader lists smallest first, in a container its address's path names.
@@ -169,34 +166,7 @@ const imageContainer = z.enum(IMAGE_CONTAINERS);
 function imageOf(info: z.infer<typeof infoSchema>): PageFormat | undefined {
   const url = info.thumbnails?.at(-1)?.url;
   if (url === undefined) return undefined;
-  let address: URL;
-  try {
-    address = new URL(url);
-  } catch {
-    return undefined;
-  }
-  if (address.protocol !== 'https:' && address.protocol !== 'http:') return undefined;
-  const { pathname } = address;
-  const ext = imageContainer.safeParse(pathname.slice(pathname.lastIndexOf('.') + 1).toLowerCase());
-  if (!ext.success) {
-    throw new PageError(
-      PageFailure.FormatUnsupported,
-      'The picture is in a container Scia does not know.',
-    );
-  }
-  return {
-    url,
-    protocol: address.protocol.slice(0, -1),
-    ext: ext.data satisfies ImageContainer,
-    vcodec: undefined,
-    acodec: undefined,
-    height: null,
-    hasDrm: false,
-    headers: headersOf(info.http_headers),
-    bitrate: null,
-    languagePreference: null,
-    requestBytes: null,
-  };
+  return oneFileOf(url, undefined, headersOf(info.http_headers));
 }
 
 type Info = z.infer<typeof infoSchema>;

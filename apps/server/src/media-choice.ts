@@ -87,6 +87,39 @@ const HLS = new Set(['m3u8', 'm3u8_native']);
 const VIDEO: ReadonlySet<string> = new Set(VIDEO_CONTAINERS);
 const IMAGE: ReadonlySet<string> = new Set(IMAGE_CONTAINERS);
 
+// A file a site names by its address alone: a picture, in the container its path names, or the one
+// told. Undefined for an address that is none; a PageError for a container Scia does not know.
+export function oneFileOf(
+  url: string,
+  container?: VideoContainer,
+  headers: RequestHeaders = {},
+): PageFormat | undefined {
+  if (!URL.canParse(url)) return undefined;
+  const { protocol, pathname } = new URL(url);
+  if (protocol !== 'https:' && protocol !== 'http:') return undefined;
+  const named = pathname.slice(pathname.lastIndexOf('.') + 1).toLowerCase();
+  const ext = container ?? IMAGE_CONTAINERS.find((each) => each === named);
+  if (ext === undefined) {
+    throw new PageError(
+      PageFailure.FormatUnsupported,
+      'The picture is in a container Scia does not know.',
+    );
+  }
+  return {
+    url,
+    protocol: protocol.slice(0, -1),
+    ext,
+    vcodec: undefined,
+    acodec: undefined,
+    height: null,
+    hasDrm: false,
+    headers,
+    bitrate: null,
+    languagePreference: null,
+    requestBytes: null,
+  };
+}
+
 const kindOf = (format: PageFormat): MediaKind => (HLS.has(format.protocol) ? 'hls' : 'file');
 // A stream becomes an mp4 whatever its pieces are.
 const containerOf = (format: PageFormat) => (kindOf(format) === 'hls' ? 'mp4' : format.ext);
