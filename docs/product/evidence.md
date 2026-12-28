@@ -34,7 +34,7 @@ Adding by paste, a list with the segment bar, filters, basic settings.
 
 ### The extension
 
-"Download with Scia" menu, media detected in the page, optional hand-over of the browser's downloads (Chromium). **Written and covered by tests in its logic; not yet tried in a real browser.** Until it is published, Settings does not offer the code that pairs it: a code for something nobody can install (the owner, #152); the engine keeps it.
+"Download with Scia" menu, media detected in the page, optional hand-over of the browser's downloads (Chromium). **Written, covered by specs, and seen in Chrome and Brave on Linux by a script** ([below](#tried-in-browsers)). Until it is published, Settings does not offer the code that pairs it: a code for something nobody can install (the owner, #152); the engine keeps it.
 
 ## M1 — Daily use
 
@@ -523,7 +523,9 @@ Not seen with the real AllDebrid: a file host's folder, a protector's link and a
 
 ### Tried in browsers
 
-Tried in Chrome and Brave first — the owner's choice (#23) — then Edge; a version for Firefox. Not tried.
+Tried in Chrome and Brave first — the owner's choice (#23) — then Edge; a version for Firefox.
+
+**Seen on 28 December 2026 on Linux, in Chrome 159 and Brave 159**, headless on a scratch profile each, driven by a script against the engine: a wrong code and the right one in the options; the video and the sound of a page counted on the icon, listed and sent; a link sent as the menu sends it; the browser's downloads left to it with the hand-over off or Scia closed, and taken by Scia with it on. The consoles show the browser's lines for a request refused or unanswered and nothing else, not the error #353 expects: the extension's bundles carry no zod. What the run found is #662. **Not seen**: a hand, the menu as the browser draws it, the popup opened from the icon, Windows, Edge; Firefox needs a version of its own. With the hand-over on, a file behind a login fails in Scia and is stopped in the browser: the options page says only that it may not start, and #207 and #210 are to settle it.
 
 ### Published in the stores
 

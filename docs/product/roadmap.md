@@ -72,14 +72,14 @@ Settled on 21, 23, 24 and 25 November 2026 ([decisions.md](./decisions.md#25-nov
 
 ## M0 — Foundations
 
-| Item                                                                                                     | Issue    | Built | Proven by  | Not seen                          | In v1.0.0 |
-| -------------------------------------------------------------------------------------------------------- | -------- | ----- | ---------- | --------------------------------- | --------- |
-| [Monorepo, tooling, hooks, four test layers](./evidence.md#monorepo-and-tooling)                         | —        | yes   | CI         | —                                 | yes       |
-| [GitFlow, checks on Ubuntu and Windows, semantic-release](./evidence.md#the-repository-and-its-pipeline) | #90, #83 | yes   | CI         | a red merged commit making no tag | yes       |
-| [Engine: segments, pause, resume, queue, retries, safe names, state](./evidence.md#the-engine)           | —        | yes   | Specs, E2E | see evidence                      | yes       |
-| [Electron app: own title bar, supervised engine, orderly quit, resume](./evidence.md#the-electron-app)   | —        | yes   | E2E        | see evidence                      | yes       |
-| [Interface: paste, list with segment bar, filters, settings](./evidence.md#the-interface)                | —        | yes   | E2E        | see evidence                      | yes       |
-| [Extension (Chromium): menu, media in the page, browser hand-over](./evidence.md#the-extension)          | —        | yes   | Specs      | a real browser                    | no        |
+| Item                                                                                                     | Issue    | Built | Proven by             | Not seen                          | In v1.0.0 |
+| -------------------------------------------------------------------------------------------------------- | -------- | ----- | --------------------- | --------------------------------- | --------- |
+| [Monorepo, tooling, hooks, four test layers](./evidence.md#monorepo-and-tooling)                         | —        | yes   | CI                    | —                                 | yes       |
+| [GitFlow, checks on Ubuntu and Windows, semantic-release](./evidence.md#the-repository-and-its-pipeline) | #90, #83 | yes   | CI                    | a red merged commit making no tag | yes       |
+| [Engine: segments, pause, resume, queue, retries, safe names, state](./evidence.md#the-engine)           | —        | yes   | Specs, E2E            | see evidence                      | yes       |
+| [Electron app: own title bar, supervised engine, orderly quit, resume](./evidence.md#the-electron-app)   | —        | yes   | E2E                   | see evidence                      | yes       |
+| [Interface: paste, list with segment bar, filters, settings](./evidence.md#the-interface)                | —        | yes   | E2E                   | see evidence                      | yes       |
+| [Extension (Chromium): menu, media in the page, browser hand-over](./evidence.md#the-extension)          | —        | yes   | Specs, Script (Linux) | a hand; Windows                   | no        |
 
 ## M1 — Daily use
 
@@ -125,7 +125,7 @@ Settled on 21, 23, 24 and 25 November 2026 ([decisions.md](./decisions.md#25-nov
 
 | Item                                                                                                | Issue     | Built   | Proven by                                 | Not seen                                      | In v1.0.0 |
 | --------------------------------------------------------------------------------------------------- | --------- | ------- | ----------------------------------------- | --------------------------------------------- | --------- |
-| [Tried in Chrome and Brave, then Edge; Firefox](./evidence.md#tried-in-browsers)                    | #23       | no      | —                                         | —                                             | no        |
+| [Tried in Chrome and Brave, then Edge; Firefox](./evidence.md#tried-in-browsers)                    | #23, #662 | partial | Script (Linux: Chrome, Brave)             | a hand; Windows; Edge; Firefox                | no        |
 | [Published in the stores; the pairing code back in Settings](./evidence.md#published-in-the-stores) | #152      | no      | —                                         | —                                             | no        |
 | [The extension's icon, from the mark](./evidence.md#the-icon-of-the-app)                            | #293      | no      | —                                         | —                                             | no        |
 | [Downloads behind a login, per site](./evidence.md#downloads-behind-a-login)                        | —         | no      | —                                         | —                                             | no        |

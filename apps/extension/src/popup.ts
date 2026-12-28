@@ -37,21 +37,33 @@ function say(text: string, problem = false): void {
   status.className = problem ? 'problem' : 'muted';
 }
 
+// Nothing answers on the port, or what refuses may not be Scia: the port is in the options too.
+function offerOptions(outcome: SendOutcome): void {
+  pair.textContent = needsPairing(outcome) ? 'Pair with Scia' : 'Open options';
+  pair.hidden = outcome === SendOutcome.Sent || outcome === SendOutcome.Unsupported;
+}
+
 async function start(): Promise<void> {
   const settings = await loadSettings();
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   const media = tab?.id === undefined ? [] : await mediaOfTab(tab.id);
 
-  const send = async (items: readonly MediaItem[], button: HTMLButtonElement): Promise<void> => {
-    button.disabled = true;
+  // The files Scia has not taken yet, each with its button.
+  const unsent = new Map<MediaItem, HTMLButtonElement>();
+
+  const send = async (items: readonly MediaItem[]): Promise<void> => {
+    // One send at a time: its answer says which files are left.
+    for (const button of [all, ...unsent.values()]) button.disabled = true;
     const outcome = await sendToScia(
       settings,
       items.map((item) => item.url),
       tab?.url,
     );
     say(OUTCOME_TEXT[outcome], outcome !== SendOutcome.Sent);
-    button.disabled = outcome === SendOutcome.Sent;
-    pair.hidden = !needsPairing(outcome);
+    if (outcome === SendOutcome.Sent) for (const item of items) unsent.delete(item);
+    for (const button of unsent.values()) button.disabled = false;
+    all.disabled = unsent.size === 0;
+    offerOptions(outcome);
   };
 
   pair.addEventListener('click', () => {
@@ -61,7 +73,7 @@ async function start(): Promise<void> {
   const pairing = await checkPairing(settings);
   if (pairing !== SendOutcome.Sent) {
     say(OUTCOME_TEXT[pairing], true);
-    pair.hidden = !needsPairing(pairing);
+    offerOptions(pairing);
     return;
   }
 
@@ -90,15 +102,16 @@ async function start(): Promise<void> {
     const button = document.createElement('button');
     button.textContent = 'Download';
     button.addEventListener('click', () => {
-      void send([item], button);
+      void send([item]);
     });
+    unsent.set(item, button);
     row.append(text, button);
     list.append(row);
   }
 
   all.hidden = media.length < 2;
   all.addEventListener('click', () => {
-    void send(media, all);
+    void send(media.filter((item) => unsent.has(item)));
   });
 }
 

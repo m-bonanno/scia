@@ -26,7 +26,7 @@ function origin(port: number): string {
   return `http://127.0.0.1:${String(port)}`;
 }
 
-function isHttp(url: string | undefined): url is string {
+export function isHttp(url: string | undefined): url is string {
   return url !== undefined && /^https?:\/\//i.test(url);
 }
 
