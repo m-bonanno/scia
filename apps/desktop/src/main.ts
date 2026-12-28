@@ -100,8 +100,8 @@ const EVENTS_RETRY_MS = 1000;
 // engine that stopped talking.
 const EVENTS_SILENCE_LIMIT_MS = 3 * EVENTS_KEEP_ALIVE_MS;
 // How many notifications — of ended downloads, of links taken from the clipboard, of a service
-// connected — are held so that a click on them still opens the window: the ones on screen and the
-// last ones in the system's list of notifications.
+// connected, of a window put away — are held so that a click on them still opens the window: the
+// ones on screen and the last ones in the system's list of notifications.
 const HELD_NOTICES = 20;
 
 // What electron-builder wrote into the package to say which it is (`deb`), or nothing.
@@ -299,11 +299,10 @@ async function boot(): Promise<void> {
         throw error;
       }),
   });
-  // Kept while it is on screen: a notification nobody holds is collected, and its click is lost.
-  let notice: Notification | undefined;
-  // Every one of them, not the last: an earlier notification is still on screen, or in the
-  // system's list, and a click on it has to open the window too. Not let go when the system
-  // says it closed — it says so as soon as it has shown it, while the person can still click.
+  // A notification nobody holds is collected, and its click is lost. Every one of them is held, not
+  // the last: an earlier notification is still on screen, or in the system's list, and a click on it
+  // has to open the window too. Not let go when the system says it closed — it says so as soon as it
+  // has shown it, while the person can still click.
   const heldNotices = new Kept<Notification>(HELD_NOTICES);
 
   // Every notification but the one a window put away shows once: only while nobody looks at the
@@ -449,7 +448,8 @@ async function boot(): Promise<void> {
     // Asked in this order: a notice is recorded as shown only where it can be shown.
     const { id, title, body } = hiddenNotice(result.activity);
     if (Notification.isSupported() && (await notices.firstTime(id))) {
-      notice = new Notification({ title, body });
+      const notice = new Notification({ title, body });
+      heldNotices.keep(notice);
       notice.on('click', openWindow);
       notice.show();
     }
