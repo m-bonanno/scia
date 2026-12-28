@@ -13,7 +13,7 @@ import {
 import {
   DEFAULT_API_PORT,
   type Download,
-  EVENTS_KEEP_ALIVE_MS,
+  EVENTS_SILENCE_LIMIT_MS,
   type CodeConnectFailed,
   type IntegrationId,
   TORRENT_MOST_BYTES,
@@ -105,9 +105,6 @@ const ENGINE_ANSWER_LIMIT_MS = 2000;
 const OFFER_ANSWER_LIMIT_MS = 10_000;
 // How long main waits before it opens the engine's events again, when they end or are refused.
 const EVENTS_RETRY_MS = 1000;
-// The engine says it is still there every EVENTS_KEEP_ALIVE_MS: three of them missed are an
-// engine that stopped talking.
-const EVENTS_SILENCE_LIMIT_MS = 3 * EVENTS_KEEP_ALIVE_MS;
 // How many notifications — of ended downloads, of links taken from the clipboard, of a service
 // connected, of a window put away — are held so that a click on them still opens the window: the
 // ones on screen and the last ones in the system's list of notifications.

@@ -213,6 +213,8 @@ export const SNAPSHOT_EVENT = 'snapshot';
 // from one that has stopped talking — and a client that ends an answer after minutes without
 // a byte, as Node's does after five, never meets one.
 export const EVENTS_KEEP_ALIVE_MS = 15_000;
+// Three of its signs of life missed are an engine that stopped talking.
+export const EVENTS_SILENCE_LIMIT_MS = 3 * EVENTS_KEEP_ALIVE_MS;
 
 export const SETTINGS_LIMITS = {
   maxConcurrentDownloads: { min: 1, max: 10 },
