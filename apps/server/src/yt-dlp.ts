@@ -372,10 +372,39 @@ function causeOf(stderr: string): PageError | undefined {
   return new PageError(PageFailure.Unreadable, 'The page could not be read.');
 }
 
+const NOT_STARTED = 'The reader of pages could not be started.';
+
+class NotStarted extends PageError {
+  constructor(cause: unknown) {
+    super(PageFailure.Unreadable, NOT_STARTED, { cause });
+  }
+}
+
+// Said of a system short of something, or of a link too long for a command, not of the program.
+const NOT_THE_PROGRAM = new Set(['EMFILE', 'ENFILE', 'EAGAIN', 'ENOMEM', 'E2BIG', 'ENAMETOOLONG']);
+
+function notStarted(cause: unknown): Error {
+  const { code = '' } = cause as { code?: string };
+  return NOT_THE_PROGRAM.has(code)
+    ? new PageError(PageFailure.Unreadable, NOT_STARTED, { cause })
+    : new NotStarted(cause);
+}
+
+// Node tells some refusals of the system by the child's `error`, and throws the others at once.
+function started<T>(start: () => T): T {
+  try {
+    return start();
+  } catch (error) {
+    throw notStarted(error);
+  }
+}
+
 export interface YtDlpOptions {
   // The program to run: yt-dlp itself, or whatever stands in for it. Asked at each read: the build
   // in use changes when a newer one is taken (docs/adr/0011), and a read under way keeps its own.
   readonly command: string | (() => string);
+  // Told of a program that could not be started. When another is named after it, the read runs that.
+  readonly onNotStarted?: (command: string) => void;
   // Arguments that come before Scia's own: a script, when `command` is an interpreter.
   readonly prefix?: readonly string[];
   // A page that has said nothing by then is given up, and so is its title alone: a build that
@@ -637,7 +666,16 @@ export class YtDlp implements PageReader {
         // This account's alone to read; on Windows, as its temporary folder is.
         await writeFile(cookieFile, cookieFileOf(session), { mode: 0o600, flag: 'wx' });
       }
-      return await this.#run(url, temp, signal, ask, cookieFile);
+      const command = this.#command();
+      try {
+        return await this.#run(command, url, temp, signal, ask, cookieFile);
+      } catch (error) {
+        if (!(error instanceof NotStarted)) throw error;
+        this.#options.onNotStarted?.(command);
+        const next = this.#command();
+        if (next === command) throw error;
+        return await this.#run(next, url, temp, signal, ask, cookieFile);
+      }
     } finally {
       // By itself and first: the folder may be held, the session does not wait for it.
       if (cookieFile !== undefined) await this.#remove(cookieFile, 'session_file_not_removed');
@@ -655,7 +693,13 @@ export class YtDlp implements PageReader {
     }
   }
 
+  #command(): string {
+    const { command } = this.#options;
+    return typeof command === 'string' ? command : command();
+  }
+
   #run(
+    command: string,
     url: string,
     temp: string,
     signal: AbortSignal,
@@ -670,15 +714,15 @@ export class YtDlp implements PageReader {
       }
       const { prefix = [] } = this.#options;
       const { told, timeoutMs, mostOutputBytes } = ask;
-      const command =
-        typeof this.#options.command === 'string' ? this.#options.command : this.#options.command();
       const cookies = cookieFile === undefined ? ['--no-cookies'] : ['--cookies', cookieFile];
-      const child = spawn(command, [...prefix, ...told, ...ALWAYS, ...cookies, '--', url], {
-        env: environmentOf(temp),
-        stdio: ['ignore', 'pipe', 'pipe'],
-        windowsHide: true,
-        detached: APART,
-      });
+      const child = started(() =>
+        spawn(command, [...prefix, ...told, ...ALWAYS, ...cookies, '--', url], {
+          env: environmentOf(temp),
+          stdio: ['ignore', 'pipe', 'pipe'],
+          windowsHide: true,
+          detached: APART,
+        }),
+      );
       const out: Buffer[] = [];
       const err: Buffer[] = [];
       let outBytes = 0;
@@ -735,11 +779,7 @@ export class YtDlp implements PageReader {
       });
       child.on('error', (error) => {
         end(() => {
-          reject(
-            new PageError(PageFailure.Unreadable, 'The reader of pages could not be started.', {
-              cause: error,
-            }),
-          );
+          reject(notStarted(error));
         });
         // A program that never started never closes.
         outcome?.();

@@ -103,7 +103,7 @@ Not seen: a file host's link through a connected service started from a ready ro
 
 **Linux's own clipboard, on Wayland** (#583; [ADR 0012](../adr/0012-links-taken-from-the-clipboard.md), "Amendment — the clipboard on Wayland, read by wl-paste"). The owner's hand on the installed `v1.0.0-beta.101` (26 December 2026, COSMIC): two links copied in the browser while Scia ran behind it came to the list only once Scia's window was opened again, each with its page's title, and no notification had said them. Since then main reads through `wl-paste` where the desktop lets it. **Held by specs** against a stand-in for `wl-paste` and the real `setpriv`, and **seen in the built app, driven by a script** (26 December 2026; a COSMIC compositor of its own, with its own clipboard, and `wl-clipboard` 2.2.1; the copies made by another program whose window had the keyboard): two links copied a second apart, one copied with Scia's window hidden and one with it minimised were in the list two and a half seconds later at most, and the notification was asked of the system each time; the link there before the switch was not taken; a page's picture, which offers its HTML, and files brought nothing; the `wl-paste` of Scia's was gone once the switch was off, once Scia had quit and once it was killed. With no `wl-paste` in the `PATH` the log said `clipboard_read_by_electron`, nothing was taken while the other window had the keyboard, and no process was left. The app before the change took none of those links.
 
-The notification as COSMIC draws it, a click on it, a magnet and a file host's folder: seen in [a desktop of its own](#seen-on-linux-in-a-desktop-of-its-own). Not seen on Linux: KDE, GNOME and the wlroots compositors; the clipboard in the AppImage.
+The notification as COSMIC draws it, a click on it, a magnet and a file host's folder: seen in [a desktop of its own](#seen-on-linux-in-a-desktop-of-its-own). Not seen on Linux: the clipboard on KDE, GNOME and the wlroots compositors; the clipboard in the AppImage.
 
 ### Themes
 
@@ -497,7 +497,7 @@ The owner left the checks of their sitting on Linux to a session (26 December 20
 
 **Found**: the window came back 12 pixels narrower and 22 shorter at each opening from the tray, Electron's fault on Wayland (#588, fixed after `.103`; seen on the built app: the same size after four openings, maximised and tiled windows left as they were). With four actions in the selection's bar, "Select none" goes to a second line (#405).
 
-Not seen on that beta: AllDebrid itself, seen later the same day ([below](#alldebrid-with-the-owners-account)); the `.deb` installed by its package on this beta, the owner having seen it up to `.101`; GNOME, KDE and the wlroots compositors. Where the desktop says dark and GTK's own settings say light, Electron starts light or dark by chance: seen in this desktop until both said dark, then dark eight times out of eight.
+Not seen on that beta: AllDebrid itself, seen later the same day ([below](#alldebrid-with-the-owners-account)); the `.deb` installed by its package on this beta, the owner having seen it up to `.101`; KDE and the wlroots compositors, GNOME being seen on `v1.0.0` ([below](#seen-on-fedora-with-gnome)). Where the desktop says dark and GTK's own settings say light, Electron starts light or dark by chance: seen in this desktop until both said dark, then dark eight times out of eight.
 
 Later the same day (#613), in the same desktop, dark but where said, on the AppImage: `v1.0.0-beta.105`, `v1.0.0-beta.108`, and `v1.0.0-beta.111`, installed by `.108` with "Restart now". AllDebrid was the simulated service.
 
@@ -509,6 +509,17 @@ Later the same day (#613), in the same desktop, dark but where said, on the AppI
 After "Restart now" the old AppImage's runtime and its mount stay until Scia quits, as the Scia it started holds them; both were gone once it had. Not seen: the `.deb`'s own entry in "Open with", and its update from a Scia started with a `.torrent` file.
 
 On `v1.0.0-beta.112` (#617), started in a light desktop: light from its first window; and on the AllDebrid page, the service simulated, "Start again" on a failed magnet, which went among those being fetched.
+
+### Seen on Fedora with GNOME
+
+#695. `v1.0.0`'s AppImage on the owner's Slimbook (28 December 2026; Fedora 45 Workstation, GNOME Shell 51.2 on Wayland, kernel 7.3.11, Radeon 780M), started and read by a session there, then used by the owner's hand:
+
+- **It starts as downloaded**, with no `libfuse.so.2` on the system and its sandbox not refused; the engine is ready in about 0.3 s, the update check answers, and yt-dlp is brought from 2026.10.26 to 2026.12.12.
+- **GNOME as installed draws no tray**, and closing the window quits Scia, as decided (#13). With the AppIndicator extension (version 66) the icon is drawn: closed while a file downloaded, Scia stayed there, the download went on, and the window came back from the icon; closed with nothing to download, it quit, which surprised the owner.
+- **"Open Scia" and a click on "Download completed", with the window open behind others**, show GNOME's own "Scia is ready" in place of the window, which comes at a click on that (#697).
+- GNOME's app search does not know the AppImage until an entry is written by hand (#488), and the `.deb` does not install on Fedora (#693). Node warned of too many `closed` listeners at every start (#694).
+
+Not seen there: the clipboard, "Open with", an update of the AppImage.
 
 ### AllDebrid with the owner's account
 
