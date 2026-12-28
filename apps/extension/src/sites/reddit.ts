@@ -4,6 +4,12 @@ const POST = /^\/(?:r|user)\/[\w-]+\/comments\/\w+/;
 // Where Reddit keeps the picture of a post: a plain file.
 const PICTURES = 'https://i.redd.it';
 
+function pictureFile(link: string): string | undefined {
+  if (!URL.canParse(link)) return undefined;
+  const { origin, pathname } = new URL(link);
+  return origin === PICTURES ? `${origin}${pathname}` : undefined;
+}
+
 export class RedditReader extends PostReader {
   readonly name = 'Reddit';
   readonly hosts = ['reddit.com'];
@@ -15,16 +21,13 @@ export class RedditReader extends PostReader {
   }
 
   override postOf(link: string): string | undefined {
-    if (!URL.canParse(link)) return undefined;
-    const { origin, pathname } = new URL(link);
-    return origin === PICTURES ? `${origin}${pathname}` : super.postOf(link);
+    return pictureFile(link) ?? super.postOf(link);
   }
 
   // A picture is its file. A video is the post: its files keep picture and sound apart.
   override linkOf(item: Element): string | undefined {
-    const content = this.postOf(item.getAttribute('content-href') ?? '');
-    if (content?.startsWith(PICTURES) === true) return content;
-    return this.postOf(absolute(item.getAttribute('permalink') ?? '', item) ?? '');
+    const file = pictureFile(item.getAttribute('content-href') ?? '');
+    return file ?? this.postOf(absolute(item.getAttribute('permalink') ?? '', item) ?? '');
   }
 
   protected override titleOf(item: Element): string {

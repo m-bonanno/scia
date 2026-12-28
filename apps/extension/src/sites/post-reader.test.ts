@@ -200,6 +200,7 @@ describe('what is not of the post itself', () => {
 describe('the sites', () => {
   it('are known by their short links too, and Reddit’s r/live is no live', () => {
     expect(postOf('https://instagr.am/p/x1/')).toBe('https://instagr.am/p/x1');
+    expect(postOf('https://i.redd.it.evil.test/a.jpeg')).toBeUndefined();
     expect(postOf('https://fb.com/watch?v=35')).toBe('https://fb.com/watch?v=35');
     expect(listsFiles('https://www.reddit.com/r/live/')).toBe(false);
   });
