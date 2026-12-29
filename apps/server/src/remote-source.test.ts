@@ -1,6 +1,6 @@
 import { DownloadFailure } from '@scia/core';
 import { describe, expect, it } from 'vitest';
-import { RemoteError, retryWaitMs } from './remote-source.ts';
+import { isUnanswered, RemoteError, retryWaitMs } from './remote-source.ts';
 
 const refusal = (status: number, retryAfterMs?: number) =>
   new RemoteError(DownloadFailure.HttpStatus, true, 'Refused.', { status, retryAfterMs });
@@ -17,5 +17,31 @@ describe('the wait before a host is asked again (#656)', () => {
     ['a dropped connection', 2, new Error('reset'), 1000],
   ])('of %s', (_, attempt, error, wait) => {
     expect(retryWaitMs(attempt, error, 1000)).toBe(wait);
+  });
+});
+
+describe('isUnanswered', () => {
+  const failing = (code: string | undefined, retryable = true) =>
+    new RemoteError(DownloadFailure.Network, retryable, 'No.', {
+      cause: Object.assign(new Error('No.'), { code }),
+    });
+
+  it('is a host nobody reached, or a line that dropped (#724)', () => {
+    for (const code of ['ECONNREFUSED', 'ECONNRESET', 'ENOTFOUND', 'EAI_AGAIN', 'ETIMEDOUT']) {
+      expect(isUnanswered(failing(code)), code).toBe(true);
+    }
+  });
+
+  it('is not one that answers what will be the same tomorrow, nor a refusal', () => {
+    for (const code of ['CERT_HAS_EXPIRED', 'DEPTH_ZERO_SELF_SIGNED_CERT', 'constructor']) {
+      expect(isUnanswered(failing(code)), code).toBe(false);
+    }
+    expect(isUnanswered(failing(undefined))).toBe(false);
+    expect(isUnanswered(failing('ECONNRESET', false))).toBe(false);
+    expect(isUnanswered(new RemoteError(DownloadFailure.Network, true, 'No.'))).toBe(false);
+    expect(
+      isUnanswered(new RemoteError(DownloadFailure.HttpStatus, true, 'No.', { status: 500 })),
+    ).toBe(false);
+    expect(isUnanswered(new Error('No.'))).toBe(false);
   });
 });

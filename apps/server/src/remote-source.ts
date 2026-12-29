@@ -73,6 +73,20 @@ export class FileReplaced extends RemoteError {
   }
 }
 
+// What Node says of a host it could not reach, or of a line that dropped. Not of one that answered
+// something that will be the same tomorrow, such as a certificate nobody signed.
+const UNANSWERED = new Set([
+  ...['ECONNREFUSED', 'ECONNRESET', 'ECONNABORTED', 'EPIPE', 'ETIMEDOUT'],
+  ...['ENOTFOUND', 'EAI_AGAIN', 'ENETDOWN', 'ENETUNREACH', 'EHOSTDOWN', 'EHOSTUNREACH'],
+]);
+
+// Nobody answered there, after every attempt: the host or the line is down, and waiting may mend it.
+export function isUnanswered(error: unknown): boolean {
+  if (!(error instanceof RemoteError) || error.failure !== DownloadFailure.Network) return false;
+  const { code } = (error.cause ?? {}) as { readonly code?: unknown };
+  return error.retryable && typeof code === 'string' && UNANSWERED.has(code);
+}
+
 // What a host answers a request it would take with fewer of them under way: too many of them (429),
 // or no place for another now (503), as Bunkr's file servers do from the third (#579). A site's page
 // that says the same is `SiteBusy`: how long it asks to be left alone is its reader's to follow.

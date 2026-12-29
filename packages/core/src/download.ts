@@ -34,6 +34,16 @@ export const DownloadFailure = {
 } as const;
 export type DownloadFailure = (typeof DownloadFailure)[keyof typeof DownloadFailure];
 
+// Why a queued download is not started though there is room: whom it needs does not answer. Scia asks
+// again by itself, until it does (#724).
+export const WaitCause = {
+  // The host of the link, or the line to it: they look the same from here.
+  Host: 'host',
+  // The service the link goes through (#726).
+  Service: 'service',
+} as const;
+export type WaitCause = (typeof WaitCause)[keyof typeof WaitCause];
+
 export function canPause(status: DownloadStatus): boolean {
   return status === DownloadStatus.Queued || status === DownloadStatus.Downloading;
 }

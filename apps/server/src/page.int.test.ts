@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { DownloadFailure, DownloadStatus, PageFailure } from '@scia/core';
+import { DownloadFailure, DownloadStatus, PageFailure, WaitCause } from '@scia/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DownloadManager, type ManagerDeps } from './download-manager.ts';
 import { HttpSource } from './http-source.ts';
@@ -778,15 +778,14 @@ describe('DownloadManager and a link that is a page', () => {
     const files = await host({ body: smaller });
     let offered: PageFormat[] = [formatAt(going.url)];
     const { reader } = aReader(async () => ({ title: 'Clip', formats: offered }));
-    const downloads = await open({ pageReader: reader });
+    const downloads = await open({ pageReader: reader, waitMs: () => 1 });
     const [added] = downloads.add({ urls: [site.url] });
     await until(() => downloads.find(added!.id).downloadedBytes > 0);
-    await going.close();
-    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Failed);
 
-    // Only another container now: the name says mp4, and nothing of a webm is fetched into it.
+    // Only another container now: the name says mp4, and nothing of a webm is fetched into it. The
+    // address waited for in vain, the page is read for another (#724).
     offered = [formatAt(files.url, { ext: 'webm', height: 2160 })];
-    downloads.resume(added!.id);
+    await going.close();
     await until(() => statusOf(downloads, added!.id) === DownloadStatus.Failed);
     expect(downloads.find(added!.id).failure).toBe(PageFailure.FormatUnsupported);
 
@@ -1044,18 +1043,17 @@ describe('DownloadManager and a link that is a page', () => {
         formatAt(`${streams.url}/fmp4/index.m3u8`, { protocol: 'm3u8_native' }),
       ];
       const { reader } = aReader(async () => ({ title: 'Became a file', formats: offered }));
-      const downloads = await open({ pageReader: reader });
+      const downloads = await open({ pageReader: reader, waitMs: () => 50 });
       const [added] = downloads.add({ urls: [site.url] });
       await until(() =>
         (downloads.find(added!.id).timeline?.segments ?? []).some((piece) => piece.downloaded > 0),
       );
+      offered = [formatAt(files.url)];
       await streams.close();
-      await until(() => statusOf(downloads, added!.id) === DownloadStatus.Failed);
+      await until(() => downloads.find(added!.id).waiting === WaitCause.Host);
       const pieces = join(folder.path, 'downloads', 'Became a file.mp4.scia.pieces');
       expect((await readdir(pieces)).some((name) => name.endsWith('.piece'))).toBe(true);
 
-      offered = [formatAt(files.url)];
-      downloads.resume(added!.id);
       await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
 
       expect(await readdir(join(folder.path, 'downloads'))).toEqual(['Became a file.mp4']);
@@ -1100,17 +1098,15 @@ describe('DownloadManager and a link that is a page', () => {
         title: 'Changed',
         formats: [formatAt(`${streams!.url}/fmp4/index.m3u8`, { protocol: 'm3u8_native', height })],
       }));
-      const downloads = await open({ pageReader: reader });
+      const downloads = await open({ pageReader: reader, waitMs: () => 50 });
       const [added] = downloads.add({ urls: [site.url] });
       await until(() =>
         (downloads.find(added!.id).timeline?.segments ?? []).some((piece) => piece.downloaded > 0),
       );
-      await streams.close();
-      await until(() => statusOf(downloads, added!.id) === DownloadStatus.Failed);
-
+      const gone = streams;
       streams = await startFolderServer({ root: FIXTURES });
       height = 1080;
-      downloads.resume(added!.id);
+      await gone.close();
       await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
 
       // Every piece asked of the new host: none of the old quality was kept.

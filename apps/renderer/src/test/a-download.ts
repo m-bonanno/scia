@@ -24,6 +24,7 @@ export function aDownload(overrides: Partial<Download> = {}): Download {
     failure: null,
     failureStatus: null,
     failures: 0,
+    waiting: null,
     via: null,
     media: null,
     timeline: null,
