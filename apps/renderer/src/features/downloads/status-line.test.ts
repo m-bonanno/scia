@@ -106,7 +106,7 @@ describe('statusLine', () => {
       'The file is no longer at this address.',
     );
     expect(failed({ failure: DownloadFailure.HttpStatus, failureStatus: 503 })).toBe(
-      'The server answered with an error (503). Try again later.',
+      'The server that has this file is busy (503). Try again later.',
     );
     expect(failed({ failure: DownloadFailure.Network })).toBe('Connection interrupted. Try again.');
     expect(failed({ failure: DownloadFailure.Disk })).toContain('free space');
@@ -205,14 +205,14 @@ describe('statusLine', () => {
     expect(failed({ failure: DownloadFailure.HttpStatus, failureStatus: 404 })).toBe(
       'The link AllDebrid gave no longer works (404). Try again: AllDebrid gives a new one.',
     );
-    expect(failed({ failure: DownloadFailure.HttpStatus, failureStatus: 204 })).toBe(
-      'The link AllDebrid gave no longer works (204). Try again: AllDebrid gives a new one.',
-    );
-    expect(failed({ failure: DownloadFailure.Network })).toBe(
+    // A web page where the file was: no status to name.
+    expect(failed({ failure: DownloadFailure.HttpStatus, failureStatus: null })).toBe(
       'The link AllDebrid gave no longer works. Try again: AllDebrid gives a new one.',
     );
+    // A line that dropped says nothing of the link.
+    expect(failed({ failure: DownloadFailure.Network })).toBe('Connection interrupted. Try again.');
     expect(failed({ failure: DownloadFailure.Incomplete })).toBe(
-      'The link AllDebrid gave no longer works. Try again: AllDebrid gives a new one.',
+      'The server closed the transfer before the end. Try again.',
     );
     // The disk is the disk, whoever gave the link.
     expect(failed({ failure: DownloadFailure.Disk })).toContain('free space');
@@ -282,7 +282,32 @@ describe('statusLine', () => {
     );
   });
 
-  it('says the address the site gave for a video stopped working, and that trying again reads the page for a new one', () => {
+  // 200: the whole file, or a web page, where a part of the file was asked for.
+  it.each([
+    [200, 'The server that has this file did not answer properly (200). Try again.'],
+    ...[204, 408, 425, 429, 500, 503].map(
+      (status) =>
+        [
+          status,
+          `The server that has this file is busy (${String(status)}). Try again later.`,
+        ] as const,
+    ),
+  ] as const)(
+    'does not say that a link stopped working for a server that answered %s',
+    (failureStatus, text) => {
+      const failed = {
+        status: DownloadStatus.Failed,
+        failure: DownloadFailure.HttpStatus,
+        failureStatus,
+      };
+
+      expect(statusLine(aDownload({ ...failed, via: 'alldebrid' }))).toBe(text);
+      expect(statusLine(aDownload({ ...failed, media: { ext: 'mp4', height: 1080 } }))).toBe(text);
+      expect(statusLine(aDownload(failed))).toBe(text);
+    },
+  );
+
+  it('says the link the site gave for a video stopped working, and that trying again reads the page for a new one', () => {
     const failed = (overrides: Partial<Download>) =>
       statusLine(
         aDownload({
@@ -294,18 +319,16 @@ describe('statusLine', () => {
     const again = 'Try again: Scia reads the page for a new one.';
 
     expect(failed({ failure: DownloadFailure.HttpStatus, failureStatus: 403 })).toBe(
-      `The address the site gave for this file no longer works (403). ${again}`,
+      `The link the site gave for this file no longer works (403). ${again}`,
     );
     expect(failed({ failure: DownloadFailure.HttpStatus, failureStatus: 404 })).toBe(
-      `The address the site gave for this file no longer works (404). ${again}`,
+      `The link the site gave for this file no longer works (404). ${again}`,
     );
-    expect(failed({ failure: DownloadFailure.Network })).toBe(
-      `The address the site gave for this file no longer works. ${again}`,
-    );
+    expect(failed({ failure: DownloadFailure.Network })).toBe('Connection interrupted. Try again.');
     expect(failed({ failure: DownloadFailure.Incomplete })).toBe(
-      `The address the site gave for this file no longer works. ${again}`,
+      'The server closed the transfer before the end. Try again.',
     );
-    // The disk is the disk, whoever gave the address.
+    // The disk is the disk, whoever gave the link.
     expect(failed({ failure: DownloadFailure.Disk })).toContain('free space');
   });
 
@@ -357,6 +380,14 @@ describe('statusLine', () => {
       expect(statusLine(aDownload({ status: DownloadStatus.Failed, failure }))).toBe(text);
     },
   );
+
+  it('doubts no link on a file of a group, whose link Scia made', () => {
+    const gone = { status: DownloadStatus.Failed, failure: AlbumFailure.Gone };
+
+    expect(statusLine(aDownload({ ...gone, group: 'g1' }))).toBe(
+      'The site no longer has this file.',
+    );
+  });
 
   // The address the site gave at this run, not the link the person pasted: Retry asks the site
   // for a new one (docs/adr/0024).
