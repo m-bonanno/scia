@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { IntegrationId } from '@scia/contracts';
-import { AlbumFailure, DownloadFailure, DownloadStatus, PageFailure } from '@scia/core';
+import { AlbumFailure, DownloadFailure, DownloadStatus, PageFailure, WaitCause } from '@scia/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type Album, Bunkr } from './bunkr.ts';
 import { DownloadManager, type ManagerDeps } from './download-manager.ts';
@@ -606,6 +606,16 @@ describe('a Bunkr album', () => {
     // Its page's heading, not what its server calls it.
     expect(downloads.find(file!.id).fileName).toBe('Notes of the trip.txt');
     expect(Buffer.compare(await readFile(inDownloads('Notes of the trip.txt')), notes)).toBe(0);
+  });
+
+  it('waits for a site that does not answer, instead of failing its file (#724)', async () => {
+    const on = await bunkr();
+    const downloads = await open(on);
+    await on.close();
+
+    const [file] = downloads.add({ urls: [`${on.url}/f/notes-EfGh`] });
+    await until(() => downloads.find(file!.id).waiting === WaitCause.Host);
+    expect(downloads.find(file!.id).failure).toBeNull();
   });
 
   it('keeps a file pasted by itself in the download folder, whatever its page calls it', async () => {

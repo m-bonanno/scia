@@ -9,14 +9,18 @@ export class ServiceError extends Error {
   readonly failure: ServiceFailure | UnlockFailure;
   // The service's own code, for the log.
   readonly code: string | null;
+  // The service did not answer, or says it is under maintenance: the same is asked again later. An
+  // answer Scia does not understand is not: it may be all there is for this link.
+  readonly passing: boolean;
 
   constructor(
     service: IntegrationId,
     failure: ServiceFailure | UnlockFailure,
     message: string,
-    options: ErrorOptions & { readonly code?: string } = {},
+    options: ErrorOptions & { readonly code?: string; readonly passing?: boolean } = {},
   ) {
     super(message, options);
+    this.passing = options.passing ?? false;
     this.service = service;
     this.failure = failure;
     this.code = options.code ?? null;

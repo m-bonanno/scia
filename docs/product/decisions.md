@@ -421,4 +421,5 @@ The roadmap gave these without a date; the issue holds it.
 
 ## 29 December 2026
 
+- #724, how long a download waits for a host, or a line, that went away: "Finché non torna (Recommended)" — it tries again by itself, at most a minute apart, its row says so, and it leaves its place to the other downloads — over an hour, and over ten minutes, after which it would fail.
 - #740, what closing the window does: "vorrei che quando clicchi su x ti chiede se lo vuoi ridurre a icona, in tray o chiudere del tutto", with a setting for it and "non chiedere piu ricorda". It takes the place of deciding by what is downloading (#6, #13, #654), which stands only where the question cannot be asked.

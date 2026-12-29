@@ -52,8 +52,8 @@ type ConfirmButtonProps = Shared &
   );
 
 // A button for what must not happen by a slip. The first press turns it, in place, into the
-// word of what it is about to do; the second does it. It goes back when the focus leaves it or the
-// window loses the activation, and never by itself: a slow reader keeps the question (#528). It is
+// word of what it is about to do; the second does it. It goes back at Escape, when the focus leaves it
+// or the window loses the activation, and never by itself: a slow reader keeps the question (#528). It is
 // one element all along, so the focus stays on it.
 //
 // A press is one press however it is repeated, or one gesture would ask and answer itself:
@@ -80,6 +80,8 @@ export function ConfirmButton(props: ConfirmButtonProps): ReactNode {
   const element = useRef<HTMLButtonElement>(null);
   const id = useId();
   const press = useOnePress();
+  // The Escape that answered is still down: its repeats are the same press.
+  const escaping = useRef(false);
   const { spins, pressed } = usePressSpins(props.busy === true);
   const tabIndex = useGridTabIndex();
 
@@ -118,7 +120,16 @@ export function ConfirmButton(props: ConfirmButtonProps): ReactNode {
       loading={spins}
       aria-keyshortcuts={asking ? undefined : shortcut}
       data-tip={asking ? undefined : tooltip}
-      onKeyDown={press.onKeyDown}
+      onKeyDown={(event) => {
+        press.onKeyDown(event);
+        if (event.key !== 'Escape') return;
+        escaping.current = asking || (event.repeat && escaping.current);
+        if (!escaping.current) return;
+        // The answer is no, and the key is spent: Settings stays open, the selection as it was.
+        event.preventDefault();
+        event.stopPropagation();
+        setArmed(false);
+      }}
       onClick={(event) => {
         const repeated = press.sawTheOneBefore(event);
         if (event.detail > 1 && (asking || repeated)) return;

@@ -6,6 +6,7 @@ import {
   UnlockFailure,
   IMAGE_CONTAINERS,
   VIDEO_CONTAINERS,
+  WaitCause,
 } from '@scia/core';
 import { z } from 'zod';
 import { codeConnectFailedSchema, IntegrationCodeFailure, IntegrationId } from './integrations.ts';
@@ -102,6 +103,9 @@ export const downloadSchema = z.object({
   // How many times it has failed since the engine started: a list tells a second failure from the
   // first also when none in between showed it tried again (#55).
   failures: z.number().int().nonnegative(),
+  // Whom a queued download waits for, that does not answer: it starts by itself once it does (#724).
+  // Null for one that waits for its turn alone, and in any other status.
+  waiting: z.enum(WaitCause).nullable(),
   // The service the link goes through, or went through: it was not fetched as it stands.
   via: z.enum(IntegrationId).nullable(),
   // The video of a page, as the site offers it: the link was a page, and this is what is

@@ -87,6 +87,8 @@ const FAILURE_OF: ReadonlyMap<string, ServiceFailure | UnlockFailure> = new Map<
   ['REDIRECTOR_ERROR', UnlockFailure.LinkRefused],
 ]);
 
+const MAINTENANCE = 'MAINTENANCE';
+
 // Said of every magnet of a request at once: an answer to magnets alone.
 const MAGNETS_REFUSED: ReadonlyMap<string, ServiceFailure | UnlockFailure> = new Map<
   string,
@@ -424,7 +426,7 @@ function refused(failure: ServiceFailure | UnlockFailure, message: string, code?
     IntegrationId.AllDebrid,
     failure,
     message,
-    code === undefined ? {} : { code },
+    code === undefined ? {} : { code, passing: code === MAINTENANCE },
   );
 }
 
@@ -931,7 +933,7 @@ export class AllDebrid {
         IntegrationId.AllDebrid,
         ServiceFailure.Unavailable,
         'AllDebrid did not answer.',
-        { cause: error },
+        { cause: error, passing: true },
       );
     }
     const envelope = envelopeSchema.safeParse(body);

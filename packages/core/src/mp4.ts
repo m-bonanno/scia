@@ -178,6 +178,35 @@ function timesOf(box: Uint8Array): { readonly timescale: number; readonly durati
   return { timescale: view.getUint32(at), duration: readWide(view, at + 4, wide) };
 }
 
+// The start of a fragmented mp4, whose movie does not say how long it lasts, saying it. In place: no
+// byte moves. What already says it, cannot hold it or is not read stays as it is.
+export function movieLasting(start: Uint8Array, ms: number): Uint8Array {
+  const said = copyOf(start);
+  try {
+    let at = 0;
+    while (at < said.byteLength) {
+      const box = said.subarray(at);
+      const { type, size } = boxHeaderOf(box, box.byteLength);
+      if (type === 'moov') {
+        // A view of the copy: what is written in it is written there.
+        const mvhd = needChild(box.subarray(0, size), 'mvhd');
+        const { timescale, duration } = timesOf(mvhd);
+        const wide = versionOf(mvhd) === 1;
+        const unknown = wide ? Number(0xffffffffffffffffn) : 0xffffffff;
+        if (duration === 0 || duration === unknown) {
+          const durationAt = payloadStart(mvhd) + 4 + (wide ? 16 : 8) + 4;
+          writeWide(viewOf(mvhd), durationAt, wide, rescaled(ms, 1000, timescale));
+        }
+        return said;
+      }
+      at += size;
+    }
+  } catch (error) {
+    if (!(error instanceof Mp4Error || error instanceof RangeError)) throw error;
+  }
+  return said;
+}
+
 function handlerOf(trak: Uint8Array): string {
   const hdlr = needChild(needChild(trak, 'mdia'), 'hdlr');
   return typeAt(hdlr, payloadStart(hdlr) + 8);
