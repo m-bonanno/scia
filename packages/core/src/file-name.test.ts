@@ -19,6 +19,42 @@ describe('sanitizeFileName', () => {
     expect(sanitizeFileName('a<b>c:d"e/f\\g|h?i*j.txt')).toBe('a_b_c_d_e_f_g_h_i_j.txt');
   });
 
+  it('leaves no character that turns a name around: what is drawn ends as the system reads it', () => {
+    for (const mark of ['061c', '200e', '200f', '202a', '202e', '2066', '2069']) {
+      const turned = `photo_${String.fromCharCode(parseInt(mark, 16))}gpj.exe`;
+      expect(sanitizeFileName(turned), mark).toBe('photo_gpj.exe');
+    }
+  });
+
+  it('leaves no character nobody sees, but those a script or an emoji is written with', () => {
+    for (const mark of [
+      '007f',
+      '0085',
+      '009f',
+      '00ad',
+      '200b',
+      '2060',
+      '206f',
+      '3164',
+      'feff',
+      'fffb',
+    ]) {
+      const hidden = `re${String.fromCharCode(parseInt(mark, 16))}port.pdf`;
+      expect(sanitizeFileName(hidden), mark).toBe('report.pdf');
+    }
+    const persian = '\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645.txt';
+    const family = '\ud83d\udc68\u200d\ud83d\udc69.jpg';
+    expect(sanitizeFileName(persian)).toBe(persian);
+    expect(sanitizeFileName(family)).toBe(family);
+  });
+
+  it('reads a reserved name also when a character nobody sees stands in it', () => {
+    expect(sanitizeFileName('C\u200bON.txt')).toBe('_CON.txt');
+    expect(sanitizeFileName('\u202e')).toBe(FALLBACK_FILE_NAME);
+    // No name at all: whoever asked looks for another one.
+    expect(fileNameFromHost('\u200b')).toBeUndefined();
+  });
+
   it('drops the trailing dots and spaces Windows would silently remove', () => {
     expect(sanitizeFileName('  report .  ')).toBe('report');
   });
