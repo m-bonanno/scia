@@ -65,6 +65,17 @@ describe('the empty list', () => {
     expect(under(Filter.Completed, FileKind.Other).title).toBe('No completed other files');
   });
 
+  it('says where the ready rows are, with nothing in progress', () => {
+    const under = (filter: Filter) =>
+      emptyState({ ...none, filter, otherTab: { tab: Filter.All, count: 2 } });
+    expect(under(Filter.Active)).toEqual({
+      title: 'Nothing in progress',
+      hint: '2 ready downloads under “All”.',
+      action: null,
+    });
+    expect(under(Filter.Completed).hint).toBe('Downloads show up here once they complete.');
+  });
+
   it('under a kind alone, says how many rows the other tab holds, a group being one whatever its files (#536)', () => {
     const hint = (filter: Filter, tab: Filter, count: number) =>
       emptyState({ filter, text: '', kind: FileKind.Video, otherTab: { tab, count } }).hint;

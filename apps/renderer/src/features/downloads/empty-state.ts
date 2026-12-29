@@ -1,5 +1,5 @@
 import type { FileKind } from '@scia/core';
-import type { Filter } from './filters.ts';
+import { Filter } from './filters.ts';
 import { KIND_LABELS, KIND_NOUNS } from './narrowing.ts';
 import { countOf } from './selection-status.ts';
 
@@ -85,5 +85,8 @@ export function emptyState({
       action: 'all-kinds',
     };
   }
+  // Links waiting for their Start are no download in progress, and were added all the same (#788).
+  if (filter === Filter.Active && otherTab?.tab === Filter.All)
+    return { ...EMPTY.active, hint: `${HELD_BY.all(otherTab.count)} under “All”.`, action: null };
   return { ...EMPTY[filter], action: null };
 }

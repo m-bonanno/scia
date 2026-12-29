@@ -127,12 +127,26 @@ describe('the real app, with links copied to the clipboard', () => {
       'after.zip',
     ]);
 
-    // Minimised, the window is not in front: the system is asked to say what was added.
-    await app.evaluate(({ BrowserWindow }) => {
+    // Minimised, the window is not in front: the system is asked to say what was added. A runner
+    // draws no notification: the one Scia made is held, and clicked in main.
+    await page
+      .getByRole('group', { name: 'Filter downloads' })
+      .getByRole('button', { name: /^In progress/ })
+      .click();
+    await app.evaluate(({ BrowserWindow, Notification }) => {
+      Notification.isSupported = () => true;
+      Notification.prototype.show = function (this: Electron.Notification) {
+        Object.assign(globalThis, { shownNotice: this });
+      };
       BrowserWindow.getAllWindows()[0]?.minimize();
     });
     await copy(app, `${at('one.zip')} ${at('two.mkv')}`);
     await logged(profile, '"Added 2 links, ready to start"', 0);
+    // Its click leads to them, which the filter was hiding (#788).
+    await app.evaluate(() => {
+      (globalThis as unknown as { shownNotice: Electron.Notification }).shownNotice.emit('click');
+    });
+    await rowOf(page, 'two.mkv').getByText('Ready', { exact: true }).waitFor();
 
     // How many links, never which: what was copied is in no log, main's or the engine's.
     const log = await profile.log();
