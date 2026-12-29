@@ -1,10 +1,13 @@
-import { withoutTrailing } from './text.ts';
+import { cutToFit, utf8Length, withoutTrailing } from './text.ts';
 
 export const FALLBACK_FILE_NAME = 'download';
 // Windows drops these at the end of a name, silently: "setup.exe. " is "setup.exe" to it.
 export const WINDOWS_DROPS_AT_THE_END = '. ';
 
-const MAX_LENGTH = 200;
+// A name has at most 255 characters on Windows and 255 bytes on Linux, where one of Japanese takes
+// three: under them, for what is added to it — a copy's number, and what stands beside a download
+// while it runs.
+const MOST = { length: 200, bytes: 225 } as const;
 // Windows refuses these in a name; Linux refuses only the slash, and one name must do for both.
 // eslint-disable-next-line no-control-regex -- control characters are exactly what is refused
 const FORBIDDEN = /[<>:"/\\|?*\u0000-\u001f]/g;
@@ -37,15 +40,31 @@ function lastPathSegment(path: string): string {
   return path.split(/[/\\]/).at(-1) ?? '';
 }
 
-export function sanitizeFileName(raw: string): string {
+function safeName(raw: string, partsOf: (name: string) => NameParts): string {
   const cleaned = withoutTrailing(
     raw.replace(UNSEEN, '').replace(FORBIDDEN, '_').replace(/\s+/g, ' ').trim(),
     WINDOWS_DROPS_AT_THE_END,
   );
-  if (cleaned === '') return FALLBACK_FILE_NAME;
-  const { stem, extension } = splitExtension(cleaned);
-  const safeStem = RESERVED.test(stem) ? `_${stem}` : stem;
-  return `${safeStem.slice(0, MAX_LENGTH - extension.length)}${extension}`;
+  const { stem, extension } = partsOf(cleaned);
+  // A device's name is one whatever follows its first dot.
+  const device = RESERVED.test((stem.split('.')[0] ?? '').trim());
+  const cut = cutToFit(device ? `_${stem}` : stem, {
+    length: MOST.length - extension.length,
+    bytes: MOST.bytes - utf8Length(extension),
+  });
+  const name = withoutTrailing(`${cut}${extension}`, WINDOWS_DROPS_AT_THE_END);
+  return name === '' ? FALLBACK_FILE_NAME : name;
+}
+
+export function sanitizeFileName(raw: string): string {
+  return safeName(raw, splitExtension);
+}
+
+// A folder's name has no extension: "Golden hour. Day 3" is a title, whole.
+const wholeName = (name: string): NameParts => ({ stem: name, extension: '' });
+
+export function sanitizeFolderName(raw: string): string {
+  return safeName(raw, wholeName);
 }
 
 // What a host or a service calls a file, without any path it came with, made safe for the
@@ -124,12 +143,24 @@ export function isNameTaken(name: string, used: UsedNames, working: readonly str
   });
 }
 
-// "film.mkv", then "film (1).mkv", "film (2).mkv"…
-export function uniqueFileName(name: string, isTaken: (candidate: string) => boolean): string {
+function firstFree(
+  name: string,
+  { stem, extension }: NameParts,
+  isTaken: (candidate: string) => boolean,
+): string {
   if (!isTaken(name)) return name;
-  const { stem, extension } = splitExtension(name);
   for (let copy = 1; ; copy += 1) {
     const candidate = `${stem} (${String(copy)})${extension}`;
     if (!isTaken(candidate)) return candidate;
   }
+}
+
+// "film.mkv", then "film (1).mkv", "film (2).mkv"…
+export function uniqueFileName(name: string, isTaken: (candidate: string) => boolean): string {
+  return firstFree(name, splitExtension(name), isTaken);
+}
+
+// "Golden hour. Day 3", then "Golden hour. Day 3 (1)"…
+export function uniqueFolderName(name: string, isTaken: (candidate: string) => boolean): string {
+  return firstFree(name, wholeName(name), isTaken);
 }

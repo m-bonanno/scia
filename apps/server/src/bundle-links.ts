@@ -1,4 +1,4 @@
-import { sanitizeFileName } from '@scia/core';
+import { sanitizeFolderName } from '@scia/core';
 
 // What a link that opens into several files is (#181; docs/adr/0025): a file host's folder, which
 // needs a service as any of the host's links does (docs/adr/0006); or a protector's or a
@@ -69,7 +69,7 @@ export function bundleKindOf(url: string): BundleKind | undefined {
 // A name from a link: made safe for the disk, as any name from a host.
 export function bundleName(url: string): string {
   const parsed = URL.parse(url);
-  if (parsed === null) return sanitizeFileName(url);
+  if (parsed === null) return sanitizeFolderName(url);
   const last = parsed.pathname.split('/').findLast((part) => part !== '') ?? '';
   let name = last;
   try {
@@ -78,5 +78,5 @@ export function bundleName(url: string): string {
     // Not encoded as the web encodes: kept as written.
   }
   name = name.replace(/\.html?$/i, '');
-  return sanitizeFileName(name === '' ? parsed.hostname.replace(/^www\./, '') : name);
+  return sanitizeFolderName(name === '' ? parsed.hostname.replace(/^www\./, '') : name);
 }
