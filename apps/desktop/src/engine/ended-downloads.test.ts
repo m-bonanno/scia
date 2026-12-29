@@ -23,6 +23,7 @@ function aDownload(id: string, status: DownloadStatus, fileName = `${id}.bin`): 
     failure: null,
     failureStatus: null,
     failures: 0,
+    waiting: null,
     via: null,
     media: null,
     timeline: null,

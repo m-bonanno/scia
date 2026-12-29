@@ -61,6 +61,8 @@ export interface RangeServerOptions {
   readonly contentType?: string;
   // The ETag of every answer with a body; `"v1"` if absent.
   readonly etag?: string;
+  // A port of its own, for a host that comes back where it was; a free one if absent.
+  readonly port?: number;
 }
 
 export interface RangeServer {
@@ -249,7 +251,7 @@ export async function startRangeServer(options: RangeServerOptions): Promise<Ran
     void send(response, slice, options, mayDrop, counted, heldOn(link));
   });
 
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  await new Promise<void>((resolve) => server.listen(options.port ?? 0, '127.0.0.1', resolve));
   const { port } = server.address() as AddressInfo;
   return {
     url: `http://127.0.0.1:${String(port)}/files/sample.bin`,

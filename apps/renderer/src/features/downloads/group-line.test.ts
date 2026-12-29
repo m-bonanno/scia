@@ -1,5 +1,5 @@
 import type { Download } from '@scia/contracts';
-import { DownloadFailure, DownloadStatus } from '@scia/core';
+import { DownloadFailure, DownloadStatus, WaitCause } from '@scia/core';
 import { describe, expect, it } from 'vitest';
 import { SEPARATOR } from '@/lib/format.ts';
 import { aDownload } from '@/test/a-download.ts';
@@ -121,6 +121,14 @@ describe('groupLine', () => {
     expect(lineOf([completed(), queued(), paused(), failed()])).toBe(
       '1/4 · 1 paused · 1 failed · Queued',
     );
+  });
+
+  it('says whom a group waits for, once every queued file of it does (#724)', () => {
+    const waiting = queued({ waiting: WaitCause.Service, via: 'alldebrid' });
+    expect(lineOf([completed(), waiting, waiting])).toBe(
+      '1/3 · AllDebrid is not available · Scia keeps trying',
+    );
+    expect(lineOf([waiting, queued()])).toBe('0/2 · Queued');
   });
 
   it('says a group is paused when nothing runs or waits, its failures left to Retry', () => {

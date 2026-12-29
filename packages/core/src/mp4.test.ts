@@ -8,6 +8,7 @@ import {
   Mp4Refusal,
   type Mp4Source,
   movieOf,
+  movieLasting,
   type TopBox,
   type Written,
 } from './mp4.ts';
@@ -749,3 +750,59 @@ describe('joinPlan refuses', () => {
     expect(refusalOf(() => joinPlan(withTfhd, fragmented('soun')))).toBe(Mp4Refusal.Unreadable);
   });
 });
+
+describe('movieLasting', () => {
+  const FRAGMENTED = boxOf('mvex', boxOf('trex', versionAndFlags(0, 0), u32(1), zeros(16)));
+  const lengthOf = (moov: Uint8Array) => {
+    const { duration, timescale } = movieOf(moov);
+    return duration / timescale;
+  };
+  const trak = boxOf(
+    'trak',
+    tkhd(1, 0),
+    boxOf('mdia', mdhd(1000), hdlr('vide'), boxOf('minf', boxOf('stbl', stco([])))),
+  );
+
+  it('says how long a fragmented movie lasts, whose header does not know or says nothing', () => {
+    for (const said of [0xffffffff, 0]) {
+      const start = concatOf(
+        boxOf('ftyp', zeros(8)),
+        boxOf('moov', mvhd(90_000, said), trak, FRAGMENTED),
+      );
+      const written = movieLasting(start, 3000);
+      expect(written.byteLength).toBe(start.byteLength);
+      expect(written.subarray(0, 16)).toEqual(start.subarray(0, 16));
+      expect(lengthOf(written.subarray(16))).toBe(3);
+    }
+  });
+
+  it('writes one of 64 bits, and leaves the bytes it was given as they were', () => {
+    const wide = boxOf(
+      'mvhd',
+      versionAndFlags(1, 0),
+      u64(0),
+      u64(0),
+      u32(90_000),
+      u64(0),
+      zeros(80),
+    );
+    const start = boxOf('moov', wide, trak, FRAGMENTED);
+    expect(lengthOf(movieLasting(start, 60 * 60 * 24 * 1000))).toBe(60 * 60 * 24);
+    expect(lengthOf(start)).toBe(0);
+  });
+
+  it('leaves as it is what already says its length, and what it cannot read or write', () => {
+    const said = boxOf('moov', mvhd(1000, 5000), trak, FRAGMENTED);
+    expect(movieLasting(said, 3000)).toEqual(said);
+    // Fifteen hours at 90,000 a second pass 32 bits.
+    const small = boxOf('moov', mvhd(90_000, 0), trak, FRAGMENTED);
+    expect(movieLasting(small, 15 * 60 * 60 * 1000)).toEqual(small);
+    for (const odd of [zeros(0), zeros(5), ascii('no boxes at all'), boxOf('moov')]) {
+      expect(movieLasting(odd, 3000)).toEqual(odd);
+    }
+  });
+});
+
+function concatOf(...parts: readonly Uint8Array[]): Uint8Array {
+  return Uint8Array.from(parts.flatMap((part) => [...part]));
+}
