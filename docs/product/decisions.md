@@ -423,6 +423,7 @@ The roadmap gave these without a date; the issue holds it.
 
 - #732, the extension's version, and its zip in the releases: "E magari la versioniamo anche quella?", then "allega anche lo zip dell'estensione alle release" — every release, beta or stable, carries it.
 - #724, how long a download waits for a host, or a line, that went away: "Finché non torna (Recommended)" — it tries again by itself, at most a minute apart, its row says so, and it leaves its place to the other downloads — over an hour, and over ten minutes, after which it would fail.
+- #749, the 16 minutes of the E2E suite in CI: "16 minuti per far girare i test?", then split over three Windows runners, "Sì, tutte e due" (the other is #750). The required check, the cost and "no retries" stay as they were.
 - #742, the extension while Scia is closed: "mostrare l'icona dell'estensione tipo disabilitata, grigia, quando scia non è acceso, piuttosto che scrivere scia is not running". The popup keeps its list, its buttons off until Scia answers, as proposed and accepted: "Sì, parti".
 - #746, the letters of the extension: "mancano anche i font?", of its options seen in Brave: the app's own, Oxanium.
 - #747, the theme of the extension: the one chosen in Scia, asked and answered "Sì, seguilo".
