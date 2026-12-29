@@ -1,4 +1,5 @@
-import { checkPairing, type Fetch, SendOutcome } from './scia-client.ts';
+import { API_PREFIX } from '@scia/contracts/endpoint';
+import { checkPairing, origin, SendOutcome } from './scia-client.ts';
 import { loadSettings } from './storage.ts';
 
 const SIZES = [16, 32] as const;
@@ -17,15 +18,16 @@ async function greyed(size: number): Promise<ImageData> {
   return drawing.getImageData(0, 0, size, size);
 }
 
-let drawings = 0;
+// The last thing asked or known of Scia: whatever is older draws nothing.
+let latest = 0;
 
 // The icon is grey while Scia is closed (#742). One not paired, or refused, is not told so: its
 // popup says what to do.
 export async function showPresence(outcome: SendOutcome): Promise<void> {
   // Nothing was asked of Scia.
   if (outcome === SendOutcome.Unsupported) return;
-  drawings += 1;
-  const mine = drawings;
+  latest += 1;
+  const mine = latest;
   if (outcome !== SendOutcome.Unreachable) {
     await chrome.action.setIcon({
       path: Object.fromEntries(SIZES.map((size) => [size, icon(size)])),
@@ -35,23 +37,33 @@ export async function showPresence(outcome: SendOutcome): Promise<void> {
   }
   const drawn = await Promise.all(SIZES.map(async (size) => [size, await greyed(size)] as const));
   // Scia answered while the grey one was being drawn.
-  if (mine !== drawings) return;
+  if (mine !== latest) return;
   await chrome.action.setIcon({ imageData: Object.fromEntries(drawn) });
   await chrome.action.setTitle({ title: 'Scia is closed' });
 }
 
+async function inTime(url: string, init?: RequestInit): Promise<Response> {
+  return fetch(url, { ...init, signal: AbortSignal.timeout(ANSWER_LIMIT_MS) });
+}
+
 export async function askScia(): Promise<SendOutcome> {
-  const signal = AbortSignal.timeout(ANSWER_LIMIT_MS);
-  const inTime: Fetch = (url, init) => fetch(url, { ...init, signal });
   return checkPairing(await loadSettings(), inTime);
 }
 
-let latest = 0;
+// Whether Scia listens there. Asked with no token, which another program on the port would be given
+// again and again: Scia refuses such an ask with a 401.
+export async function sciaAnswers(port: number): Promise<boolean> {
+  try {
+    return (await inTime(`${origin(port)}${API_PREFIX}/extension/check`)).status === 401;
+  } catch {
+    return false;
+  }
+}
 
-// Asked whenever the person may be about to look at the icon: of two asks, the later one is drawn.
 export async function lookForScia(): Promise<void> {
   latest += 1;
   const mine = latest;
-  const outcome = await askScia();
-  if (mine === latest) await showPresence(outcome);
+  const { token, port } = await loadSettings();
+  const closed = token !== '' && !(await sciaAnswers(port));
+  if (mine === latest) await showPresence(closed ? SendOutcome.Unreachable : SendOutcome.Sent);
 }

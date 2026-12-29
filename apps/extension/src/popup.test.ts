@@ -44,6 +44,14 @@ const names = () =>
   [...document.querySelectorAll('#media li')]
     .filter((row) => !(row as HTMLElement).hidden)
     .map((row) => row.querySelector('.name')?.textContent);
+const closed = () => document.getElementById('closed')?.hidden === false;
+// Scia as it is open: it refuses an ask with no token.
+const answersAgain = () => {
+  fetchFn.mockImplementation(async (_url, init) => {
+    const known = new Headers(init?.headers).has('authorization');
+    return new Response(null, { status: known ? 204 : 401 });
+  });
+};
 const status = () => document.getElementById('status')?.textContent;
 
 async function open(
@@ -170,14 +178,13 @@ describe('the popup', () => {
 
   it('turns its buttons off while Scia is closed, and on by itself once it is open (#742)', async () => {
     const off = () => [...button('Download'), ...button('Download all')].map((one) => one.disabled);
-    const closed = () => document.getElementById('closed')?.textContent;
     await open([item('one.mp4'), item('two.mp4')]);
-    expect(closed()).toBe('');
+    expect(closed()).toBe(false);
     fetchFn.mockRejectedValue(new TypeError('Failed to fetch'));
 
     button('Download')[0]!.click();
     await vi.waitFor(() => {
-      expect(closed()).toBe('Closed');
+      expect(closed()).toBe(true);
     });
     expect(off()).toEqual([true, true, true]);
     expect(status()).toBe('2 files on this page');
@@ -185,10 +192,10 @@ describe('the popup', () => {
     // Closed, or on another port: the port is in the options.
     expect(button('Open options')).toHaveLength(1);
 
-    fetchFn.mockImplementation(async () => new Response(null, { status: 204 }));
+    answersAgain();
     await vi.waitFor(
       () => {
-        expect(closed()).toBe('');
+        expect(closed()).toBe(false);
       },
       { timeout: 4000 },
     );
@@ -198,6 +205,43 @@ describe('the popup', () => {
     expect(showPresence).toHaveBeenLastCalledWith('sent');
   });
 
+  it('says nothing of an earlier send when the next finds Scia closed (#742)', async () => {
+    await open([item('one.mp4'), item('two.mp4')]);
+    button('Download')[0]!.click();
+    await vi.waitFor(() => {
+      expect(status()).toBe('Sent to Scia.');
+    });
+    fetchFn.mockRejectedValue(new TypeError('Failed to fetch'));
+    button('Download')
+      .find((one) => !one.disabled)!
+      .click();
+    await vi.waitFor(() => {
+      expect(closed()).toBe(true);
+    });
+
+    expect(status()).toBe('2 files on this page');
+  });
+
+  it('gives a post’s button its focus back once Scia is open (#742)', async () => {
+    await open([], 204, 'https://www.tiktok.com/@a/video/7300000000000000000');
+    const post = document.getElementById('post') as HTMLButtonElement;
+    fetchFn.mockRejectedValue(new TypeError('Failed to fetch'));
+    post.focus();
+    post.click();
+    await vi.waitFor(() => {
+      expect(closed()).toBe(true);
+    });
+    // As a browser does with a button turned off; jsdom leaves it the focus.
+    post.blur();
+    answersAgain();
+    await vi.waitFor(
+      () => {
+        expect(document.activeElement).toBe(post);
+      },
+      { timeout: 4000 },
+    );
+  });
+
   it('lists what the page plays when it opens with Scia closed (#742)', async () => {
     fetchFn.mockReset();
     await open([item('one.mp4')], 0);
@@ -205,7 +249,8 @@ describe('the popup', () => {
     expect(names()).toEqual(['A trip to the lake']);
     expect(status()).toBe('1 file on this page');
     expect(button('Download')[0]!.disabled).toBe(true);
-    expect(document.getElementById('closed')?.textContent).toBe('Closed');
+    expect(closed()).toBe(true);
+    expect(document.getElementById('closed')?.textContent).toBe('Scia is closed');
   });
 
   it.each([

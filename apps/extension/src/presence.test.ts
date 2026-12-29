@@ -5,7 +5,7 @@ describe('the icon, while Scia is closed (#742)', () => {
   const setIcon = vi.fn(async (_icon: object) => undefined);
   const setTitle = vi.fn(async (_title: object) => undefined);
   const filters: string[] = [];
-  const scia = vi.fn<() => Promise<Response>>();
+  const scia = vi.fn<(init?: RequestInit) => Promise<Response>>();
   let token = 'code';
 
   beforeEach(() => {
@@ -17,8 +17,8 @@ describe('the icon, while Scia is closed (#742)', () => {
       runtime: { getURL: (path: string) => `chrome-extension://scia/${path}` },
       storage: { local: { get: async () => ({ token }) } },
     });
-    vi.stubGlobal('fetch', async (url: string) =>
-      url.startsWith('chrome-extension:') ? new Response('png') : scia(),
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) =>
+      url.startsWith('chrome-extension:') ? new Response('png') : scia(init),
     );
     vi.stubGlobal('createImageBitmap', async () => ({}));
     vi.stubGlobal(
@@ -56,14 +56,20 @@ describe('the icon, while Scia is closed (#742)', () => {
     expect(setTitle).toHaveBeenCalledExactlyOnceWith({ title: 'Scia is closed' });
   });
 
-  it.each([
-    ['answers', 204],
-    ['does not know the code', 401],
-  ])('is itself when Scia %s', async (_what, status) => {
-    scia.mockResolvedValue(new Response(null, { status }));
+  it('is grey when what answers is another program', async () => {
+    scia.mockResolvedValue(new Response('<html></html>'));
 
     await lookForScia();
 
+    expect(setTitle).toHaveBeenCalledExactlyOnceWith({ title: 'Scia is closed' });
+  });
+
+  it('is itself when Scia answers, asked with no token', async () => {
+    scia.mockResolvedValue(new Response(null, { status: 401 }));
+
+    await lookForScia();
+
+    expect(scia.mock.calls[0]?.[0]?.headers).toBeUndefined();
     expect(setIcon).toHaveBeenCalledExactlyOnceWith({
       path: { 16: 'icons/16x16.png', 32: 'icons/32x32.png' },
     });
@@ -87,7 +93,7 @@ describe('the icon, while Scia is closed (#742)', () => {
           refuse = failed;
         }),
     );
-    scia.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    scia.mockResolvedValueOnce(new Response(null, { status: 401 }));
     const first = lookForScia();
     await vi.waitFor(() => {
       expect(scia).toHaveBeenCalledOnce();
@@ -95,6 +101,25 @@ describe('the icon, while Scia is closed (#742)', () => {
     await lookForScia();
     refuse(new TypeError('Failed to fetch'));
     await first;
+
+    expect(setTitle).toHaveBeenCalledExactlyOnceWith({ title: 'Scia' });
+  });
+
+  it('is not turned grey by an ask older than a send Scia took', async () => {
+    let refuse: (why: Error) => void = () => undefined;
+    scia.mockImplementationOnce(
+      () =>
+        new Promise((_done, failed) => {
+          refuse = failed;
+        }),
+    );
+    const look = lookForScia();
+    await vi.waitFor(() => {
+      expect(scia).toHaveBeenCalledOnce();
+    });
+    await showPresence('sent');
+    refuse(new TypeError('Failed to fetch'));
+    await look;
 
     expect(setTitle).toHaveBeenCalledExactlyOnceWith({ title: 'Scia' });
   });

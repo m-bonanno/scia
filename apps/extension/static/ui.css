@@ -126,6 +126,16 @@ input[type='number'] {
   flex: 1;
 }
 
+/* For a screen reader: beside the title, the eye has read it already. */
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .narrow {
   display: flex;
   gap: 8px;

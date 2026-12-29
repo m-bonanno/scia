@@ -2,7 +2,7 @@ import { LOCALE } from '@scia/contracts/locale';
 import { SessionIntent, SITE_NAME, type SiteId, siteOfLink } from '@scia/contracts/site-sessions';
 import { matchesWords, searchWords } from '@scia/core';
 import type { MediaItem } from './media.ts';
-import { askScia, showPresence } from './presence.ts';
+import { askScia, sciaAnswers, showPresence } from './presence.ts';
 import { believed, listsFiles, ownOf, POSTS_HERE, readerOf } from './posts.ts';
 import {
   needsPairing,
@@ -53,6 +53,13 @@ const letScia = element('let', HTMLButtonElement);
 function say(text: string, problem = false): void {
   status.textContent = text;
   status.className = problem ? 'problem' : 'muted';
+}
+
+// What the status says while there is nothing to tell of a send.
+let resting = '';
+function rest(text: string): void {
+  resting = text;
+  say(text);
 }
 
 // Nothing answers on the port, or what refuses may not be Scia: the port is in the options too.
@@ -146,7 +153,7 @@ function offerPost(
   after: (outcome: SendOutcome) => void,
 ): void {
   const several = thing === 'stories';
-  say(several ? `Stories of ${site}` : `A ${thing} of ${site}`);
+  rest(several ? `Stories of ${site}` : `A ${thing} of ${site}`);
   thisPost.textContent = `Download ${several ? 'these' : 'this'} ${thing}`;
   thisPost.hidden = false;
   thisPost.addEventListener('click', () => {
@@ -311,22 +318,37 @@ async function start(): Promise<void> {
   let kind = '';
   let sending = false;
   // As Scia last answered: while it is closed the list is seen, and nothing in it can be pressed.
-  let standing: SendOutcome = SendOutcome.Sent;
+  let standing: SendOutcome | undefined;
+  let focused: Element | null = null;
   const offerAll = (): void => {
     const off = sending || standing !== SendOutcome.Sent;
     for (const button of unsent.values()) button.disabled = off;
     all.disabled = off || !shown.some(({ entry }) => unsent.has(entry));
   };
 
+  const lookAgain = (): void => {
+    setTimeout(() => {
+      void sciaAnswers(settings.port).then(async (answers) => {
+        if (answers) back(await askScia());
+        else lookAgain();
+      });
+    }, LOOK_AGAIN_MS);
+  };
   const stands = (outcome: SendOutcome): void => {
-    standing = outcome;
     const gone = outcome === SendOutcome.Unreachable;
-    closed.textContent = gone ? 'Closed' : '';
+    if (gone) lookAgain();
+    if (outcome === standing) return;
+    standing = outcome;
+    if (gone) focused = document.activeElement;
+    closed.hidden = !gone;
     thisPost.disabled = outcome !== SendOutcome.Sent;
+    letScia.disabled = gone;
     offerAll();
     offerOptions(outcome);
     void showPresence(outcome);
-    if (gone) setTimeout(() => void askScia().then(back), LOOK_AGAIN_MS);
+    // What had the focus lost it as it was turned off.
+    if (!gone && document.activeElement === document.body && focused instanceof HTMLElement)
+      focused.focus();
   };
   let accountOffered = false;
   const back = (outcome: SendOutcome): void => {
@@ -341,6 +363,7 @@ async function start(): Promise<void> {
   // A Scia found closed is not a sentence to read: what it did not take can be sent once it is open.
   const after = (outcome: SendOutcome): void => {
     if (outcome === SendOutcome.Unreachable) {
+      say(resting);
       stands(outcome);
       return;
     }
@@ -405,7 +428,7 @@ async function start(): Promise<void> {
     for (const each of rows) each.row.hidden = !shown.includes(each);
     const narrowed = shown.length < rows.length;
     const count = countText(rows.length, thing);
-    say(narrowed ? `${String(shown.length)} of ${count}` : count);
+    rest(narrowed ? `${String(shown.length)} of ${count}` : count);
     all.textContent = narrowed ? 'Download these' : 'Download all';
     all.hidden = shown.length < 2;
     offerAll();
