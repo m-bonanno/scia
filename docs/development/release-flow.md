@@ -37,6 +37,12 @@ This is why PR titles are checked: a squash merge makes the title the commit, an
 
 To build again the files of a tag: **Actions → Release → Run workflow**, with `installer_tag` set to the existing tag. A tag made before #83 has no `publish` in its `electron-builder.yml`: its run stops at the check of `latest.yml`; one made before #92 has no smoke test, and its run stops at that step: neither attaches anything.
 
+### Merges close together
+
+semantic-release publishes nothing of a commit its branch has left behind, so of several merges only the last one's run makes a release, which holds them all. A push to `develop` or `main` therefore stops the gates of the older push's run (#750; the job `gates` of `release.yml`): that run ends `cancelled`, with no tag, and is nothing to mend. From semantic-release on nothing is stopped: a release that began is finished, files included. Monday's stable has a group of its own.
+
+An older run is never started again by hand while a newer one runs its gates: it would stop them. A merge every few minutes still puts the beta off to the last one.
+
 ### A merge nothing released
 
 GitHub once recorded no push for a merge into `develop`. No workflow started, and the merge reached no beta until a person noticed and started the Release workflow by hand (#95). Two things catch it now:

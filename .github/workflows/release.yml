@@ -23,12 +23,10 @@ on:
         required: false
         default: ''
 
-concurrency:
-  # A stable in a group of its own: a pending run gives its place to the next push's.
-  group: ${{ (github.event_name == 'schedule' || inputs.stable) && 'release-stable' || github.event.inputs.installer_tag != '' && format('release-installer-{0}', github.event.inputs.installer_tag) || format('release-{0}', github.ref_name) }}
-  cancel-in-progress: false
-
 permissions: {}
+
+# No group for the whole run: a newer push stops the gates of an older one, and nothing after them
+# (#750; docs/development/release-flow.md, "Merges close together").
 
 jobs:
   # The gates again, on the commit the merge made: a PR green against an older develop can still
@@ -36,6 +34,11 @@ jobs:
   gates:
     name: Gates
     if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') && github.event.inputs.installer_tag == ''
+    # semantic-release publishes nothing of a commit its branch has left behind: these gates would
+    # end for nothing. A stable in a group of its own, which no push stops.
+    concurrency:
+      group: ${{ (github.event_name == 'schedule' || inputs.stable) && 'release-gates-stable' || format('release-gates-{0}', github.ref_name) }}
+      cancel-in-progress: true
     permissions:
       contents: read
     uses: ./.github/workflows/gates.yml
@@ -43,6 +46,10 @@ jobs:
   release:
     name: Semantic release
     needs: gates
+    # One at a time, and never stopped: it pushes the tag, its notes, then makes the release.
+    concurrency:
+      group: ${{ (github.event_name == 'schedule' || inputs.stable) && 'release-stable' || format('release-{0}', github.ref_name) }}
+      cancel-in-progress: false
     if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') && github.event.inputs.installer_tag == ''
     permissions:
       contents: write
@@ -172,6 +179,11 @@ jobs:
        (needs.release.result == 'success' && needs.release.outputs.tag != ''))
     permissions:
       contents: write
+    # The files of one tag are attached by one job at a time: two builds of an installer differ, and
+    # what the updater reads must name the one beside it.
+    concurrency:
+      group: release-files-${{ github.event.inputs.installer_tag || needs.release.outputs.tag }}-${{ matrix.name }}
+      cancel-in-progress: false
     strategy:
       fail-fast: false
       matrix:
