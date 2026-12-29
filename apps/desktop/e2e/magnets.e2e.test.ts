@@ -180,7 +180,7 @@ describe('the real app, with a magnet', () => {
     await until(async () => (await field.inputValue()).includes('https://example.com/photo.png'));
     await field.fill('');
     await dropOnto(page.getByRole('banner'), [web, torrent]);
-    await page.getByText('1 of the 2 files is not a .torrent file.').waitFor();
+    await noticesIn(page).filter({ hasText: '1 of the 2 files is not a .torrent file.' }).waitFor();
     await until(() => allCompleted(page), 60_000);
 
     await page.getByRole('button', { name: 'AllDebrid', exact: true }).click();
