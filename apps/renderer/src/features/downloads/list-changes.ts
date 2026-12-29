@@ -54,21 +54,25 @@ export function changesBetween(before: Lists, after: Lists, removed: ReadonlySet
   const bundlesBefore = byId(before.bundles);
   const magnetsAfter = byId(after.magnets);
   const bundlesAfter = byId(after.bundles);
-  const filesArrived = after.downloads.some((download) => isNew(download, downloadsBefore));
-  const magnetsReady = filesArrived
-    ? before.magnets.filter(
-        (magnet) =>
-          magnet.status !== MagnetStatus.Failed &&
-          !magnetsAfter.has(magnet.id) &&
-          !removed.has(magnet.id),
-      )
-    : [];
-  // The engine makes a magnet's or a link's files and takes it off the list in one step: the
-  // downloads that arrive with it are its files, not links added.
+  const filesOfMagnets = after.downloads.filter(
+    (download) => download.accountMagnet !== null && isNew(download, downloadsBefore),
+  );
+  const magnetsWithFiles = new Set(filesOfMagnets.map((download) => download.accountMagnet));
+  const magnetsKnown = new Set(before.magnets.map((magnet) => magnet.accountMagnet));
+  // One the service had at once was in no list with the service's id: its files alone carry it.
+  const unknownArrived = [...magnetsWithFiles].some((id) => !magnetsKnown.has(id));
+  const magnetsReady = before.magnets.filter(
+    (magnet) =>
+      magnet.status !== MagnetStatus.Failed &&
+      !magnetsAfter.has(magnet.id) &&
+      !removed.has(magnet.id) &&
+      (magnet.accountMagnet === null ? unknownArrived : magnetsWithFiles.has(magnet.accountMagnet)),
+  );
+  // The engine makes a link's files and takes it off the list in one step: the downloads that
+  // arrive with it are its files, not links added. A magnet's files say whose they are.
   const linkLeft = before.bundles.some(
     (bundle) => !bundlesAfter.has(bundle.id) && !removed.has(bundle.id),
   );
-  const filesOfALink = magnetsReady.length > 0 || linkLeft;
   // The engine puts a row in a download's place in one step: a ready download started becomes the
   // link it opens into, an album or a post of one file becomes that file.
   const downloadsAfter = byId(after.downloads);
@@ -82,10 +86,10 @@ export function changesBetween(before: Lists, after: Lists, removed: ReadonlySet
   const added =
     arrived(after.magnets, magnetsBefore, MagnetStatus.Failed).length +
     (aDownloadReplaced ? 0 : arrived(after.bundles, bundlesBefore, BundleStatus.Failed).length) +
-    (filesOfALink || aDownloadReplaced
+    (linkLeft || aDownloadReplaced
       ? 0
       : arrived(after.downloads, downloadsBefore, DownloadStatus.Failed).filter(
-          (download) => download.group === null,
+          (download) => download.group === null && download.accountMagnet === null,
         ).length);
   const filesOf = (downloads: readonly Download[], group: string) =>
     downloads.filter((download) => download.group === group);

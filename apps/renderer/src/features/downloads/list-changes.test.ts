@@ -300,18 +300,65 @@ describe('what the list says of its changes (#336)', () => {
 
   describe('a magnet whose files are downloads', () => {
     it('says it ready, and does not count its files as added', () => {
-      expect(said(lists({ magnets: [magnet('m')] }), lists({ downloads: [file('a')] }))).toBe(
-        'Magnet ready: Magnet m. Its files are in the list.',
-      );
       expect(
         said(
-          lists({ magnets: [magnet('m'), magnet('n')] }),
+          lists({ magnets: [magnet('m', { accountMagnet: 1 })] }),
+          lists({ downloads: [file('a', { accountMagnet: 1 })] }),
+        ),
+      ).toBe('Magnet ready: Magnet m. Its files are in the list.');
+      expect(
+        said(
           lists({
-            downloads: [file('a'), file('b', { group: 'g' }), file('c', { group: 'g' })],
+            magnets: [magnet('m', { accountMagnet: 1 }), magnet('n', { accountMagnet: 2 })],
+          }),
+          lists({
+            downloads: [
+              file('a', { accountMagnet: 1 }),
+              file('b', { group: 'g', accountMagnet: 2 }),
+              file('c', { group: 'g', accountMagnet: 2 }),
+            ],
             groups: [{ id: 'g', name: 'Magnet n' }],
           }),
         ),
       ).toBe('2 magnets ready. Their files are in the list.');
+    });
+
+    it('says ready one the service had at once, never seen with the id of the service', () => {
+      expect(
+        said(
+          lists({ magnets: [magnet('m')] }),
+          lists({ downloads: [file('a', { accountMagnet: 1 })] }),
+        ),
+      ).toBe('Magnet ready: Magnet m. Its files are in the list.');
+    });
+
+    it('says a link added as a magnet gets ready, each for what it is', () => {
+      expect(
+        said(
+          lists({ magnets: [magnet('m', { accountMagnet: 1 })] }),
+          lists({ downloads: [file('a', { accountMagnet: 1 }), file('b')] }),
+        ),
+      ).toBe('Added 1 link. Magnet ready: Magnet m. Its files are in the list.');
+    });
+
+    it.each([null, 1])('does not say ready one that left as a link was added (%s)', (id) => {
+      expect(
+        said(
+          lists({ magnets: [magnet('m', { accountMagnet: id })] }),
+          lists({ downloads: [file('b')] }),
+        ),
+      ).toBe('Added 1 link.');
+    });
+
+    it('does not say ready one that left as the files of another arrived', () => {
+      expect(
+        said(
+          lists({
+            magnets: [magnet('m', { accountMagnet: 1 }), magnet('n', { accountMagnet: 2 })],
+          }),
+          lists({ downloads: [file('a', { accountMagnet: 2 })] }),
+        ),
+      ).toBe('Magnet ready: Magnet n. Its files are in the list.');
     });
 
     it('says nothing of a magnet the person removed, nor of one that leaves with no file arriving', () => {
