@@ -44,6 +44,8 @@ function moveFrom(
     return undefined;
   }
   const controls = controlsOf(row);
+  if (key === 'Home') return controls[0];
+  if (key === 'End') return controls.at(-1);
   const index = controls.indexOf(target);
   if (key === 'ArrowRight') return controls[index + 1];
   if (key === 'ArrowLeft') return index > 0 ? controls[index - 1] : row;

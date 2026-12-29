@@ -512,21 +512,21 @@ describe('DownloadList', () => {
       expect(rowNamed('one')).toHaveFocus();
     });
 
-    it('leaves the focus on a control at Home and End', async () => {
+    it("goes to the first and to the last of a row's controls at Home and End on one", async () => {
       render(
         listOf(['one', 'two'].map(finished), [], {
           actions: { ...rowActions(), open: vi.fn(), reveal: vi.fn() },
         }),
       );
-      const shown = within(rowNamed('one')).getByRole('button', { name: 'Show in folder' });
+      const control = (name: string) => within(rowNamed('two')).getByRole('button', { name });
       act(() => {
-        shown.focus();
+        control('Show in folder').focus();
       });
 
       await userEvent.keyboard('{Home}');
-      expect(shown).toHaveFocus();
+      expect(control('Open')).toHaveFocus();
       await userEvent.keyboard('{End}');
-      expect(shown).toHaveFocus();
+      expect(control('Remove from list')).toHaveFocus();
     });
 
     it('presses a control once at Enter held on it', async () => {
@@ -638,7 +638,7 @@ describe('DownloadList', () => {
         expect(within(row).getByRole('button', { name: 'Remove' })).toHaveFocus();
         await userEvent.keyboard('{ArrowRight}');
         expect(within(row).getByRole('checkbox', { name: 'All files' })).toHaveFocus();
-        await userEvent.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}');
+        await userEvent.keyboard('{ArrowDown}{ArrowDown}');
         const last = within(row).getByRole('checkbox', { name: /^Day 2\.mkv/ });
         expect(last).toHaveFocus();
         // Nothing is laid out here: every box fits in a page.

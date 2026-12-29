@@ -240,6 +240,21 @@ describe('what the list says of its changes (#336)', () => {
     });
   });
 
+  describe('as something of the person leaves', () => {
+    it('counts what arrives as the downloads the person removed leave', () => {
+      const before = lists({ downloads: [file('a'), file('b')], bundles: [link('l')] });
+      const after = lists({ downloads: [file('c')], bundles: [link('l'), link('k')] });
+
+      expect(said(before, after, new Set(['a', 'b']))).toBe('Added 2 links.');
+    });
+
+    it('counts nothing as one of them left by itself, the engine putting a row in its place', () => {
+      const before = lists({ downloads: [file('a'), file('album')] });
+
+      expect(said(before, lists({ downloads: [file('x')] }), new Set(['a']))).toBeNull();
+    });
+  });
+
   describe('a link that opens into several files', () => {
     it('says how many files it lists, and counts several links', () => {
       const files = [
@@ -463,25 +478,66 @@ describe('what the list says of its changes (#336)', () => {
     expect(listSentence(NO_CHANGES)).toBeNull();
   });
 
+  it('says a row that arrives and fails within one batch as failed only', () => {
+    const empty = lists();
+    const arrived = lists({
+      downloads: [file('a'), file('b')],
+      magnets: [magnet('m')],
+      bundles: [link('l')],
+    });
+    const over = lists({
+      downloads: [file('a', { status: DownloadStatus.Failed }), file('b')],
+      magnets: [magnet('m', { status: 'failed' })],
+      bundles: [link('l', { status: 'failed' })],
+    });
+
+    expect(
+      listSentence(
+        mergeChanges(changesBetween(empty, arrived, NONE), changesBetween(arrived, over, NONE)),
+      ),
+    ).toBe('Download failed: a.mkv. Magnet failed: Magnet m. Link failed: Link l. Added 1 link.');
+  });
+
+  it('says a link failed only, when the download it became fails within the same batch', () => {
+    const arrived = lists({ bundles: [link('l'), link('k')] });
+    const became = (status: DownloadStatus) =>
+      lists({ downloads: [file('x', { status })], bundles: [link('k')] });
+    const batch = (after: Lists) =>
+      listSentence(
+        mergeChanges(changesBetween(lists(), arrived, NONE), changesBetween(arrived, after, NONE)),
+      );
+
+    expect(batch(became(DownloadStatus.Failed))).toBe('Download failed: x.mkv. Added 1 link.');
+    expect(batch(became(DownloadStatus.Queued))).toBe('Added 2 links.');
+  });
+
   it('merges every kind of change', () => {
+    const row = (id: string) => ({ id, name: `Row ${id}` });
     const one = {
-      failed: { downloads: ['a'], magnets: ['m'], links: ['l'] },
-      added: 1,
+      failed: { downloads: [row('a')], magnets: [row('m')], links: [row('l')] },
+      added: ['1'],
+      failedInstead: ['x'],
       choosing: [{ name: 'c', files: 2 }],
       magnetsReady: ['r'],
       completed: ['d'],
     };
     const other = {
-      failed: { downloads: ['b'], magnets: ['n'], links: ['k'] },
-      added: 2,
+      failed: { downloads: [row('b')], magnets: [row('n')], links: [row('k')] },
+      added: ['2', '3'],
+      failedInstead: ['y'],
       choosing: [{ name: 'e', files: 3 }],
       magnetsReady: ['s'],
       completed: ['f'],
     };
 
     expect(mergeChanges(one, other)).toEqual({
-      failed: { downloads: ['a', 'b'], magnets: ['m', 'n'], links: ['l', 'k'] },
-      added: 3,
+      failed: {
+        downloads: [row('a'), row('b')],
+        magnets: [row('m'), row('n')],
+        links: [row('l'), row('k')],
+      },
+      added: ['1', '2', '3'],
+      failedInstead: ['x', 'y'],
       choosing: [
         { name: 'c', files: 2 },
         { name: 'e', files: 3 },

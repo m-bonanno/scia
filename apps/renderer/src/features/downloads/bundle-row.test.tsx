@@ -1,6 +1,6 @@
 import type { Bundle } from '@scia/contracts';
 import { BundleFailure, BundleStatus } from '@scia/core';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { InGrid } from '@/components/in-grid.ts';
@@ -280,7 +280,40 @@ describe('BundleRow', () => {
       expect(box(/^Day 2\.mkv/)).toHaveFocus();
     });
 
-    it('goes nowhere past either end, and keeps the key from the list', async () => {
+    it('goes from the last box to Download at ↓, and back at ↑', async () => {
+      const { item } = row(choosing);
+      const last = item.getByRole('checkbox', { name: /^notes\.nfo/ });
+      const download = item.getByRole('button', { name: 'Download 3 files' });
+      last.focus();
+
+      await userEvent.keyboard('{ArrowDown}');
+      expect(download).toHaveFocus();
+      await userEvent.keyboard('{ArrowUp}');
+      expect(last).toHaveFocus();
+      expect(scrolled.mock.contexts.at(-1)).toBe(last.closest('[data-line]'));
+    });
+
+    it('stops a held ↓ at the last box', () => {
+      const { item } = row(choosing);
+      const last = item.getByRole('checkbox', { name: /^notes\.nfo/ });
+      last.focus();
+
+      fireEvent.keyDown(last, { key: 'ArrowDown', repeat: true });
+
+      expect(last).toHaveFocus();
+    });
+
+    it('leaves ↓ on Download to the list, which goes to the row after', () => {
+      const { item } = row(choosing);
+
+      expect(
+        fireEvent.keyDown(item.getByRole('button', { name: 'Download 3 files' }), {
+          key: 'ArrowDown',
+        }),
+      ).toBe(true);
+    });
+
+    it('goes nowhere past the first box, and keeps the key from the list', async () => {
       const prevented: boolean[] = [];
       const heard = (event: KeyboardEvent) => {
         prevented.push(event.defaultPrevented);
@@ -293,12 +326,9 @@ describe('BundleRow', () => {
       box('All files').focus();
       await userEvent.keyboard('{ArrowUp}');
       expect(box('All files')).toHaveFocus();
-      box(/^notes\.nfo/).focus();
-      await userEvent.keyboard('{ArrowDown}');
-      expect(box(/^notes\.nfo/)).toHaveFocus();
 
       document.removeEventListener('keydown', heard);
-      expect(prevented).toEqual([true, true]);
+      expect(prevented).toEqual([true]);
     });
 
     it('ticks the box it is on at Space', async () => {

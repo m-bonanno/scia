@@ -71,7 +71,7 @@ import { isPressAround } from '@/features/downloads/use-row-grid.ts';
 import { rowKeyOf } from '@/features/downloads/row-place.ts';
 import { sendTorrents, useFilesDropped, useOpened } from '@/features/downloads/torrents.ts';
 import { useSelection } from '@/features/downloads/use-selection.ts';
-import { removing, useListStatus } from '@/features/downloads/use-list-status.ts';
+import { personRemovals, useListStatus } from '@/features/downloads/use-list-status.ts';
 import { SAY_LATER_MS, useStatus } from '@/features/downloads/use-status.ts';
 import { EngineAway } from '@/features/notices/engine-away.tsx';
 import { Notices } from '@/features/notices/notices.tsx';
@@ -139,8 +139,8 @@ const NO_UPDATE: UpdateState = { offered: null, notInstalled: null };
 
 export function App(): ReactNode {
   const live = useLive();
-  // The magnets and links the person asked to remove: their leaving says nothing (#336).
-  const removedByPerson = useRef(new Set<string>());
+  // The rows the person asked to remove: their leaving says nothing (#336).
+  const [removals] = useState(personRemovals);
   const [filter, setFilter] = useState<Filter>(Filter.All);
   // What narrows the list besides the filter (#489): in memory only.
   const [searchText, setSearchText] = useState('');
@@ -445,8 +445,8 @@ export function App(): ReactNode {
     const shell = bridge();
     if (shell === undefined) return undefined;
     return (ids: readonly string[]) => {
-      shell
-        .trashDownloads(ids)
+      removals
+        .removing(ids, shell.trashDownloads(ids))
         .then((answer) => {
           if (!isTrashAnswer(answer)) throw new Error('Not an answer of the trash.');
           if (answer.refused > 0) tell(trashRefusedMessage(answer.refused));
@@ -455,7 +455,7 @@ export function App(): ReactNode {
           tell(TRASH_NOT_DONE);
         });
     };
-  }, [tell]);
+  }, [tell, removals]);
 
   const actions = useMemo((): Omit<RowActions, 'startNow' | 'chooseFolder'> => {
     const shell = bridge();
@@ -473,7 +473,7 @@ export function App(): ReactNode {
         api.limitSpeed(id, limit).catch(report);
       },
       remove: (id) => {
-        api.remove(id).catch(report);
+        removals.removing([id], api.remove(id)).catch(report);
       },
       trash:
         trashFiles === undefined
@@ -504,7 +504,7 @@ export function App(): ReactNode {
               });
             },
     };
-  }, [report, tell, trashFiles]);
+  }, [report, tell, trashFiles, removals]);
 
   const bundleActions = useMemo(
     (): BundleActions => ({
@@ -523,12 +523,12 @@ export function App(): ReactNode {
         });
       },
       remove: (id) => {
-        removing(removedByPerson.current, [id], api.removeBundle(id)).catch((error: unknown) => {
+        removals.removing([id], api.removeBundle(id)).catch((error: unknown) => {
           tell(bundleActionMessage(error, 'remove'));
         });
       },
     }),
-    [tell],
+    [tell, removals],
   );
 
   // Each acts on a group's files in one request (#214).
@@ -545,7 +545,7 @@ export function App(): ReactNode {
         api.retryMany(ids).catch(report);
       },
       remove: (ids) => {
-        api.removeMany(ids).catch(report);
+        removals.removing(ids, api.removeMany(ids)).catch(report);
       },
       trash: trashFiles,
       openFolder:
@@ -557,7 +557,7 @@ export function App(): ReactNode {
               });
             },
     };
-  }, [report, tell, trashFiles]);
+  }, [report, tell, trashFiles, removals]);
 
   // Whether a group is open is kept in memory only: a reload starts with every group closed.
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
@@ -586,12 +586,12 @@ export function App(): ReactNode {
         });
       },
       remove: (id) => {
-        removing(removedByPerson.current, [id], api.removeMagnet(id)).catch((error: unknown) => {
+        removals.removing([id], api.removeMagnet(id)).catch((error: unknown) => {
           tell(magnetActionMessage(error));
         });
       },
     }),
-    [tell],
+    [tell, removals],
   );
 
   const entries = useMemo(
@@ -632,7 +632,7 @@ export function App(): ReactNode {
   // selected" would follow "Removed 5 from the list." as the removed rows leave.
   const status = useStatus();
   const { say, sayLater } = status;
-  useListStatus(live, removedByPerson, status.follow);
+  useListStatus(live, removals, status.follow);
   const statusRegion = (
     <SROnly role="status" render={<p />}>
       {status.text === '' ? null : <span key={status.said}>{status.text}</span>}
@@ -996,11 +996,9 @@ export function App(): ReactNode {
                               actOnSelected(
                                 'remove',
                                 askByKind(ids, {
-                                  downloads: api.removeMany,
-                                  magnets: (ids) =>
-                                    removing(removedByPerson.current, ids, api.removeMagnets(ids)),
-                                  bundles: (ids) =>
-                                    removing(removedByPerson.current, ids, api.removeBundles(ids)),
+                                  downloads: (ids) => removals.removing(ids, api.removeMany(ids)),
+                                  magnets: (ids) => removals.removing(ids, api.removeMagnets(ids)),
+                                  bundles: (ids) => removals.removing(ids, api.removeBundles(ids)),
                                 }),
                               );
                             }}
@@ -1074,7 +1072,10 @@ export function App(): ReactNode {
                             <ClearCompleted
                               count={completedAll}
                               onClear={() => {
-                                api.clearCompleted().catch(report);
+                                const completed = live.downloads
+                                  .filter(({ status }) => status === DownloadStatus.Completed)
+                                  .map(({ id }) => id);
+                                removals.removing(completed, api.clearCompleted()).catch(report);
                               }}
                               onLeaveFocused={focusFilter}
                             />
