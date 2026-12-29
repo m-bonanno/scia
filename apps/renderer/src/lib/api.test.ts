@@ -38,6 +38,23 @@ describe('api — the calls by lists of rows', () => {
   });
 });
 
+describe('api — one download taken off the list', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('is named in the address, whatever its id holds, and answers nothing', async () => {
+    const fetchSpy = vi.fn<typeof fetch>(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal('fetch', fetchSpy);
+
+    await expect(api.remove('a/b')).resolves.toBeUndefined();
+
+    const [url, init] = fetchSpy.mock.calls[0] ?? [];
+    expect(url).toBe('/api/v1/downloads/a%2Fb');
+    expect(init?.method).toBe('DELETE');
+  });
+});
+
 describe('api — a queued download started now (#492)', () => {
   const fetchSpy = vi.fn<typeof fetch>();
 

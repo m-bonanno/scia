@@ -49,6 +49,31 @@ describe('SupportScia', () => {
     expect(openSupportPage).toHaveBeenCalledExactlyOnceWith();
   });
 
+  it('opens the page again at a press made on purpose, once the burst of the first has ended', () => {
+    render(<SupportScia />);
+    const support = screen.getByRole('button', { name: 'Support Scia' });
+
+    fireEvent.click(support, { detail: 1 });
+    fireEvent.click(support, { detail: 1 });
+
+    expect(openSupportPage).toHaveBeenCalledTimes(2);
+  });
+
+  it('says why to who comes back to it, and nothing before', async () => {
+    openSupportPage.mockRejectedValueOnce(new Error('no browser'));
+    render(<SupportScia />);
+    const support = screen.getByRole('button', { name: 'Support Scia' });
+    expect(support).not.toHaveAttribute('aria-describedby');
+
+    await userEvent.click(support);
+
+    await vi.waitFor(() => {
+      expect(support).toHaveAccessibleDescription(
+        'Scia could not open Ko-fi. Go to ko-fi.com/notsosnake.',
+      );
+    });
+  });
+
   it('opens one page for a double click', () => {
     render(<SupportScia />);
     const support = screen.getByRole('button', { name: 'Support Scia' });
@@ -75,7 +100,7 @@ describe('SupportScia', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Support Scia' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Scia could not open the page. Go to ko-fi.com/notsosnake.',
+      'Scia could not open Ko-fi. Go to ko-fi.com/notsosnake.',
     );
   });
 
