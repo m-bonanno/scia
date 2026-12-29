@@ -7,16 +7,29 @@ import type { Pairing } from './scia-client.ts';
 export interface ExtensionSettings extends Pairing {
   // Off until the person asks, and offered once the extension is paired (the owner, #207).
   readonly interceptDownloads: boolean;
+  // Under it the browser keeps its own download: 0 keeps none for its size (#743).
+  readonly takeFromBytes: number;
+  readonly keptSites: readonly string[];
+  // The popup's search shows over this many files; null, never.
+  readonly searchOver: number | null;
+  readonly countOnIcon: boolean;
 }
 
 const DEFAULTS: ExtensionSettings = {
   token: '',
   port: DEFAULT_API_PORT,
   interceptDownloads: false,
+  takeFromBytes: 0,
+  keptSites: [],
+  searchOver: 6,
+  countOnIcon: true,
 };
 
+const isCount = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+
 export async function loadSettings(): Promise<ExtensionSettings> {
-  const stored = await chrome.storage.local.get(['token', 'port', 'interceptDownloads']);
+  const stored = await chrome.storage.local.get(Object.keys(DEFAULTS));
   return {
     token: typeof stored.token === 'string' ? stored.token : DEFAULTS.token,
     port: typeof stored.port === 'number' ? stored.port : DEFAULTS.port,
@@ -24,10 +37,20 @@ export async function loadSettings(): Promise<ExtensionSettings> {
       typeof stored.interceptDownloads === 'boolean'
         ? stored.interceptDownloads
         : DEFAULTS.interceptDownloads,
+    takeFromBytes: isCount(stored.takeFromBytes) ? stored.takeFromBytes : DEFAULTS.takeFromBytes,
+    keptSites: Array.isArray(stored.keptSites)
+      ? stored.keptSites.filter((site) => typeof site === 'string')
+      : DEFAULTS.keptSites,
+    searchOver:
+      stored.searchOver === null || isCount(stored.searchOver)
+        ? stored.searchOver
+        : DEFAULTS.searchOver,
+    countOnIcon:
+      typeof stored.countOnIcon === 'boolean' ? stored.countOnIcon : DEFAULTS.countOnIcon,
   };
 }
 
-export async function saveSettings(settings: ExtensionSettings): Promise<void> {
+export async function saveSettings(settings: Partial<ExtensionSettings>): Promise<void> {
   await chrome.storage.local.set({ ...settings });
 }
 

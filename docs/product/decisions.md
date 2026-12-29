@@ -423,3 +423,4 @@ The roadmap gave these without a date; the issue holds it.
 
 - #724, how long a download waits for a host, or a line, that went away: "Finché non torna (Recommended)" — it tries again by itself, at most a minute apart, its row says so, and it leaves its place to the other downloads — over an hour, and over ten minutes, after which it would fail.
 - #742, the extension while Scia is closed: "mostrare l'icona dell'estensione tipo disabilitata, grigia, quando scia non è acceso, piuttosto che scrivere scia is not running". The popup keeps its list, its buttons off until Scia answers, as proposed and accepted: "Sì, parti".
+- #743, the extension's options: "aggiungerei anche delle impostazioni sulle opzioni dell'estensione, tipo, non lo so, dopo quanti download voglio vedere le ricerche". Four were proposed and accepted, "Sì, parti": when the search shows, the number on the icon, the least size of a download handed over, the sites whose downloads stay with the browser.
