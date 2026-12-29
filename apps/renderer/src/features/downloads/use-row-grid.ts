@@ -9,6 +9,7 @@ import {
   useState,
 } from 'react';
 import { swallowHeldEnter } from '@/components/held-enter.ts';
+import { onWaitingButton } from '@/components/waiting-button.ts';
 import { aPageFrom } from './a-page.ts';
 import type { Selection } from './use-selection.ts';
 
@@ -210,8 +211,9 @@ export function useRowGrid({ rows, selection, onAskRemove, scroller }: RowGridOp
     // A press of a control is the control's alone, and of a scroll bar inside a row the bar's.
     if (event.target.closest('button, label, [data-scrollbar] > [data-orientation]') !== null)
       return;
-    const key = event.target.closest<HTMLElement>(ROW)?.dataset.row;
-    if (key === undefined) return;
+    const row = event.target.closest<HTMLElement>(ROW);
+    const key = row?.dataset.row;
+    if (key === undefined || (row !== null && onWaitingButton(row, event))) return;
     if (event.target.closest('[data-tile]') !== null) {
       selection.tile(key);
       return;

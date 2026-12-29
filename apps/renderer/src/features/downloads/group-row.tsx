@@ -7,6 +7,7 @@ import { ConfirmButton, type ConfirmButtonHandle } from '@/components/confirm-bu
 import { IconButton } from '@/components/icon-button.tsx';
 import { useOnePress } from '@/components/one-press.ts';
 import { formatCount, SEPARATOR } from '@/lib/format.ts';
+import { onWaitingButton } from '@/components/waiting-button.ts';
 import { useArrival } from './arrival.ts';
 import { DownloadRow, type Main, MainAction, type RowActions } from './download-row.tsx';
 import { GroupBar } from './group-bar.tsx';
@@ -131,6 +132,7 @@ export function GroupRow({
         // A double press on a button is that button's, and one on a file is that file's.
         const { target } = event;
         if (!(target instanceof Element)) return;
+        if (onWaitingButton(event.currentTarget, event)) return;
         if (target.closest('button') !== null || fileList.current?.contains(target) === true)
           return;
         // The shortcut is one press of the disclosure: the focus goes where the press went.

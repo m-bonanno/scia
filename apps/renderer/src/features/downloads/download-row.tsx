@@ -23,6 +23,7 @@ import { memo, type ReactNode, useCallback, useId, useLayoutEffect, useRef } fro
 import { ConfirmButton, type ConfirmButtonHandle } from '@/components/confirm-button.tsx';
 import { IconButton } from '@/components/icon-button.tsx';
 import { useOnePress } from '@/components/one-press.ts';
+import { onWaitingButton } from '@/components/waiting-button.ts';
 import { useArrival } from './arrival.ts';
 import { RowBody } from './row-body.tsx';
 import { cardLook, type RowPlace, rowAttributes } from './row-place.ts';
@@ -171,6 +172,7 @@ export const DownloadRow = memo(function DownloadRow({
       onDoubleClick={(event) => {
         // A double press on one of the row's buttons is that button's, not the row's.
         if (event.target instanceof Element && event.target.closest('button') !== null) return;
+        if (onWaitingButton(event.currentTarget, event)) return;
         // The shortcut is one press of "Open", whatever that press does: it opens a file, and
         // asks before a program. It never answers: a second double click runs nothing.
         openButton.current?.press();
