@@ -150,8 +150,8 @@ describe('App', () => {
       openCodePage: vi.fn(async () => undefined),
       openSupportPage: vi.fn(async () => undefined),
       reportProblem: vi.fn(async () => 'opened'),
-      takeOpenedTorrent: vi.fn(async () => null),
-      onTorrentsOpened: vi.fn(() => () => undefined),
+      takeOpened: vi.fn(async () => null),
+      onOpened: vi.fn(() => () => undefined),
       onCloseAsked: vi.fn(() => () => undefined),
       takeCloseQuestion: vi.fn(async () => null),
       closeWindow: vi.fn(async () => undefined),
@@ -797,8 +797,8 @@ describe('App', () => {
       openCodePage: vi.fn(async () => undefined),
       openSupportPage: vi.fn(async () => undefined),
       reportProblem: vi.fn(async () => 'opened'),
-      takeOpenedTorrent: vi.fn(async () => null),
-      onTorrentsOpened: vi.fn(() => () => undefined),
+      takeOpened: vi.fn(async () => null),
+      onOpened: vi.fn(() => () => undefined),
       onCloseAsked: vi.fn(() => () => undefined),
       takeCloseQuestion: vi.fn(async () => null),
       closeWindow: vi.fn(async () => undefined),
@@ -1652,8 +1652,8 @@ describe('App', () => {
         openCodePage: vi.fn(async () => undefined),
         openSupportPage: vi.fn(async () => undefined),
         reportProblem: vi.fn(async () => 'opened'),
-        takeOpenedTorrent: vi.fn(async () => null),
-        onTorrentsOpened: vi.fn(() => () => undefined),
+        takeOpened: vi.fn(async () => null),
+        onOpened: vi.fn(() => () => undefined),
         onCloseAsked: vi.fn(() => () => undefined),
         takeCloseQuestion: vi.fn(async () => null),
         closeWindow: vi.fn(async () => undefined),
@@ -2134,8 +2134,8 @@ describe('App', () => {
         openCodePage: vi.fn(async () => undefined),
         openSupportPage: vi.fn(async () => undefined),
         reportProblem: vi.fn(async () => 'opened'),
-        takeOpenedTorrent: vi.fn(async () => null),
-        onTorrentsOpened: vi.fn(() => () => undefined),
+        takeOpened: vi.fn(async () => null),
+        onOpened: vi.fn(() => () => undefined),
         onCloseAsked: vi.fn(() => () => undefined),
         takeCloseQuestion: vi.fn(async () => null),
         closeWindow: vi.fn(async () => undefined),
@@ -4509,8 +4509,8 @@ describe('App, its version and an update', () => {
       openCodePage: vi.fn(async () => undefined),
       openSupportPage: vi.fn(async () => undefined),
       reportProblem: vi.fn(async () => 'opened'),
-      takeOpenedTorrent: vi.fn(async () => null),
-      onTorrentsOpened: vi.fn(() => () => undefined),
+      takeOpened: vi.fn(async () => null),
+      onOpened: vi.fn(() => () => undefined),
       onCloseAsked: vi.fn(() => () => undefined),
       takeCloseQuestion: vi.fn(async () => null),
       closeWindow: vi.fn(async () => undefined),
@@ -4558,8 +4558,8 @@ describe('App, its version and an update', () => {
     const waiting = ['one', 'two'].map((text) => new TextEncoder().encode(text));
     let tell: () => void = () => undefined;
     aShell({
-      takeOpenedTorrent: async () => waiting.shift() ?? null,
-      onTorrentsOpened: (listener) => {
+      takeOpened: async () => waiting.shift() ?? null,
+      onOpened: (listener) => {
         tell = listener;
         return () => undefined;
       },
@@ -4581,6 +4581,26 @@ describe('App, its version and an update', () => {
     await vi.waitFor(() => {
       expect(screen.getByRole('button', { name: /^All/ })).toHaveAttribute('aria-pressed', 'true');
     });
+  });
+
+  it('sends the magnets opened from the system, among the files, each by itself (#777)', async () => {
+    const addTorrent = vi.spyOn(api, 'addTorrent').mockResolvedValue(aMagnet);
+    const addMagnets = vi
+      .spyOn(api, 'addMagnets')
+      .mockRejectedValueOnce(new ApiError(422, ApiErrorCode.InvalidRequest, 'no'))
+      .mockResolvedValue([aMagnet]);
+    const waiting = ['magnet:?dn=nothing', new TextEncoder().encode('one'), 'magnet:?xt=urn:two'];
+    aShell({ takeOpened: async () => waiting.shift() ?? null });
+    render(<App />);
+
+    const notices = await theNotices();
+    await vi.waitFor(() => {
+      expect(notices).toHaveTextContent('Scia’s engine did not take the magnet you opened.');
+    });
+    await vi.waitFor(() => {
+      expect(addMagnets.mock.calls).toEqual([[['magnet:?dn=nothing']], [['magnet:?xt=urn:two']]]);
+    });
+    expect(addTorrent).toHaveBeenCalledOnce();
   });
 
   it('leads to the row of a clicked notification, and clears what hides it (#57)', async () => {
@@ -4635,11 +4655,11 @@ describe('App, its version and an update', () => {
   // Main gives each file once: one taken with no engine to send it to would be lost.
   it('leaves the files opened while the engine is away to main until it is back (#598)', async () => {
     const add = vi.spyOn(api, 'addTorrent').mockResolvedValue(aMagnet);
-    const takeOpenedTorrent = vi.fn(async () => null as Uint8Array | null);
+    const takeOpened = vi.fn(async () => null as Uint8Array | null);
     const tellings = new Set<() => void>();
     aShell({
-      takeOpenedTorrent,
-      onTorrentsOpened: (listener) => {
+      takeOpened,
+      onOpened: (listener) => {
         tellings.add(listener);
         return () => tellings.delete(listener);
       },
@@ -4648,9 +4668,9 @@ describe('App, its version and an update', () => {
     const { rerender } = render(<App />);
     for (const tell of tellings) tell();
     await Promise.resolve();
-    expect(takeOpenedTorrent).not.toHaveBeenCalled();
+    expect(takeOpened).not.toHaveBeenCalled();
 
-    takeOpenedTorrent.mockResolvedValueOnce(new TextEncoder().encode('one'));
+    takeOpened.mockResolvedValueOnce(new TextEncoder().encode('one'));
     live.connection = 'live';
     rerender(<App />);
 
@@ -4664,7 +4684,7 @@ describe('App, its version and an update', () => {
       .spyOn(api, 'addTorrent')
       .mockRejectedValue(new ApiError(422, ApiErrorCode.NotATorrent, 'no'));
     const waiting = [new Uint8Array(TORRENT_MOST_BYTES + 1), new Uint8Array()];
-    aShell({ takeOpenedTorrent: async () => waiting.shift() ?? null });
+    aShell({ takeOpened: async () => waiting.shift() ?? null });
     render(<App />);
 
     const notices = await theNotices();

@@ -45,10 +45,10 @@ export interface SciaBridge {
   // Main copies a report of a problem — of a failed download, named by its id, or of Scia — and
   // opens GitHub's form for it: `ProblemReport` (@scia/contracts/bridge). It sends nothing.
   reportProblem(id?: string): Promise<unknown>;
-  // The bytes of the next .torrent file opened with Scia from the system, or null when none waits:
-  // main reads it, and the page is told no path.
-  takeOpenedTorrent(): Promise<unknown>;
-  onTorrentsOpened(listener: () => void): () => void;
+  // The next thing opened with Scia from the system: the bytes of a .torrent file, which main reads
+  // and tells no path of, a magnet as its text, or null when nothing waits.
+  takeOpened(): Promise<unknown>;
+  onOpened(listener: () => void): () => void;
   // The window was asked to close, and the person is to say what that does (#740): main says so with
   // nothing more, and the page takes the question (`CloseQuestion`, @scia/contracts/bridge), or null.
   // The answer is a `CloseChoice`, and whether to remember it.

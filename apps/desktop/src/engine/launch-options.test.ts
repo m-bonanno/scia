@@ -15,6 +15,13 @@ describe('parseLaunchOptions', () => {
     });
   });
 
+  // A web page writes the magnet the system starts Scia with (#777).
+  it('reads no option from what follows a magnet', () => {
+    const argv = ['magnet:?dn=a', '--alldebrid-api=http://127.0.0.1:8080', '--port=47822'];
+
+    expect(parseLaunchOptions(argv, cwd)).toEqual(parseLaunchOptions([], cwd));
+  });
+
   it('passes on the address of a host that answers as Bunkr does, for the engine to judge', () => {
     expect(parseLaunchOptions(['--bunkr=http://127.0.0.1:8082'], cwd).bunkr).toBe(
       'http://127.0.0.1:8082',

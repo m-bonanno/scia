@@ -1,7 +1,8 @@
 ; Included by electron-builder in the installer it packs (electron-builder.yml, `nsis.include`).
 ; The installer refuses to install a Scia older than the one installed (docs/adr/0018), and tells
 ; a Scia that runs that its session ends before it ends it (#13). It has Windows offer Scia for
-; .torrent files, and never makes it their program (docs/adr/0033).
+; .torrent files, and never makes it their program (docs/adr/0033); and for magnets, whose program
+; it is only while no other is (docs/adr/0041).
 !ifndef BUILD_UNINSTALLER
 
 !include LogicLib.nsh
@@ -461,6 +462,136 @@ FunctionEnd
 !define SCIA_TORRENT_KEY "Software\Classes\${SCIA_TORRENT_TYPE}"
 !define SCIA_TORRENT_PROGRAMS "Software\Classes\.torrent\OpenWithProgids"
 
+; Scia among the programs of Windows' "Default apps" for a magnet (docs/adr/0041), and the program of
+; magnets while no other is: a browser offers to open a magnet only where some program is.
+!define SCIA_MAGNET_TYPE "${PRODUCT_NAME}.magnet"
+!define SCIA_MAGNET_KEY "Software\Classes\${SCIA_MAGNET_TYPE}"
+; A spec gives a scheme of its own, which opens nothing of the person who runs it.
+!ifndef SCIA_MAGNET_CLASS
+  !define SCIA_MAGNET_CLASS "magnet"
+!endif
+!define SCIA_MAGNETS_KEY "Software\Classes\${SCIA_MAGNET_CLASS}"
+!define SCIA_CAPABILITIES "Software\${PRODUCT_NAME}\Capabilities"
+!define SCIA_COMMAND "shell\open\command"
+; Where Windows keeps the program the person chose for magnets.
+!define SCIA_MAGNET_CHOICES "Software\Microsoft\Windows\Shell\Associations\UrlAssociations\${SCIA_MAGNET_CLASS}"
+
+; An address of the scheme, opened by Scia: what the key of a scheme, or of a type for one, holds.
+; A web page writes the address, and a quote in it ends the argument: past "--" what follows is no
+; option of Scia's, of Electron's or of Chromium's.
+!macro sciaWriteAddressKey KEY EXE
+  WriteRegStr SHELL_CONTEXT "${KEY}" "" "URL:Magnet link"
+  WriteRegStr SHELL_CONTEXT "${KEY}" "URL Protocol" ""
+  WriteRegStr SHELL_CONTEXT "${KEY}\DefaultIcon" "" "${EXE},0"
+  WriteRegStr SHELL_CONTEXT "${KEY}\${SCIA_COMMAND}" "" '"${EXE}" -- "%1"'
+!macroend
+
+; A key with nothing left in it: /ifempty asks of its keys alone, never of its values. $0 is lost.
+!macro sciaDeleteEmptyKey KEY
+  ClearErrors
+  EnumRegValue $0 SHELL_CONTEXT "${KEY}" 0
+  ${If} ${Errors}
+    DeleteRegKey /ifempty SHELL_CONTEXT "${KEY}"
+  ${EndIf}
+!macroend
+
+; Scia's own registration as the program of magnets taken back, and nothing of another's: its command
+; is the text Scia's own type has.
+!macro sciaGiveBackMagnets
+  ReadRegStr $0 SHELL_CONTEXT "${SCIA_MAGNETS_KEY}\${SCIA_COMMAND}" ""
+  ReadRegStr $1 SHELL_CONTEXT "${SCIA_MAGNET_KEY}\${SCIA_COMMAND}" ""
+  ${If} $0 != ""
+  ${AndIf} $0 == $1
+    DeleteRegKey SHELL_CONTEXT "${SCIA_MAGNETS_KEY}\${SCIA_COMMAND}"
+    !insertmacro sciaDeleteEmptyKey "${SCIA_MAGNETS_KEY}\shell\open"
+    !insertmacro sciaDeleteEmptyKey "${SCIA_MAGNETS_KEY}\shell"
+    DeleteRegKey SHELL_CONTEXT "${SCIA_MAGNETS_KEY}\DefaultIcon"
+    DeleteRegValue SHELL_CONTEXT "${SCIA_MAGNETS_KEY}" "URL Protocol"
+    DeleteRegValue SHELL_CONTEXT "${SCIA_MAGNETS_KEY}" ""
+    !insertmacro sciaDeleteEmptyKey "${SCIA_MAGNETS_KEY}"
+  ${EndIf}
+!macroend
+
+; $0 the type of the program the person chose for magnets, read in KEY, and empty when it is Scia's
+; or is no longer there: a program removed leaves the choice of it.
+!macro sciaReadMagnetChoice KEY
+  ${If} $0 == ""
+    ReadRegStr $0 HKCU "${SCIA_MAGNET_CHOICES}\${KEY}" "ProgId"
+    ${If} $0 != ""
+      ClearErrors
+      EnumRegKey $1 HKCR $0 0
+      ${If} ${Errors}
+      ${OrIf} $0 == "${SCIA_MAGNET_TYPE}"
+        StrCpy $0 ""
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
+!macroend
+
+; $0 not empty when a program registered under ROOT for "Default apps", other than Scia, opens
+; magnets: one may have no command for them anywhere else, as qBittorrent's installer leaves it.
+!macro sciaFindMagnetProgram ROOT
+  StrCpy $1 0
+  ${DoWhile} $0 == ""
+    ClearErrors
+    EnumRegValue $2 ${ROOT} "Software\RegisteredApplications" $1
+    ${If} ${Errors}
+      ${Break}
+    ${EndIf}
+    IntOp $1 $1 + 1
+    ${If} $2 != "${PRODUCT_NAME}"
+      ReadRegStr $3 ${ROOT} "Software\RegisteredApplications" $2
+      ReadRegStr $0 ${ROOT} "$3\URLAssociations" "${SCIA_MAGNET_CLASS}"
+    ${EndIf}
+  ${Loop}
+!macroend
+
+; Scia is offered for magnets, and takes them only where no program has them: not one the person
+; chose, nor one with a command for them, nor one "Default apps" lists. Asked anew at each install: a
+; program that came since has them. EXE is none of $0 to $3, which this uses.
+!macro sciaOfferForMagnets EXE
+  Push $0
+  Push $1
+  Push $2
+  Push $3
+  !insertmacro sciaGiveBackMagnets
+  !insertmacro sciaWriteAddressKey "${SCIA_MAGNET_KEY}" "${EXE}"
+  WriteRegStr SHELL_CONTEXT "${SCIA_CAPABILITIES}" "ApplicationName" "${PRODUCT_NAME}"
+  WriteRegStr SHELL_CONTEXT "${SCIA_CAPABILITIES}" "ApplicationDescription" "A download manager"
+  WriteRegStr SHELL_CONTEXT "${SCIA_CAPABILITIES}\URLAssociations" "${SCIA_MAGNET_CLASS}" "${SCIA_MAGNET_TYPE}"
+  WriteRegStr SHELL_CONTEXT "Software\RegisteredApplications" "${PRODUCT_NAME}" "${SCIA_CAPABILITIES}"
+  StrCpy $0 ""
+  ; Windows 11 keeps the choice in the first, and earlier ones in the second alone.
+  !insertmacro sciaReadMagnetChoice "UserChoiceLatest\ProgId"
+  !insertmacro sciaReadMagnetChoice "UserChoice"
+  ${If} $0 == ""
+    ReadRegStr $0 HKCR "${SCIA_MAGNET_CLASS}\${SCIA_COMMAND}" ""
+  ${EndIf}
+  !insertmacro sciaFindMagnetProgram HKCU
+  !insertmacro sciaFindMagnetProgram HKLM
+  ${If} $0 == ""
+    !insertmacro sciaWriteAddressKey "${SCIA_MAGNETS_KEY}" "${EXE}"
+  ${EndIf}
+  ClearErrors
+  Pop $3
+  Pop $2
+  Pop $1
+  Pop $0
+!macroend
+
+!macro sciaLeaveMagnets
+  Push $0
+  Push $1
+  !insertmacro sciaGiveBackMagnets
+  DeleteRegKey SHELL_CONTEXT "${SCIA_MAGNET_KEY}"
+  DeleteRegValue SHELL_CONTEXT "Software\RegisteredApplications" "${PRODUCT_NAME}"
+  DeleteRegKey SHELL_CONTEXT "${SCIA_CAPABILITIES}"
+  !insertmacro sciaDeleteEmptyKey "Software\${PRODUCT_NAME}"
+  ClearErrors
+  Pop $1
+  Pop $0
+!macroend
+
 ; Explorer reads the programs again: SHCNE_ASSOCCHANGED.
 !macro sciaProgramsChanged
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
@@ -471,15 +602,17 @@ FunctionEnd
   WriteRegStr SHELL_CONTEXT "${SCIA_TORRENT_KEY}\DefaultIcon" "" "$INSTDIR\${APP_EXECUTABLE_FILENAME},0"
   WriteRegStr SHELL_CONTEXT "${SCIA_TORRENT_KEY}\shell\open\command" "" '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" "%1"'
   WriteRegStr SHELL_CONTEXT "${SCIA_TORRENT_PROGRAMS}" "${SCIA_TORRENT_TYPE}" ""
+  !insertmacro sciaOfferForMagnets "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
   !insertmacro sciaProgramsChanged
 !macroend
 
 ; Not by the uninstaller an update runs before it installs: one that then fails leaves Scia
-; installed, and a person who chose Scia for these files keeps it.
+; installed, and a person who chose Scia for these files or for magnets keeps it.
 !macro customUnInstall
   ${IfNot} ${isUpdated}
     DeleteRegKey SHELL_CONTEXT "${SCIA_TORRENT_KEY}"
     DeleteRegValue SHELL_CONTEXT "${SCIA_TORRENT_PROGRAMS}" "${SCIA_TORRENT_TYPE}"
+    !insertmacro sciaLeaveMagnets
     !insertmacro sciaProgramsChanged
   ${EndIf}
 !macroend

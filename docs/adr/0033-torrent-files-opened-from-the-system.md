@@ -1,7 +1,7 @@
 # ADR 0033 — `.torrent` files opened from the system
 
 - **Status**: accepted
-- **Date**: 2026-12-26
+- **Date**: 2026-12-26; `engine/opened-torrents.ts` is `engine/opened.ts`, and `takeOpenedTorrent()` and `onTorrentsOpened` are `takeOpened()` and `onOpened`, since [ADR 0041](./0041-magnets-opened-from-the-system.md), which adds magnets
 
 ## Context
 

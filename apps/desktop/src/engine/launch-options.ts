@@ -1,4 +1,5 @@
 import { isAbsolute, resolve } from 'node:path';
+import { optionsIn } from './opened.ts';
 
 export interface LaunchOptions {
   // Every run that is not the installed app passes one, so it never touches the real profile.
@@ -31,14 +32,15 @@ function valueOf(argv: readonly string[], prefix: string): string | undefined {
 }
 
 export function parseLaunchOptions(argv: readonly string[], cwd: string): LaunchOptions {
-  const rawDir = valueOf(argv, USER_DATA_DIR);
-  const port = Number(valueOf(argv, PORT));
+  const options = optionsIn(argv);
+  const rawDir = valueOf(options, USER_DATA_DIR);
+  const port = Number(valueOf(options, PORT));
   return {
     userDataDir:
       rawDir === undefined ? undefined : isAbsolute(rawDir) ? rawDir : resolve(cwd, rawDir),
     port: Number.isInteger(port) && port >= 0 && port <= 65_535 ? port : undefined,
-    alldebridApi: valueOf(argv, ALLDEBRID_API),
-    ytDlpReleases: valueOf(argv, YT_DLP_RELEASES),
-    bunkr: valueOf(argv, BUNKR),
+    alldebridApi: valueOf(options, ALLDEBRID_API),
+    ytDlpReleases: valueOf(options, YT_DLP_RELEASES),
+    bunkr: valueOf(options, BUNKR),
   };
 }

@@ -66,10 +66,9 @@ contextBridge.exposeInMainWorld(
     reportProblem: (id?: string) =>
       ipcRenderer.invoke(BridgeChannel.ReportProblem, id) as Promise<unknown>,
     // The page asks and names nothing: main gives the bytes of the next .torrent file the system
-    // asked Scia to open, or null.
-    takeOpenedTorrent: () =>
-      ipcRenderer.invoke(BridgeChannel.TakeOpenedTorrent) as Promise<unknown>,
-    onTorrentsOpened: heardOn(BridgeChannel.TorrentsOpened),
+    // asked Scia to open, or the magnet, or null.
+    takeOpened: () => ipcRenderer.invoke(BridgeChannel.TakeOpened) as Promise<unknown>,
+    onOpened: heardOn(BridgeChannel.Opened),
     // Main says that the window was asked to close; the page takes the question, and sends the
     // person's answer, and whether to remember it (#740).
     onCloseAsked: heardOn(BridgeChannel.CloseAsked),
