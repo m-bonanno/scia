@@ -8,8 +8,17 @@ describe('the sites whose downloads stay with the browser (#743)', () => {
     ).toEqual(['bank.example', 'mail.example', 'a.test']);
   });
 
+  it('reads the marks of other lists, and any scheme', () => {
+    expect(sitesOf('*.bank.example\n.mail.example;a.test ftp://b.test')).toEqual([
+      'bank.example',
+      'mail.example',
+      'a.test',
+      'b.test',
+    ]);
+  });
+
   it('leaves out what is no site', () => {
-    expect(sitesOf('http://  \n<>')).toEqual([]);
+    expect(sitesOf('http://  \n<> a*b.test')).toEqual([]);
   });
 
   it.each([

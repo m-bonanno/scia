@@ -30,7 +30,8 @@ async function showCount(tabId: number, count: number): Promise<void> {
 
 async function showCounts(): Promise<void> {
   for (const { id } of await chrome.tabs.query({}))
-    if (id !== undefined) await showCount(id, (await mediaOfTab(id)).length);
+    // A tab closed meanwhile has no icon to write on: the others have.
+    if (id !== undefined) await showCount(id, (await mediaOfTab(id)).length).catch(() => undefined);
 }
 
 // The badge says for a moment how a send went, without a notification to dismiss.
