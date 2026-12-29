@@ -428,4 +428,5 @@ The roadmap gave these without a date; the issue holds it.
 - #746, the letters of the extension: "mancano anche i font?", of its options seen in Brave: the app's own, Oxanium.
 - #747, the theme of the extension: the one chosen in Scia, asked and answered "Sì, seguilo".
 - #743, the extension's options: "aggiungerei anche delle impostazioni sulle opzioni dell'estensione, tipo, non lo so, dopo quanti download voglio vedere le ricerche". Four were proposed and accepted, "Sì, parti": when the search shows, the number on the icon, the least size of a download handed over, the sites whose downloads stay with the browser.
+- #750, the releases overtaken by the next merge: a newer push stops their gates ("Sì, tutte e due", with #749). Tagging, publishing and attaching the files are never stopped.
 - #740, what closing the window does: "vorrei che quando clicchi su x ti chiede se lo vuoi ridurre a icona, in tray o chiudere del tutto", with a setting for it and "non chiedere piu ricorda". It takes the place of deciding by what is downloading (#6, #13, #654), which stands only where the question cannot be asked.
