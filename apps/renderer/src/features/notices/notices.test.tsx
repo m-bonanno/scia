@@ -60,6 +60,14 @@ function pass(ms: number): void {
   });
 }
 
+// The window losing or taking the activation. jsdom's own window is not the one a spec sees, and
+// ViraUI tells the window's events from its elements'.
+function windowTold(type: 'blur' | 'focus'): void {
+  const event = new Event(type);
+  event.composedPath = () => [window];
+  fireEvent(window, event);
+}
+
 // What ViraUI draws leaving is gone within a second.
 const LEFT_MS = 1000;
 const said = () =>
@@ -133,6 +141,66 @@ describe('the notices', () => {
       false,
       true,
     ]);
+  });
+
+  it('bring to the front one told again behind a newer one, and one past the limit', () => {
+    render(<Page />);
+    tell('one', 'two');
+    const first = screen.getByText('one', { selector: '[role="alert"] span' });
+
+    tell('one');
+    expect(said()).toEqual(['one', 'two']);
+    expect(heard().filter((text) => text === 'one')).toHaveLength(1);
+    expect(first).not.toBeInTheDocument();
+
+    tell('three', 'four');
+    expect(noticesShown().at(-1)).toHaveAttribute('inert');
+    tell('two');
+    expect(said()).toEqual(['two', 'four', 'three', 'one']);
+    expect(noticesShown()[0]).not.toHaveAttribute('inert');
+  });
+
+  it('stay while the focus is in them', () => {
+    render(<Page />);
+    tell('one');
+
+    // A key first: the focus of a press of the pointer holds nothing.
+    fireEvent.keyDown(document.body, { key: 'F6' });
+    pass(NOTICE_MS * 3);
+    expect(region()).toHaveFocus();
+    expect(said()).toEqual(['one']);
+  });
+
+  it('stay while the window is behind another, and go in the time they had left', () => {
+    render(<Page />);
+    tell('one');
+    pass(NOTICE_MS - 1000);
+
+    windowTold('blur');
+    pass(NOTICE_MS * 3);
+    expect(said()).toEqual(['one']);
+
+    windowTold('focus');
+    pass(1000 + LEFT_MS);
+    expect(noticesShown()).toHaveLength(0);
+  });
+
+  it('hand the focus of one dismissed by the keyboard to the next, and a held Enter dismisses one', () => {
+    render(<Page />);
+    tell('one', 'two');
+    act(() => {
+      dismissOf('two').focus();
+    });
+
+    fireEvent.keyDown(dismissOf('two'), { key: 'Enter' });
+    fireEvent.click(dismissOf('two'));
+    pass(LEFT_MS);
+
+    expect(said()).toEqual(['one']);
+    expect(region()).toContainElement(document.activeElement as HTMLElement);
+    const focused = document.activeElement ?? document.body;
+    expect(fireEvent.keyDown(focused, { key: 'Enter', repeat: true })).toBe(false);
+    fireEvent.keyUp(focused, { key: 'Enter' });
   });
 
   it('hand the focus of one past the limit to the newest', () => {
@@ -227,6 +295,11 @@ describe('the notices', () => {
 
     tell('one');
     expect(onHeight).toHaveBeenLastCalledWith(102);
+
+    // One not measured yet takes no room away: what is scrolled to its end would jump (#244).
+    onHeight.mockClear();
+    tell('two');
+    expect(onHeight).not.toHaveBeenCalledWith(0);
 
     pass(NOTICE_MS + LEFT_MS);
     expect(onHeight).toHaveBeenLastCalledWith(0);

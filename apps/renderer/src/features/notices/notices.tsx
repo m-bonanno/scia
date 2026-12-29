@@ -35,17 +35,22 @@ function Shown({ onHeight, home, layer = null }: Omit<NoticesProps, 'manager'>):
   });
 
   // The newest is in front of the others, which it covers while nobody holds them.
-  const front = toasts.find((toast) => toast.transitionStatus !== 'ending')?.height ?? 0;
+  const front = toasts.find((toast) => toast.transitionStatus !== 'ending');
+  const isShown = front !== undefined;
+  const tall = front?.height;
   useLayoutEffect(() => {
-    const element = viewport.current;
-    if (element === null || front === 0) {
+    if (!isShown) {
       onHeight(0);
       return;
     }
+    const element = viewport.current;
+    // One that just arrived is not measured yet: the room stays as it is until it is, or what is
+    // scrolled to its end would jump (#244).
+    if (element === null || !tall) return;
     // As far above them as they are from the window's end.
     const margin = Number.parseFloat(getComputedStyle(element).bottom) || 0;
-    onHeight(Math.ceil(front + 2 * margin));
-  }, [front, layer, onHeight]);
+    onHeight(Math.ceil(tall + 2 * margin));
+  }, [isShown, tall, layer, onHeight]);
 
   // One past ViraUI's limit is put out of reach with the focus it holds: the newest, first in the
   // page, takes it.

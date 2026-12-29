@@ -128,6 +128,8 @@ describe('the real app says what went wrong in a notice', () => {
 
     const notice = notices.filter({ hasText: NOT_OPENED });
     await notice.waitFor();
+    // Risen to its place: on its way its middle is still below the window.
+    await atRest(page);
     expect(await isOnTop(notice)).toBe(true);
     const box = await notice.boundingBox();
     const viewport = await page.evaluate(() => window.innerHeight);
@@ -294,8 +296,9 @@ describe('the real app says what went wrong in a notice', () => {
 
     await dismissOf(notices.first()).click();
     await until(async () => (await notices.count()) === 1);
-    const onADismiss = await page.evaluate(() => document.activeElement?.textContent === 'Dismiss');
-    expect(onADismiss).toBe(false);
+    expect(await notices.first().evaluate((left) => left.contains(document.activeElement))).toBe(
+      false,
+    );
     await page.mouse.move(5, 5);
     await until(async () => (await notices.count()) === 0, NOTICE_MS + 5000);
   });
@@ -321,6 +324,7 @@ describe('the real app says what went wrong in a notice', () => {
     expect(await notice.innerText()).toContain(
       'Scia could not change the download folder. Try again.',
     );
+    await atRest(page);
     expect(await isOnTop(notice)).toBe(true);
     await dismissOf(notice).click();
     await until(async () => (await notice.count()) === 0);

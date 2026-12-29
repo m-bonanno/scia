@@ -18,10 +18,15 @@ export function useNotices(standing: string | null): NoticesState {
   }, [manager, standing]);
 
   const round = useRef(0);
+  const newest = useRef<string | null>(null);
   const tell = useCallback(
     (text: string) => {
       if (text === said.current) return;
       round.current += 1;
+      // ViraUI leaves a notice told again where it stands, behind the newer ones that cover it:
+      // closed first, it comes back in front.
+      if (text !== newest.current) manager.close(text);
+      newest.current = text;
       // Named by its text: told again, it is the same notice, whose time starts again, and a new
       // node, which a screen reader hears again (#321).
       manager.add({
