@@ -11,11 +11,13 @@ import {
 interface ScrollRoomProps extends ComponentProps<typeof ScrollArea> {
   // What scrolls, which ViraUI keeps inside: its one child holds the children.
   readonly areaRef?: Ref<HTMLElement | null>;
+  // A class for what the area holds, which is Scia's; the area itself is ViraUI's.
+  readonly holds?: string;
 }
 
 // ViraUI's scroll area as every area of Scia scrolls: nothing fades at its edges, and at its end
 // the wheel goes on to the area around it.
-export function ScrollRoom({ areaRef, children, ...props }: ScrollRoomProps): ReactNode {
+export function ScrollRoom({ areaRef, holds, children, ...props }: ScrollRoomProps): ReactNode {
   const root = useRef<HTMLDivElement>(null);
   const areaOf = () => root.current?.querySelector<HTMLElement>(':scope > :first-child') ?? null;
   useImperativeHandle<HTMLElement | null, HTMLElement | null>(areaRef, areaOf, []);
@@ -44,7 +46,9 @@ export function ScrollRoom({ areaRef, children, ...props }: ScrollRoomProps): Re
     >
       {/* ViraUI's own would grow as wide as a name that is cut short, and leave behind the words for a
           screen reader alone: reading them moved the whole area out of its place (#564). */}
-      <div style={{ contain: 'inline-size', position: 'relative' }}>{children}</div>
+      <div className={holds} style={{ contain: 'inline-size', position: 'relative' }}>
+        {children}
+      </div>
     </ScrollArea>
   );
 }

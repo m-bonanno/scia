@@ -15,12 +15,14 @@ function wordsOf(element: Element): string | null {
   if (!element.isConnected) return null;
   const words = element.getAttribute('data-tip');
   if (words !== '') return words;
-  if (element.scrollWidth <= element.clientWidth) return null;
+  if (element.scrollWidth <= element.clientWidth && element.scrollHeight <= element.clientHeight) {
+    return null;
+  }
   return element.getAttribute('data-whole') ?? element.textContent;
 }
 
 // What says the tip of an element: itself, or, of a control the keyboard focused that carries none,
-// the texts that name or describe it — a row's name and line, a box's file, the download folder.
+// the texts that name or describe it — a row's name and line, a box's file.
 function carriersOf(element: Element): Element[] {
   if (element.matches(CARRIES)) return [element];
   return ['aria-labelledby', 'aria-describedby']
@@ -192,7 +194,6 @@ export function Tips(): ReactNode {
       <Tooltip.Content
         // A new box for new words: ViraUI's keeps the size it had.
         key={tip.says}
-        data-tip-box=""
         anchor={tip.by}
         // Beside the sheet it would be drawn behind it.
         container={tip.by.closest<HTMLElement>('[role="dialog"]') ?? undefined}

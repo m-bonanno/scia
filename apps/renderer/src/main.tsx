@@ -6,7 +6,6 @@ import './fonts.css';
 import '@viraui/react/preflight.css';
 import './styles.css';
 import './vira-theme.css';
-import './vira-overrides.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './app/app.tsx';

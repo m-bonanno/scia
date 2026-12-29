@@ -36,7 +36,7 @@ Each `SKILL.md` is the toolkit's text, unchanged but for the one frontmatter lin
 
 ## ViraUI's skills
 
-[ViraUI](https://viraui.dev) publishes skills for whoever builds with it, and the root `CLAUDE.md`, "Nothing in the interface is made by hand", asks for them before any change of the interface (the owner, 24 December 2026, #548). They are not vendored: each computer installs them, for the person rather than the project, and nothing of them enters the repository.
+[ViraUI](https://viraui.dev) publishes skills for whoever builds with it, and the root `CLAUDE.md`, "Nothing in the interface is made by hand", asks for them, and for no other design skill, before any change of the interface (the owner, 24 and 29 December 2026, #548, #759). They are not vendored: each computer installs them, for the person rather than the project, and nothing of them enters the repository.
 
 ```bash
 npx skills add vira-soft/viraui-skills --global

@@ -2,7 +2,6 @@ import { ColourScheme, DEFAULT_THEME, Theme, WINDOW_COLOURS } from '@scia/contra
 import type { ElectronApplication, Locator, Page } from 'playwright-core';
 import { describe, expect, it } from 'vitest';
 import { atRest, choose, type Scia, tokenOf, until, useRun, windowOf } from './scia.ts';
-import { scrollToEnd } from './under-notices.ts';
 
 // The variant Electron would take from the system, set as the system would set it: the page's
 // `prefers-color-scheme` and main's `nativeTheme` both follow it.
@@ -60,29 +59,6 @@ async function windowIn(
   );
 }
 
-// Reads the pixels of a stretch of the page as drawn: the page decodes its own capture.
-async function pixelsOf(
-  page: Page,
-  clip: { x: number; y: number; width: number; height: number },
-): Promise<number[][]> {
-  const shot = await page.screenshot({ clip, scale: 'css' });
-  return page.evaluate(async (png) => {
-    const image = new Image();
-    image.src = `data:image/png;base64,${png}`;
-    await image.decode();
-    const canvas = document.createElement('canvas');
-    canvas.width = image.width;
-    canvas.height = image.height;
-    const context = canvas.getContext('2d');
-    if (context === null) throw new Error('No canvas.');
-    context.drawImage(image, 0, 0);
-    const data = [...context.getImageData(0, 0, image.width, image.height).data];
-    return Array.from({ length: image.width * image.height }, (_, n) =>
-      data.slice(n * 4, n * 4 + 3),
-    );
-  }, shot.toString('base64'));
-}
-
 const near = (one: number[], other: number[]) =>
   one.every((channel, n) => Math.abs(channel - (other[n] ?? -1)) <= 2);
 
@@ -108,12 +84,12 @@ describe('the real app, in the colours of the system', () => {
   );
 
   it.each(Object.values(ColourScheme))(
-    "fills the field's button with the theme's own colour once there is something to send, %s (#558)",
+    "fills the field's button with the theme's accent once there is something to send, %s (#558)",
     async (scheme) => {
       const { app, page } = await run.launch(await run.profile());
       await systemAsks(app, scheme);
       await until(async () => (await pageWears(page)) === scheme);
-      const primary = await tokenOf(page, '--primary');
+      const primary = await tokenOf(page, '--accent');
       const download = page.getByRole('button', { name: 'Download', exact: true });
       const ground = () => download.evaluate((button) => getComputedStyle(button).backgroundColor);
       expect(await ground()).not.toBe(primary);
@@ -175,25 +151,6 @@ describe('the real app, in the colours of the system', () => {
     expect(near(buttons, ground), `${String(buttons)} on ${String(ground)}`).toBe(true);
   });
 
-  // 8 px and no arrow buttons (#154), also where ViraUI leaves the scroll bar to the system, as in a
-  // menu too tall for the window: Chromium draws the system's, arrows included, wherever the
-  // page's own is not taken.
-  it('draws its own thin scrollbar where ViraUI draws none', async () => {
-    const scia = await run.launch(await run.profile());
-
-    const width = await scia.page.evaluate(() => {
-      const area = document.createElement('div');
-      area.style.cssText =
-        'position:absolute;top:0;left:0;width:100px;height:100px;overflow:scroll';
-      document.body.append(area);
-      const gutter = area.offsetWidth - area.clientWidth;
-      area.remove();
-      return gutter;
-    });
-
-    expect(width).toBe(8);
-  });
-
   describe('Settings, in the window at its smallest', () => {
     // As tall as the title bar, where Windows draws the window's own buttons and a press moves the
     // window.
@@ -212,22 +169,33 @@ describe('the real app, in the colours of the system', () => {
     }
     const topOf = async (thing: Locator) => (await thing.boundingBox())?.y ?? -1;
 
-    it('stays below the title bar, its menus too, the way up and the way down', async () => {
-      const { page, sheet } = await smallSettings();
-      expect(await topOf(sheet)).toBeGreaterThanOrEqual(TITLE_BAR);
+    // By the keyboard the sheet once scrolled as its menu opened, and left it out of the window.
+    it.each(['mouse', 'keyboard'])(
+      'stays below the title bar, its menus by the %s too',
+      async (by) => {
+        const { page, sheet } = await smallSettings();
+        expect(await topOf(sheet)).toBeGreaterThanOrEqual(TITLE_BAR);
 
-      for (const menu of ['Speed limit', 'Theme', 'Font']) {
-        await page.getByRole('combobox', { name: menu }).click();
-        const options = page.getByRole('option');
-        await options.first().waitFor();
-        await atRest(page);
-        expect(await topOf(page.getByRole('listbox')), menu).toBeGreaterThanOrEqual(TITLE_BAR);
-        // Escape closes the menu alone.
-        await page.keyboard.press('Escape');
-        await options.first().waitFor({ state: 'hidden' });
-        expect(await sheet.isVisible()).toBe(true);
-      }
-    });
+        for (const menu of ['Speed limit', 'Theme', 'Font']) {
+          const control = page.getByRole('combobox', { name: menu });
+          await control.focus();
+          const before = await topOf(control);
+          await (by === 'mouse' ? control.click() : page.keyboard.press('Enter'));
+          const options = page.getByRole('option');
+          await options.first().waitFor();
+          await atRest(page);
+          expect(await topOf(control), `${menu}, where it was`).toBeCloseTo(before, 0);
+          const list = await page.getByRole('listbox').boundingBox();
+          expect(list?.y, menu).toBeGreaterThanOrEqual(TITLE_BAR);
+          expect((list?.y ?? 0) + (list?.height ?? 0), menu).toBeLessThanOrEqual(420);
+          expect(list?.height, `${menu}, with room for its options`).toBeGreaterThan(100);
+          // Escape closes the menu alone.
+          await page.keyboard.press('Escape');
+          await options.first().waitFor({ state: 'hidden' });
+          expect(await sheet.isVisible()).toBe(true);
+        }
+      },
+    );
 
     // Where the room above a control is a little more than the room below it, a menu made shorter on
     // one side alone went from one to the other at every frame.
@@ -319,30 +287,6 @@ describe('the real app, in the colours of the system', () => {
       expect(seen.length).toBeGreaterThan(10);
       expect(seen.join()).toContain('Support Scia');
       expect(seen.filter((control) => control.startsWith('cut'))).toEqual([]);
-    });
-
-    // The sheet's corner is round, and its thumb runs along the edge beside it. In light: in dark
-    // the sheet and the dimmed page behind it are almost one colour.
-    it('keeps its scroll thumb inside the corner at the end', async () => {
-      const { app, page, sheet } = await smallSettings();
-      await systemAsks(app, ColourScheme.Light);
-      await until(async () => (await pageWears(page)) === ColourScheme.Light);
-      await atRest(page);
-      await scrollToEnd(sheet.getByText(/^Scia \d/));
-      const thumb = await sheet
-        .locator('[data-scrollbar] > [data-orientation="vertical"] > *')
-        .boundingBox();
-      if (thumb === null) throw new Error('No thumb is drawn.');
-
-      const beside = Math.round(thumb.x + thumb.width);
-      const [ground, edge] = await Promise.all(
-        [thumb.y + thumb.height / 2, thumb.y + thumb.height - 3].map(
-          async (y) =>
-            (await pixelsOf(page, { x: beside, y: Math.round(y), width: 1, height: 1 }))[0] ?? [],
-        ),
-      );
-
-      expect(near(edge ?? [], ground ?? []), `${String(edge)} beside ${String(ground)}`).toBe(true);
     });
   });
 });

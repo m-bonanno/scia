@@ -551,7 +551,10 @@ describe('the real app, with a magnet', () => {
       // The list under it, taller where the page is enlarged, leaves no room below: scrolled to its
       // end, the room of its rows ends with the window.
       const end = await account.evaluate((section) => {
-        const area = section.closest('.page-room > *') ?? section;
+        let area: Element = section;
+        while (area.parentElement && getComputedStyle(area).overflowY !== 'scroll') {
+          area = area.parentElement;
+        }
         area.scrollTop = area.scrollHeight;
         const bottom = section.lastElementChild?.getBoundingClientRect().bottom ?? 0;
         area.scrollTop = 0;

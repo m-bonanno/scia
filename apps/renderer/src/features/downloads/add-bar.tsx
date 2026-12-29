@@ -98,7 +98,6 @@ export function LinksField({
     <form onSubmit={submit}>
       <Textfield
         ref={inputRef}
-        className="add-field"
         fullWidth
         value={text}
         onChange={(event) => {
@@ -114,7 +113,6 @@ export function LinksField({
           <Button
             type="submit"
             variant="primary"
-            className="primary-fill"
             disabled={nothing || busy}
             loading={spins}
             // One Tab from the empty field goes to the filters.

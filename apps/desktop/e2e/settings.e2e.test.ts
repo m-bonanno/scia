@@ -1,25 +1,14 @@
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { tmpdir } from 'node:os';
-import { join, parse } from 'node:path';
+import { join } from 'node:path';
 import { startAllDebridServer } from '@scia/server/testing/alldebrid-server.ts';
 import { startRangeServer } from '@scia/server/testing/range-server.ts';
 import type { ElectronApplication, Locator, Page } from 'playwright-core';
 import { describe, expect, it } from 'vitest';
-import {
-  allCompleted,
-  choose,
-  downloadsOf,
-  offer,
-  paste,
-  rowOf,
-  tokenOf,
-  until,
-  useRun,
-} from './scia.ts';
+import { allCompleted, choose, downloadsOf, offer, paste, rowOf, until, useRun } from './scia.ts';
 import { captureTo, scrollToEnd, viewportOf } from './under-notices.ts';
 
 const KIB = 1024;
@@ -165,55 +154,9 @@ describe('the real app, with what Settings says', () => {
     expect(Buffer.compare(await readFile(join(profile.downloads, 'two.zip')), body)).toBe(0);
   });
 
-  // The path is beside the button that it describes: over the path, the tooltip lay on the button.
-  it('says the whole of the folder to the keyboard on "Change…", clear of it (#568)', async () => {
-    const { page } = await run.launch(await run.profile());
-    await page.getByRole('button', { name: 'Settings' }).press('Enter');
-    const change = page.getByRole('button', { name: 'Change…' });
-    await change.focus();
-    await page.keyboard.press('Shift');
-    const tip = page.getByRole('tooltip');
-    await tip.waitFor();
-
-    expect(await tip.textContent()).toMatch(/downloads$/);
-    const edgeOf = (part: Locator, edge: 'top' | 'bottom') =>
-      part.evaluate((each, side) => each.getBoundingClientRect()[side], edge);
-    expect(await edgeOf(tip, 'bottom')).toBeLessThanOrEqual(await edgeOf(change, 'top'));
-  });
-
-  // In a dark theme its shadow is black on near-black, and ViraUI's own edge a faint line at its top (#608).
-  it("has a line in the theme's border on every side of the sheet", async () => {
-    const { page } = await run.launch(await run.profile());
-    await page.emulateMedia({ colorScheme: 'dark' });
-    await page.getByRole('button', { name: 'Settings' }).click();
-    const sheet = page.getByRole('dialog', { name: 'Settings' });
-    await sheet.waitFor();
-
-    const [width, colour] = await sheet.evaluate((each) => {
-      const { borderWidth, borderColor } = getComputedStyle(each);
-      return [borderWidth, borderColor];
-    });
-
-    expect(width).toBe('1px');
-    expect(colour).toBe(await tokenOf(page, '--border'));
-  });
-
-  // The system drops the ground that tells the sheet from the page.
-  it('has an edge on every side of the sheet in high contrast', async () => {
-    const { page } = await run.launch(await run.profile());
-    await page.emulateMedia({ forcedColors: 'active' });
-    await page.getByRole('button', { name: 'Settings' }).click();
-    const sheet = page.getByRole('dialog', { name: 'Settings' });
-    await sheet.waitFor();
-
-    const widths = await sheet.evaluate((each) => getComputedStyle(each).borderWidth);
-
-    expect(widths.split(' ')).not.toContain('0px');
-  });
-
-  // #40: a long path was cut at its end, which hid the name just chosen; and "Change…" is in words,
-  // in the middle of the label and the path beside it.
-  it("cuts a long folder's path at its start, so that the name just chosen shows beside Change…", async () => {
+  // #40: a long path was cut, which hid the name just chosen; and "Change…" is in words, in the
+  // middle of the label and the path beside it.
+  it("says the whole of a long folder's path, on as many lines as it takes, beside Change…", async () => {
     const profile = await run.profile();
     // Ending in a neutral character, which a right-to-left box would move to its left end were the
     // path not kept in its own order (the frontend engineer, round 1 of #278).
@@ -236,69 +179,26 @@ describe('the real app, with what Settings says', () => {
     const path = page.getByText(chosen, { exact: true });
     await path.waitFor();
 
-    const seen = await path.evaluate((element, end) => {
-      const box = element.closest('output');
-      const text = element.firstChild;
-      if (box === null || text === null) throw new Error('No path in its box.');
-      const length = text.textContent?.length ?? 0;
-      const rectOf = (from: number, to: number) => {
-        const range = document.createRange();
-        range.setStart(text, from);
-        range.setEnd(text, to);
-        return range.getBoundingClientRect();
-      };
-      const shown = box.getBoundingClientRect();
-      const last = rectOf(length - end.length, length);
+    const seen = await path.evaluate((element) => {
+      const all = document.createRange();
+      all.selectNodeContents(element);
+      const lines = [...all.getClientRects()];
       return {
-        cut: box.scrollWidth > box.clientWidth,
-        box: { left: shown.left, right: shown.right },
-        first: rectOf(0, 1).left,
-        name: { left: last.left, right: last.right },
+        lines: new Set(lines.map((line) => line.top)).size,
+        right: Math.max(...lines.map((line) => line.right)),
+        cut: element.scrollWidth > element.clientWidth,
       };
-    }, name);
-    // The premise: the path is longer than its box.
-    expect(seen.cut, JSON.stringify(seen)).toBe(true);
-    expect(seen.first, JSON.stringify(seen)).toBeLessThan(seen.box.left);
-    expect(seen.name.left, JSON.stringify(seen)).toBeGreaterThanOrEqual(seen.box.left);
-    expect(seen.name.right, JSON.stringify(seen)).toBeLessThanOrEqual(seen.box.right + 0.5);
+    });
+    const beside = await change.evaluate((button) => button.getBoundingClientRect().left);
+    // The premise: the path is longer than its line.
+    expect(seen.lines, JSON.stringify(seen)).toBeGreaterThan(1);
+    expect(seen.cut, JSON.stringify(seen)).toBe(false);
+    expect(seen.right, JSON.stringify({ ...seen, beside })).toBeLessThanOrEqual(beside);
     // A button of words, in the middle of the label and the path.
     expect(await change.textContent()).toBe('Change…');
     const top = await placeOf(page.getByText('Download folder', { exact: true }), 'top');
-    const bottom = await placeOf(page.locator('output', { has: path }), 'bottom');
+    const bottom = await placeOf(path, 'bottom');
     expect(Math.abs((await placeOf(change, 'middle')) - (top + bottom) / 2)).toBeLessThanOrEqual(1);
-  });
-
-  // The common case: a path that fits is not cut, and starts under its label. Written right to
-  // left, its box would lay it against "Change…" but for its `text-align` (round 1 of #278).
-  it("starts a folder's path that fits at the left edge of its label, uncut", async () => {
-    const profile = await run.profile();
-    // At the drive's root, where the path is short whatever the runner's profile is called.
-    const chosen = await mkdtemp(join(parse(tmpdir()).root, 'scia-e2e-'));
-    run.keep({ close: () => rm(chosen, { recursive: true, force: true }) });
-    const scia = await run.launch(profile);
-    const { page } = scia;
-    await scia.app.evaluate(({ dialog }, folder) => {
-      dialog.showOpenDialog = () => Promise.resolve({ canceled: false, filePaths: [folder] });
-    }, chosen);
-    await page.getByRole('button', { name: 'Settings' }).click();
-    await page.getByRole('button', { name: 'Change…' }).click();
-    const path = page.getByText(chosen, { exact: true });
-    await path.waitFor();
-
-    const seen = await path.evaluate((element) => {
-      const box = element.closest('output');
-      if (box === null) throw new Error('No path in its box.');
-      return {
-        cut: box.scrollWidth > box.clientWidth,
-        path: element.getBoundingClientRect().left,
-      };
-    });
-    const label = await page
-      .getByText('Download folder', { exact: true })
-      .evaluate((element) => element.getBoundingClientRect().left);
-    // The premise: the path fits its box.
-    expect(seen.cut, JSON.stringify({ ...seen, label })).toBe(false);
-    expect(Math.abs(seen.path - label), JSON.stringify({ ...seen, label })).toBeLessThanOrEqual(1);
   });
 
   // The captures of docs/design/ that show Settings, taken from the built app by CI (the owner's
@@ -470,8 +370,7 @@ describe('the real app, with what Settings says', () => {
           sheet: groundOf('[role="dialog"]'),
         };
       });
-      expect(ground, variant).toBe(await tokenOf(page, '--surface'));
-      expect(sheet, variant).toBe(await tokenOf(page, '--background'));
+      expect(ground, variant).not.toBe(sheet);
       expect(contrast(placeholder, ground), variant).toBeGreaterThanOrEqual(4.5);
     }
   });

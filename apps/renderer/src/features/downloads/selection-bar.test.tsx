@@ -114,7 +114,7 @@ describe('SelectionBar', () => {
 
     await userEvent.click(remove);
     expect(remove).toHaveAccessibleName('Delete 3 unfinished');
-    expect(remove).toHaveClass('destructive-fill');
+    expect(remove).toHaveAttribute('data-variant', 'destructive');
     expect(on.onRemove).not.toHaveBeenCalled();
     await userEvent.click(remove);
 
@@ -142,7 +142,7 @@ describe('SelectionBar', () => {
 
     expect(remove).toHaveAccessibleName('Remove 5');
     expect(remove).toHaveAttribute('data-variant', 'secondary');
-    expect(remove).not.toHaveClass('destructive-fill');
+    expect(remove).not.toHaveAttribute('data-variant', 'destructive');
   });
 
   it('takes a held Enter on an action as one press', async () => {
@@ -326,7 +326,7 @@ describe('SelectionBar', () => {
     await userEvent.click(trash);
     expect(trash).toHaveAccessibleName('Move 1 to trash');
     // Its unfinished downloads stay: nothing is thrown away.
-    expect(trash).not.toHaveClass('destructive-fill');
+    expect(trash).not.toHaveAttribute('data-variant', 'destructive');
     expect(on.onTrash).not.toHaveBeenCalled();
     await userEvent.click(trash);
 

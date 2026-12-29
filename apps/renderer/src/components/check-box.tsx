@@ -36,7 +36,6 @@ export function CheckBox({
     >
       <Field.Root>
         <Checkbox
-          className="check-box"
           aria-labelledby={words}
           tabIndex={tabIndex}
           checked={checked}

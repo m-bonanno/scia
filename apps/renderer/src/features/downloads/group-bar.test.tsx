@@ -120,7 +120,7 @@ describe('GroupBar', () => {
 
     const bar = screen.getByRole('progressbar', { name: 'Progress' });
     expect(bar).toHaveAttribute('data-indeterminate');
-    expect(bar).not.toHaveClass('bar-at-rest');
+
     expect(bar).not.toHaveAttribute('aria-valuenow');
     expect(bar).not.toHaveAttribute('aria-valuetext');
   });
@@ -132,7 +132,9 @@ describe('GroupBar', () => {
       />,
     );
 
-    expect(screen.getByRole('progressbar', { name: 'Progress' })).toHaveClass('bar-at-rest');
+    expect(screen.getByRole('progressbar', { name: 'Progress' })).not.toHaveAttribute(
+      'data-indeterminate',
+    );
   });
 
   // A stretch moves to its new width over 300 ms only while every stretch stays where it is: a

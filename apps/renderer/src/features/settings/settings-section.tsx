@@ -15,7 +15,7 @@ export function SettingsSection({ title, children }: SettingsSectionProps): Reac
         {title}
       </Text>
       <Surface
-        color={1}
+        color={2}
         radius="m"
         hPadding="m"
         vPadding="m"

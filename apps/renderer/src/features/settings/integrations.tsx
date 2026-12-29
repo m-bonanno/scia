@@ -501,7 +501,6 @@ function IntegrationRow({
               type="submit"
               size="s"
               variant="primary"
-              className="primary-fill"
               disabled={busy || apiKey.trim() === ''}
               focusableWhenDisabled={busy}
               loading={checkSpins}
@@ -636,7 +635,6 @@ function CodePanel({
             ref={actionRef}
             size="s"
             variant="primary"
-            className="primary-fill"
             disabled={asking}
             loading={spins}
             onClick={onAgain}
@@ -649,7 +647,6 @@ function CodePanel({
               ref={actionRef}
               size="s"
               variant="primary"
-              className="primary-fill"
               aria-describedby={whereId}
               // The second click of a double click opens no second page — also when its first
               // click asked for the code, on the button this one replaced.

@@ -15,8 +15,8 @@ describe('ClearCompleted (#215)', () => {
     await userEvent.click(button);
 
     expect(button).toHaveAccessibleName('Clear 2 completed');
-    // A ground that hides what the question lies over in a tight line.
-    expect(button).toHaveClass('solid-fill');
+    // The ground of a button that asks.
+    expect(button).toHaveAttribute('data-variant', 'secondary');
     // The same one, so that the box is as wide as it was.
     expect(button.querySelector('svg')).toBe(icon);
   });

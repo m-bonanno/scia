@@ -16,7 +16,6 @@ import {
   rowOf,
   type Run,
   type Scia,
-  tokenOf,
   until,
   useRun,
   windowOf,
@@ -408,10 +407,7 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
     await barOf(page).getByRole('button', { name: 'Remove', exact: true }).click();
     const asking = barOf(page).getByRole('button', { name: 'Delete 2 unfinished', exact: true });
     await asking.waitFor();
-    // Its colours change by a transition: read once it has ended.
-    await until(() => asking.evaluate((button) => button.getAnimations().length === 0));
-    const fill = await asking.evaluate((button) => getComputedStyle(button).backgroundColor);
-    const destructive = await tokenOf(page, '--destructive');
+    const variant = await asking.getAttribute('data-variant');
     await asking.click();
     await until(async () => ((await statusOf(page).textContent()) ?? '').startsWith('Removed'));
 
@@ -428,8 +424,7 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
       'Removed 3 from the list, 2 unfinished deleted.',
     );
     // Only this form is compared (.claude/gotchas/specs.md, #246).
-    expect(destructive).toMatch(/^rgb\(\d+, \d+, \d+\)$/);
-    expect(fill, 'The question wears the destructive token').toBe(destructive);
+    expect(variant, 'The question is the destructive one').toBe('destructive');
   });
 
   it('selects the rows a drag passes over, scrolling at the edge, and selects no text', async () => {

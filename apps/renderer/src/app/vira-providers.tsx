@@ -6,13 +6,9 @@ import { Tips } from '@/components/tips.tsx';
 export function ViraProviders({ children }: { readonly children: ReactNode }) {
   return (
     <Dialog.Provider>
-      <Dialog.IndentBackground />
-      {/* ViraUI keeps `will-change: transform` here at rest, which takes the page's text its
-          subpixel rendering; `position` then keeps the page above the empty background, which
-          would take every click. */}
-      <Dialog.Indent style={{ position: 'relative', willChange: 'auto' }}>
-        <Tooltip.Provider>{children}</Tooltip.Provider>
-      </Dialog.Indent>
+      {/* Not `Dialog.Indent`, which moves the page as a sheet opens: at rest too it takes the page's
+          text its subpixel rendering. */}
+      <Tooltip.Provider>{children}</Tooltip.Provider>
       <Tips />
     </Dialog.Provider>
   );

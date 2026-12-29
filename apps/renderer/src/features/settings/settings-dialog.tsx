@@ -100,6 +100,11 @@ export function SettingsDialog({
         maxHeight={TALLEST}
       >
         <SettingsContent {...content} body={body} services={services} />
+        {/* Where its menus open: as large as the sheet, they stay below the title bar, where the
+            window's own buttons are. */}
+        <div className="menus">
+          <div />
+        </div>
         {over}
       </Dialog.Sheet>
     </Dialog>
@@ -188,7 +193,7 @@ function SettingsContent({
 
   return (
     <ScrollRoom
-      className="room-under-notices"
+      holds="room-under-notices"
       style={
         {
           minInlineSize: `min(${WIDTH}, 100vw - 2rem)`,
@@ -196,154 +201,144 @@ function SettingsContent({
         } as CSSProperties
       }
     >
-      <Stack
-        ref={body}
-        tabIndex={-1}
-        // More between its sections than between the rows of one.
-        rowGap="l"
-        hPadding="m"
-        vPadding="s"
-        style={{ outline: 'none' }}
-      >
-        {settings !== null && (
-          <SettingsSection title="Downloads">
-            <SettingRow
-              label={<span id={folderLabelId}>Download folder</span>}
-              below={
-                <>
-                  {/* Written right to left, the box cuts a long path at its start, so that the
-                        name just chosen shows (#40); the path inside keeps its own order. */}
-                  <Text
-                    render={<output id={folderPathId} />}
-                    dir="rtl"
-                    className="cut-text"
-                    data-tip=""
-                    size="s"
-                    tone="muted"
-                    whiteSpace="nowrap"
-                  >
-                    <bdi dir="ltr">{settings.downloadDirectory}</bdi>
-                  </Text>
-                  {folderRefused && (
-                    <Text render={<p id={folderRefusalId} role="alert" />} size="s" tone="danger">
-                      {FOLDER_REFUSED}
-                    </Text>
-                  )}
-                </>
-              }
-            >
-              {/* Its one word is told what it changes by the setting beside it, and by the refusal
-                    while there is one. */}
-              {shell !== undefined && (
-                <Button
-                  size="s"
-                  variant="secondary"
-                  aria-describedby={
-                    folderRefused
-                      ? `${folderLabelId} ${folderPathId} ${folderRefusalId}`
-                      : `${folderLabelId} ${folderPathId}`
-                  }
-                  onClick={changeFolder}
-                >
-                  Change…
-                </Button>
-              )}
-            </SettingRow>
-            <SettingNumber
-              label="Simultaneous downloads"
-              hint="The others wait in the queue for their turn."
-              value={settings.maxConcurrentDownloads}
-              {...SETTINGS_LIMITS.maxConcurrentDownloads}
-              onChange={(maxConcurrentDownloads) =>
-                change('maxConcurrentDownloads', maxConcurrentDownloads)
-              }
-            />
-            <SettingNumber
-              label="Connections per download"
-              hint="More is faster, if the server allows it."
-              value={settings.connectionsPerDownload}
-              {...SETTINGS_LIMITS.connectionsPerDownload}
-              onChange={(connectionsPerDownload) =>
-                change('connectionsPerDownload', connectionsPerDownload)
-              }
-            />
-            <SpeedLimit
-              value={settings.speedLimitBytesPerSecond}
-              onChange={(speedLimitBytesPerSecond) => {
-                void change('speedLimitBytesPerSecond', speedLimitBytesPerSecond);
-              }}
-            />
-            {/* Main reads the clipboard: a browser tab has no main to do it. */}
-            {shell !== undefined && (
-              <SettingSwitch
-                label="Take links from the clipboard"
-                hint="Copied links to files and videos wait in the list."
-                value={settings.watchClipboard}
-                onChange={(watchClipboard) => {
-                  void change('watchClipboard', watchClipboard);
-                }}
-              />
-            )}
-          </SettingsSection>
-        )}
-        <IntegrationsSection services={services} onError={onError} />
-        <SiteAccountsSection
-          services={services}
-          onError={onError}
-          takeFocus={() => body.current?.focus({ preventScroll: true })}
-        />
-        {settings !== null && (
-          <SettingsSection title="App">
-            <ThemeChoice
-              value={settings.theme}
-              onChange={(theme) => {
-                void change('theme', theme);
-              }}
-            />
-            <FontChoice
-              value={settings.font}
-              onChange={(font) => {
-                void change('font', font);
-              }}
-            />
-            {/* The window is main's: a browser tab has none to close. */}
-            {shell !== undefined && (
-              <CloseChoice
-                value={settings.windowClose}
-                onChange={(windowClose) => {
-                  void change('windowClose', windowClose);
-                }}
-              />
-            )}
-            {updatesItself && (
-              <SettingSwitch
-                label="Beta versions"
-                hint="Also update to versions still being tried. Scia updates itself when you quit it."
-                value={settings.betaUpdates}
-                onChange={(betaUpdates) => {
-                  void change('betaUpdates', betaUpdates);
-                }}
-              />
-            )}
-          </SettingsSection>
-        )}
+      {/* It takes the focus to scroll by the keys, and shows none: it is all there is in sight. */}
+      <div ref={body} tabIndex={-1} style={{ outline: 'none' }}>
         <Stack
-          direction="row"
-          wrap
-          hAlign="space-between"
-          vAlign="center"
-          columnGap="m"
-          rowGap="xs"
-          // Between the edges of the rows above.
+          // More between its sections than between the rows of one.
+          rowGap="l"
           hPadding="m"
+          vPadding="s"
         >
-          <Text size="s" tone="muted">
-            Scia {shell?.version ?? 'development'}
-          </Text>
-          <ReportProblem />
-          <SupportScia />
+          {settings !== null && (
+            <SettingsSection title="Downloads">
+              <SettingRow
+                label={<span id={folderLabelId}>Download folder</span>}
+                below={
+                  <>
+                    <Text render={<output id={folderPathId} />} size="s" tone="muted">
+                      {settings.downloadDirectory}
+                    </Text>
+                    {folderRefused && (
+                      <Text render={<p id={folderRefusalId} role="alert" />} size="s" tone="danger">
+                        {FOLDER_REFUSED}
+                      </Text>
+                    )}
+                  </>
+                }
+              >
+                {/* Its one word is told what it changes by the setting beside it, and by the refusal
+                    while there is one. */}
+                {shell !== undefined && (
+                  <Button
+                    size="s"
+                    variant="secondary"
+                    aria-describedby={
+                      folderRefused
+                        ? `${folderLabelId} ${folderPathId} ${folderRefusalId}`
+                        : `${folderLabelId} ${folderPathId}`
+                    }
+                    onClick={changeFolder}
+                  >
+                    Change…
+                  </Button>
+                )}
+              </SettingRow>
+              <SettingNumber
+                label="Simultaneous downloads"
+                hint="The others wait in the queue for their turn."
+                value={settings.maxConcurrentDownloads}
+                {...SETTINGS_LIMITS.maxConcurrentDownloads}
+                onChange={(maxConcurrentDownloads) =>
+                  change('maxConcurrentDownloads', maxConcurrentDownloads)
+                }
+              />
+              <SettingNumber
+                label="Connections per download"
+                hint="More is faster, if the server allows it."
+                value={settings.connectionsPerDownload}
+                {...SETTINGS_LIMITS.connectionsPerDownload}
+                onChange={(connectionsPerDownload) =>
+                  change('connectionsPerDownload', connectionsPerDownload)
+                }
+              />
+              <SpeedLimit
+                value={settings.speedLimitBytesPerSecond}
+                onChange={(speedLimitBytesPerSecond) => {
+                  void change('speedLimitBytesPerSecond', speedLimitBytesPerSecond);
+                }}
+              />
+              {/* Main reads the clipboard: a browser tab has no main to do it. */}
+              {shell !== undefined && (
+                <SettingSwitch
+                  label="Take links from the clipboard"
+                  hint="Copied links to files and videos wait in the list."
+                  value={settings.watchClipboard}
+                  onChange={(watchClipboard) => {
+                    void change('watchClipboard', watchClipboard);
+                  }}
+                />
+              )}
+            </SettingsSection>
+          )}
+          <IntegrationsSection services={services} onError={onError} />
+          <SiteAccountsSection
+            services={services}
+            onError={onError}
+            takeFocus={() => body.current?.focus({ preventScroll: true })}
+          />
+          {settings !== null && (
+            <SettingsSection title="App">
+              <ThemeChoice
+                value={settings.theme}
+                onChange={(theme) => {
+                  void change('theme', theme);
+                }}
+              />
+              <FontChoice
+                value={settings.font}
+                onChange={(font) => {
+                  void change('font', font);
+                }}
+              />
+              {/* The window is main's: a browser tab has none to close. */}
+              {shell !== undefined && (
+                <CloseChoice
+                  value={settings.windowClose}
+                  onChange={(windowClose) => {
+                    void change('windowClose', windowClose);
+                  }}
+                />
+              )}
+              {updatesItself && (
+                <SettingSwitch
+                  label="Beta versions"
+                  hint="Also update to versions still being tried. Scia updates itself when you quit it."
+                  value={settings.betaUpdates}
+                  onChange={(betaUpdates) => {
+                    void change('betaUpdates', betaUpdates);
+                  }}
+                />
+              )}
+            </SettingsSection>
+          )}
+          <Stack
+            direction="row"
+            wrap
+            hAlign="space-between"
+            vAlign="center"
+            columnGap="m"
+            rowGap="xs"
+            // Between the edges of the rows above.
+            hPadding="m"
+          >
+            <Text size="s" tone="muted">
+              Scia {shell?.version ?? 'development'}
+            </Text>
+            <ReportProblem />
+            <SupportScia />
+          </Stack>
         </Stack>
-      </Stack>
+      </div>
     </ScrollRoom>
   );
 }

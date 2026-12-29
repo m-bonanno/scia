@@ -884,7 +884,7 @@ export function App(): ReactNode {
             (#537); at the smallest window three notices ask for it too. `useStillRows` alone keeps the
             rows where they are, so the browser's own anchoring is off. */}
       <main className="takes-room">
-        <ScrollRoom areaRef={pageRoom} className="page-room" scrollbarOverlay={false}>
+        <ScrollRoom areaRef={pageRoom} holds="page-room">
           <Stack fullHeight hAlign="center">
             {/* Inside Settings while it is open: a modal dialog leaves the rest of the page out of
               reach of a screen reader, this region with it (#336). */}
@@ -1081,7 +1081,8 @@ export function App(): ReactNode {
                   </Stack>
                   <ScrollRoom
                     areaRef={scroller}
-                    className="list-room room-under-notices"
+                    className="list-room"
+                    holds="room-under-notices"
                     onPointerDown={(event) => {
                       if (isPressAround(event, scroller.current)) selection.none();
                     }}

@@ -166,6 +166,8 @@ describe('the ready row of a video’s page, in the real app (#285)', () => {
         return { height: row?.getBoundingClientRect().height, text: filters?.textContent };
       });
     const one = { height: 32, text: 'All888In progress888Completed888' };
+    // The field of ViraUI is taller than its buttons; two lines would be 64 at least.
+    const searching = { ...one, height: 40 };
     const search = page.getByRole('searchbox', { name: 'Search downloads' });
     for (const width of [1040, 640]) {
       await viewportOf(page, width, 720);
@@ -176,9 +178,9 @@ describe('the ready row of a video’s page, in the real app (#285)', () => {
       await page.keyboard.press('Control+F');
       await search.fill('notes');
       // The smallest window has no room for a kind, a search and both actions.
-      if (width === 1040) expect(await lineOf(), 'A kind and a search').toEqual(one);
+      if (width === 1040) expect(await lineOf(), 'A kind and a search').toEqual(searching);
       await chooseKind(page, 'All kinds');
-      expect(await lineOf(), `A search, ${String(width)}`).toEqual(one);
+      expect(await lineOf(), `A search, ${String(width)}`).toEqual(searching);
 
       await search.fill('');
       await search.press('Escape');

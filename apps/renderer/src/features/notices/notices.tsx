@@ -290,6 +290,8 @@ function NoticeItem({
   return (
     <Surface
       color={3}
+      // Where the system drops the grounds, its words over the list would be read as one.
+      border="all"
       radius="m"
       hPadding={['m', children === undefined ? 'm' : 's']}
       vPadding="s"

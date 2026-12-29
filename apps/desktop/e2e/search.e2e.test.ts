@@ -377,7 +377,8 @@ describe('the real app, its list under the field above (#537)', () => {
     expect(room).toBeGreaterThanOrEqual(90);
     const over = () =>
       page.evaluate(() => {
-        const area = document.querySelector('.page-room')?.firstElementChild;
+        let area = document.querySelector('.page-room');
+        while (area && getComputedStyle(area).overflowY !== 'scroll') area = area.parentElement;
         return area ? area.scrollWidth - area.clientWidth : null;
       });
     expect(await over(), 'Nothing wider than the window').toBe(0);

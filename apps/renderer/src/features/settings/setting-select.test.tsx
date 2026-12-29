@@ -17,6 +17,9 @@ it('is a menu named by its label, inside the sheet it is on, which says what was
         ]}
         onChange={onChange}
       />
+      <div className="menus">
+        <div />
+      </div>
     </div>,
   );
   const menu = screen.getByRole('combobox', { name: 'Theme' });

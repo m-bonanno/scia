@@ -398,7 +398,8 @@ export function AccountPage({
       </Stack>
       <ScrollRoom
         areaRef={scroller}
-        className="list-room room-under-notices"
+        className="list-room"
+        holds="room-under-notices"
         onPointerDown={(event) => {
           if (isPressAround(event, scroller.current)) selection.none();
         }}
