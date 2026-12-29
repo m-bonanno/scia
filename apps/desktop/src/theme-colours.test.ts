@@ -552,17 +552,15 @@ describe('the extension’s pages', () => {
     join(import.meta.dirname, '..', '..', 'extension', 'static', 'ui.css'),
     'utf8',
   );
-  const extension = variantsOf(extensionSheet);
 
-  it.each(Object.values(ColourScheme))(
-    'wear the default theme of the app in its %s variant',
-    (scheme) => {
-      const own = extension[scheme].get(DEFAULT_THEME) ?? {};
-
-      expect(Object.keys(own)).toContain('background');
-      expect(tokensOf(DEFAULT_THEME, scheme)).toMatchObject(own);
-    },
-  );
+  it('take every colour from the app’s themes', () => {
+    expect(extensionSheet).toContain("@import '../../renderer/src/themes.css';");
+    expect(extensionSheet).not.toMatch(/#[0-9a-f]{3,8}\b(?=[^{}]*;)/i);
+    const asked = [...extensionSheet.matchAll(/var\(--([\w-]+)\)/g)].map(([, token]) => token);
+    expect(asked).not.toEqual([]);
+    for (const { theme, scheme } of variants)
+      expect(Object.keys(tokensOf(theme, scheme))).toEqual(expect.arrayContaining(asked));
+  });
 
   it('are written in the letters of the app', () => {
     const letters = /--font-family-body: ([^;]+);/.exec(sheet('vira-theme.css'))?.[1];

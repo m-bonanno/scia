@@ -18,6 +18,13 @@ export type Theme = (typeof Theme)[keyof typeof Theme];
 export const THEMES: readonly Theme[] = Object.values(Theme);
 export const DEFAULT_THEME: Theme = Theme.Corallo;
 
+export const isTheme = (value: unknown): value is Theme => THEMES.some((theme) => theme === value);
+
+// What the engine tells the extension of how Scia looks (GET /extension/theme).
+export interface WornTheme {
+  readonly theme: Theme;
+}
+
 export const ColourScheme = { Light: 'light', Dark: 'dark' } as const;
 export type ColourScheme = (typeof ColourScheme)[keyof typeof ColourScheme];
 

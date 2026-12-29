@@ -14,6 +14,9 @@ import {
 import type { PageOwn, PagePost } from './sites/post-reader.ts';
 import { handOver, heldByScia, sendLinks, SessionOutcome } from './session.ts';
 import { handedSites, loadSettings, mediaOfTab } from './storage.ts';
+import { wearLastTheme, wearThemeOfScia } from './theme.ts';
+
+wearLastTheme();
 
 // How often a closed Scia is looked for while the popup is open.
 const LOOK_AGAIN_MS = 1000;
@@ -344,6 +347,7 @@ async function start(): Promise<void> {
     offerAll();
     offerOptions(outcome);
     void showPresence(outcome);
+    if (outcome === SendOutcome.Sent) void wearThemeOfScia(settings);
     // What had the focus lost it as it was turned off.
     if (!gone && document.activeElement === document.body && focused instanceof HTMLElement)
       focused.focus();

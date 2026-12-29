@@ -178,6 +178,8 @@ describe('the engine API', () => {
     });
     expect(added.status).toBe(201);
     expect((await call('/extension/check', { token: EXTENSION_TOKEN })).status).toBe(204);
+    const worn = await call('/extension/theme', { token: EXTENSION_TOKEN });
+    expect(await worn.json()).toEqual({ data: { theme: manager.settings().theme } });
     // The code the token is made from stays home (docs/adr/0034): on its own it opens nothing.
     expect((await call('/extension/check', { token: EXTENSION_CODE })).status).toBe(401);
     expect((await call('/extension/check', { token: 'an-old-code' })).status).toBe(401);

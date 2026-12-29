@@ -500,13 +500,13 @@ describe('the popup', () => {
     await open([], 204, 'https://www.instagram.com/p/abc/', true);
 
     expect(document.getElementById('account')?.hidden).toBe(true);
-    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(fetchFn.mock.calls.filter(([url]) => url.includes('nonce'))).toEqual([]);
   });
 
   it('offers no account on any other page', async () => {
     await open([]);
 
     expect(document.getElementById('account')?.hidden).toBe(true);
-    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(fetchFn.mock.calls.filter(([url]) => url.includes('nonce'))).toEqual([]);
   });
 });

@@ -1,38 +1,7 @@
 @import '@fontsource-variable/geist/index.css';
 @import '@fontsource-variable/oxanium/index.css';
-
-/* The app's default theme (apps/renderer/src/themes.css), so the extension reads as part of it: a
-   spec holds the two together (apps/desktop/src/theme-colours.test.ts). The theme a person chose
-   in the app is the app's: the extension does not know it. */
-:root {
-  color-scheme: dark;
-  --background: #070707;
-  --surface: #161616;
-  --tonal: #2a2a2a;
-  --foreground: #fff9f5;
-  --muted-foreground: #9c9c9c;
-  --accent: #ff7f50;
-  --primary: #ff7f50;
-  --primary-foreground: #111111;
-  --destructive: #ffb0c0;
-  --border: #3d3d3d;
-}
-
-@media (prefers-color-scheme: light) {
-  :root {
-    color-scheme: light;
-    --background: #f3f3f3;
-    --surface: #fbfbfb;
-    --tonal: #e0e0e0;
-    --foreground: #473729;
-    --muted-foreground: #5c5c5c;
-    --accent: #c94a14;
-    --primary: #ff7f50;
-    --primary-foreground: #111111;
-    --destructive: #a3123f;
-    --border: #c4c4c4;
-  }
-}
+/* The app's own themes: the extension wears the one chosen in Scia (src/theme.ts). */
+@import '../../renderer/src/themes.css';
 
 * {
   box-sizing: border-box;

@@ -2,6 +2,9 @@ import { DEFAULT_API_PORT } from '@scia/contracts/endpoint';
 import { sitesOf } from './kept-sites.ts';
 import { checkPairing, OUTCOME_TEXT, type Pairing, SendOutcome } from './scia-client.ts';
 import { loadSettings, saveSettings } from './storage.ts';
+import { wearLastTheme, wearThemeOfScia } from './theme.ts';
+
+wearLastTheme();
 
 function element<T extends HTMLElement>(id: string, type: new () => T): T {
   const found = document.getElementById(id);
@@ -51,6 +54,7 @@ async function check(pairing: Pairing): Promise<void> {
       : OUTCOME_TEXT[outcome];
   result.className = outcome === SendOutcome.Sent ? 'muted' : 'problem';
   offer.hidden = outcome !== SendOutcome.Sent || intercept.checked;
+  if (outcome === SendOutcome.Sent) void wearThemeOfScia(pairing);
 }
 
 async function save(): Promise<void> {
