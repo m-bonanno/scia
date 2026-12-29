@@ -19,6 +19,7 @@ import {
   timelineSchema,
 } from '@scia/contracts';
 import { DEFAULT_THEME } from '@scia/contracts/theme';
+import { WindowClose } from '@scia/contracts/bridge';
 import { z } from 'zod';
 import { requestBytesOf } from './media-choice.ts';
 
@@ -195,6 +196,7 @@ export const DEFAULT_SETTINGS = {
   // The stables only: the betas are for whoever turns them on (the owner, #82).
   betaUpdates: false,
   watchClipboard: false,
+  windowClose: WindowClose.Ask,
 } as const;
 
 // A setting added after a state was written is read with its default, and so is one whose
@@ -213,6 +215,7 @@ const storedSettingsSchema = settingsSchema.extend({
   theme: settingsSchema.shape.theme.catch(DEFAULT_SETTINGS.theme),
   betaUpdates: settingsSchema.shape.betaUpdates.catch(DEFAULT_SETTINGS.betaUpdates),
   watchClipboard: settingsSchema.shape.watchClipboard.catch(DEFAULT_SETTINGS.watchClipboard),
+  windowClose: settingsSchema.shape.windowClose.catch(DEFAULT_SETTINGS.windowClose),
 });
 
 export const stateSchema = z.object({

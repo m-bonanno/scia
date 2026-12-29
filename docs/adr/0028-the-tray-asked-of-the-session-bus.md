@@ -1,6 +1,6 @@
 # ADR 0028 — Whether a tray is shown, asked of the session bus at every close
 
-- **Status**: accepted
+- **Status**: accepted; since #740 (29 December 2026) the person says what a close does, and whether a tray is shown decides whether staying in it is offered; what this record says of a close holds where the question cannot be asked
 - **Date**: 2026-11-30
 
 ## Context

@@ -220,7 +220,7 @@ describe('the engine API', () => {
 
     expect(
       heard.startsWith(
-        'event: snapshot\ndata: {"downloads":[],"magnets":[],"bundles":[],"groups":[],"paused":false,"watchClipboard":false,"connectedServices":[],"codeConnectFailed":null}\n\n',
+        'event: snapshot\ndata: {"downloads":[],"magnets":[],"bundles":[],"groups":[],"paused":false,"watchClipboard":false,"windowClose":"ask","connectedServices":[],"codeConnectFailed":null}\n\n',
       ),
     ).toBe(true);
     expect(heard.match(/event: snapshot/g)).toHaveLength(1);

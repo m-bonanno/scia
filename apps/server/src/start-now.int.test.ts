@@ -91,6 +91,7 @@ describe('a queued download started now (#492)', () => {
         theme: 'black-tie',
         betaUpdates: false,
         watchClipboard: false,
+        windowClose: 'ask',
       },
       downloads: ids.map(record),
       magnets: [],

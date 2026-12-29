@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extractLinks, extractMagnets, magnetUri } from './links.ts';
+import { extractLinks, extractMagnets, isCutAtSpace, magnetUri } from './links.ts';
 
 // A text a site or a paste hands over (#383). Read again from each mark of the run, it takes
 // seconds; read once, a few milliseconds.
@@ -31,6 +31,50 @@ describe('extractLinks', () => {
     }
   });
 
+  it('keeps a bracket opened inside the link, and leaves out the one around it', () => {
+    const page = 'https://example.com/wiki/Mercury_(planet)';
+    for (const text of [page, `${page}.`, `(see ${page})`, `(${page}), and`, `[a](${page})`]) {
+      expect(extractLinks(text), text).toEqual([page]);
+    }
+    expect(extractLinks('https://example.com/a[1].zip https://example.com/b_{2}')).toEqual([
+      'https://example.com/a[1].zip',
+      'https://example.com/b_{2}',
+    ]);
+    expect(extractLinks('https://example.com/a)(')).toEqual(['https://example.com/a)(']);
+  });
+
+  it('ends a link at the marks that end a sentence in Japanese, Chinese and Arabic', () => {
+    for (const mark of [
+      '\u3002',
+      '\u3001',
+      '\uff0c',
+      '\u300d',
+      '\u300f',
+      '\u3011',
+      '\u060c',
+      '\u061b',
+      '\u061f',
+      '\uff09',
+      '\uff01',
+      '\uff1f',
+    ]) {
+      expect(extractLinks(`https://example.com/a.zip${mark}\u4e0b`), mark).toEqual([
+        'https://example.com/a.zip',
+      ]);
+    }
+  });
+
+  it('keeps those marks in an address written in those letters, but at its end', () => {
+    const title = 'https://zh.wikipedia.org/wiki/\u4f60\u597d\uff0c\u674e\u7115\u82f1';
+    const film = 'https://example.com/film\uff08\u4e0a\uff09';
+    expect(extractLinks(title)).toEqual([title]);
+    expect(extractLinks(title + '\u3002')).toEqual([title]);
+    expect(extractLinks(film)).toEqual([film]);
+    expect(extractLinks('\uff08https://example.com/a.zip\uff09')).toEqual([
+      'https://example.com/a.zip',
+    ]);
+  });
+
   it('finds nothing in what is not a link', () => {
     expect(extractLinks('ftp://example.com/a.zip, file:///c:/x, hello')).toEqual([]);
     expect(extractLinks('')).toEqual([]);
@@ -40,7 +84,55 @@ describe('extractLinks', () => {
     const link = `https://example.com/${'!'.repeat(LONG_RUN)}x`;
     const started = Date.now();
     expect(extractLinks(link)).toEqual([link]);
+    expect(extractLinks(`https://example.com/a${')'.repeat(LONG_RUN)}`)).toEqual([
+      'https://example.com/a',
+    ]);
     expect(Date.now() - started).toBeLessThan(BOUND_MS);
+  });
+});
+
+describe('isCutAtSpace', () => {
+  it('says so of one link whose file name goes on after a space', () => {
+    expect(isCutAtSpace('https://example.com/a/annual report 2026.pdf')).toBe(true);
+    expect(isCutAtSpace('  https://example.com/My film.mkv\n')).toBe(true);
+  });
+
+  it('knows a file by any extension, and a space by any of its kinds', () => {
+    for (const rest of [
+      ' film.srt',
+      ' 2026.csv',
+      ' set.7z.001',
+      '\tb.pdf',
+      '\u00a0b.pdf',
+      '  b.pdf',
+    ]) {
+      expect(isCutAtSpace('https://example.com/a' + rest), rest).toBe(true);
+    }
+  });
+
+  it('reads each line by itself', () => {
+    expect(isCutAtSpace('https://example.com/a.zip\nhttps://example.com/one two.pdf')).toBe(true);
+    expect(isCutAtSpace('https://example.com/a\nb.pdf')).toBe(false);
+  });
+
+  it('reads a long line once', () => {
+    const started = Date.now();
+    isCutAtSpace('https://example.com/a' + ' '.repeat(LONG_RUN) + '.'.repeat(LONG_RUN) + '!');
+    expect(Date.now() - started).toBeLessThan(BOUND_MS);
+  });
+
+  it.each([
+    ['a link alone', 'https://example.com/report.pdf'],
+    ['two links on a line', 'https://example.com/a https://example.com/b.pdf'],
+    ['a link that names its file, and words after it', 'https://example.com/a.zip and b.pdf'],
+    ['a link that ends in a slash', 'https://example.com/a/ see report.pdf'],
+    ['a site alone', 'https://example.com see report.pdf'],
+    ['words that name no file', 'https://example.com/page is worth a read'],
+    ['a link and a magnet', 'https://example.com/page magnet:?xt=urn:btih:x&dn=film.mkv'],
+    ['a number after the link', 'https://example.com/tool version 2.5'],
+    ['a text before the link', 'see https://example.com/one two.pdf'],
+  ])('says nothing of %s', (_what, text) => {
+    expect(isCutAtSpace(text)).toBe(false);
   });
 });
 
