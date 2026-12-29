@@ -150,6 +150,14 @@ describe('describeFailure', () => {
     });
   });
 
+  it('quotes nothing of a text that could not be read as JSON (#361)', async () => {
+    const failure = await failureOf(async () => {
+      JSON.parse('{"url": hoster.example/f/abc123');
+    });
+
+    expect(describeFailure(failure)).toEqual({ name: 'SyntaxError' });
+  });
+
   it('keeps the message of a failure that names no file and runs no program', () => {
     expect(describeFailure(new TypeError('fetch failed'))).toEqual({
       name: 'TypeError',

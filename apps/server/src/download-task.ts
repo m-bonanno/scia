@@ -166,7 +166,7 @@ export class DownloadTask {
   // A run one of whose syncs failed never resolves: a write may be lost, and a retry fetches again
   // from what was covered.
   async run(signal: AbortSignal): Promise<void> {
-    const file = await this.#openPart();
+    const file = await this.#openPart(signal);
     this.#file = file;
     let synced = false;
     try {
@@ -210,7 +210,7 @@ export class DownloadTask {
     }
   }
 
-  async #openPart(): Promise<FileHandle> {
+  async #openPart(signal: AbortSignal): Promise<FileHandle> {
     const kept = await onDisk(() => this.#openKept());
     // Only a part file about to be made, before it is: a download refused for its room leaves
     // nothing on the disk. A kept one had its room looked at when it was made — or taken, made
@@ -226,7 +226,10 @@ export class DownloadTask {
       // (docs/adr/0026). A kept one is asked again, which changes nothing of one already sparse.
       if (this.#ranged) {
         const markSparse = this.#options.markSparse;
-        if (markSparse !== undefined) await onDisk(() => markSparse(this.#options.partPath));
+        if (markSparse !== undefined) {
+          await onDisk(() => markSparse(this.#options.partPath, signal));
+          signal.throwIfAborted();
+        }
         await onDisk(() => file.truncate(this.#options.totalBytes ?? 0));
       }
     } catch (error) {

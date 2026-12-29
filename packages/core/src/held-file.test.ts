@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { renameWhenFree } from './held-file.ts';
+import { whenFree } from './held-file.ts';
 
 function refusal(code: string): Error {
   return Object.assign(new Error(`${code}: operation not permitted, rename`), { code });
@@ -25,11 +25,11 @@ function heldFor(times: number, code = 'EPERM') {
   return { rename, wait, triedAt, refusals };
 }
 
-describe('renameWhenFree', () => {
+describe('whenFree', () => {
   it('renames at once a file nobody holds, with no wait', async () => {
     const file = heldFor(0);
 
-    await renameWhenFree(file.rename, file.wait);
+    await whenFree(file.rename, file.wait);
 
     expect(file.triedAt).toEqual([0]);
   });
@@ -39,7 +39,7 @@ describe('renameWhenFree', () => {
     async (code) => {
       const file = heldFor(3, code);
 
-      await renameWhenFree(file.rename, file.wait);
+      await whenFree(file.rename, file.wait);
 
       expect(file.triedAt).toEqual([0, 50, 100, 150]);
     },
@@ -48,7 +48,7 @@ describe('renameWhenFree', () => {
   it('lands a rename that the fortieth try finds free', async () => {
     const file = heldFor(39);
 
-    await renameWhenFree(file.rename, file.wait);
+    await whenFree(file.rename, file.wait);
 
     expect(file.triedAt).toHaveLength(40);
     expect(file.triedAt.at(-1)).toBe(1950);
@@ -57,7 +57,7 @@ describe('renameWhenFree', () => {
   it('gives the rename up after forty tries, about two seconds, with the last refusal', async () => {
     const file = heldFor(Number.POSITIVE_INFINITY);
 
-    const given = await renameWhenFree(file.rename, file.wait).catch((error: unknown) => error);
+    const given = await whenFree(file.rename, file.wait).catch((error: unknown) => error);
 
     expect(given).toBe(file.refusals.at(-1));
     expect(file.triedAt).toHaveLength(40);
@@ -74,7 +74,7 @@ describe('renameWhenFree', () => {
     let waited = 0;
 
     await expect(
-      renameWhenFree(
+      whenFree(
         async () => {
           tries += 1;
           throw failure;
@@ -99,7 +99,7 @@ describe('renameWhenFree', () => {
     const waiting = new Promise<void>((resolve) => {
       endWait = resolve;
     });
-    const renamed = renameWhenFree(
+    const renamed = whenFree(
       async () => {
         tries += 1;
         if (tries === 1) throw refusal('EPERM');

@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type RunProgram, SPARSE_LIMIT_MS, sparseMarkerFor } from './sparse-file.ts';
 import { neverAnswers } from './testing/never-answers.ts';
 
+const never = new AbortController().signal;
+
 describe('sparseMarkerFor (#182)', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
@@ -19,13 +21,18 @@ describe('sparseMarkerFor (#182)', () => {
       },
     });
 
-    await mark('sample.bin.scia');
+    await mark('sample.bin.scia', never);
 
     expect(asked).toEqual([
       [
         join('C:\\Windows', 'System32', 'fsutil.exe'),
         ['sparse', 'setflag', 'sample.bin.scia'],
-        { timeout: SPARSE_LIMIT_MS, windowsHide: true, env: { SystemRoot: 'C:\\Windows' } },
+        {
+          timeout: SPARSE_LIMIT_MS,
+          windowsHide: true,
+          env: { SystemRoot: 'C:\\Windows' },
+          signal: never,
+        },
       ],
     ]);
   });
@@ -33,7 +40,7 @@ describe('sparseMarkerFor (#182)', () => {
   it('asks nothing of a system whose `truncate` leaves a hole already', async () => {
     const run = vi.fn<RunProgram>(() => Promise.resolve());
 
-    await sparseMarkerFor('linux', { run })('sample.bin.scia');
+    await sparseMarkerFor('linux', { run })('sample.bin.scia', never);
 
     expect(run).not.toHaveBeenCalled();
   });
@@ -42,8 +49,20 @@ describe('sparseMarkerFor (#182)', () => {
     const mark = sparseMarkerFor('win32', { run: neverAnswers, limitMs: 300 });
     const began = performance.now();
 
-    await expect(mark('sample.bin.scia')).rejects.toMatchObject({ killed: true });
+    await expect(mark('sample.bin.scia', never)).rejects.toMatchObject({ killed: true });
 
+    expect(performance.now() - began).toBeLessThan(10_000);
+  });
+
+  it('ends a program that never answers as soon as it is told to stop (#267)', async () => {
+    const mark = sparseMarkerFor('win32', { run: neverAnswers, limitMs: 20_000 });
+    const stop = new AbortController();
+    const began = performance.now();
+
+    const marked = mark('sample.bin.scia', stop.signal);
+    stop.abort();
+
+    await expect(marked).rejects.toMatchObject({ code: 'ABORT_ERR' });
     expect(performance.now() - began).toBeLessThan(10_000);
   });
 });

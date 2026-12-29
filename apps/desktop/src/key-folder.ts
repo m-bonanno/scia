@@ -1,7 +1,7 @@
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { renameWhenFree } from '@scia/core';
+import { whenFree } from '@scia/core';
 import type { KeyFiles } from './engine/key-vault.ts';
 
 // The sealed keys, one small file each in a folder of the profile.
@@ -26,7 +26,7 @@ export class KeyFolder implements KeyFiles {
     const temporary = this.#temporary(name);
     try {
       await writeFile(temporary, kept, { mode: 0o600 });
-      await renameWhenFree(() => rename(temporary, this.#path(name)), sleep);
+      await whenFree(() => rename(temporary, this.#path(name)), sleep);
     } catch (error) {
       // A sealed key is not left behind under another name.
       await rm(temporary, { force: true }).catch(() => undefined);
