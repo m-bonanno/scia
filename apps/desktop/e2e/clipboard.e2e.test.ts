@@ -52,6 +52,7 @@ const readsOf = (app: ElectronApplication) =>
 
 // Main says in its log when it starts and stops reading the clipboard: what is copied before it
 // reads is what was there already, which it does not take.
+// Said that many times or more: at least once, or it waits for nothing.
 const logged = (profile: Profile, event: string, times: number) =>
   until(async () => (await profile.log()).split(event).length > times);
 
@@ -141,7 +142,7 @@ describe('the real app, with links copied to the clipboard', () => {
       BrowserWindow.getAllWindows()[0]?.minimize();
     });
     await copy(app, `${at('one.zip')} ${at('two.mkv')}`);
-    await logged(profile, '"Added 2 links, ready to start"', 0);
+    await logged(profile, "offered_notice_asked { title: 'Added 2 links, ready to start' }", 1);
     // Its click leads to them, which the filter was hiding (#788).
     await app.evaluate(() => {
       (globalThis as unknown as { shownNotice: Electron.Notification }).shownNotice.emit('click');
@@ -176,12 +177,12 @@ describe('the real app, with links copied to the clipboard', () => {
     // waited: it is what was there, and is not taken when the clipboard opens.
     await page.getByRole('button', { name: 'Settings' }).click();
     await turn(page, false);
-    await logged(profile, 'clipboard_watch_off', 0);
+    await logged(profile, 'clipboard_watch_off', 1);
     await copy(app, at('before.zip'));
     await closeClipboard(app, true);
     await turn(page, true);
     await page.getByRole('button', { name: 'Close' }).click();
-    await logged(profile, 'clipboard_watch_on', 1);
+    await logged(profile, 'clipboard_watch_on', 2);
     const reads = await readsOf(app);
     await until(async () => (await readsOf(app)) >= reads + 5);
     await closeClipboard(app, false);
@@ -214,11 +215,11 @@ describe('the real app, with links copied to the clipboard', () => {
     await page.getByRole('button', { name: 'Settings' }).click();
     await turn(page, true);
     await page.getByRole('button', { name: 'Close' }).click();
-    await logged(profile, 'clipboard_watch_on', 0);
+    await logged(profile, 'clipboard_watch_on', 1);
 
     // No service connected: the copy is left out, nothing is sent, and no row is made.
     await copy(app, magnet);
-    await logged(profile, 'clipboard_magnets_left_out', 0);
+    await logged(profile, 'clipboard_magnets_left_out', 1);
     expect(uploads()).toBe(0);
     expect(await page.getByRole('row').count()).toBe(0);
 

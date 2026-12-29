@@ -141,6 +141,8 @@ From #765, a notice on ViraUI's `Toast`, `a-notice` and `engine-unreachable`, ea
 
 From #771 the version is whole and on the line of the name, and from #772 Settings has its headings over the cards, a line between its rows and a sentence under its title, and "Download" the same room on every side of the field. Every capture CI's E2E suite takes, `scia-at-work.gif` and its light twin with them, was retaken from its run 52604281557 on the change's commit 3c60248, and read before it was committed. Those CI does not take, `themes/` and `window/` with them, still show the version and "Download" as they were.
 
+From #788 a "Ready" row is not counted under "In progress": `ready-links.png` and its light twin were retaken from CI's run 52634759184 on the change's commit c516dbd, and read before they were committed.
+
 A capture is retaken in the PR that changes what it shows (`apps/renderer/CLAUDE.md`, "Behaviour").
 
 [`social-preview.png`](./social-preview.png) is no capture of the app: it is the image GitHub shows when the repository is linked (Settings → Social preview), 1280 by 640, in Black Tie's dark variant with the app's mark. Chromium draws it from [`social-preview.html`](./social-preview.html), which says how, and it is uploaded by hand: GitHub has no API for it (#310). It is drawn again, and uploaded again, when the name, the tagline, the mark or Black Tie's dark colours change.
