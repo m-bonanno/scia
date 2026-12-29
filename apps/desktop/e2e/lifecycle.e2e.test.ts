@@ -399,21 +399,21 @@ describe('the real app, from start to quit', () => {
 
   it('takes a download up again after a restart, each connection from the bytes it had', async () => {
     const profile = await run.profile();
-    const body = randomBytes(4 * 1024 * 1024);
-    const host = run.keep(
-      await startRangeServer({ body, chunkBytes: 16 * 1024, chunkDelayMs: 40 }),
-    );
+    const body = randomBytes(8 * 1024 * 1024);
+    // Held, not slowed: a quit that a busy computer delays never finds the download ended (#722).
+    const heldAfter = 256 * 1024;
+    const host = run.keep(await startRangeServer({ body, holdAfterBytes: heldAfter }));
     const first = await run.launch(profile);
     await paste(first.page, host.url);
+    // More than one connection gives: two at least have bytes to go on from.
     await until(async () =>
-      (await downloadsOf(first.page)).some(
-        (download) => download.downloadedBytes > body.length / 4,
-      ),
+      (await downloadsOf(first.page)).some((download) => download.downloadedBytes > heldAfter),
     );
 
     await first.quit();
     const unfinished = unfinishedOf((await keptDownloads(profile))[0]);
     const askedBefore = host.ranges.length;
+    host.release();
     const again = await run.launch(profile);
 
     await until(() => allCompleted(again.page));
