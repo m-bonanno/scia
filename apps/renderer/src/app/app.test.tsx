@@ -117,6 +117,48 @@ function dropped(...files: File[]): Event {
   return drop;
 }
 
+function aShell(overrides: Partial<NonNullable<typeof window.scia>> = {}) {
+  let changed: () => void = () => undefined;
+  const shell = {
+    apiToken: 'token',
+    version: '1.0.0-beta.17',
+    platform: 'win32',
+    revealDownload: vi.fn(async () => undefined),
+    openDownload: vi.fn(async () => undefined),
+    openGroupFolder: vi.fn(async () => undefined),
+    trashDownloads: vi.fn(async () => ({ removed: 0, refused: 0 })),
+    chooseDownloadFolder: vi.fn(async () => 'kept'),
+    chooseFolderOf: vi.fn(async () => 'kept'),
+    chooseFolderForLinks: vi.fn(async (): Promise<unknown> => 'kept'),
+    themeChanged: vi.fn(async () => undefined),
+    updateOffered: vi.fn(async (): Promise<unknown> => null),
+    onUpdateChanged: vi.fn((listener: () => void) => {
+      changed = listener;
+      return () => undefined;
+    }),
+    restartToUpdate: vi.fn(async (): Promise<unknown> => 'restarting'),
+    showUpdateFile: vi.fn(async (): Promise<unknown> => false),
+    openCodePage: vi.fn(async () => undefined),
+    openSupportPage: vi.fn(async () => undefined),
+    reportProblem: vi.fn(async () => 'opened'),
+    takeOpened: vi.fn(async () => null),
+    onOpened: vi.fn(() => () => undefined),
+    onCloseAsked: vi.fn(() => () => undefined),
+    takeCloseQuestion: vi.fn(async () => null),
+    closeWindow: vi.fn(async () => undefined),
+    takeRowAsked: vi.fn(async () => null),
+    onRowAsked: vi.fn(() => () => undefined),
+    ...overrides,
+  };
+  window.scia = shell;
+  return {
+    shell,
+    change: () => {
+      changed();
+    },
+  };
+}
+
 describe('App', () => {
   it('has a heading for its main area, which Settings’ stand under', () => {
     render(<App />);
@@ -4198,10 +4240,12 @@ describe('what the status region says of the list (#336)', () => {
 
   describe('counts a link added as downloads the person took off the list leave', () => {
     const completed = aDownload({ id: 'd1', fileName: 'a.zip', status: DownloadStatus.Completed });
-    const goes = (press: () => void) => {
+    const goes = (press: () => void, group: string | null = null) => {
+      aShell();
       vi.spyOn(api, 'remove').mockResolvedValue(undefined);
+      vi.spyOn(api, 'removeMany').mockResolvedValue({ count: 1, unfinished: 0 });
       vi.spyOn(api, 'clearCompleted').mockResolvedValue(undefined);
-      live.downloads = [completed];
+      live.downloads = [{ ...completed, group }];
       const { rerender } = render(<App />);
       press();
       next(rerender, () => {
@@ -4215,6 +4259,38 @@ describe('what the status region says of the list (#336)', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Remove from list' }));
       });
 
+      expect(status()).toHaveTextContent(/^Added 1 link\.$/);
+    });
+
+    it('by a row moved to the trash', () => {
+      goes(() => {
+        fireEvent.click(screen.getByRole('button', { name: 'Move to trash' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Move file to trash' }));
+      });
+
+      expect(status()).toHaveTextContent(/^Added 1 link\.$/);
+    });
+
+    it("by a group's Remove", () => {
+      live.groups = [{ id: 'g1', name: 'Python course' }];
+      goes(() => {
+        fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Remove 1' }));
+      }, 'g1');
+
+      expect(status()).toHaveTextContent(/^Added 1 link\.$/);
+    });
+
+    it("by the selection's Remove", () => {
+      goes(() => {
+        fireEvent.keyDown(document.querySelector('[data-row="download:d1"]')!, { key: ' ' });
+        const bar = within(screen.getByRole('toolbar', { name: 'Selected downloads' }));
+        fireEvent.click(bar.getByRole('button', { name: 'Remove' }));
+        fireEvent.click(bar.getByRole('button', { name: 'Remove 1' }));
+      });
+
+      // After what the selection says of itself.
+      later(3000);
       expect(status()).toHaveTextContent(/^Added 1 link\.$/);
     });
 
@@ -4516,48 +4592,6 @@ describe('App, its version and an update', () => {
       expect(screen.queryByRole('menuitem', { name: 'Choose a folder…' })).not.toBeInTheDocument();
     });
   });
-
-  function aShell(overrides: Partial<NonNullable<typeof window.scia>> = {}) {
-    let changed: () => void = () => undefined;
-    const shell = {
-      apiToken: 'token',
-      version: '1.0.0-beta.17',
-      platform: 'win32',
-      revealDownload: vi.fn(async () => undefined),
-      openDownload: vi.fn(async () => undefined),
-      openGroupFolder: vi.fn(async () => undefined),
-      trashDownloads: vi.fn(async () => ({ removed: 0, refused: 0 })),
-      chooseDownloadFolder: vi.fn(async () => 'kept'),
-      chooseFolderOf: vi.fn(async () => 'kept'),
-      chooseFolderForLinks: vi.fn(async (): Promise<unknown> => 'kept'),
-      themeChanged: vi.fn(async () => undefined),
-      updateOffered: vi.fn(async (): Promise<unknown> => null),
-      onUpdateChanged: vi.fn((listener: () => void) => {
-        changed = listener;
-        return () => undefined;
-      }),
-      restartToUpdate: vi.fn(async (): Promise<unknown> => 'restarting'),
-      showUpdateFile: vi.fn(async (): Promise<unknown> => false),
-      openCodePage: vi.fn(async () => undefined),
-      openSupportPage: vi.fn(async () => undefined),
-      reportProblem: vi.fn(async () => 'opened'),
-      takeOpened: vi.fn(async () => null),
-      onOpened: vi.fn(() => () => undefined),
-      onCloseAsked: vi.fn(() => () => undefined),
-      takeCloseQuestion: vi.fn(async () => null),
-      closeWindow: vi.fn(async () => undefined),
-      takeRowAsked: vi.fn(async () => null),
-      onRowAsked: vi.fn(() => () => undefined),
-      ...overrides,
-    };
-    window.scia = shell;
-    return {
-      shell,
-      change: () => {
-        changed();
-      },
-    };
-  }
 
   it('asks what closing does over Settings too, which an Escape there leaves open (#740)', async () => {
     let close: () => void = () => undefined;

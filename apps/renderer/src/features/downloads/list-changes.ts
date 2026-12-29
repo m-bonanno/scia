@@ -23,6 +23,9 @@ export interface Changes {
   };
   // Their ids.
   readonly added: readonly string[];
+  // The ids of the rows the engine put failed downloads in the place of: a link that gave one file,
+  // under an id of its own.
+  readonly failedInstead: readonly string[];
   readonly choosing: readonly { readonly name: string; readonly files: number }[];
   readonly magnetsReady: readonly string[];
   readonly completed: readonly string[];
@@ -31,6 +34,7 @@ export interface Changes {
 export const NO_CHANGES: Changes = {
   failed: { downloads: [], magnets: [], links: [] },
   added: [],
+  failedInstead: [],
   choosing: [],
   magnetsReady: [],
   completed: [],
@@ -83,16 +87,21 @@ export function changesBetween(before: Lists, after: Lists, removed: ReadonlySet
       magnetsReady.some((magnet) => magnet.accountMagnet === null));
   // The engine makes a link's files and takes it off the list in one step: the downloads that
   // arrive with it are its files, not links added.
-  const linkLeft = before.bundles.some(
+  const linksLeft = before.bundles.filter(
     (bundle) => !bundlesAfter.has(bundle.id) && !removed.has(bundle.id),
   );
   // The engine puts a row in a download's place in one step: a ready download started becomes the
   // link it opens into, an album or a post of one file becomes that file. One the person removed
   // was put in nothing's place.
   const downloadsAfter = byId(after.downloads);
-  const aDownloadReplaced = before.downloads.some(
+  const downloadsReplaced = before.downloads.filter(
     (download) => !downloadsAfter.has(download.id) && !removed.has(download.id),
   );
+  const aDownloadReplaced = downloadsReplaced.length > 0;
+  const downloadsArrived = after.downloads.filter((download) => isNew(download, downloadsBefore));
+  const onlyFailuresArrived =
+    downloadsArrived.length > 0 &&
+    downloadsArrived.every((download) => download.status === DownloadStatus.Failed);
   // A row that arrives failed is said failed, and that is enough.
   const arrived = <T extends { readonly id: string; readonly status: string }>(
     rows: readonly T[],
@@ -102,7 +111,7 @@ export function changesBetween(before: Lists, after: Lists, removed: ReadonlySet
   const added = [
     ...arrived(after.magnets, magnetsBefore, MagnetStatus.Failed),
     ...(aDownloadReplaced ? [] : arrived(after.bundles, bundlesBefore, BundleStatus.Failed)),
-    ...(linkLeft || aDownloadReplaced
+    ...(linksLeft.length > 0 || aDownloadReplaced
       ? []
       : arrived(after.downloads, downloadsBefore, DownloadStatus.Failed).filter(
           (download) => download.group === null && !isOfAListedMagnet(download),
@@ -135,6 +144,9 @@ export function changesBetween(before: Lists, after: Lists, removed: ReadonlySet
         .map(({ id, name }) => ({ id, name })),
     },
     added,
+    failedInstead: onlyFailuresArrived
+      ? [...linksLeft, ...downloadsReplaced].map((row) => row.id)
+      : [],
     choosing: after.bundles
       .filter((bundle) => reached(bundle, bundlesBefore, BundleStatus.Choosing))
       .map((bundle) => ({ name: bundle.name, files: bundle.files.length })),
@@ -155,7 +167,10 @@ export function changesBetween(before: Lists, after: Lists, removed: ReadonlySet
 
 export function mergeChanges(a: Changes, b: Changes): Changes {
   const { downloads, magnets, links } = b.failed;
-  const failedNow = new Set([...downloads, ...magnets, ...links].map((row) => row.id));
+  const failedNow = new Set([
+    ...[...downloads, ...magnets, ...links].map((row) => row.id),
+    ...b.failedInstead,
+  ]);
   return {
     failed: {
       downloads: [...a.failed.downloads, ...b.failed.downloads],
@@ -164,6 +179,7 @@ export function mergeChanges(a: Changes, b: Changes): Changes {
     },
     // One that arrived and failed since is said failed, as one that arrives failed is.
     added: [...a.added.filter((id) => !failedNow.has(id)), ...b.added],
+    failedInstead: [...a.failedInstead, ...b.failedInstead],
     choosing: [...a.choosing, ...b.choosing],
     magnetsReady: [...a.magnetsReady, ...b.magnetsReady],
     completed: [...a.completed, ...b.completed],

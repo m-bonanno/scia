@@ -280,7 +280,7 @@ describe('BundleRow', () => {
       expect(box(/^Day 2\.mkv/)).toHaveFocus();
     });
 
-    it('goes from the last box to Download at \u2193, and back at \u2191', async () => {
+    it('goes from the last box to Download at ↓, and back at ↑', async () => {
       const { item } = row(choosing);
       const last = item.getByRole('checkbox', { name: /^notes\.nfo/ });
       const download = item.getByRole('button', { name: 'Download 3 files' });
@@ -293,7 +293,17 @@ describe('BundleRow', () => {
       expect(scrolled.mock.contexts.at(-1)).toBe(last.closest('[data-line]'));
     });
 
-    it('leaves \u2193 on Download to the list, which goes to the row after', () => {
+    it('stops a held ↓ at the last box', () => {
+      const { item } = row(choosing);
+      const last = item.getByRole('checkbox', { name: /^notes\.nfo/ });
+      last.focus();
+
+      fireEvent.keyDown(last, { key: 'ArrowDown', repeat: true });
+
+      expect(last).toHaveFocus();
+    });
+
+    it('leaves ↓ on Download to the list, which goes to the row after', () => {
       const { item } = row(choosing);
 
       expect(

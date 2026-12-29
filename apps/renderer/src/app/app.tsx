@@ -139,7 +139,7 @@ const NO_UPDATE: UpdateState = { offered: null, notInstalled: null };
 
 export function App(): ReactNode {
   const live = useLive();
-  // The magnets and links the person asked to remove: their leaving says nothing (#336).
+  // The rows the person asked to remove: their leaving says nothing (#336).
   const [removals] = useState(personRemovals);
   const [filter, setFilter] = useState<Filter>(Filter.All);
   // What narrows the list besides the filter (#489): in memory only.

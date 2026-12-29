@@ -136,7 +136,7 @@ function FileChoice({
         if (!paging && event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
         // Up from Download is the last box; its other keys are the list's, as any control's.
         if (isDownload && (event.key !== 'ArrowUp' || modified)) return;
-        // Past either end the key goes nowhere: kept from the list, it would leave the row.
+        // Kept from the list, which would leave the row.
         event.preventDefault();
         const boxes = [...currentTarget.querySelectorAll<HTMLElement>(BOX)];
         const at = isDownload ? boxes.length : boxes.indexOf(target);
@@ -145,7 +145,8 @@ function FileChoice({
           : boxes.slice(0, at).reverse();
         const to = paging ? aPageFrom(target, beyond) : beyond[0];
         if (to === undefined) {
-          if (event.key === 'ArrowDown' && !modified) download.current?.focus();
+          // A held key stops at the last box: from Download its repeats would run into the rows below.
+          if (event.key === 'ArrowDown' && !modified && !event.repeat) download.current?.focus();
           return;
         }
         to.focus({ preventScroll: paging });
