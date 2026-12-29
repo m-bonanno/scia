@@ -3,7 +3,7 @@ import { PageFailure } from './page.ts';
 import { ServiceFailure, UnlockFailure } from './service.ts';
 
 export const DownloadStatus = {
-  // Offered — taken from the clipboard — and not started: it waits for the person's Start, never
+  // Taken from the clipboard, or added without starting (#757): it waits for the person's Start, never
   // for a free slot of the queue.
   Ready: 'ready',
   Queued: 'queued',

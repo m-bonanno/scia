@@ -16,6 +16,9 @@ export interface SciaBridge {
   chooseDownloadFolder(): Promise<unknown>;
   // The same for one download that has not begun, which the page names by its id (#39).
   chooseFolderOf(id: string): Promise<unknown>;
+  // A folder for links not added yet (#757): main answers with the id the engine gave it
+  // (`FolderForLinks`, @scia/contracts/bridge), which is sent with them.
+  chooseFolderForLinks(): Promise<unknown>;
   // The window's own colours are main's: the page says that the theme changed, and once it has
   // learned the settings after reaching the engine, and main asks the engine which it is.
   themeChanged(): Promise<unknown>;

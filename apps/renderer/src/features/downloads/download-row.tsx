@@ -42,7 +42,7 @@ const KIND_ICON: Readonly<Record<FileKind, LucideIcon>> = {
 };
 
 export interface RowActions {
-  // A link taken from the clipboard waits for this press.
+  // A link taken from the clipboard, or added without starting, waits for this press.
   readonly start: (id: string) => void;
   // A queued download starts at once, the one started last sent back to make room (#492).
   readonly startNow: (id: string) => void;

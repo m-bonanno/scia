@@ -1,8 +1,16 @@
-import { Button, Textfield } from '@viraui/react';
+import { Button, Menu, SplitButton, Textfield } from '@viraui/react';
 import { Link } from 'lucide-react';
-import { type ReactNode, type RefObject, type SubmitEvent, useRef, useState } from 'react';
+import {
+  type MouseEvent,
+  type ReactNode,
+  type RefObject,
+  type SubmitEvent,
+  useRef,
+  useState,
+} from 'react';
 import { swallowHeldEnter } from '@/components/held-enter.ts';
 import { useSpins } from '@/components/press-spins.ts';
+import type { HowAdded } from '@/lib/api.ts';
 import { fieldAfterAdd } from './field-after-add.ts';
 import { type Pasted, pastedIn } from './pasted.ts';
 import { countOf } from './selection-status.ts';
@@ -14,18 +22,31 @@ export type Added =
   | { readonly taken: true }
   | { readonly taken: false; readonly refusal: string | null; readonly left: string | null };
 
+// Another way to send what the field holds.
+interface Way {
+  readonly label: string;
+  // Null when the person thought better of it.
+  readonly how: () => HowAdded | Promise<HowAdded | null>;
+  // Whether it can send what is pasted.
+  readonly takes: (pasted: Pasted) => boolean;
+}
+
 interface LinksFieldProps {
-  readonly onSend: (pasted: Pasted) => Promise<Added>;
+  readonly onSend: (pasted: Pasted, how?: HowAdded) => Promise<Added>;
   readonly inputRef: RefObject<HTMLInputElement | null>;
   readonly label: string;
   readonly placeholder: string;
   readonly buttonLabel: (pasted: Pasted) => string;
   // Whether what is pasted holds anything it sends.
   readonly takes: (pasted: Pasted) => boolean;
+  // The other ways to send it, in a menu beside the button; with none, the button is alone.
+  readonly more?: { readonly label: string; readonly ways: readonly Way[] };
 }
 
 interface AddBarProps {
-  readonly onAdd: (pasted: Pasted) => Promise<Added>;
+  readonly onAdd: (pasted: Pasted, how?: HowAdded) => Promise<Added>;
+  // Asks for a folder and answers with its id, or null; undefined where the system has no dialog.
+  readonly chooseFolder: (() => Promise<string | null>) | undefined;
   readonly inputRef: RefObject<HTMLInputElement | null>;
   // Whether a service is connected, which a magnet needs: the placeholder names magnets only then.
   readonly takesMagnets: boolean;
@@ -38,7 +59,25 @@ function buttonLabel({ links, magnets }: Pasted): string {
   return `Download ${countOf(count, magnets.length === 0 ? 'file' : 'link')}`;
 }
 
-export function AddBar({ onAdd, inputRef, takesMagnets }: AddBarProps): ReactNode {
+export function AddBar({ onAdd, chooseFolder, inputRef, takesMagnets }: AddBarProps): ReactNode {
+  const ways: Way[] = [
+    {
+      label: 'Add without starting',
+      how: () => ({ start: false }),
+      // A magnet goes to the service at once: it has no state in which it waits for a start.
+      takes: ({ magnets }) => magnets.length === 0,
+    },
+  ];
+  if (chooseFolder !== undefined) {
+    ways.unshift({
+      label: 'Choose a folder…',
+      how: async () => {
+        const folder = await chooseFolder();
+        return folder === null ? null : { folder };
+      },
+      takes: () => true,
+    });
+  }
   return (
     <LinksField
       onSend={onAdd}
@@ -47,6 +86,7 @@ export function AddBar({ onAdd, inputRef, takesMagnets }: AddBarProps): ReactNod
       placeholder={takesMagnets ? 'Paste links or magnets' : 'Paste one or more links'}
       buttonLabel={buttonLabel}
       takes={({ links, magnets }) => links.length + magnets.length > 0}
+      more={{ label: 'More ways to download', ways }}
     />
   );
 }
@@ -59,13 +99,19 @@ export function LinksField({
   placeholder,
   buttonLabel,
   takes,
+  more,
 }: LinksFieldProps): ReactNode {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
+  // While how to send it is still being chosen, as in the system's dialog.
+  const [choosing, setChoosing] = useState(false);
+  // One press at a time, whatever was drawn at the next.
+  const sending = useRef(false);
   const spins = useSpins(busy);
   const [refusal, setRefusal] = useState<string | null>(null);
   // What the field holds now: an answer about text it no longer holds is not said under it.
   const holds = useRef('');
+  const chosen = useRef(false);
   const pasted = pastedIn(text);
   const nothing = !takes(pasted);
 
@@ -75,24 +121,52 @@ export function LinksField({
     setRefusal(null);
   };
 
+  const send = async (how?: HowAdded) => {
+    // What the field holds now: it can be edited while a folder is chosen.
+    const sent = holds.current;
+    const given = pastedIn(sent);
+    if (!takes(given)) return;
+    setBusy(true);
+    const added = await onSend(given, how);
+    // What was typed after the text sent, while its links were on their way, is kept after
+    // what the engine left of it, and a failed add never clears what was typed.
+    const now = holds.current;
+    const field = fieldAfterAdd(sent, now, added.taken ? '' : (added.left ?? sent));
+    if (field !== null) edit(field);
+    if (!added.taken && now === sent) setRefusal(added.refusal);
+  };
+  const once = (work: () => Promise<void>) => {
+    if (sending.current) return;
+    sending.current = true;
+    void work().finally(() => {
+      sending.current = false;
+      setChoosing(false);
+      setBusy(false);
+    });
+  };
+  const sendBy = async (how: Way['how']) => {
+    setChoosing(true);
+    const way = await how();
+    if (way !== null) await send(way);
+  };
   const submit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (nothing || busy) return;
-    setBusy(true);
-    const sent = text;
-    void onSend(pasted)
-      .then((added) => {
-        // What was typed after the text sent, while its links were on their way, is kept after
-        // what the engine left of it, and a failed add never clears what was typed.
-        const now = holds.current;
-        const field = fieldAfterAdd(sent, now, added.taken ? '' : (added.left ?? sent));
-        if (field !== null) edit(field);
-        if (!added.taken && now === sent) setRefusal(added.refusal);
-      })
-      .finally(() => {
-        setBusy(false);
-      });
+    once(() => send());
   };
+
+  const off = nothing || busy || choosing;
+  const button = {
+    type: 'submit',
+    loading: spins,
+    // One Tab from the empty field goes to the filters.
+    focusableWhenDisabled: false,
+    // It is disabled by its own press: one of the keyboard leaves the focus in the field.
+    onKeyDown: swallowHeldEnter,
+    onClick: (event: MouseEvent) => {
+      if (event.detail === 0) inputRef.current?.focus();
+    },
+    children: buttonLabel(pasted),
+  } as const;
 
   return (
     <form onSubmit={submit}>
@@ -110,21 +184,43 @@ export function LinksField({
         autoComplete="off"
         startAddon={<Link size={16} aria-hidden="true" />}
         endAddon={
-          <Button
-            type="submit"
-            variant="primary"
-            disabled={nothing || busy}
-            loading={spins}
-            // One Tab from the empty field goes to the filters.
-            focusableWhenDisabled={false}
-            // It is disabled by its own press: one of the keyboard leaves the focus in the field.
-            onKeyDown={swallowHeldEnter}
-            onClick={(event) => {
-              if (event.detail === 0) inputRef.current?.focus();
-            }}
-          >
-            {buttonLabel(pasted)}
-          </Button>
+          more === undefined ? (
+            <Button variant="primary" disabled={off} {...button} />
+          ) : (
+            <SplitButton disabled={off}>
+              <SplitButton.Action {...button} />
+              <Menu
+                onOpenChange={(_, { reason }) => {
+                  chosen.current = reason === 'item-press';
+                }}
+                // A choice empties the field and turns the opener off, which would lose the focus.
+                onOpenChangeComplete={(open) => {
+                  if (!open && chosen.current) inputRef.current?.focus();
+                }}
+              >
+                <SplitButton.Trigger
+                  aria-label={more.label}
+                  focusableWhenDisabled={false}
+                  // Held on, it would choose the first way as the menu opens.
+                  onKeyDown={swallowHeldEnter}
+                />
+                <Menu.Popup align="end" side="bottom">
+                  {more.ways.map(({ label: name, how, takes: can }) => (
+                    <Menu.Item
+                      key={name}
+                      disabled={!can(pasted)}
+                      onKeyDown={swallowHeldEnter}
+                      onClick={() => {
+                        once(() => sendBy(how));
+                      }}
+                    >
+                      {name}
+                    </Menu.Item>
+                  ))}
+                </Menu.Popup>
+              </Menu>
+            </SplitButton>
+          )
         }
         invalid={refusal !== null}
         dirty={refusal !== null}

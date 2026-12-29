@@ -10,6 +10,8 @@ export const BridgeChannel = {
   ChooseDownloadFolder: 'settings.chooseDownloadFolder',
   // The folder of one download that has not begun, named by its id (#39): `FolderChange`.
   ChooseFolderOf: 'downloads.chooseFolder',
+  // A folder for links not added yet (#757): `FolderForLinks`, or a `FolderChange` that is not Changed.
+  ChooseFolderForLinks: 'links.chooseFolder',
   ThemeChanged: 'settings.themeChanged',
   // What main says of the update: `UpdateState`.
   UpdateOffered: 'updates.offered',
@@ -116,6 +118,19 @@ export const FolderChange = {
   TooLate: 'too-late',
 } as const;
 export type FolderChange = (typeof FolderChange)[keyof typeof FolderChange];
+
+// The folder chosen, by the id the engine gave it: the page is told no path.
+export interface FolderForLinks {
+  readonly folder: string;
+}
+
+export function isFolderForLinks(value: unknown): value is FolderForLinks {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    typeof (value as Record<string, unknown>).folder === 'string'
+  );
+}
 
 // What main answers to `restartToUpdate`. Main decides, not the page: an update never installs
 // while a download runs or waits (docs/adr/0007-automatic-updates.md).

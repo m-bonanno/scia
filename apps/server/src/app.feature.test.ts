@@ -810,6 +810,50 @@ describe('the engine API', () => {
     expect(await betasOf(await turn(false))).toBe(false);
   });
 
+  describe('the two other ways to add a pasted link (#757)', () => {
+    const post = (path: string, body: object, token = APP_TOKEN) =>
+      call(path, { method: 'POST', token, body: JSON.stringify(body) });
+    const urls = ['https://example.com/a.zip'];
+    const MAGNET = `magnet:?xt=urn:btih:${'b'.repeat(40)}`;
+
+    it('takes a folder from the app alone, and never says its path', async () => {
+      const films = join(folder.path, 'films');
+
+      expect((await post('/folders', { directory: films }, EXTENSION_TOKEN)).status).toBe(403);
+      expect((await post('/folders', { directory: 'films' })).status).toBe(400);
+      expect((await post('/folders', {})).status).toBe(400);
+      const taken = await post('/folders', { directory: films });
+
+      expect(taken.status).toBe(201);
+      expect(await taken.json()).toEqual({ data: { id: expect.any(String) as string } });
+    });
+
+    it('adds links and magnets into the folder chosen, and refuses one that was not', async () => {
+      const films = join(folder.path, 'films');
+      const { data } = (await (await post('/folders', { directory: films })).json()) as {
+        data: { id: string };
+      };
+
+      expect((await post('/downloads', { urls, folder: data.id })).status).toBe(201);
+      expect((await post('/magnets', { magnets: [MAGNET], folder: data.id })).status).toBe(201);
+      expect(manager.snapshot().downloads.map(({ directory }) => directory)).toEqual([films]);
+      for (const answer of [
+        await post('/downloads', { urls, folder: films }),
+        await post('/magnets', { magnets: [MAGNET], folder: 'another' }),
+      ]) {
+        expect(answer.status).toBe(409);
+      }
+      expect(manager.snapshot().downloads).toHaveLength(1);
+    });
+
+    it('adds links without starting them', async () => {
+      const answer = await post('/downloads', { urls, start: false });
+
+      expect(answer.status).toBe(201);
+      expect(manager.snapshot().downloads.map(({ status }) => status)).toEqual(['ready']);
+    });
+  });
+
   describe('the links of the clipboard', () => {
     const offer = (urls: unknown, token = APP_TOKEN) =>
       call('/downloads/offered', { method: 'POST', token, body: JSON.stringify({ urls }) });

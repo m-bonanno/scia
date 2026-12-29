@@ -6,6 +6,7 @@ import {
   isTrashAnswer,
   isUpdateState,
   type UpdateState,
+  isFolderForLinks,
 } from '@scia/contracts/bridge';
 import { AllCommand, allCommand, DownloadStatus, type FileKind, isUnderWay } from '@scia/core';
 import {
@@ -78,7 +79,7 @@ import { CloseQuestion } from '@/features/close/close-question.tsx';
 import { SettingsDialog, type SettingsLayer } from '@/features/settings/settings-dialog.tsx';
 import { useLearnedSettings } from '@/features/settings/use-learned-settings.ts';
 import { UpdateOffer } from '@/features/update/update-offer.tsx';
-import { api, ApiError } from '@/lib/api.ts';
+import { api, ApiError, type HowAdded } from '@/lib/api.ts';
 import { askToReport, bridge } from '@/lib/bridge.ts';
 import { Connection, useLive } from '@/lib/live.ts';
 import {
@@ -91,6 +92,8 @@ import {
   LINK_CUT_AT_SPACE,
   FOLDER_NOT_OPENED,
   FOLDER_OF_ONE_NOT_CHANGED,
+  FOLDER_FORGOTTEN,
+  FOLDER_NOT_ASKED,
   FOLDER_REFUSED,
   FOLDER_TOO_LATE,
   TRASH_NOT_DONE,
@@ -300,7 +303,7 @@ export function App(): ReactNode {
   // saying whether some of it was taken: counted from everything of that kind not taken, whatever
   // the cause.
   const add = useCallback(
-    async ({ links, magnets, cut }: Pasted, fromField: boolean): Promise<Added> => {
+    async ({ links, magnets, cut }: Pasted, fromField: boolean, how?: HowAdded): Promise<Added> => {
       const batches = [
         ...inBatches(links).map((batch) => ({ batch, sent: 'links' as const })),
         ...inBatches(magnets).map((batch) => ({ batch, sent: 'magnets' as const })),
@@ -310,12 +313,17 @@ export function App(): ReactNode {
       const refusedByEngine = { links: 0, magnets: 0 };
       for (const { batch, sent } of batches) {
         try {
-          await (sent === 'links' ? api.addDownloads(batch) : api.addMagnets(batch));
+          await (sent === 'links'
+            ? api.addDownloads(batch, ...(how === undefined ? [] : [how]))
+            : api.addMagnets(batch, ...(how?.folder === undefined ? [] : [how.folder])));
         } catch (error) {
           refused.push(...batch);
           notTaken[sent] += batch.length;
           if (!(error instanceof ApiError && error.code === ApiErrorCode.InvalidRequest)) {
-            report(error);
+            // The one thing an add names that can be gone.
+            if (error instanceof ApiError && error.code === ApiErrorCode.Conflict)
+              tell(FOLDER_FORGOTTEN);
+            else report(error);
             continue;
           }
           refusedByEngine[sent] += batch.length;
@@ -340,6 +348,19 @@ export function App(): ReactNode {
     },
     [report, tell, showAdded],
   );
+
+  // The folder of links not added yet, by its id; null when none was chosen, and why is said here.
+  const chooseFolder = useCallback(async (): Promise<string | null> => {
+    try {
+      const answer = await bridge()?.chooseFolderForLinks();
+      if (isFolderForLinks(answer)) return answer.folder;
+      if (answer === FolderChange.Refused) tell(FOLDER_REFUSED);
+      else if (answer !== FolderChange.Kept) tell(FOLDER_NOT_ASKED);
+    } catch {
+      tell(FOLDER_NOT_ASKED);
+    }
+    return null;
+  }, [tell]);
 
   const addTorrents = useCallback(
     async (files: readonly File[]) => {
@@ -893,7 +914,8 @@ export function App(): ReactNode {
               : statusRegion}
             <Stack enableContainer fullWidth maxWidth="48rem" hPadding="l" vPadding="m">
               <AddBar
-                onAdd={(pasted) => add(pasted, true)}
+                onAdd={(pasted, how) => add(pasted, true, how)}
+                chooseFolder={bridge() === undefined ? undefined : chooseFolder}
                 inputRef={field}
                 takesMagnets={connected}
               />

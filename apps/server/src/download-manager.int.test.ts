@@ -594,6 +594,34 @@ describe('DownloadManager', () => {
     expect((await open()).settings().downloadDirectory).toBe(elsewhere);
   });
 
+  it('adds links into a folder chosen for them, and leaves the one of the settings (#757)', async () => {
+    const downloads = await open();
+    const server = await host();
+    const films = join(folder.path, 'films');
+    const urls = [new URL('one.iso', server.url).href];
+
+    const [one] = downloads.add({ urls, folder: await downloads.chooseFolder(films) });
+    await until(() => downloads.find(one!.id).status === DownloadStatus.Completed);
+    const [two] = downloads.add({ urls });
+
+    expect(await readFile(join(films, downloads.find(one!.id).fileName))).toEqual(body);
+    expect(downloads.find(two!.id).directory).toBe(downloads.settings().downloadDirectory);
+    await expect(downloads.chooseFolder('films')).rejects.toThrow('absolute path');
+  });
+
+  it('keeps ready a link added without starting, until it is started (#757)', async () => {
+    const downloads = await open();
+    const server = await host();
+
+    const [one] = downloads.add({ urls: [server.url], start: false });
+    const [two] = downloads.add({ urls: [server.url] });
+    await until(() => downloads.find(two!.id).status === DownloadStatus.Completed);
+    expect(downloads.find(one!.id).status).toBe(DownloadStatus.Ready);
+
+    downloads.start(one!.id);
+    await until(() => downloads.find(one!.id).status === DownloadStatus.Completed);
+  });
+
   it('sends one download that has not begun to a folder of its own (#39)', async () => {
     const downloads = await open();
     const server = await host();
