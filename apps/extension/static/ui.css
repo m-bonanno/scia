@@ -49,6 +49,10 @@ button {
   cursor: pointer;
 }
 
+::placeholder {
+  color: var(--muted-foreground);
+}
+
 input[type='checkbox'] {
   accent-color: var(--accent);
 }

@@ -7,7 +7,8 @@ const LAST = 'theme';
 function wear(theme: unknown): void {
   if (!isTheme(theme)) return;
   document.documentElement.dataset.theme = theme;
-  // Read again before the first paint, which `chrome.storage` cannot be: it answers later.
+  // Read again before the first paint, which the page's script holds back (`blocking="render"`):
+  // `chrome.storage` answers later.
   localStorage.setItem(LAST, theme);
 }
 

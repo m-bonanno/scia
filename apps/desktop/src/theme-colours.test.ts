@@ -556,6 +556,8 @@ describe('the extension’s pages', () => {
   it('take every colour from the app’s themes', () => {
     expect(extensionSheet).toContain("@import '../../renderer/src/themes.css';");
     expect(extensionSheet).not.toMatch(/#[0-9a-f]{3,8}\b(?=[^{}]*;)/i);
+    // Left to the browser, it is a grey of its own that some themes' fields swallow.
+    expect(extensionSheet).toMatch(/::placeholder \{\s*color: var\(--muted-foreground\);/);
     const asked = [...extensionSheet.matchAll(/var\(--([\w-]+)\)/g)].map(([, token]) => token);
     expect(asked).not.toEqual([]);
     for (const { theme, scheme } of variants)
