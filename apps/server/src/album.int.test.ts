@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { existsSync } from 'node:fs';
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { IntegrationId } from '@scia/contracts';
 import { AlbumFailure, DownloadFailure, DownloadStatus, PageFailure, WaitCause } from '@scia/core';
@@ -378,6 +378,72 @@ describe('a Bunkr album', () => {
     expect((await readdir(inDownloads('Mix'))).sort()).toEqual(
       ['clip (1).mp4', 'clip (2).mp4', 'clip.mp4'].sort(),
     );
+  });
+
+  it('gives its folder no name that a download on its way has (#794)', async () => {
+    const trip = await startRangeServer({ body: film, ...HELD });
+    hosts.push(trip);
+    const files: SimulatedFile[] = [
+      { id: '1', slug: 'a', original: 'clip.mp4', link: await fileServer(notes) },
+      { id: '2', slug: 'b', original: 'map.png', link: await fileServer(photo) },
+    ];
+    const on = await bunkr({ albums: { a1: { title: 'Trip', files } } });
+    const downloads = await open(on);
+    const [file] = downloads.add({ urls: [trip.url.replace('sample.bin', 'trip')] });
+    await until(() => downloads.find(file!.id).downloadedBytes > 0);
+
+    downloads.add({ urls: [`${on.url}/a/a1`] });
+    await until(() => downloads.snapshot().groups.length === 1);
+    trip.release();
+    await until(() => allDone(downloads, 3));
+
+    expect(await readFile(inDownloads('trip'))).toEqual(film);
+    expect((await readdir(inDownloads('Trip (1)'))).sort()).toEqual(['clip.mp4', 'map.png']);
+  });
+
+  it('keeps the name of a folder not made yet from a download that comes after (#794)', async () => {
+    const files: SimulatedFile[] = [
+      { id: '1', slug: 'a', original: 'clip.mp4', link: await fileServer(notes) },
+      { id: '2', slug: 'b', original: 'map.png', link: await fileServer(photo) },
+    ];
+    const on = await bunkr({ albums: { a1: { title: 'Trip', files } }, delayMs: 200 });
+    const downloads = await open(on);
+    downloads.add({ urls: [`${on.url}/a/a1`] });
+    await until(() => downloads.snapshot().groups.length === 1);
+    const ids = downloads.snapshot().downloads.map(({ id }) => id);
+    await downloads.pauseMany(ids);
+    expect(existsSync(inDownloads('Trip'))).toBe(false);
+
+    const [late] = downloads.add({ urls: [(await host(notes)).replace('sample.bin', 'trip')] });
+    await until(() => downloads.find(late!.id).status === DownloadStatus.Completed);
+    downloads.resumeMany(ids);
+    await until(() => allDone(downloads, 3));
+
+    expect(await readFile(inDownloads('trip (1)'))).toEqual(notes);
+    expect((await readdir(inDownloads('Trip'))).sort()).toEqual(['clip.mp4', 'map.png']);
+  });
+
+  it('leaves a name free once what had it ended and left the disk (#794)', async () => {
+    const files: SimulatedFile[] = [
+      { id: '1', slug: 'a', original: 'clip.mp4', link: await fileServer(notes) },
+      { id: '2', slug: 'b', original: 'map.png', link: await fileServer(photo) },
+    ];
+    const on = await bunkr({ albums: { a1: { title: 'Trip', files } } });
+    const downloads = await open(on);
+    const file = (await host(notes)).replace('sample.bin', 'Trip');
+    const [first] = downloads.add({ urls: [file] });
+    await until(() => allDone(downloads, 1));
+    await rm(inDownloads('Trip'));
+
+    downloads.add({ urls: [`${on.url}/a/a1`] });
+    await until(() => allDone(downloads, 3));
+    expect((await readdir(inDownloads('Trip'))).sort()).toEqual(['clip.mp4', 'map.png']);
+    await rm(inDownloads('Trip'), { recursive: true });
+    await downloads.remove(first!.id);
+
+    downloads.add({ urls: [file] });
+    await until(() => allDone(downloads, 3));
+    expect(await readFile(inDownloads('Trip'))).toEqual(notes);
   });
 
   it('holds the files of an album under the speed limit', async () => {
@@ -1102,6 +1168,22 @@ describe('a Bunkr album', () => {
     } finally {
       await server.close();
     }
+  });
+
+  it('saves a file that is itself called as the video of a maintenance is, by its server or by its link (#794)', async () => {
+    const link = await fileServer(notes, { fileName: 'maint.mp4' });
+    const files: SimulatedFile[] = [
+      { id: '1', slug: 'a', original: 'a.mp4', link },
+      { id: '2', slug: 'b', original: 'b.mp4', link: link.replace('sample.bin', 'maint.mp4') },
+    ];
+    const on = await bunkr({ albums: { x: { title: 'Two', files } } });
+    const downloads = await open(on);
+
+    downloads.add({ urls: [`${on.url}/a/x`] });
+    await until(() => allDone(downloads, 2));
+
+    expect(await readFile(inDownloads('Two', 'a.mp4'))).toEqual(notes);
+    expect(await readFile(inDownloads('Two', 'b.mp4'))).toEqual(notes);
   });
 
   it('keeps the bytes of a film whose file server goes into maintenance on the way (#628)', async () => {

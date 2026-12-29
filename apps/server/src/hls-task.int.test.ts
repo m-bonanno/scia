@@ -159,6 +159,28 @@ describe('HlsTask against a real HTTP host', () => {
     expect(() => timelineSchema.parse(stream.progress().timeline)).not.toThrow();
   });
 
+  it('counts as kept the bytes of whole pieces alone, never of the one on its way (#794)', async () => {
+    const host = await serve();
+    const seen: { fetched: number; kept: number }[] = [];
+    const stream: HlsTask = task(`${host.url}/ts/index.m3u8`, {
+      connections: 1,
+      onBytes: () => {
+        seen.push({
+          fetched: stream.progress().downloadedBytes,
+          kept: stream.covered().downloadedBytes,
+        });
+      },
+    });
+
+    await stream.run(new AbortController().signal);
+
+    expect(seen.some(({ fetched, kept }) => fetched > kept)).toBe(true);
+    expect([0, 6580, 6580 + 6204]).toEqual(
+      expect.arrayContaining([...new Set(seen.map(({ kept }) => kept))]),
+    );
+    expect(stream.covered().downloadedBytes).toBe(6580 + 6204 + 6204);
+  });
+
   it('goes on after a pause with the pieces it has, asking for none of them again', async () => {
     const host = await serve({ delayMs: 150 });
     const first = task(`${host.url}/ts/index.m3u8`, { connections: 1 });

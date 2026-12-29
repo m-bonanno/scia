@@ -758,6 +758,43 @@ describe('a magnet that goes through a service', () => {
     },
   );
 
+  it('shares no name between its folder and the files on their way there, before and after it (#794)', async () => {
+    const going = await startRangeServer({ body: film, holdAfterBytes: 1 });
+    hosts.push(going);
+    const called = (name: string) => going.url.replace('sample.bin', encodeURIComponent(name));
+    // Every file below a folder of the magnet's: its own folder holds none.
+    const files = holiday().files.slice(1);
+    const scia = await open(
+      await connected(await serviceWith({ magnets: { [HASH]: holiday({ files }) } })),
+    );
+    // One place alone: what comes after the first waits, named or not.
+    scia.updateSettings({ maxConcurrentDownloads: 1 });
+    const [first] = scia.add({ urls: [called('Holiday films')] });
+    await until(() => scia.find(first!.id).totalBytes !== null);
+    scia.addMagnets([MAGNET]);
+    await until(() => scia.snapshot().downloads.length === 3);
+    expect(scia.snapshot().groups.map(({ name }) => name)).toEqual(['Holiday films (1)']);
+    const ids = scia.snapshot().downloads.flatMap(({ id, group }) => (group === null ? [] : id));
+    await scia.pauseMany(ids);
+
+    const [last] = scia.add({ urls: [called('Holiday films (1)')] });
+    going.release();
+    await until(() => scia.find(last!.id).status === DownloadStatus.Completed);
+    scia.resumeMany(ids);
+    await until(() =>
+      scia.snapshot().downloads.every(({ status }) => status === DownloadStatus.Completed),
+    );
+
+    expect((await readdir(downloads())).sort()).toEqual([
+      'Holiday films',
+      'Holiday films (1)',
+      'Holiday films (1) (1)',
+    ]);
+    expect(await readFile(join(downloads(), 'Holiday films (1)', 'Day 1', 'beach.mkv'))).toEqual(
+      film,
+    );
+  });
+
   it('keeps every file of a magnet under its folder, whatever names its tree gives', async () => {
     const hostile = {
       name: '..',

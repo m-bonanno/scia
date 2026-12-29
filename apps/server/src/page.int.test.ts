@@ -357,6 +357,29 @@ describe('DownloadManager and a link that is a page', () => {
       expect(await readdir(inDownloads('video'))).toEqual(['01 video.jpg']);
     });
 
+    it('names the folder of a post beside a file on its way of that name (#794)', async () => {
+      const site = await host({ body: page, contentType: 'text/html' });
+      const photos = await host({ body: picture, contentType: 'image/jpeg' });
+      const going = await host({ body: video, ...HELD });
+      const { reader } = aReader(async () => ({
+        title: 'Trip',
+        items: [
+          { id: 'one', place: 1, media: { title: undefined, formats: [asImage(photos.url)] } },
+        ],
+      }));
+      const downloads = await open({ pageReader: reader });
+      const [file] = downloads.add({ urls: [going.url.replace('sample.bin', 'Trip')] });
+      await until(() => downloads.find(file!.id).downloadedBytes > 0);
+
+      downloads.add({ urls: [site.url] });
+      await until(() => existsSync(join(inDownloads('Trip (1)'), '01 Trip.jpg')));
+      going.release();
+      await until(() => statusOf(downloads, file!.id) === DownloadStatus.Completed);
+
+      expect(await readdir(inDownloads('Trip (1)'))).toEqual(['01 Trip.jpg']);
+      expect(await readFile(inDownloads('Trip'))).toEqual(video);
+    });
+
     it('fails an item still refused when it is read again with its own code', async () => {
       const site = await host({ body: page, contentType: 'text/html' });
       const photos = await host({ body: picture, contentType: 'image/jpeg' });
@@ -1113,6 +1136,47 @@ describe('DownloadManager and a link that is a page', () => {
       ).toBe(0);
       // Its init segment counted with its pieces.
       expect(again.find(added!.id).totalBytes).toBe(Buffer.concat(parts).length);
+    });
+
+    it('keeps in its state the bytes of whole pieces alone, never of the one on its way (#794)', async () => {
+      const pieces = await Promise.all(
+        ['segment0.mpegts', 'segment1.mpegts'].map((name) => readFile(join(FIXTURES, 'ts', name))),
+      );
+      const whole = await host({ body: pieces[0]! });
+      const going = await host({ body: pieces[1]!, chunkBytes: 1000, holdAfterBytes: 1000 });
+      const playlist = ['#EXTM3U', '#EXT-X-TARGETDURATION:1', '#EXT-X-PLAYLIST-TYPE:VOD']
+        .concat([whole, going].flatMap(({ url }) => ['#EXTINF:1.0,', url]))
+        .concat('#EXT-X-ENDLIST');
+      const list = await host({
+        body: Buffer.from(playlist.join('\n')),
+        contentType: 'application/vnd.apple.mpegurl',
+      });
+      const site = await host({ body: page, contentType: 'text/html' });
+      const { reader } = aReader(async () => ({
+        title: 'Held',
+        formats: [formatAt(list.url, { protocol: 'm3u8_native' })],
+      }));
+      const stateFile = join(folder.path, 'data', 'state.json');
+      const kept: number[] = [];
+      const store = new JsonStateStore(stateFile);
+      const downloads = await open({
+        pageReader: reader,
+        checkpointMs: 5,
+        store: {
+          load: () => store.load(),
+          save: (state) => {
+            kept.push(state.downloads[0]?.downloadedBytes ?? 0);
+            return store.save(state);
+          },
+        },
+      });
+      const [added] = downloads.add({ urls: [site.url] });
+      await until(() => downloads.find(added!.id).downloadedBytes > pieces[0]!.length);
+
+      const before = kept.length;
+      await until(() => kept.length > before + 1);
+
+      expect(kept.at(-1)).toBe(pieces[0]!.length);
     });
 
     it('shows what it kept while a resumed stream reads its playlist again', async () => {
