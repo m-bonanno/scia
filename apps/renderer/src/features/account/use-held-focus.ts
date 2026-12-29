@@ -58,6 +58,9 @@ export function useHeldFocus(heading: RefObject<HTMLElement | null>): HeldFocus 
   useLayoutEffect(() => {
     if (held.current === null) return;
     if (held.current.isConnected) others.current = besides(held.current);
+    // Moved while the window was behind another, the focus says nothing to what it left.
+    else if (document.activeElement !== null && document.activeElement !== document.body)
+      held.current = null;
     else (heirOf(held.current, others.current, deleted.current) ?? heading.current)?.focus();
   });
 

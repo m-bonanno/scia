@@ -435,8 +435,9 @@ describe('IntegrationsSection', () => {
 
       expect(service.getByRole('status')).toHaveTextContent(/^Not connected$/);
       expect(service.getByText(NOT_READ)).toBeInTheDocument();
-      expect(service.getByRole('button', { name: 'Connect with a code' })).toBeInTheDocument();
-      expect(service.getByRole('button', { name: 'Use an API key' })).toBeInTheDocument();
+      // Who tabs to either hears why the service is to be connected again.
+      for (const name of ['Connect with a code', 'Use an API key'])
+        expect(service.getByRole('button', { name })).toHaveAccessibleDescription(NOT_READ);
     });
 
     it('says so across the row, under its name and its buttons, not beside them', async () => {
@@ -830,6 +831,55 @@ describe('IntegrationsSection', () => {
       expect(await service.findByRole('alert')).toHaveTextContent(
         'Scia could not open the page. Go to alldebrid.com/pin and enter the code.',
       );
+      // And to who comes back to the button, after where the code goes.
+      expect(service.getByRole('button', { name: 'Open AllDebrid' })).toHaveAccessibleDescription(
+        /enter this code: ABCD Scia could not open the page\. Go to alldebrid\.com\/pin/,
+      );
+    });
+
+    it('says on the button why no code was given', async () => {
+      const user = setUp();
+      withMain();
+      listing([notConnected]);
+      vi.spyOn(api, 'startIntegrationCode').mockRejectedValue(new Error('offline'));
+      render(<Section open onError={ignore} />);
+      const service = await theService();
+      const connect = service.getByRole('button', { name: 'Connect with a code' });
+      expect(connect).not.toHaveAttribute('aria-describedby');
+
+      await user.click(connect);
+
+      const why = (await service.findByRole('alert')).textContent;
+      expect(connect).toHaveAccessibleDescription(why);
+    });
+
+    // A region that arrives holding its words is not heard (#336).
+    it('draws its live line empty before the words of a code left waiting', async () => {
+      const user = setUp();
+      withMain();
+      listing([notConnected]);
+      vi.spyOn(api, 'startIntegrationCode').mockResolvedValue(given);
+      vi.spyOn(api, 'integrationCode').mockResolvedValue(given);
+      const { rerender } = render(<Section open onError={ignore} />);
+      await user.click((await theService()).getByRole('button', { name: 'Connect with a code' }));
+      await (await theService()).findByText('ABCD', { selector: 'p' });
+      rerender(<Section open={false} onError={ignore} />);
+
+      const frames: FrameRequestCallback[] = [];
+      vi.spyOn(window, 'requestAnimationFrame').mockImplementation((next) => frames.push(next));
+      const aFrame = () => {
+        act(() => {
+          for (const next of frames.splice(0)) next(0);
+        });
+      };
+      rerender(<Section open onError={ignore} />);
+      const region = () => document.querySelector('[aria-live="polite"]');
+      expect(region()).toBeEmptyDOMElement();
+      // As the frame that draws it begins, nothing of it is drawn yet.
+      aFrame();
+      expect(region()).toBeEmptyDOMElement();
+      aFrame();
+      expect(region()).toHaveTextContent(/Enter the code ABCD/);
     });
 
     it('connects once the code is confirmed, says whose account it is, and gives the focus to Disconnect', async () => {

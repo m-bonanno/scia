@@ -144,6 +144,10 @@ function IntegrationRow({
   const checkSpins = useSpins(busy);
   const askSpins = useSpins(asking);
   const [refusal, setRefusal] = useState<string | null>(null);
+  // What went wrong describes the control it is about, for who comes back to it (#289).
+  const refusalId = useId();
+  const notReadId = useId();
+  const whyConnect = integration.keyNotRead ? notReadId : undefined;
   // The live line gets its words only once it was drawn empty: a region that arrives already
   // holding them, as the code left waiting does at Settings' reopening, is not heard (#336). A
   // click opens Settings, and React runs the effects of that render before the browser paints, so
@@ -359,7 +363,7 @@ function IntegrationRow({
   };
 
   const alert = refusal !== null && (
-    <Text size="s" tone="danger" render={<p role="alert" />}>
+    <Text size="s" tone="danger" render={<p id={refusalId} role="alert" />}>
       {refusal}
     </Text>
   );
@@ -407,6 +411,7 @@ function IntegrationRow({
                 ref={takeFocus('connect-key')}
                 size="s"
                 variant="flat"
+                aria-describedby={whyConnect}
                 disabled={disconnecting}
                 onClick={() => {
                   // A code still being asked for is left for the key.
@@ -422,6 +427,7 @@ function IntegrationRow({
                 ref={takeFocus('connect-code')}
                 size="s"
                 variant="secondary"
+                aria-describedby={idsOf(whyConnect, refusal === null ? undefined : refusalId)}
                 disabled={asking || disconnecting}
                 loading={askSpins}
                 onClick={startCode}
@@ -438,7 +444,7 @@ function IntegrationRow({
           said by the key's field or the code, and its success would leave the focus on nothing. */}
       {integration.keyNotRead && (
         <Stack direction="row" wrap hAlign="space-between" vAlign="center" columnGap="m" rowGap="s">
-          <Text size="s" tone="danger" className="row-words" render={<p />}>
+          <Text size="s" tone="danger" className="row-words" render={<p id={notReadId} />}>
             Scia could not read back the key it kept for {name}. Connect it again.
           </Text>
           {mode === 'idle' && !asking && (
@@ -521,6 +527,7 @@ function IntegrationRow({
           code={code}
           name={name}
           alert={alert}
+          alertId={refusal === null ? undefined : refusalId}
           // A newer refusal — no new code given — is the one said.
           failure={
             code.failure === null || refusal !== null ? null : codeFailedMessage(code.failure, id)
@@ -551,12 +558,20 @@ function IntegrationRow({
   );
 }
 
+// Several elements that describe one control, in the order they are read.
+function idsOf(...ids: readonly (string | undefined)[]): string | undefined {
+  const said = ids.filter((id) => id !== undefined);
+  return said.length === 0 ? undefined : said.join(' ');
+}
+
 type FocusTarget = 'disconnect' | 'connect-code' | 'connect-key' | 'code-action';
 
 interface CodePanelProps {
   readonly code: IntegrationCode;
   readonly name: string;
   readonly alert: ReactNode;
+  // Of the alert, while there is one.
+  readonly alertId: string | undefined;
   // What the code said when it connected nothing.
   readonly failure: string | null;
   // A new code is being asked for.
@@ -573,6 +588,7 @@ function CodePanel({
   code,
   name,
   alert,
+  alertId,
   failure,
   asking,
   canOpen,
@@ -584,6 +600,7 @@ function CodePanel({
   const waiting = code.status === IntegrationCodeStatus.Waiting;
   const spins = useSpins(asking);
   const whereId = useId();
+  const failureId = useId();
   // How long it lasts, said once and in whole minutes — one at least: a clock that ticks would be
   // read aloud at every tick, and the code was given a moment ago.
   const [lasts] = useState(
@@ -609,7 +626,7 @@ function CodePanel({
         {code.code}
       </Text>
       {failure !== null && (
-        <Text size="s" tone="danger" render={<p role="alert" />}>
+        <Text size="s" tone="danger" render={<p id={failureId} role="alert" />}>
           {failure}
         </Text>
       )}
@@ -635,6 +652,7 @@ function CodePanel({
             ref={actionRef}
             size="s"
             variant="primary"
+            aria-describedby={failure === null ? alertId : failureId}
             disabled={asking}
             loading={spins}
             onClick={onAgain}
@@ -647,7 +665,7 @@ function CodePanel({
               ref={actionRef}
               size="s"
               variant="primary"
-              aria-describedby={whereId}
+              aria-describedby={idsOf(whereId, alertId)}
               // The second click of a double click opens no second page — also when its first
               // click asked for the code, on the button this one replaced.
               onClick={(event) => {
