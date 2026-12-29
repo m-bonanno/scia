@@ -216,7 +216,7 @@ describe('the real app, in the colours of the system', () => {
       const { page, sheet } = await smallSettings();
       expect(await topOf(sheet)).toBeGreaterThanOrEqual(TITLE_BAR);
 
-      for (const menu of ['Speed limit', 'Theme']) {
+      for (const menu of ['Speed limit', 'Theme', 'Font']) {
         await page.getByRole('combobox', { name: menu }).click();
         const options = page.getByRole('option');
         await options.first().waitFor();
@@ -298,8 +298,9 @@ describe('the real app, in the colours of the system', () => {
     it('shows the whole outline of every control the keys reach', async () => {
       const { page } = await smallSettings();
       const seen: string[] = [];
+      // More presses than Settings has stops: the keys go round, and reach the last of them.
       for (const key of ['Tab', 'Shift+Tab']) {
-        for (let press = 0; press < 12; press += 1) {
+        for (let press = 0; press < 20; press += 1) {
           await page.keyboard.press(key);
           const room = await page.evaluate(() => {
             const on = document.activeElement;
@@ -316,6 +317,7 @@ describe('the real app, in the colours of the system', () => {
       }
 
       expect(seen.length).toBeGreaterThan(10);
+      expect(seen.join()).toContain('Support Scia');
       expect(seen.filter((control) => control.startsWith('cut'))).toEqual([]);
     });
 

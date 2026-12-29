@@ -1229,10 +1229,16 @@ describe('DownloadManager', () => {
     const state = JSON.parse(await readFile(statePath, 'utf8')) as {
       settings: Record<string, unknown>;
     };
-    delete state.settings.font;
-    await writeFile(statePath, JSON.stringify(state));
-
-    expect((await open()).settings().font).toBe('oxanium');
+    // None at all, and the name of one this version does not have.
+    for (const font of [undefined, 'comic-sans']) {
+      await writeFile(
+        statePath,
+        JSON.stringify({ ...state, settings: { ...state.settings, font } }),
+      );
+      const older = await open();
+      expect(older.settings().font, String(font)).toBe('oxanium');
+      await older.close();
+    }
     expect(existsSync(`${statePath}.unreadable`)).toBe(false);
   });
 
