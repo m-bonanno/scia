@@ -16,6 +16,10 @@ const KEPT_KINDS: ReadonlySet<FileKind> = new Set([
   FileKind.Program,
 ]);
 
+// Ends of a name that are a program's once it is on the disk, and in an address something else: a
+// site's own name, as a page about it ends, a page's script, a shortcut (#802).
+const NOT_A_FILE_TO_HAVE = /\.(com|js|lnk|url)$/i;
+
 interface VideoSite {
   // The site's domain: the address's host is it, or one of its names (`www.`, `m.`, `player.`).
   readonly domain: string;
@@ -83,5 +87,7 @@ export function offeredAs(url: string): Offered | undefined {
   }
   if (address.protocol !== 'http:' && address.protocol !== 'https:') return undefined;
   if (isVideoPage(address)) return Offered.VideoPage;
-  return KEPT_KINDS.has(fileKindOfName(lastName(address))) ? Offered.File : undefined;
+  const name = lastName(address);
+  if (NOT_A_FILE_TO_HAVE.test(name)) return undefined;
+  return KEPT_KINDS.has(fileKindOfName(name)) ? Offered.File : undefined;
 }
