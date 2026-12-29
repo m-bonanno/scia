@@ -181,7 +181,6 @@ describe('a host that does not answer (#724)', () => {
     await host.goDown();
     await until(() => isWaiting(downloads));
     expect(rounds).toEqual([1]);
-    expect(downloads.isBusy()).toBe(false);
   });
 
   it('is asked once at each try after the first, to leave the place sooner', async () => {
@@ -253,6 +252,33 @@ describe('a host that does not answer (#724)', () => {
     host.holdAt = undefined;
     await host.comeUp();
     await until(() => areDone(downloads));
+  });
+
+  it('fails a file whose bytes never come while its host sends another, and does not try it without end', async () => {
+    const host = await aHost();
+    let tries = 0;
+    host.instead = (path, response) => {
+      if (path === '/slow') {
+        response.writeHead(200);
+        const more = setInterval(() => response.write('x'), 5);
+        response.on('close', () => {
+          clearInterval(more);
+        });
+        return true;
+      }
+      // Its first request is answered, every other is cut.
+      tries += 1;
+      if (tries % 100 === 1) return false;
+      response.destroy();
+      return true;
+    };
+    const downloads = await open();
+    const [slow] = downloads.add({ urls: [host.link('slow')] });
+    await until(() => downloads.find(slow!.id).downloadedBytes > 0);
+    const [cut] = downloads.add({ urls: [host.link('cut')] });
+
+    await until(() => downloads.find(cut!.id).status === DownloadStatus.Failed);
+    expect(downloads.find(cut!.id).failure).toBe(DownloadFailure.Network);
   });
 
   it('is not waited for by a download whose bytes a pause loses', async () => {

@@ -27,7 +27,14 @@ describe('isUnanswered', () => {
     });
 
   it('is a host nobody reached, or a line that dropped (#724)', () => {
-    for (const code of ['ECONNREFUSED', 'ECONNRESET', 'ENOTFOUND', 'EAI_AGAIN', 'ETIMEDOUT']) {
+    for (const code of [
+      'ECONNREFUSED',
+      'ECONNRESET',
+      'ENOTFOUND',
+      'EAI_AGAIN',
+      'ETIMEDOUT',
+      'UND_ERR_SOCKET',
+    ]) {
       expect(isUnanswered(failing(code)), code).toBe(true);
     }
   });

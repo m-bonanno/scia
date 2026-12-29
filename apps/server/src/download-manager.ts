@@ -248,8 +248,8 @@ interface Running {
 // A host that sent another download bytes for this long after this one began to fail is there: what
 // fails is this one's file.
 const HOST_IS_THERE_MS = 5000;
-// As many times in a row that the trouble looks a download's own end its waiting: its service gave
-// another a link meanwhile, or its bytes came and none could be kept.
+// As many times in a row that the trouble looks a download's own end its waiting: its host or its
+// service was there during the run, for another or for bytes that could not be kept.
 const MOST_OF_ITS_OWN = 3;
 
 // A download that waited, and has got no further since.
@@ -671,12 +671,9 @@ export class DownloadManager {
 
   // Whether a download of the person's runs or waits its turn: what the engine's own fetches wait
   // for (docs/adr/0011). A paused, failed or ready download waits for the person, not for the engine.
-  // Nor does one whose host does not answer: it may wait for weeks (#724).
   isBusy(): boolean {
     return this.#records.some(
-      (record) =>
-        record.status === DownloadStatus.Downloading ||
-        (record.status === DownloadStatus.Queued && this.#waitingFor(record) === null),
+      ({ status }) => status === DownloadStatus.Downloading || status === DownloadStatus.Queued,
     );
   }
 
@@ -1172,7 +1169,7 @@ export class DownloadManager {
     record.status = DownloadStatus.Queued;
     record.failure = null;
     record.failureStatus = null;
-    // First in line among those that wait for the same.
+    // In line with those that wait for the same and were never tried.
     this.#waited.delete(record);
     for (const whom of whomItNeeds(record)) this.#waits.cutShort(whom);
   }
@@ -2703,7 +2700,7 @@ export class DownloadManager {
     }
     const wentOn = record.downloadedBytes > running.startedWith;
     const before = wentOn ? undefined : this.#waited.get(record);
-    const own = service === undefined ? brought && !wentOn : heard > running.startedAt;
+    const own = !wentOn && heard > running.startedAt;
     const waited = {
       times: (before?.times ?? 0) + 1,
       ofItsOwn: own ? (before?.ofItsOwn ?? 0) + 1 : 0,
@@ -2734,11 +2731,12 @@ export class DownloadManager {
     headers: RequestHeaders,
     signal: AbortSignal,
   ): Promise<RemoteFile> {
-    const since = performance.now();
+    let since: number | undefined;
     for (let attempt = 1; ; attempt += 1) {
       try {
         return await this.#deps.source.probe(url, headers, signal);
       } catch (error) {
+        since ??= performance.now();
         const heals = error instanceof RemoteError && error.retryable;
         const waited = isUnanswered(error) && this.#waits.causeOf(hostKey(record)) !== undefined;
         if (signal.aborted || !heals || waited || attempt >= MAX_ATTEMPTS) {
