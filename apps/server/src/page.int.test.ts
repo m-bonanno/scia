@@ -208,6 +208,69 @@ describe('DownloadManager and a link that is a page', () => {
       expect(asked).toEqual([site.url]);
     });
 
+    it('says in the log how many items a post gave, and never which', async () => {
+      const site = await host({ body: page, contentType: 'text/html' });
+      const photos = await host({ body: picture, contentType: 'image/jpeg' });
+      const { reader } = aReader(async () => twoPictures(photos.url));
+      const said: [string, object | undefined][] = [];
+      const downloads = await open({
+        pageReader: reader,
+        logger: { ...silentLogger, info: (event, details) => said.push([event, details]) },
+      });
+
+      downloads.add({ urls: [site.url] });
+      await until(() => downloads.snapshot().downloads.length === 2);
+
+      expect(said.filter(([event]) => event === 'post_read')).toEqual([
+        ['post_read', { items: 2 }],
+      ]);
+    });
+
+    it('names "video" the folder of a post whose title is spaces alone', async () => {
+      const site = await host({ body: page, contentType: 'text/html' });
+      const photos = await host({ body: picture, contentType: 'image/jpeg' });
+      const { reader } = aReader(async () => ({ ...twoPictures(photos.url), title: '   ' }));
+      const downloads = await open({ pageReader: reader });
+
+      downloads.add({ urls: [site.url] });
+      await until(() => downloads.snapshot().downloads.length === 2);
+
+      expect(downloads.snapshot().groups.map((group) => group.name)).toEqual(['video']);
+    });
+
+    it('gives each of two items that share an id its own file when they are read again', async () => {
+      const site = await host({ body: page, contentType: 'text/html' });
+      const photos = await host({ body: picture, contentType: 'image/jpeg' });
+      const others = await host({ body: clip, contentType: 'image/jpeg' });
+      let given = false;
+      const { reader } = aReader(async () => ({
+        title: 'Golden hour',
+        items: [photos.url, others.url].map((url, at) =>
+          given
+            ? {
+                id: 'same',
+                place: at + 1,
+                media: { title: undefined, formats: [asImage(url)] },
+              }
+            : { id: 'same', place: at + 1, failure: PageFailure.VideoUnavailable },
+        ),
+      }));
+      const downloads = await open({ pageReader: reader });
+      downloads.add({ urls: [site.url] });
+      const rows = () => downloads.snapshot().downloads;
+      await until(
+        () => rows().length === 2 && rows().every((row) => row.status === DownloadStatus.Failed),
+      );
+
+      given = true;
+      for (const row of rows()) downloads.resume(row.id);
+      await until(() => rows().every((row) => row.status === DownloadStatus.Completed));
+
+      const file = (name: string) => readFile(join(inDownloads('Golden hour'), name));
+      expect(Buffer.compare(await file('01 Golden hour.jpg'), picture)).toBe(0);
+      expect(Buffer.compare(await file('02 Golden hour.jpg'), clip)).toBe(0);
+    });
+
     it('goes on with every item of a post resumed by hand while everything is paused (#648)', async () => {
       const site = await host({ body: page, contentType: 'text/html' });
       const photos = await host({ body: picture, contentType: 'image/jpeg' });

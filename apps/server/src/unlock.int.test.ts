@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import type * as FsPromises from 'node:fs/promises';
 import { open as openFile, readdir, readFile, writeFile } from 'node:fs/promises';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -31,7 +32,13 @@ import {
   type RangeServerOptions,
   startRangeServer,
 } from './testing/range-server.ts';
+import { holdFile, letFilesGo } from './testing/held-files.ts';
 import { scratchFolder, until } from './testing/scratch.ts';
+
+vi.mock('node:fs/promises', async (original) => {
+  const { refusingHeld } = await import('./testing/held-files.ts');
+  return refusingHeld(await original<typeof FsPromises>());
+});
 
 // A body its host sends half a MiB of on each connection, then holds until the spec lets it go: one
 // that sent its pieces 5 ms apart ended before a loaded spec acted on it (#311).
@@ -657,6 +664,19 @@ describe('a link that goes through a service', () => {
         logger,
       });
     }
+
+    it('keeps no list behind a disconnection while another program holds its file for a moment (#341)', async () => {
+      onTestFinished(letFilesGo);
+      mkdirSync(join(folder.path, 'data'), { recursive: true });
+      await writeFile(hostsFile(), JSON.stringify({ domains: ['hoster.example'] }));
+      const integrations = await heldForTheFirstKey();
+      const asked = holdFile(hostsFile(), (tries) => tries <= 3, 'rm');
+
+      await integrations.disconnect(IntegrationId.AllDebrid);
+
+      expect(asked()).toBe(4);
+      expect(existsSync(hostsFile())).toBe(false);
+    });
 
     it('keeps no list behind a disconnection that comes as the list is answered', async () => {
       const integrations = await heldForTheFirstKey();

@@ -8,7 +8,7 @@ import {
   DownloadStatus,
   MagnetFailure,
   MagnetStatus,
-  renameWhenFree,
+  whenFree,
   TITLE_MOST_CHARS,
 } from '@scia/core';
 import {
@@ -307,6 +307,6 @@ export class JsonStateStore implements StateStore {
     } finally {
       await file.close();
     }
-    await renameWhenFree(() => rename(temporary, this.#path), sleep);
+    await whenFree(() => rename(temporary, this.#path), sleep);
   }
 }

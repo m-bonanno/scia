@@ -25,6 +25,8 @@ export function describeFailure(error: unknown): object {
   // A spawn's call names the program it could not start: `spawn <its whole path>`.
   if (syscall !== undefined) return { name: error.name, code, syscall: syscall.split(' ')[0] };
   if (killed !== undefined) return { name: error.name, code, killed, signal };
+  // A parser quotes the text it could not read.
+  if (error instanceof SyntaxError) return { name: error.name };
   return {
     name: error.name,
     message: error.message,

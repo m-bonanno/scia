@@ -44,7 +44,7 @@ import {
   sendBackFor,
   PageFailure,
   planSegments,
-  renameWhenFree,
+  whenFree,
   sanitizeFileName,
   sanitizeFolderName,
   titleOfVideo,
@@ -3013,9 +3013,11 @@ export class DownloadManager {
     }
     if (found === undefined) return undefined;
     if (isPagePost(found) && postItem === null) throw new PostRead(found);
-    // An item of a post takes its own item again, known by its id, never another (#208).
+    // An item of a post takes its own item again, known by its id, never another (#208); two that
+    // share one are told apart by their place, which moves as the post loses an item.
     const item = isPagePost(found)
-      ? found.items.find((each) => each.id === postItem?.id)
+      ? (found.items.find((each) => each.id === postItem?.id && each.place === postItem.place) ??
+        found.items.find((each) => each.id === postItem?.id))
       : undefined;
     // An item gone from the post: the site no longer shows it, which is no failure of the read.
     if (postItem !== null && item === undefined) {
@@ -3127,7 +3129,7 @@ export class DownloadManager {
     const part = partPathOf(record);
     const mark: { left: boolean; refusal?: unknown } = { left: false };
     try {
-      await renameWhenFree(async () => {
+      await whenFree(async () => {
         // Marked while it is still the part file, so that the file never stands under its name
         // without its mark; and before the name is looked at, so that nothing waits between "is it
         // free?" and the rename, which would write over a file. What holds the file may refuse its
@@ -3168,10 +3170,11 @@ export class DownloadManager {
   // A part file that cannot be made sparse is downloaded into as it is, dense: slower to start
   // on NTFS, whole all the same (docs/adr/0026). The log says so.
   #sparseFor(record: DownloadRecord): MarkSparse {
-    return async (path) => {
+    return async (path, signal) => {
       try {
-        await this.#markSparse(path);
+        await this.#markSparse(path, signal);
       } catch (error) {
+        if (signal.aborted) return;
         this.#deps.logger.warn('part_file_not_sparse', {
           id: record.id,
           error: describeFailure(error),
