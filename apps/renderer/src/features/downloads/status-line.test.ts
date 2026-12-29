@@ -106,7 +106,7 @@ describe('statusLine', () => {
       'The file is no longer at this address.',
     );
     expect(failed({ failure: DownloadFailure.HttpStatus, failureStatus: 503 })).toBe(
-      'The server answered with an error (503). Try again later.',
+      'The server that has this file is busy (503). Try again later.',
     );
     expect(failed({ failure: DownloadFailure.Network })).toBe('Connection interrupted. Try again.');
     expect(failed({ failure: DownloadFailure.Disk })).toContain('free space');
@@ -205,11 +205,14 @@ describe('statusLine', () => {
     expect(failed({ failure: DownloadFailure.HttpStatus, failureStatus: 404 })).toBe(
       'The link AllDebrid gave no longer works (404). Try again: AllDebrid gives a new one.',
     );
-    expect(failed({ failure: DownloadFailure.Network })).toBe(
+    // A web page where the file was: no status to name.
+    expect(failed({ failure: DownloadFailure.HttpStatus, failureStatus: null })).toBe(
       'The link AllDebrid gave no longer works. Try again: AllDebrid gives a new one.',
     );
+    // A line that dropped says nothing of the link.
+    expect(failed({ failure: DownloadFailure.Network })).toBe('Connection interrupted. Try again.');
     expect(failed({ failure: DownloadFailure.Incomplete })).toBe(
-      'The link AllDebrid gave no longer works. Try again: AllDebrid gives a new one.',
+      'The server closed the transfer before the end. Try again.',
     );
     // The disk is the disk, whoever gave the link.
     expect(failed({ failure: DownloadFailure.Disk })).toContain('free space');
@@ -279,19 +282,28 @@ describe('statusLine', () => {
     );
   });
 
-  // 200: the whole file where a part of it was asked for.
-  it.each([200, 204, 408, 429, 500, 503])(
+  // 200: the whole file, or a web page, where a part of the file was asked for.
+  it.each([
+    [200, 'The server that has this file did not answer properly (200). Try again.'],
+    ...[204, 408, 425, 429, 500, 503].map(
+      (status) =>
+        [
+          status,
+          `The server that has this file is busy (${String(status)}). Try again later.`,
+        ] as const,
+    ),
+  ] as const)(
     'does not say that a link stopped working for a server that answered %s',
-    (failureStatus) => {
+    (failureStatus, text) => {
       const failed = {
         status: DownloadStatus.Failed,
         failure: DownloadFailure.HttpStatus,
         failureStatus,
       };
-      const text = `The server that has this file did not answer properly (${String(failureStatus)}). Try again later.`;
 
       expect(statusLine(aDownload({ ...failed, via: 'alldebrid' }))).toBe(text);
       expect(statusLine(aDownload({ ...failed, media: { ext: 'mp4', height: 1080 } }))).toBe(text);
+      expect(statusLine(aDownload(failed))).toBe(text);
     },
   );
 
@@ -312,11 +324,9 @@ describe('statusLine', () => {
     expect(failed({ failure: DownloadFailure.HttpStatus, failureStatus: 404 })).toBe(
       `The link the site gave for this file no longer works (404). ${again}`,
     );
-    expect(failed({ failure: DownloadFailure.Network })).toBe(
-      `The link the site gave for this file no longer works. ${again}`,
-    );
+    expect(failed({ failure: DownloadFailure.Network })).toBe('Connection interrupted. Try again.');
     expect(failed({ failure: DownloadFailure.Incomplete })).toBe(
-      `The link the site gave for this file no longer works. ${again}`,
+      'The server closed the transfer before the end. Try again.',
     );
     // The disk is the disk, whoever gave the link.
     expect(failed({ failure: DownloadFailure.Disk })).toContain('free space');
@@ -371,7 +381,7 @@ describe('statusLine', () => {
     },
   );
 
-  it('doubts no link on a file of an album, whose link Scia made', () => {
+  it('doubts no link on a file of a group, whose link Scia made', () => {
     const gone = { status: DownloadStatus.Failed, failure: AlbumFailure.Gone };
 
     expect(statusLine(aDownload({ ...gone, group: 'g1' }))).toBe(

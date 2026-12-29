@@ -82,10 +82,10 @@ function siteLinkFailedMessage(status: number | null, retry: string): string {
   return `The link the site gave for this file no longer works${code}. Try again: ${retry} for a new one.`;
 }
 
-// A refusal says that the link is no good. Anything else is a server too busy to give the file, or
-// one that gave what was not asked for, and the link may be as good as before.
-const refusesTheLink = (status: number): boolean =>
-  status >= 400 && status < 500 && status !== 408 && status !== 429;
+// A server too busy to give the file, as the engine reads a status (`http-source.ts`): the link may
+// be as good as before.
+const BUSY: ReadonlySet<number> = new Set([204, 408, 425, 429]);
+const isBusy = (status: number): boolean => BUSY.has(status) || status >= 500;
 
 function isPageFailure(failure: DownloadFailure): failure is PageFailure {
   return Object.hasOwn(PAGE_NOT_DOWNLOADED, failure);
@@ -98,33 +98,28 @@ function mediaText(media: NonNullable<Download['media']>): string {
   return media.height === null ? container : `${container}${NBSP}${String(media.height)}p`;
 }
 
+function refusedText(status: number | null, { via, media }: Download): string {
+  if (status !== null && isBusy(status)) {
+    return `The server that has this file is busy (${String(status)}). Try again later.`;
+  }
+  // A web page, or the whole file, where a part of the file was asked for.
+  if (status !== null && status < 300) {
+    return `The server that has this file did not answer properly (${String(status)}). Try again.`;
+  }
+  // The host a service or a page's site sent Scia to: the address is theirs, and so is the remedy.
+  if (via !== null) return directLinkFailedMessage(status, via);
+  if (media !== null) return siteLinkFailedMessage(status, 'Scia reads the page');
+  if (status === null) return 'The server refused the request. Try again later.';
+  if (status === 404) return 'The file is no longer at this address.';
+  if (status === 401 || status === 403) return 'The server denies access to this file.';
+  return `The server answered with an error (${String(status)}). Try again later.`;
+}
+
 // The fact, then the remedy where there is one: trying again does not bring back a deleted file.
 function failureText(download: Download): string {
-  // The host a service or a page's site sent Scia to: the address is theirs, and so is the
-  // remedy.
-  const { via } = download;
-  const atAnAddressGiven =
-    download.failure === DownloadFailure.HttpStatus ||
-    download.failure === DownloadFailure.Network ||
-    download.failure === DownloadFailure.Incomplete;
-  const status = download.failure === DownloadFailure.HttpStatus ? download.failureStatus : null;
-  if (atAnAddressGiven && (via !== null || download.media !== null)) {
-    if (status !== null && !refusesTheLink(status)) {
-      return `The server that has this file did not answer properly (${String(status)}). Try again later.`;
-    }
-    return via === null
-      ? siteLinkFailedMessage(status, 'Scia reads the page')
-      : directLinkFailedMessage(status, via);
-  }
   switch (download.failure) {
     case DownloadFailure.HttpStatus:
-      if (download.failureStatus === 404) return 'The file is no longer at this address.';
-      if (download.failureStatus === 401 || download.failureStatus === 403) {
-        return 'The server denies access to this file.';
-      }
-      return download.failureStatus === null
-        ? 'The server refused the request. Try again later.'
-        : `The server answered with an error (${String(download.failureStatus)}). Try again later.`;
+      return refusedText(download.failureStatus, download);
     case DownloadFailure.Disk:
       return 'The file could not be written. Check the free space and the folder, then try again.';
     case DownloadFailure.Incomplete:
