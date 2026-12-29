@@ -1,0 +1,149 @@
+# What ViraUI does not offer Scia
+
+Scia uses [ViraUI](https://viraui.dev) as ViraUI proposes it and never overrides its look (the root [`CLAUDE.md`](../../CLAUDE.md)). What is missing or wrong is written here as it is met, and asked of ViraUI's author (the owner, #773). Each entry can be copied into an issue as it is.
+
+**How an entry is made**, in the PR that meets the gap:
+
+- the next number, never used again, and a title that says the gap;
+- **Version**: that of `@viraui/react` installed when it was met (`node_modules/@viraui/react/package.json`);
+- **Kind**: _bug_, _missing_ or _docs_;
+- **Checked**: _in the package_, read in its code or its specs at that version, or _in use_, seen in Scia;
+- what happens, where Scia met it, what Scia does meanwhile, and what is asked.
+
+An entry is not deleted. Once a version answers it, **Answered** names that version, and what Scia did meanwhile is taken out in the same PR. At every update of ViraUI the open entries are read again.
+
+## Components
+
+### 1. A clamped text loses the top of its letters
+
+- **Version**: 2026.21.0 · **Kind**: bug · **Checked**: in use, and in the package
+- **What happens**: `ClampText render={<Text />}`, the use its document gives, hides what overflows, and `Text` trims its box to the height of the capitals (`text-box: trim-both cap alphabetic`). What rises over the capitals, or falls under the line, is cut.
+- **Where**: the version in the title bar, and every name cut short (#771).
+- **Meanwhile**: `trim={false}` on each text that is clamped (`components/cut-text.tsx`).
+- **Asked**: that `ClampText` turn the trim off by itself, or that its document say to.
+
+### 2. `Select`, `NumberField` and `Textfield` have one height
+
+- **Version**: 2026.21.0 · **Kind**: missing · **Checked**: in the package
+- **What happens**: `Button` and `Switch` have a `size`, these three have none, by choice ("chrome is fixed medium", says the usage of `Textfield`): they are 40px high beside a `Button` of 32px.
+- **Where**: the rows of Settings, where "Change…" is lower than the menus and the numbers under it (#772); the search beside the filters, where opening it moves the list by 8px.
+- **Meanwhile**: nothing; the heights differ.
+- **Asked**: `size="s"` on the three.
+
+### 3. What scrolls in a `ScrollArea` cannot be reached
+
+- **Version**: 2026.21.0 · **Kind**: missing · **Checked**: in the package
+- **What happens**: `ref` gives the outer box, not the part that scrolls, and that part takes a Tab stop once it overflows, with no way to say no. A list that is one Tab stop of its own then has two.
+- **Where**: the page, the list, the AllDebrid page and Settings (#556).
+- **Meanwhile**: `components/scroll-room.tsx` finds the part as the first child and takes its `tabindex` off each time it comes back. It is the piece of Scia most likely to break at an update.
+- **Asked**: a `viewportRef`, and a prop that leaves the Tab stop out where the contents can take the focus.
+
+### 4. A bar without a measure stands still where less motion is asked
+
+- **Version**: 2026.21.0 · **Kind**: bug · **Checked**: in the package
+- **What happens**: `LinearProgress value={null}` moves a part of 40% of the track. Under `prefers-reduced-motion` the reset stops every animation, and the still part reads as 40% done.
+- **Where**: a magnet or a link the service is asked about (#537).
+- **Meanwhile**: an empty track there (`components/unmeasured-bar.tsx`).
+- **Asked**: a look of its own for that case, which does not read as a share done.
+
+### 5. A button that waits lets the press through
+
+- **Version**: 2026.21.0 · **Kind**: bug · **Checked**: in use, and in the package
+- **What happens**: a `Button` with `loading` has `pointer-events: none`: a press on it lands on what is under it. The second click of a double click on a button in a row selects the row.
+- **Where**: the buttons of the list's rows (#638).
+- **Meanwhile**: `components/waiting-button.ts` compares the pointer's place with the button's box.
+- **Asked**: that the button keep the press and do nothing with it.
+
+### 6. A button that asks "are you sure?" in its own place
+
+- **Version**: 2026.21.0 · **Kind**: missing · **Checked**: in the package
+- **What happens**: nothing keeps, for a button whose word changes, the width of the wider of its words. The line folds as the word changes, or the button moves from under the pointer.
+- **Where**: every "Remove", "Forget" and "Clear completed", which ask at the first press and act at the second.
+- **Meanwhile**: `components/confirm-button.tsx`, and classes of Scia's for the two words in one cell (`.word` in `styles.css`).
+- **Asked**: a button of two states that keeps the wider width, or the way ViraUI would do it.
+
+### 7. A tooltip for hundreds of controls
+
+- **Version**: 2026.21.0 · **Kind**: missing · **Checked**: in use
+- **What happens**: a `Tooltip.Trigger` for each control almost triples the first drawing of 500 rows.
+- **Where**: the list of downloads (#548).
+- **Meanwhile**: `components/tips.tsx`, one `Tooltip` opened over whatever carries `data-tip`.
+- **Asked**: one tooltip that listens for a whole region.
+
+### 8. The page keeps a layer of its own under `Dialog.Indent`
+
+- **Version**: 2026.21.0 · **Kind**: bug · **Checked**: in use
+- **What happens**: `Dialog.Indent` keeps `will-change: transform` while no sheet is open, and the text of the whole page loses its subpixel rendering.
+- **Where**: around the page, for the sheet of Settings.
+- **Meanwhile**: it is not used (`app/vira-providers.tsx`).
+- **Asked**: `will-change` only while a sheet opens, moves or closes.
+
+## `Toast`
+
+### 9. The focus of a notice past the limit is lost
+
+- **Version**: 2026.21.0 · **Kind**: bug · **Checked**: in use
+- **What happens**: a notice past the limit is made `inert`. If it held the focus, the focus goes to nothing. The last notice dismissed leaves it on nothing too.
+- **Where**: `features/notices/notices.tsx` (#765).
+- **Meanwhile**: Scia gives the focus to the newest notice, or to the field.
+- **Asked**: that it be handed to the newest, and a place to say where the last one's goes.
+
+### 10. A notice told again stays behind the others, unheard
+
+- **Version**: 2026.21.0 · **Kind**: bug · **Checked**: in use
+- **What happens**: `add` with the id of a notice already shown leaves it where it was in the stack, and a screen reader is told nothing.
+- **Where**: `features/notices/use-notices.tsx` (#765).
+- **Meanwhile**: the old one is closed and a new one is added.
+- **Asked**: an option that brings it back in front and says it again.
+
+### 11. A notice still shown is read twice as its container changes
+
+- **Version**: 2026.21.0 · **Kind**: bug · **Checked**: in use, not with a screen reader
+- **What happens**: what is announced is drawn anew when `Toast.Portal`'s `container` changes, and when the keyboard's focus leaves the notices, so it may be announced again.
+- **Where**: the notices move into the sheet of Settings while it is open, as a modal sheet hides the rest from a screen reader (#765).
+- **Meanwhile**: nothing.
+- **Asked**: that an alert already announced not be announced again.
+
+### 12. No place for an icon in a `Toast.Banner`
+
+- **Version**: 2026.21.0 · **Kind**: missing · **Checked**: in the package
+- **What happens**: `Toast.Banner` takes a title, a description and actions. A failure looks as a confirmation does.
+- **Where**: Scia's notices, which had a red icon before (#765).
+- **Meanwhile**: the icon is left out.
+- **Asked**: a `startAddon`, or a `tone`.
+
+## Colour and contrast
+
+### 13. The main button under the pointer, in light
+
+- **Version**: 2026.21.0 · **Kind**: bug · **Checked**: in use, computed on Scia's themes
+- **What happens**: `variant="primary"` picks black or white words for the colour at rest and keeps them under the pointer, where the ground is lighter. White words there are at 3.7:1, 3.8:1 and 4.4:1 in three of Scia's light themes; WCAG asks 4.5:1.
+- **Where**: "Download", in Ice, Corallo and Brick (#759).
+- **Meanwhile**: nothing.
+- **Asked**: a ground under the pointer that moves away from the words, not toward them.
+
+### 14. Windows' high contrast
+
+- **Version**: 2026.21.0 · **Kind**: missing · **Checked**: in the package
+- **What happens**: no style sheet of the package has a rule for `forced-colors`. There the system drops the grounds, and with them what tells a switch that is on, a bar's share and the toggle in use.
+- **Where**: the switches of Settings, the bars and the filters (#759).
+- **Meanwhile**: nothing.
+- **Asked**: an edge, or the system's colours, for these under `forced-colors: active`.
+
+## Documents and skills
+
+### 15. The patterns teach props that do not exist
+
+- **Version**: 2026.21.0 · **Kind**: docs · **Checked**: in the package
+- **What happens**: `<Text weight="m">` and `<Text size="sm" color="muted">` stand in `patterns/settings-row.xml`, `settings-panel.xml`, `card-grid.xml`, `compose-layout-first.xml` and `components/stack/patterns.xml`. `Text` takes `size="s"`, `tone="muted"` and `weight="semibold"`.
+- **Where**: read while Settings was redrawn (#772).
+- **Meanwhile**: the types are followed.
+- **Asked**: the patterns mended, and their code checked against the types when the package is built.
+
+### 16. A row with its words at the left and its control at the right
+
+- **Version**: 2026.21.0 · **Kind**: missing · **Checked**: in the package
+- **What happens**: `Select` and `NumberField` draw their label above. For a row of settings the label is left out and tied by hand to the control, its hint too.
+- **Where**: every row of Settings (`features/settings/setting-row.tsx`).
+- **Meanwhile**: Base UI's `Field.Root` drawn as a `Stack`.
+- **Asked**: a side for the label, or the pattern written out with a `Select` and a `NumberField`, not a `Switch` alone.
