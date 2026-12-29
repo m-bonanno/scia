@@ -2,7 +2,8 @@ import type { RestartPolicy } from './restart-policy.ts';
 
 export interface StartedServer {
   readonly port: number;
-  // Resolves with the exit code when the process ends, however it ends.
+  // Resolves with the exit code when the process has ended, however it ended, and what it wrote
+  // before is read.
   readonly exited: Promise<number>;
   // Asks the engine to stop and resolves once it has, and what it wrote before its exit is read.
   stop(): Promise<void>;

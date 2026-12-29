@@ -72,6 +72,19 @@ describe('endOfProcess', () => {
     expect(seen.ended).toBe(true);
   });
 
+  it('takes an output that ended and stays open as ended', async () => {
+    const child = aProcess();
+    const kept = new PassThrough({ autoDestroy: false });
+    kept.resume();
+    const seen = watch(endOfProcess(child.exited, [kept], 1000));
+
+    child.exit(0);
+    kept.end();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(seen.ended).toBe(true);
+  });
+
   it('waits for no output that does not exist', async () => {
     const child = aProcess();
     const seen = watch(endOfProcess(child.exited, [null, undefined], 1000));

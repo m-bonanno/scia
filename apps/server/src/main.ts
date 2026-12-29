@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { serve } from '@hono/node-server';
+import { PORT_TAKEN_EXIT_CODE } from '@scia/contracts';
 import { AllDebrid } from './alldebrid.ts';
 import { createApp } from './app.ts';
 import { Bunkr } from './bunkr.ts';
@@ -155,9 +156,9 @@ export async function main(
     // Once the engine answers: nothing in its start waits on yt-dlp's releases.
     updates?.start(manager);
   });
-  server.on('error', (error) => {
+  server.on('error', (error: NodeJS.ErrnoException) => {
     logger.error('listen_failed', { port: config.port, error: describeFailure(error) });
-    process.exit(1);
+    process.exit(error.code === 'EADDRINUSE' ? PORT_TAKEN_EXIT_CODE : 1);
   });
 
   let stopping = false;

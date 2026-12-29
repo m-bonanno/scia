@@ -1,5 +1,6 @@
 import { utilityProcess } from 'electron';
 import type { ReadyMessage, ShutdownMessage } from '@scia/server';
+import { EngineExited } from './engine/engine-failure.ts';
 import { endOfProcess, OUTPUT_END_LIMIT_MS } from './engine/process-end.ts';
 import { EXIT_LIMIT_MS, STOP_LIMIT_MS, stopAndRead } from './engine/process-stop.ts';
 import type { StartedServer } from './engine/server-supervisor.ts';
@@ -67,6 +68,9 @@ export async function startServer(options: StartServerOptions): Promise<StartedS
     },
   );
 
+  // Its end, once its last lines are read: whoever hears of it may end Scia at once (#273).
+  const over = ended.then(() => exited);
+
   const port = await new Promise<number>((resolve, reject) => {
     const limit = setTimeout(() => {
       child.kill();
@@ -77,15 +81,15 @@ export async function startServer(options: StartServerOptions): Promise<StartedS
       clearTimeout(limit);
       resolve(message.port);
     });
-    void exited.then((code) => {
+    void over.then((code) => {
       clearTimeout(limit);
-      reject(new Error(`The engine exited during startup with code ${String(code)}.`));
+      reject(new EngineExited(code));
     });
   });
 
   return {
     port,
-    exited,
+    exited: over,
     stop: () =>
       stopAndRead(
         {

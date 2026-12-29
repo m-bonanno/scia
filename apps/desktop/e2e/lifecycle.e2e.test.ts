@@ -110,7 +110,7 @@ describe('the real app, from start to quit', () => {
 
     await scia.exited;
     // The engine's `stopped`, relayed from its output, is read before Quit's own last line (#273).
-    expect(await profile.log()).toMatch(/"event":"stopped"[\s\S]*\squit\s*$/m);
+    expect(await profile.log()).toMatch(/"event":"stopped"[\s\S]*\squit\s*$/);
   });
 
   it('minimizes its window when that is remembered, until Settings has it ask again (#740)', async () => {
@@ -378,8 +378,7 @@ describe('the real app, from start to quit', () => {
       // Quit's own last line, written once the engine's process has ended: Scia ended itself, not
       // Electron at once. Before it, the engine's own `stopped`, relayed from its output, which
       // the stop now reads to its end: two runs in three of #262's round 2 lost it (#273).
-      expect(log).toMatch(/"event":"stopped"[\s\S]*\squit\s*$/m);
-      expect(log).toMatch(/\squit\s*$/m);
+      expect(log).toMatch(/"event":"stopped"[\s\S]*\squit\s*$/);
       expect(log).not.toContain('update_installing');
 
       host.release();

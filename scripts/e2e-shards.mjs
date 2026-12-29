@@ -29,6 +29,7 @@ export const SECONDS = {
   'site-sessions': 13,
   'yt-dlp-update': 11,
   'list-keys': 10,
+  'failed-start': 5,
   opened: 4,
   version: 4,
   'yt-dlp-runs': 3,

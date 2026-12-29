@@ -58,7 +58,7 @@ import type { EngineAccess } from './engine/engine-access.ts';
 import { Kept } from './engine/kept.ts';
 import { lastAsked } from './engine/last-asked.ts';
 import { followDownloads } from './engine/engine-events.ts';
-import { EngineFailure, engineFailureNotice } from './engine/engine-failure.ts';
+import { EngineFailure, engineFailureNotice, failureOfStart } from './engine/engine-failure.ts';
 import { betasOfEngine, keepWindowClose } from './engine/engine-settings.ts';
 import { KeyVault } from './engine/key-vault.ts';
 import { parseLaunchOptions } from './engine/launch-options.ts';
@@ -826,7 +826,7 @@ async function boot(): Promise<void> {
     port = await supervisor.start();
   } catch (error) {
     if (isQuitting()) return;
-    giveUp(EngineFailure.NeverStarted, String(error));
+    giveUp(failureOfStart(error), String(error));
     return;
   }
   log.info('engine_ready', { port });
