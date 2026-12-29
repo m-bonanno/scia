@@ -29,6 +29,7 @@ const settings = {
   downloadDirectory: '/home/me/Downloads',
   speedLimitBytesPerSecond: null,
   theme: 'black-tie',
+  font: 'oxanium',
   betaUpdates: false,
   watchClipboard: false,
   windowClose: 'ask',
@@ -91,6 +92,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   delete window.scia;
   delete document.documentElement.dataset.theme;
+  delete document.documentElement.dataset.font;
 });
 
 const aMagnet: Magnet = {
@@ -1876,6 +1878,22 @@ describe('App', () => {
 
     await vi.waitFor(() => {
       expect(document.documentElement.dataset.theme).toBe('space');
+    });
+  });
+
+  it('is written in the font the engine keeps, and in the one chosen in Settings as soon as it is kept (#723)', async () => {
+    vi.spyOn(api, 'settings').mockResolvedValue({ ...settings, font: 'system' });
+    vi.spyOn(api, 'updateSettings').mockResolvedValue({ ...settings, font: 'ibm-plex-sans' });
+    render(<App />);
+    await vi.waitFor(() => {
+      expect(document.documentElement.dataset.font).toBe('system');
+    });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    await choose(await screen.findByRole('combobox', { name: 'Font' }), 'IBM Plex Sans');
+
+    await vi.waitFor(() => {
+      expect(document.documentElement.dataset.font).toBe('ibm-plex-sans');
     });
   });
 

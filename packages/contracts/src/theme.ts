@@ -1,3 +1,5 @@
+import type { Font } from './font.ts';
+
 // The themes a person chooses from, in the order they are offered: the owner's own, then the
 // "Minimal" palettes of color-hex.com (5244 and the eight it lists beside it). Each is worn in a
 // light and a dark variant: which of the two is the system's choice, not the person's.
@@ -23,6 +25,7 @@ export const isTheme = (value: unknown): value is Theme => THEMES.some((theme) =
 // What the engine tells the extension of how Scia looks (GET /extension/theme).
 export interface WornTheme {
   readonly theme: Theme;
+  readonly font: Font;
 }
 
 export const ColourScheme = { Light: 'light', Dark: 'dark' } as const;

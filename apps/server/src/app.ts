@@ -34,7 +34,7 @@ import {
   takeDownloadSchema,
 } from '@scia/contracts';
 import { extensionTokenOf } from '@scia/contracts/pairing';
-import type { Theme, WornTheme } from '@scia/contracts/theme';
+import type { WornTheme } from '@scia/contracts/theme';
 import { isServiceFailure, ServiceFailure, UnlockFailure } from '@scia/core';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
@@ -48,10 +48,10 @@ import { SESSION_MOST_CHARS, SessionError, type SiteSessions } from './site-sess
 // How often a page hears of a running download: four times a second reads as continuous.
 const SNAPSHOT_INTERVAL_MS = 250;
 
-// The page names its theme from the first paint: its colours wait for no script, and for no
-// answer of the engine.
-function wearing(page: string, theme: Theme): string {
-  return page.replace(/<html([^>]*)>/, `<html$1 data-theme="${theme}">`);
+// The page names its theme and its font from the first paint: its colours and its letters wait for
+// no script, and for no answer of the engine.
+function wearing(page: string, { theme, font }: WornTheme): string {
+  return page.replace(/<html([^>]*)>/, `<html$1 data-theme="${theme}" data-font="${font}">`);
 }
 
 export interface AppDeps {
@@ -552,9 +552,10 @@ export function createApp(deps: AppDeps): Hono {
 
   app.get(`${API_PREFIX}/extension/check`, (c) => c.body(null, 204));
 
-  app.get(`${API_PREFIX}/extension/theme`, (c) =>
-    c.json({ data: { theme: manager.settings().theme } satisfies WornTheme }),
-  );
+  app.get(`${API_PREFIX}/extension/theme`, (c) => {
+    const { theme, font } = manager.settings();
+    return c.json({ data: { theme, font } satisfies WornTheme });
+  });
 
   // The sessions of the sites (docs/adr/0034): the extension hands them over, sealed, and the app
   // forgets them. No answer holds a cookie.
@@ -601,7 +602,7 @@ export function createApp(deps: AppDeps): Hono {
       // The page is the one file served wearing something, also when it is asked for by name.
       const body =
         file === page
-          ? wearing(await readFile(file, 'utf8'), manager.settings().theme)
+          ? wearing(await readFile(file, 'utf8'), manager.settings())
           : new Uint8Array(await readFile(file));
       return c.body(body, 200, {
         'content-type': MIME[extname(file)] ?? 'application/octet-stream',

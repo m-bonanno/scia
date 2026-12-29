@@ -1404,6 +1404,7 @@ export class DownloadManager {
         ? {}
         : { speedLimitBytesPerSecond: patch.speedLimitBytesPerSecond }),
       ...(patch.theme === undefined ? {} : { theme: patch.theme }),
+      ...(patch.font === undefined ? {} : { font: patch.font }),
       ...(patch.betaUpdates === undefined ? {} : { betaUpdates: patch.betaUpdates }),
       ...(patch.watchClipboard === undefined ? {} : { watchClipboard: patch.watchClipboard }),
       ...(patch.windowClose === undefined ? {} : { windowClose: patch.windowClose }),

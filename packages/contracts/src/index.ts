@@ -15,6 +15,7 @@ import { groupSchema } from './groups.ts';
 import { httpUrl, magnetUri } from './links.ts';
 import { magnetSchema } from './magnets.ts';
 import { WindowClose } from './bridge.ts';
+import { Font } from './font.ts';
 import { Theme } from './theme.ts';
 
 export { API_PREFIX, DEFAULT_API_PORT } from './endpoint.ts';
@@ -273,6 +274,8 @@ export const settingsSchema = z.object({
     .nullable(),
   // Of the interface: the engine keeps it, and writes it into the page it serves.
   theme: z.enum(Theme),
+  // Its letters, kept and written into the page likewise (#723).
+  font: z.enum(Font),
   // Whether an installed Scia updates itself to the betas too, not only to the stables (#82). Main
   // reads it; the page switches it.
   betaUpdates: z.boolean(),
@@ -289,6 +292,7 @@ export const settingsPatchSchema = settingsSchema
     connectionsPerDownload: true,
     speedLimitBytesPerSecond: true,
     theme: true,
+    font: true,
     betaUpdates: true,
     watchClipboard: true,
     windowClose: true,

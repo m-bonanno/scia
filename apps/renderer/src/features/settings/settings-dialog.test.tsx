@@ -14,6 +14,7 @@ const settings = {
   downloadDirectory: '/home/me/Downloads',
   speedLimitBytesPerSecond: null,
   theme: 'black-tie',
+  font: 'oxanium',
   betaUpdates: false,
   watchClipboard: false,
   windowClose: 'ask',
@@ -647,6 +648,32 @@ describe('SettingsDialog', () => {
       expect(theme).toHaveTextContent('Ice');
     });
     expect(onSettings).toHaveBeenLastCalledWith({ ...settings, theme: 'ice' });
+  });
+
+  it('offers the four fonts by name, Scia’s own first, and keeps the one chosen (#723)', async () => {
+    const update = vi
+      .spyOn(api, 'updateSettings')
+      .mockResolvedValue({ ...settings, font: 'inter' });
+    render(<Dialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />);
+    const font = await screen.findByRole('combobox', { name: 'Font' });
+
+    await userEvent.click(font);
+    expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual([
+      'Oxanium',
+      'System',
+      'Inter',
+      'IBM Plex Sans',
+    ]);
+    expect(font).toHaveTextContent('Oxanium');
+    expect(font).toHaveAccessibleDescription('System is the one your computer uses.');
+
+    await choose(font, 'Inter');
+
+    expect(update).toHaveBeenCalledExactlyOnceWith({ font: 'inter' });
+    expect(settingsPatchSchema.safeParse(update.mock.calls[0]![0]).success).toBe(true);
+    await vi.waitFor(() => {
+      expect(font).toHaveTextContent('Inter');
+    });
   });
 
   it('keeps a change over a read that was asked before it and answers after it', async () => {

@@ -2,8 +2,7 @@
 import './lib/zod-jitless.ts';
 // ViraUI's theme, the letters and ViraUI's reset, then Scia's own sheets, which read them.
 import '@viraui/foundation/vira.css';
-import '@fontsource-variable/geist';
-import '@fontsource-variable/oxanium';
+import './fonts.css';
 import '@viraui/react/preflight.css';
 import './styles.css';
 import './vira-theme.css';

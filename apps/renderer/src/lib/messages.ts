@@ -120,6 +120,7 @@ const SETTING_CHANGED: Readonly<Record<keyof SettingsPatch, string>> = {
   connectionsPerDownload: 'the number of connections per download',
   speedLimitBytesPerSecond: 'the speed limit',
   theme: 'the theme',
+  font: 'the font',
   betaUpdates: 'whether it updates to beta versions',
   watchClipboard: 'whether it takes links from the clipboard',
   windowClose: 'what closing the window does',

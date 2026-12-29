@@ -39,7 +39,7 @@ Browsers are slow and fragile at this; other download managers are powerful, hea
 
 - The name is Scia; the mark is approved as it is, not redrawn (#81).
 - The segment bar is the signature.
-- Ten themes, each dark and light, chosen by the owner, whose own, Corallo, is the default: [`docs/design/themes.md`](docs/design/themes.md).
+- Ten themes, each dark and light, chosen by the owner, whose own, Corallo, is the default: [`docs/design/themes.md`](docs/design/themes.md). The font is a choice apart: Scia's own, the system's, or one of two more (#723).
 - The voice: `apps/renderer/CLAUDE.md`, "Copy".
 
 ## Evidence on Hand

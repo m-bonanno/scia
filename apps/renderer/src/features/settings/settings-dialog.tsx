@@ -27,6 +27,7 @@ import { SiteAccountsSection } from './site-accounts.tsx';
 import { SpeedLimit } from './speed-limit.tsx';
 import { ReportProblem } from './report-problem.tsx';
 import { SupportScia } from './support-scia.tsx';
+import { FontChoice } from './font-choice.tsx';
 import { ThemeChoice } from './theme-choice.tsx';
 import { type KeptServices, useKeptServices } from './use-kept-services.ts';
 
@@ -297,6 +298,12 @@ function SettingsContent({
               value={settings.theme}
               onChange={(theme) => {
                 void change('theme', theme);
+              }}
+            />
+            <FontChoice
+              value={settings.font}
+              onChange={(font) => {
+                void change('font', font);
               }}
             />
             {/* The window is main's: a browser tab has none to close. */}

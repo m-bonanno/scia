@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import { DEFAULT_FONT, Font, FONTS } from '@scia/contracts/font';
 import { ColourScheme, DEFAULT_THEME, Theme, THEMES, WINDOW_COLOURS } from '@scia/contracts/theme';
 import { describe, expect, it } from 'vitest';
 import { titleBarOverlay } from './engine/title-bar.ts';
@@ -366,7 +367,6 @@ describe('the colours the themes give ViraUI', () => {
   // letters.
   it('come with the same corners and letters in every theme', () => {
     const shared = (name: string) => sheet(name).match(/--(?:radius|corner|font)-[^;]+/g) ?? [];
-    const letters = "'Oxanium Variable', 'Geist Variable', system-ui, sans-serif";
 
     expect(shared('vira-theme.css')).toEqual([
       '--radius-xs: 0.375rem',
@@ -374,8 +374,8 @@ describe('the colours the themes give ViraUI', () => {
       '--radius-m: 1.125rem',
       '--radius-l: 2.25rem',
       '--corner-shape: round',
-      `--font-family-body: ${letters}`,
-      `--font-family-heading: ${letters}`,
+      '--font-family-body: var(--letters)',
+      '--font-family-heading: var(--letters)',
     ]);
     expect(shared('themes.css')).toEqual([]);
   });
@@ -547,6 +547,49 @@ describe('the scrollbar', () => {
   });
 });
 
+// The owner, #723: chosen apart from the theme, and carried by Scia, licence and all.
+describe('the letters', () => {
+  const css = sheet('fonts.css');
+  const packages = [...css.matchAll(/@import '(@fontsource-variable\/([\w-]+))\/index\.css';/g)];
+  const lettersOf = (selector: string) =>
+    css.split(`${selector} {`)[1]?.match(/--letters: ([^;]+);/)?.[1];
+
+  it.each(FONTS)('of %s are a list that ends in the system’s own', (font) => {
+    const letters = lettersOf(font === DEFAULT_FONT ? ':root' : `:root[data-font='${font}']`);
+
+    expect(letters).toMatch(/(?:^|, )system-ui, sans-serif$/);
+    expect(letters === 'system-ui, sans-serif').toBe(font === Font.System);
+  });
+
+  it('name no font Scia does not carry', () => {
+    const carried = packages.flatMap(([, name = '']) => [
+      ...readFileSync(createRequire(MAIN).resolve(`${name}/index.css`), 'utf8').matchAll(
+        /font-family: ('[^']+')/g,
+      ),
+    ]);
+    const named = [...css.matchAll(/--letters: ([^;]+);/g)].flatMap(
+      ([, list = '']) => list.match(/'[^']+'/g) ?? [],
+    );
+
+    expect(named.length).toBeGreaterThan(0);
+    expect([...new Set(carried.map(([, family]) => family))].toSorted()).toEqual(
+      [...new Set(named)].toSorted(),
+    );
+  });
+
+  it.each(packages.map(([, name = '', folder = '']) => ({ name, folder })))(
+    'of $name travel with their licence',
+    ({ folder }) => {
+      const licence = readFileSync(
+        join(import.meta.dirname, '..', 'third-party', folder, 'LICENSE.txt'),
+        'utf8',
+      );
+
+      expect(licence).toContain('SIL OPEN FONT LICENSE Version 1.1');
+    },
+  );
+});
+
 describe('the extension’s pages', () => {
   const extensionSheet = readFileSync(
     join(import.meta.dirname, '..', '..', 'extension', 'static', 'ui.css'),
@@ -558,18 +601,17 @@ describe('the extension’s pages', () => {
     expect(extensionSheet).not.toMatch(/#[0-9a-f]{3,8}\b(?=[^{}]*;)/i);
     // Left to the browser, it is a grey of its own that some themes' fields swallow.
     expect(extensionSheet).toMatch(/::placeholder \{\s*color: var\(--muted-foreground\);/);
-    const asked = [...extensionSheet.matchAll(/var\(--([\w-]+)\)/g)].map(([, token]) => token);
+    const asked = [...extensionSheet.matchAll(/var\(--([\w-]+)\)/g)]
+      .map(([, token]) => token)
+      .filter((token) => token !== 'letters');
     expect(asked).not.toEqual([]);
     for (const { theme, scheme } of variants)
       expect(Object.keys(tokensOf(theme, scheme))).toEqual(expect.arrayContaining(asked));
   });
 
   it('are written in the letters of the app', () => {
-    const letters = /--font-family-body: ([^;]+);/.exec(sheet('vira-theme.css'))?.[1];
-    const body = /\nbody \{[^}]*\bfont:\s*\S+\s+([^;]+);/.exec(extensionSheet)?.[1];
-
-    expect(letters).toContain('Oxanium');
-    expect(body?.replaceAll(/\s+/g, ' ')).toBe(letters);
+    expect(extensionSheet).toContain("@import '../../renderer/src/fonts.css';");
+    expect(extensionSheet).toMatch(/\nbody \{[^}]*\bfont: [^;]+ var\(--letters\);/);
   });
 
   // One colour for both variants, white on it: the light accent, the darker of the two.

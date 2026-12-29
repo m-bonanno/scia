@@ -7,6 +7,7 @@
     ".": "./src/index.ts",
     "./bridge": "./src/bridge.ts",
     "./endpoint": "./src/endpoint.ts",
+    "./font": "./src/font.ts",
     "./links": "./src/links.ts",
     "./locale": "./src/locale.ts",
     "./mark": "./src/mark.ts",

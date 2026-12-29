@@ -101,6 +101,7 @@ import {
   torrentsNotTakenMessage,
   updateNotInstalledNotice,
 } from '@/lib/messages.ts';
+import { wearFont } from '@/lib/font.ts';
 import { tellMainTheTheme, wearTheme } from '@/lib/theme.ts';
 import { type Trail, useStillRows, type View } from './still-rows.ts';
 import { TitleBar } from './title-bar.tsx';
@@ -210,6 +211,7 @@ export function App(): ReactNode {
     (kept: Settings) => {
       askOffer();
       setMaxConcurrent(kept.maxConcurrentDownloads);
+      wearFont(kept.font);
       const told = wearTheme(kept.theme);
       // Once: main keeps only its last ask's answer, and a second ask that failed would lose it.
       if (themeUntold.current) {

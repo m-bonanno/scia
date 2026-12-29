@@ -14,6 +14,7 @@ describe('the theme chosen in Scia (#747)', () => {
   beforeEach(() => {
     localStorage.clear();
     delete document.documentElement.dataset.theme;
+    delete document.documentElement.dataset.font;
   });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -45,6 +46,22 @@ describe('the theme chosen in Scia (#747)', () => {
 
     expect(worn()).toBe('brick');
     expect(localStorage.getItem('theme')).toBe('brick');
+  });
+
+  it('comes with the font chosen there, each kept when the other is not one there is (#723)', async () => {
+    const font = () => document.documentElement.dataset.font;
+    answers(() => Response.json({ data: { theme: 'ice', font: 'inter' } }));
+    await wearThemeOfScia(pairing);
+    expect([worn(), font()]).toEqual(['ice', 'inter']);
+
+    // A Scia older than the font says the theme alone.
+    answers(() => Response.json({ data: { theme: 'space' } }));
+    await wearThemeOfScia(pairing);
+    expect([worn(), font()]).toEqual(['space', 'inter']);
+
+    delete document.documentElement.dataset.font;
+    wearLastTheme();
+    expect(font()).toBe('inter');
   });
 
   it('is the default one before any was known', () => {
