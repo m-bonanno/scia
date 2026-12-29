@@ -431,6 +431,7 @@ async function boot(): Promise<void> {
   // The links copied while the switch is on (engine/clipboard-watch.ts, docs/adr/0012): main
   // reads the clipboard, the engine keeps what it knows, ready. Said by the system when the
   // person is not looking at the list.
+  let newestOffered: string | undefined;
   const clipboardWatch = new ClipboardWatch({
     ...(process.platform === 'linux' && process.env.WAYLAND_DISPLAY
       ? waylandClipboard({
@@ -439,9 +440,16 @@ async function boot(): Promise<void> {
           log,
         })
       : electronClipboard),
-    offer: (links) => offerToEngine(links, engine(), OFFER_ANSWER_LIMIT_MS),
+    offer: async (links) => {
+      const added = await offerToEngine(links, engine(), OFFER_ANSWER_LIMIT_MS);
+      newestOffered = added.at(-1) ?? newestOffered;
+      return added.length;
+    },
     added: (added) => {
-      notifyOffered('clipboard_links_added', added, offeredNotice);
+      // The filter in use may hide them: a ready row is under "All" alone (#788).
+      const leadsTo: RowAsked | null =
+        newestOffered === undefined ? null : { kind: 'download', id: newestOffered };
+      notifyOffered('clipboard_links_added', added, offeredNotice, leadsTo);
     },
     offerMagnets: (magnets) => offerMagnetsToEngine(magnets, engine(), OFFER_ANSWER_LIMIT_MS),
     sent: (sent) => {
@@ -454,11 +462,13 @@ async function boot(): Promise<void> {
     event: string,
     added: number,
     noticeOf: (count: number) => { title: string; body: string },
+    leadsTo: RowAsked | null = null,
   ): void {
     const { inFront, asked } = window.isInFront();
     log.info(event, { added, inFront, asked });
     // What is handed to the system is a count: no link, no magnet.
-    if (added > 0) showNotice(noticeOf(added), inFront, 'offered');
+    const text = noticeOf(added);
+    if (added > 0) showNotice(text, inFront, 'offered', { title: text.title }, leadsTo);
   }
 
   // Every connection of a service while nobody looks at the window — a code confirmed on the

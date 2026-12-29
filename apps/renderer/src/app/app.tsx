@@ -302,14 +302,18 @@ export function App(): ReactNode {
   }, [reached, services, learnConnected]);
 
   // What was added is seen: a search or a kind could hide it, and its name is not known yet.
-  const showAdded = useCallback(() => {
-    showList();
-    setFilter((current) => (current === Filter.Completed ? Filter.All : current));
-    setSearchText('');
-    setKind(null);
-    // Nor would it be seen in a list shown again where it was left: it is the first row (#544).
-    trail.current = trail.current.slice(-1);
-  }, [showList]);
+  // Links added without starting are ready rows, under "All" alone.
+  const showAdded = useCallback(
+    (ready = false) => {
+      showList();
+      setFilter((current) => (ready || current === Filter.Completed ? Filter.All : current));
+      setSearchText('');
+      setKind(null);
+      // Nor would it be seen in a list shown again where it was left: it is the first row (#544).
+      trail.current = trail.current.slice(-1);
+    },
+    [showList],
+  );
 
   // Links and magnets are sent apart, each in batches of the most the engine takes in one request,
   // one after the other (#142): what is refused, the field keeps, and the rest is taken. From the
@@ -354,7 +358,7 @@ export function App(): ReactNode {
         else tell(pastedNotTakenMessage(sent, notTaken[sent], pasted.length));
       }
       const all = links.length + magnets.length;
-      if (refused.length < all) showAdded();
+      if (refused.length < all) showAdded(how?.start === false);
       if (refused.length === 0) {
         if (cut) tell(LINK_CUT_AT_SPACE);
         return { taken: true };
@@ -730,6 +734,8 @@ export function App(): ReactNode {
   const shell = bridge();
   const bytesPerSecond = live.downloads.reduce((sum, download) => sum + download.bytesPerSecond, 0);
   const hasReady = live.downloads.some((download) => download.status === DownloadStatus.Ready);
+  // Not where the rows it starts are never seen (the owner, #134).
+  const offersStartAll = hasReady && filter !== Filter.Completed;
   const [startingAll, setStartingAll] = useState(false);
   const startSpins = useSpins(startingAll);
   // "Start all" leaves the page under its own press. Decided when it leaves, from where the focus
@@ -755,12 +761,15 @@ export function App(): ReactNode {
   const completedAll = countByFilter(entries).completed;
   const waitingShown = filter === Filter.Completed ? 0 : shownMagnets.length + shownBundles.length;
   const rowsShown = visible.length + waitingShown;
+  const ready = counts.all - counts.active - counts.completed;
   const otherTab =
     filter === Filter.Active && counts.completed > 0
       ? { tab: Filter.Completed, count: counts.completed }
       : filter === Filter.Completed && counts.active > 0
         ? { tab: Filter.Active, count: counts.active }
-        : null;
+        : filter !== Filter.All && ready > 0
+          ? { tab: Filter.All, count: ready }
+          : null;
 
   // How many rows match, said once the typing pauses, after whatever was said before (#489).
   // Read when the pause ends, not when it begins: the list changes under it four times a second.
@@ -1034,9 +1043,9 @@ export function App(): ReactNode {
                           onChange={setFilter}
                         />
                       )}
-                      {!selecting && (hasReady || failed.length > 1 || completedAll > 0) && (
+                      {!selecting && (offersStartAll || failed.length > 1 || completedAll > 0) && (
                         <Stack direction="row" columnGap="xs">
-                          {hasReady && (
+                          {offersStartAll && (
                             <Button
                               size="s"
                               variant="flat"

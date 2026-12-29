@@ -17,6 +17,19 @@ describe('the filters of the list', () => {
     expect(matchesEntry(Filter.All, plain(DownloadStatus.Queued))).toBe(true);
   });
 
+  it('show a ready row, which waits for its Start, in "All" alone (#134)', () => {
+    const ready = aDownload({ id: 'r', status: DownloadStatus.Ready });
+    const entry: ListEntry = { kind: 'download', download: ready };
+    expect(matchesEntry(Filter.All, entry)).toBe(true);
+    expect(matchesEntry(Filter.Active, entry)).toBe(false);
+    expect(matchesEntry(Filter.Completed, entry)).toBe(false);
+    expect(countByFilter(entriesOf([ready, aDownload({ id: 'a' })], []), 1)).toEqual({
+      all: 3,
+      active: 2,
+      completed: 0,
+    });
+  });
+
   it('count what each tab will show', () => {
     const downloads = [
       aDownload({ id: 'a' }),
