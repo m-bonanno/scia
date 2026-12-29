@@ -45,6 +45,8 @@ describe('the empty list', () => {
       expect(under(Filter.Active, Filter.Completed, 1)).toBe('1 completed download matches.');
       expect(under(Filter.Completed, Filter.Active, 2)).toBe('2 downloads in progress match.');
       expect(under(Filter.Completed, Filter.Active, 1)).toBe('1 download in progress matches.');
+      expect(under(Filter.Active, Filter.All, 1)).toBe('1 ready download matches.');
+      expect(under(Filter.Completed, Filter.All, 2)).toBe('2 ready downloads match.');
       expect(under(Filter.Active, Filter.Completed, 3, FileKind.Audio)).toBe(
         '3 completed downloads match. Showing Audio only.',
       );
@@ -68,5 +70,6 @@ describe('the empty list', () => {
       emptyState({ filter, text: '', kind: FileKind.Video, otherTab: { tab, count } }).hint;
     expect(hint(Filter.Completed, Filter.Active, 2)).toBe('2 downloads in progress.');
     expect(hint(Filter.Active, Filter.Completed, 1)).toBe('1 completed download.');
+    expect(hint(Filter.Active, Filter.All, 2)).toBe('2 ready downloads.');
   });
 });

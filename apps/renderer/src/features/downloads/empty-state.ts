@@ -1,5 +1,5 @@
 import type { FileKind } from '@scia/core';
-import { Filter } from './filters.ts';
+import type { Filter } from './filters.ts';
 import { KIND_LABELS, KIND_NOUNS } from './narrowing.ts';
 import { countOf } from './selection-status.ts';
 
@@ -14,7 +14,8 @@ export interface Narrowed {
   // Trimmed.
   readonly text: string;
   readonly kind: FileKind | null;
-  // How many rows match under the other status tab, when it holds some.
+  // How many rows match under the other status tab, when it holds some; else how many ready ones,
+  // which are under "All" alone.
   readonly otherTab: { readonly tab: Filter; readonly count: number } | null;
 }
 
@@ -39,17 +40,11 @@ const NO_MATCH: Readonly<Record<Filter, (quoted: string) => string>> = {
 
 const verb = (count: number): string => (count === 1 ? 'matches' : 'match');
 
-function otherTabSentence({
-  tab,
-  count,
-}: {
-  readonly tab: Filter;
-  readonly count: number;
-}): string {
-  return tab === Filter.Completed
-    ? `${countOf(count, 'completed download')} ${verb(count)}.`
-    : `${countOf(count, 'download')} in progress ${verb(count)}.`;
-}
+const HELD_BY: Readonly<Record<Filter, (count: number) => string>> = {
+  all: (count) => countOf(count, 'ready download'),
+  active: (count) => `${countOf(count, 'download')} in progress`,
+  completed: (count) => countOf(count, 'completed download'),
+};
 
 const NONE_OF_KIND: Readonly<Record<Filter, (plural: string) => string>> = {
   all: (plural) => `No ${plural}`,
@@ -67,9 +62,12 @@ export function emptyState({
 }: Narrowed & { readonly filter: Filter }): EmptyState {
   if (text !== '') {
     const kindSentence = kind === null ? null : `Showing ${KIND_LABELS[kind]} only.`;
-    const sentences = [otherTab === null ? null : otherTabSentence(otherTab), kindSentence].filter(
-      (sentence) => sentence !== null,
-    );
+    const sentences = [
+      otherTab === null
+        ? null
+        : `${HELD_BY[otherTab.tab](otherTab.count)} ${verb(otherTab.count)}.`,
+      kindSentence,
+    ].filter((sentence) => sentence !== null);
     return {
       title: NO_MATCH[filter](`“${text}”`),
       hint:
@@ -83,12 +81,7 @@ export function emptyState({
     // Rows, as the tabs count them: a group is one, whatever files of the kind it has.
     return {
       title: NONE_OF_KIND[filter](`${KIND_NOUNS[kind]}s`),
-      hint:
-        otherTab === null
-          ? null
-          : otherTab.tab === Filter.Completed
-            ? `${countOf(otherTab.count, 'completed download')}.`
-            : `${countOf(otherTab.count, 'download')} in progress.`,
+      hint: otherTab === null ? null : `${HELD_BY[otherTab.tab](otherTab.count)}.`,
       action: 'all-kinds',
     };
   }

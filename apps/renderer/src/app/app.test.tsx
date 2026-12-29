@@ -1357,6 +1357,32 @@ describe('App', () => {
     expect(startReady).toHaveBeenCalledOnce();
   });
 
+  it('draws no "Start all" under "Completed", where no row it starts is seen (#134)', async () => {
+    live.downloads = [
+      aDownload({ id: 'a', status: DownloadStatus.Ready }),
+      aDownload({ id: 'b', status: DownloadStatus.Completed }),
+    ];
+    render(<App />);
+    await userEvent.click(screen.getByRole('button', { name: /^Completed/ }));
+    expect(screen.queryByRole('button', { name: 'Start all' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Clear completed' })).toBeVisible();
+
+    await userEvent.click(screen.getByRole('button', { name: /^All/ }));
+    expect(screen.getByRole('button', { name: 'Start all' })).toBeVisible();
+  });
+
+  it('says of a search under another tab that a ready row matches it', async () => {
+    live.downloads = [
+      aDownload({ id: 'a', status: DownloadStatus.Ready, fileName: 'cat.zip' }),
+      aDownload({ id: 'b', fileName: 'dog.zip' }),
+    ];
+    render(<App />);
+    await userEvent.click(screen.getByRole('button', { name: /^In progress/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Search downloads/ }));
+    await userEvent.keyboard('cat');
+    expect(await screen.findByText('1 ready download matches.')).toBeVisible();
+  });
+
   it('shows that "Start all" waits, and asks once meanwhile', async () => {
     let settle: (started: []) => void = () => undefined;
     const startReady = vi.spyOn(api, 'startReady').mockReturnValue(
@@ -4564,11 +4590,20 @@ describe('App, its version and an update', () => {
     it('adds the links ready, and never a magnet, which has no such state', async () => {
       const links = vi.spyOn(api, 'addDownloads').mockResolvedValue([]);
       aShell();
+      live.downloads = [aDownload()];
       render(<App />);
 
+      await userEvent.click(screen.getByRole('button', { name: /^In progress/ }));
       await choose(LINK, 'Add without starting');
       await vi.waitFor(() => {
         expect(links).toHaveBeenCalledExactlyOnceWith([LINK], { start: false });
+      });
+      // Its row is ready, and seen under "All" alone.
+      await vi.waitFor(() => {
+        expect(screen.getByRole('button', { name: /^All/ })).toHaveAttribute(
+          'aria-pressed',
+          'true',
+        );
       });
 
       await userEvent.click(field());
