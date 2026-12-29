@@ -75,19 +75,17 @@ function isAlbumFailure(failure: DownloadFailure): failure is keyof typeof ALBUM
   return Object.hasOwn(ALBUM_NOT_READ, failure);
 }
 
-// The address a site gave a file at this run, not the link that was pasted: a retry asks the site
-// for a new one (docs/adr/0024).
-function siteLinkFailedMessage(status: number | null): string {
+// The address a site gave a file at this run, not the link that was pasted: a file host's
+// (docs/adr/0024), or that of a page's video or a post's picture (#451; docs/adr/0009, point 6).
+function siteLinkFailedMessage(status: number | null, retry: string): string {
   const code = status === null ? '' : ` (${String(status)})`;
-  return `The link the site gave for this file no longer works${code}. Try again: Scia asks the site for a new one.`;
+  return `The link the site gave for this file no longer works${code}. Try again: ${retry} for a new one.`;
 }
 
-// The address a page's site gave for its video, or a post's picture (#451), does not last: trying
-// again reads the page for a new one (docs/adr/0009-the-video-of-a-page.md, point 6).
-function pageAddressFailedMessage(status: number | null): string {
-  const code = status === null ? '' : ` (${String(status)})`;
-  return `The address the site gave for this file no longer works${code}. Try again: Scia reads the page for a new one.`;
-}
+// A refusal says that the link is no good. Anything else is a server too busy to give the file, or
+// one that gave what was not asked for, and the link may be as good as before.
+const refusesTheLink = (status: number): boolean =>
+  status >= 400 && status < 500 && status !== 408 && status !== 429;
 
 function isPageFailure(failure: DownloadFailure): failure is PageFailure {
   return Object.hasOwn(PAGE_NOT_DOWNLOADED, failure);
@@ -110,8 +108,14 @@ function failureText(download: Download): string {
     download.failure === DownloadFailure.Network ||
     download.failure === DownloadFailure.Incomplete;
   const status = download.failure === DownloadFailure.HttpStatus ? download.failureStatus : null;
-  if (atAnAddressGiven && via !== null) return directLinkFailedMessage(status, via);
-  if (atAnAddressGiven && download.media !== null) return pageAddressFailedMessage(status);
+  if (atAnAddressGiven && (via !== null || download.media !== null)) {
+    if (status !== null && !refusesTheLink(status)) {
+      return `The server that has this file did not answer properly (${String(status)}). Try again later.`;
+    }
+    return via === null
+      ? siteLinkFailedMessage(status, 'Scia reads the page')
+      : directLinkFailedMessage(status, via);
+  }
   switch (download.failure) {
     case DownloadFailure.HttpStatus:
       if (download.failureStatus === 404) return 'The file is no longer at this address.';
@@ -132,7 +136,11 @@ function failureText(download: Download): string {
   }
   if (isPageFailure(download.failure)) return PAGE_NOT_DOWNLOADED[download.failure];
   if (download.failure === AlbumFailure.LinkFailed) {
-    return siteLinkFailedMessage(download.failureStatus);
+    return siteLinkFailedMessage(download.failureStatus, 'Scia asks the site');
+  }
+  // A file of an album: its link is Scia's own making.
+  if (download.failure === AlbumFailure.Gone && download.group !== null) {
+    return 'The site no longer has this file.';
   }
   if (isAlbumFailure(download.failure)) return ALBUM_NOT_READ[download.failure];
   // What is left is a service's: it did not give a link for this one.

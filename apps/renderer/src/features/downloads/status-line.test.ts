@@ -205,9 +205,6 @@ describe('statusLine', () => {
     expect(failed({ failure: DownloadFailure.HttpStatus, failureStatus: 404 })).toBe(
       'The link AllDebrid gave no longer works (404). Try again: AllDebrid gives a new one.',
     );
-    expect(failed({ failure: DownloadFailure.HttpStatus, failureStatus: 204 })).toBe(
-      'The link AllDebrid gave no longer works (204). Try again: AllDebrid gives a new one.',
-    );
     expect(failed({ failure: DownloadFailure.Network })).toBe(
       'The link AllDebrid gave no longer works. Try again: AllDebrid gives a new one.',
     );
@@ -282,7 +279,23 @@ describe('statusLine', () => {
     );
   });
 
-  it('says the address the site gave for a video stopped working, and that trying again reads the page for a new one', () => {
+  // 200: the whole file where a part of it was asked for.
+  it.each([200, 204, 408, 429, 500, 503])(
+    'does not say that a link stopped working for a server that answered %s',
+    (failureStatus) => {
+      const failed = {
+        status: DownloadStatus.Failed,
+        failure: DownloadFailure.HttpStatus,
+        failureStatus,
+      };
+      const text = `The server that has this file did not answer properly (${String(failureStatus)}). Try again later.`;
+
+      expect(statusLine(aDownload({ ...failed, via: 'alldebrid' }))).toBe(text);
+      expect(statusLine(aDownload({ ...failed, media: { ext: 'mp4', height: 1080 } }))).toBe(text);
+    },
+  );
+
+  it('says the link the site gave for a video stopped working, and that trying again reads the page for a new one', () => {
     const failed = (overrides: Partial<Download>) =>
       statusLine(
         aDownload({
@@ -294,18 +307,18 @@ describe('statusLine', () => {
     const again = 'Try again: Scia reads the page for a new one.';
 
     expect(failed({ failure: DownloadFailure.HttpStatus, failureStatus: 403 })).toBe(
-      `The address the site gave for this file no longer works (403). ${again}`,
+      `The link the site gave for this file no longer works (403). ${again}`,
     );
     expect(failed({ failure: DownloadFailure.HttpStatus, failureStatus: 404 })).toBe(
-      `The address the site gave for this file no longer works (404). ${again}`,
+      `The link the site gave for this file no longer works (404). ${again}`,
     );
     expect(failed({ failure: DownloadFailure.Network })).toBe(
-      `The address the site gave for this file no longer works. ${again}`,
+      `The link the site gave for this file no longer works. ${again}`,
     );
     expect(failed({ failure: DownloadFailure.Incomplete })).toBe(
-      `The address the site gave for this file no longer works. ${again}`,
+      `The link the site gave for this file no longer works. ${again}`,
     );
-    // The disk is the disk, whoever gave the address.
+    // The disk is the disk, whoever gave the link.
     expect(failed({ failure: DownloadFailure.Disk })).toContain('free space');
   });
 
@@ -357,6 +370,14 @@ describe('statusLine', () => {
       expect(statusLine(aDownload({ status: DownloadStatus.Failed, failure }))).toBe(text);
     },
   );
+
+  it('doubts no link on a file of an album, whose link Scia made', () => {
+    const gone = { status: DownloadStatus.Failed, failure: AlbumFailure.Gone };
+
+    expect(statusLine(aDownload({ ...gone, group: 'g1' }))).toBe(
+      'The site no longer has this file.',
+    );
+  });
 
   // The address the site gave at this run, not the link the person pasted: Retry asks the site
   // for a new one (docs/adr/0024).
