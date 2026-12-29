@@ -2,6 +2,7 @@ import { LOCALE } from '@scia/contracts/locale';
 import { SessionIntent, SITE_NAME, type SiteId, siteOfLink } from '@scia/contracts/site-sessions';
 import { matchesWords, searchWords } from '@scia/core';
 import type { MediaItem } from './media.ts';
+import { askScia, showPresence } from './presence.ts';
 import { believed, listsFiles, ownOf, POSTS_HERE, readerOf } from './posts.ts';
 import {
   checkPairing,
@@ -15,6 +16,8 @@ import type { PageOwn, PagePost } from './sites/post-reader.ts';
 import { handOver, heldByScia, sendLinks, SessionOutcome } from './session.ts';
 import { handedSites, loadSettings, mediaOfTab } from './storage.ts';
 
+// How often a closed Scia is looked for while the popup is open.
+const LOOK_AGAIN_MS = 1000;
 // With no more than these, the list is seen whole: nothing to search.
 const FEW = 6;
 const KIND_LABEL: Readonly<Record<MediaItem['kind'], string>> = { video: 'Video', audio: 'Audio' };
@@ -36,6 +39,7 @@ function megabytes(bytes: number): string {
 }
 
 const status = element('status', HTMLParagraphElement);
+const closed = element('closed', HTMLParagraphElement);
 const list = element('media', HTMLUListElement);
 const all = element('all', HTMLButtonElement);
 const thisPost = element('post', HTMLButtonElement);
@@ -140,6 +144,7 @@ function offerPost(
   site: string,
   { link, thing }: PageOwn,
   deliver: (urls: readonly string[]) => Promise<SendOutcome>,
+  after: (outcome: SendOutcome) => void,
 ): void {
   const several = thing === 'stories';
   say(several ? `Stories of ${site}` : `A ${thing} of ${site}`);
@@ -148,11 +153,10 @@ function offerPost(
   thisPost.addEventListener('click', () => {
     thisPost.disabled = true;
     void deliver([link]).then((outcome) => {
-      say(OUTCOME_TEXT[outcome], outcome !== SendOutcome.Sent);
       // It can be sent again: disabled, it would lose the focus.
       thisPost.disabled = false;
       thisPost.focus();
-      offerOptions(outcome);
+      after(outcome);
     });
   });
 }
@@ -307,8 +311,42 @@ async function start(): Promise<void> {
   let shown: readonly Row[] = [];
   let kind = '';
   let sending = false;
+  // As Scia last answered: while it is closed the list is seen, and nothing in it can be pressed.
+  let standing: SendOutcome = SendOutcome.Sent;
   const offerAll = (): void => {
-    all.disabled = sending || !shown.some(({ entry }) => unsent.has(entry));
+    const off = sending || standing !== SendOutcome.Sent;
+    for (const button of unsent.values()) button.disabled = off;
+    all.disabled = off || !shown.some(({ entry }) => unsent.has(entry));
+  };
+
+  const stands = (outcome: SendOutcome): void => {
+    standing = outcome;
+    const gone = outcome === SendOutcome.Unreachable;
+    closed.textContent = gone ? 'Closed' : '';
+    thisPost.disabled = outcome !== SendOutcome.Sent;
+    offerAll();
+    offerOptions(outcome);
+    void showPresence(outcome);
+    if (gone) setTimeout(() => void askScia().then(back), LOOK_AGAIN_MS);
+  };
+  let accountOffered = false;
+  const back = (outcome: SendOutcome): void => {
+    if (outcome !== SendOutcome.Sent && outcome !== SendOutcome.Unreachable)
+      say(OUTCOME_TEXT[outcome], true);
+    stands(outcome);
+    if (outcome !== SendOutcome.Sent || accountOffered) return;
+    accountOffered = true;
+    void offerAccount(settings, tab);
+  };
+
+  // A Scia found closed is not a sentence to read: what it did not take can be sent once it is open.
+  const after = (outcome: SendOutcome): void => {
+    if (outcome === SendOutcome.Unreachable) {
+      stands(outcome);
+      return;
+    }
+    say(OUTCOME_TEXT[outcome], outcome !== SendOutcome.Sent);
+    offerOptions(outcome);
   };
 
   const send = async (entries: readonly Entry[]): Promise<void> => {
@@ -316,12 +354,10 @@ async function start(): Promise<void> {
     // One send at a time: its answer says which files are left.
     for (const button of [all, ...unsent.values()]) button.disabled = true;
     const outcome = await deliver(entries.map(({ link }) => link));
-    say(OUTCOME_TEXT[outcome], outcome !== SendOutcome.Sent);
     if (outcome === SendOutcome.Sent) for (const entry of entries) unsent.delete(entry);
-    for (const button of unsent.values()) button.disabled = false;
     sending = false;
     offerAll();
-    offerOptions(outcome);
+    after(outcome);
   };
 
   pair.addEventListener('click', () => {
@@ -329,18 +365,13 @@ async function start(): Promise<void> {
   });
 
   const pairing = await checkPairing(settings);
-  if (pairing !== SendOutcome.Sent) {
-    say(OUTCOME_TEXT[pairing], true);
-    offerOptions(pairing);
-    return;
-  }
-
-  void offerAccount(settings, tab);
+  back(pairing);
+  if (pairing !== SendOutcome.Sent && pairing !== SendOutcome.Unreachable) return;
 
   const site = readerOf(tab?.url)?.name;
   const own = ownOf(tab?.url);
   if (site !== undefined && own !== undefined) {
-    offerPost(site, own, deliver);
+    offerPost(site, own, deliver, after);
     return;
   }
 

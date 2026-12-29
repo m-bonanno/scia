@@ -1,6 +1,7 @@
 import manifest from '../static/manifest.json' with { type: 'json' };
 import { mediaOf } from './media.ts';
 import { ownOf, readerOf, WHICH_POST } from './posts.ts';
+import { lookForScia, showPresence } from './presence.ts';
 import { isHttp, needsPairing, SendOutcome, sendToScia, takeByScia } from './scia-client.ts';
 import { sendLinks } from './session.ts';
 import {
@@ -39,6 +40,7 @@ async function deliver(
   const send = tab?.incognito === true ? sendToScia : sendLinks;
   const outcome = await send(await loadSettings(), urls, referrer);
   if (needsPairing(outcome)) await chrome.runtime.openOptionsPage();
+  void showPresence(outcome);
   await showOutcome(tab?.id, outcome);
   return outcome;
 }
@@ -112,6 +114,26 @@ chrome.webRequest.onBeforeRequest.addListener(
   { urls: ['http://*/*', 'https://*/*'], types: ['main_frame'] },
 );
 
+// Whether Scia is open, for the icon to say it (#742): asked as the person comes to a tab or a
+// window, and at the shortest interval the browser wakes the worker at.
+const LOOK = 'look-for-scia';
+const LOOK_MINUTES = 0.5;
+const look = (): void => {
+  void lookForScia();
+};
+chrome.tabs.onActivated.addListener(look);
+chrome.windows.onFocusChanged.addListener((windowId) => {
+  if (windowId !== chrome.windows.WINDOW_ID_NONE) look();
+});
+chrome.alarms.onAlarm.addListener(({ name }) => {
+  if (name === LOOK) look();
+});
+void chrome.alarms.get(LOOK).then(async (set) => {
+  // Set again at each wake, it would never ring.
+  if (set === undefined) await chrome.alarms.create(LOOK, { periodInMinutes: LOOK_MINUTES });
+});
+look();
+
 chrome.tabs.onRemoved.addListener((tabId) => {
   void forgetTab(tabId);
 });
@@ -169,5 +191,6 @@ async function listenWhileWanted(): Promise<void> {
 
 chrome.storage.onChanged.addListener((changes) => {
   if ('interceptDownloads' in changes) void listenWhileWanted();
+  if ('token' in changes || 'port' in changes) look();
 });
 void listenWhileWanted();

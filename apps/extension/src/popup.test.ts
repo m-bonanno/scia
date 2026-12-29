@@ -5,6 +5,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import html from '../static/popup.html?raw';
 import type { MediaItem } from './media.ts';
 
+const showPresence = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock('./presence.ts', async (original) => ({ ...(await original<object>()), showPresence }));
+
 const item = (name: string): MediaItem => ({
   url: `https://a.test/${name}`,
   kind: 'video',
@@ -50,7 +53,10 @@ async function open(
   incognito = false,
   title = 'A trip to the lake',
 ): Promise<void> {
-  fetchFn.mockImplementation(async () => new Response(null, { status }));
+  fetchFn.mockImplementation(async () => {
+    if (status === 0) throw new TypeError('Failed to fetch');
+    return new Response(null, { status });
+  });
   vi.stubGlobal('fetch', fetchFn);
   vi.stubGlobal('IntersectionObserver', Seen);
   vi.stubGlobal('chrome', {
@@ -161,19 +167,44 @@ describe('the popup', () => {
     expect(status()).toBe('0 of 7 files on this page');
   });
 
-  it('offers the files again after a send Scia did not take', async () => {
+  it('turns its buttons off while Scia is closed, and on by itself once it is open (#742)', async () => {
+    const off = () => [...button('Download'), ...button('Download all')].map((one) => one.disabled);
+    const closed = () => document.getElementById('closed')?.textContent;
     await open([item('one.mp4'), item('two.mp4')]);
+    expect(closed()).toBe('');
     fetchFn.mockRejectedValue(new TypeError('Failed to fetch'));
 
-    button('Download all')[0]!.click();
+    button('Download')[0]!.click();
     await vi.waitFor(() => {
-      expect(document.getElementById('status')?.textContent).toMatch(/not running/);
+      expect(closed()).toBe('Closed');
     });
-    expect([...button('Download'), ...button('Download all')].some((one) => one.disabled)).toBe(
-      false,
-    );
+    expect(off()).toEqual([true, true, true]);
+    expect(status()).toBe('2 files on this page');
+    expect(showPresence).toHaveBeenLastCalledWith('unreachable');
     // Closed, or on another port: the port is in the options.
     expect(button('Open options')).toHaveLength(1);
+
+    fetchFn.mockImplementation(async () => new Response(null, { status: 204 }));
+    await vi.waitFor(
+      () => {
+        expect(closed()).toBe('');
+      },
+      { timeout: 4000 },
+    );
+    // What it did not take is still to send.
+    expect(off()).toEqual([false, false, false]);
+    expect(button('Open options')).toHaveLength(0);
+    expect(showPresence).toHaveBeenLastCalledWith('sent');
+  });
+
+  it('lists what the page plays when it opens with Scia closed (#742)', async () => {
+    fetchFn.mockReset();
+    await open([item('one.mp4')], 0);
+
+    expect(names()).toEqual(['A trip to the lake']);
+    expect(status()).toBe('1 file on this page');
+    expect(button('Download')[0]!.disabled).toBe(true);
+    expect(document.getElementById('closed')?.textContent).toBe('Closed');
   });
 
   it.each([

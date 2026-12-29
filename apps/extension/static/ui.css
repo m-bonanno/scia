@@ -122,6 +122,10 @@ input[type='number'] {
   gap: 8px;
 }
 
+.closed {
+  flex: 1;
+}
+
 .narrow {
   display: flex;
   gap: 8px;
