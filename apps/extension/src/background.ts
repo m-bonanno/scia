@@ -2,7 +2,7 @@ import manifest from '../static/manifest.json' with { type: 'json' };
 import { mediaOf } from './media.ts';
 import { ownOf, readerOf, WHICH_POST } from './posts.ts';
 import { isHttp, needsPairing, SendOutcome, sendToScia, takeByScia } from './scia-client.ts';
-import { sendLinks } from './session.ts';
+import { isScia, sendLinks } from './session.ts';
 import {
   atAddress,
   atNewPage,
@@ -130,6 +130,8 @@ async function takenByScia(item: chrome.downloads.DownloadItem): Promise<boolean
   // Another extension's is its own, and one of unknown size cannot be told from a login's page.
   if (!settings.interceptDownloads || item.byExtensionId !== undefined) return false;
   if (!isHttp(url) || item.totalBytes <= 0) return false;
+  // The browser's own copy is given up on its word (#730).
+  if (!(await isScia(settings))) return false;
   const outcome = await takeByScia(settings, {
     url,
     totalBytes: item.totalBytes,

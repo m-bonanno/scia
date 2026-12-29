@@ -99,6 +99,13 @@ function heldIn(answer: unknown): (Held & { signature: string }) | undefined {
     : undefined;
 }
 
+// Whether whoever listens on the port is Scia: what it says is signed with the pairing code.
+export async function isScia(pairing: Pairing): Promise<boolean> {
+  const signal = AbortSignal.timeout(RENEW_LIMIT_MS);
+  const inTime: Fetch = (url, init) => fetch(url, { ...init, signal });
+  return (await heldByScia(pairing, { fetch: inTime })) !== undefined;
+}
+
 // Which sites Scia holds, and the number for the next session. Undefined for an answer Scia did not
 // sign: another program may listen on its port (docs/adr/0034).
 export async function heldByScia(
@@ -148,7 +155,7 @@ export async function handOver(
         body: JSON.stringify({ ...about, sealed } satisfies SealedSession),
       },
     );
-    if (answered(response) === SendOutcome.Sent) {
+    if (answered(response, 204) === SendOutcome.Sent) {
       await rememberHanded(site, true);
       return SessionOutcome.Handed;
     }

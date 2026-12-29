@@ -12,6 +12,8 @@ const pairing = { token: 'code', port: 47821 };
 const TOKEN = await extensionTokenOf(pairing.token);
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 const answering = (status: number) => vi.fn<Fetch>(async () => new Response(null, { status }));
+// Another program on Scia's port, which answers any request with a page (#730).
+const aWebPage = vi.fn<Fetch>(async () => new Response('<html></html>'));
 
 describe('sendToScia', () => {
   it('posts the links to the app on this computer, with the token of the pairing code and the page', async () => {
@@ -71,6 +73,7 @@ describe('sendToScia', () => {
     expect(await send(closed)).toBe('unreachable');
     expect(await send(answering(401))).toBe('wrong-code');
     expect(await send(answering(400))).toBe('refused');
+    expect(await send(aWebPage)).toBe('unreachable');
   });
 });
 
@@ -111,5 +114,6 @@ describe('checkPairing', () => {
     });
     expect(await checkPairing(pairing, answering(401))).toBe('wrong-code');
     expect(await checkPairing(pairing, answering(403))).toBe('refused');
+    expect(await checkPairing(pairing, aWebPage)).toBe('unreachable');
   });
 });
