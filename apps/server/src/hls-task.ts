@@ -8,6 +8,7 @@ import {
   HlsRefusal,
   type HlsSegment,
   ivOfSegment,
+  movieLasting,
   PageFailure,
   parsePlaylist,
   renameWhenFree,
@@ -71,8 +72,8 @@ function refusalOf(error: HlsError): PageError {
 // One video offered as an HLS stream (docs/adr/0010): its playlist read, its pieces fetched over
 // several connections into a folder beside the part file — what is there is not asked for again
 // after a pause or a restart — opened when AES-128 with a key the playlist names, then made into
-// one mp4 in the part file: fragmented mp4 pieces put behind their init segment as they are,
-// MPEG-TS pieces transmuxed, nothing re-encoded.
+// one mp4 in the part file: fragmented mp4 pieces put as they are behind their init segment, MPEG-TS
+// pieces transmuxed, nothing re-encoded. The header says how long the stream lasts: neither does.
 export class HlsTask {
   readonly #options: HlsTaskOptions;
   #pieces: Piece[] = [];
@@ -346,7 +347,7 @@ export class HlsTask {
           signal,
           null,
         );
-        await disk(() => output.write(init));
+        await disk(() => output.write(movieLasting(init, this.#lengthMs())));
         for (const piece of this.#pieces) {
           const bytes = await disk(() => readFile(join(folder, pieceName(piece.index))));
           await disk(() => output.write(bytes));
@@ -359,6 +360,11 @@ export class HlsTask {
     } finally {
       await output.close();
     }
+  }
+
+  // What the playlist says its pieces last.
+  #lengthMs(): number {
+    return this.#pieces.at(-1)?.endMs ?? 0;
   }
 
   // MPEG-TS into fragmented mp4, one piece at a time: what mux.js gives back for a piece is
@@ -374,7 +380,7 @@ export class HlsTask {
     let made: Buffer[] = [];
     transmuxer.on('data', (segment) => {
       if (!written.init) {
-        made.push(Buffer.from(segment.initSegment));
+        made.push(Buffer.from(movieLasting(segment.initSegment, this.#lengthMs())));
         written.init = true;
       }
       made.push(Buffer.from(segment.data));

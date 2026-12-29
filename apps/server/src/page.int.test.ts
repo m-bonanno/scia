@@ -14,6 +14,7 @@ import {
   type RangeServerOptions,
   startRangeServer,
 } from './testing/range-server.ts';
+import { lasting } from './testing/lasting.ts';
 import { type FolderServer, startFolderServer } from './testing/folder-server.ts';
 import { recordingLogger, scratchFolder, silentLogger, until } from './testing/scratch.ts';
 import { YtDlp } from './yt-dlp.ts';
@@ -998,7 +999,10 @@ describe('DownloadManager and a link that is a page', () => {
         ),
       );
       expect(
-        Buffer.compare(await readFile(inDownloads('Paused stream.mp4')), Buffer.concat(parts)),
+        Buffer.compare(
+          await readFile(inDownloads('Paused stream.mp4')),
+          lasting(Buffer.concat(parts), 3),
+        ),
       ).toBe(0);
       // Its init segment counted with its pieces.
       expect(again.find(added!.id).totalBytes).toBe(Buffer.concat(parts).length);
