@@ -37,10 +37,15 @@ export const SECONDS = {
   console: 1,
 };
 
-export function e2eFiles() {
-  return readdirSync(join(import.meta.dirname, '..', FOLDER))
+// Every folder under it too, as vitest.config.ts collects them.
+export function e2eFilesIn(folder) {
+  return readdirSync(folder, { recursive: true })
     .filter((file) => file.endsWith(SUFFIX))
-    .map((file) => file.slice(0, -SUFFIX.length));
+    .map((file) => file.slice(0, -SUFFIX.length).replaceAll('\\', '/'));
+}
+
+export function e2eFiles() {
+  return e2eFilesIn(join(import.meta.dirname, '..', FOLDER));
 }
 
 export function shardsOf(files, count, seconds = SECONDS) {

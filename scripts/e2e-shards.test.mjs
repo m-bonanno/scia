@@ -1,8 +1,9 @@
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { e2eFiles, SECONDS, shardsOf } from './e2e-shards.mjs';
+import { e2eFiles, e2eFilesIn, SECONDS, shardsOf } from './e2e-shards.mjs';
 
 const ROOT = join(import.meta.dirname, '..');
 const SCRIPT = join(import.meta.dirname, 'e2e-shards.mjs');
@@ -18,6 +19,21 @@ describe('shardsOf', () => {
 
   it('counts a file never timed as an average one', () => {
     expect(shardsOf(['a', 'b', 'new'], 2, { a: 30, b: 10 })).toEqual([['a'], ['new', 'b']]);
+  });
+});
+
+describe('e2eFilesIn', () => {
+  it('finds the files of a folder within it, and nothing but the E2E suite’s', () => {
+    const folder = mkdtempSync(join(tmpdir(), 'scia-shards-'));
+    try {
+      mkdirSync(join(folder, 'within'));
+      for (const file of ['a.e2e.test.ts', 'b.smoke.test.ts', join('within', 'c.e2e.test.ts')])
+        writeFileSync(join(folder, file), '');
+
+      expect(e2eFilesIn(folder).toSorted()).toEqual(['a', 'within/c']);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 });
 

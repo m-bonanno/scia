@@ -195,12 +195,12 @@ jobs:
           path: ${{ runner.temp }}/captures
           if-no-files-found: ignore
 
-  # The required check: green only when every part is. On a cancelled run too, where a job skipped by
-  # its `if` would pass.
+  # The required check: green only when every part is. On a PR's cancelled run too, where a job
+  # skipped by its `if` would pass; a caller's cancelled run stays cancelled, not failed.
   e2e:
     name: E2E (Windows)
     needs: [changes, e2e-parts]
-    if: ${{ always() && needs.changes.outputs.runtime != 'false' }}
+    if: ${{ (github.event_name == 'pull_request' && always() || !cancelled()) && needs.changes.outputs.runtime != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
