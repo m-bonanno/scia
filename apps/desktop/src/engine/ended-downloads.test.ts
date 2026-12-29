@@ -216,6 +216,15 @@ describe('EndedDownloads, of a group of files (#214)', () => {
     ).toEqual([]);
   });
 
+  it('says by itself a file whose group the engine does not list', () => {
+    const ended = new EndedDownloads();
+    ended.seen([inCourse('a', DownloadStatus.Downloading)], []);
+
+    expect(ended.seen([inCourse('a', DownloadStatus.Completed)], [])).toEqual([
+      { id: 'a', fileName: 'a.bin', ending: Ending.Completed, files: null },
+    ]);
+  });
+
   it('says a plain download beside a group as it did', () => {
     const ended = new EndedDownloads();
     ended.seen(

@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { startRangeServer } from '@scia/server/testing/range-server.ts';
 import type { Page } from 'playwright-core';
 import { describe, expect, it } from 'vitest';
-import { paste, until, useRun } from './scia.ts';
+import { paste, rowOf, until, useRun } from './scia.ts';
 
 const KIB = 1024;
 
@@ -15,14 +15,12 @@ describe('what the status region says of the list', () => {
   const run = useRun();
 
   it('says a download completed and one failed', async () => {
-    // Under a segment's least size, so one connection: thirty-two chunks a tenth of a second
-    // apart, listed before it completes — one that arrives completed is said as added only.
+    // Held until it is listed: one that arrives completed is said as added only.
     const notes = run.keep(
       await startRangeServer({
         body: randomBytes(512 * KIB),
         fileName: 'notes.txt',
-        chunkBytes: 16 * KIB,
-        chunkDelayMs: 100,
+        holdAfterBytes: 64 * KIB,
       }),
     );
     const gone = run.keep(await startRangeServer({ body: Buffer.alloc(0), status: 404 }));
@@ -40,6 +38,8 @@ describe('what the status region says of the list', () => {
     });
 
     await paste(page, notes.url, gone.url.replace(/sample\.bin$/, 'photos.zip'));
+    await rowOf(page, 'notes.txt').waitFor();
+    notes.release();
 
     const heard = () =>
       page.evaluate(() => (window as unknown as { said: string[] }).said.join(' '));
@@ -58,13 +58,11 @@ describe('what the status region says of the list', () => {
   // while Settings is open is heard only from a region inside it. jsdom has no such tree, so the
   // spec reads Chromium's own.
   it('says what the list does while Settings is open, where a screen reader can reach it', async () => {
-    // Twice as slow as above: completed well after Settings has opened.
     const notes = run.keep(
       await startRangeServer({
         body: randomBytes(512 * KIB),
         fileName: 'notes.txt',
-        chunkBytes: 16 * KIB,
-        chunkDelayMs: 200,
+        holdAfterBytes: 64 * KIB,
       }),
     );
     const profile = await run.profile();
@@ -74,8 +72,10 @@ describe('what the status region says of the list', () => {
     await cdp.send('Accessibility.enable');
 
     await paste(page, notes.url);
+    await rowOf(page, 'notes.txt').waitFor();
     await page.getByRole('button', { name: 'Settings' }).click();
     await page.getByRole('dialog', { name: 'Settings' }).waitFor();
+    notes.release();
 
     // The sentence is in the page first, so that a tree without it means out of reach, not unsaid.
     const said = page.locator('[role="status"]', { hasText: 'Completed: notes.txt.' });

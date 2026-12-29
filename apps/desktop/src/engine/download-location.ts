@@ -75,7 +75,7 @@ export async function groupFolderPath(
   id: unknown,
   engine: EngineAccess,
   limitMs: number,
-  folder: (path: string) => Promise<boolean>,
+  folder: (path: string) => Promise<boolean> = isFolder,
 ): Promise<string> {
   if (!isDownloadId(id)) throw new Error('Not a group id.');
   const response = await engine.fetch(`${engine.origin}${API_PREFIX}/groups/${id}/folder`, {

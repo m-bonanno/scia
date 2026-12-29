@@ -5,7 +5,7 @@ import { type RangeServer, startRangeServer } from '@scia/server/testing/range-s
 import { DownloadStatus } from '@scia/core';
 import type { Page } from 'playwright-core';
 import { describe, expect, it } from 'vitest';
-import { ALBUM, FILES, slowAlbum } from './album.ts';
+import { ALBUM, albumOf, FILES } from './album.ts';
 import {
   allCompleted,
   chooseKind,
@@ -766,7 +766,7 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
 
     it('of the bar over rows of several states and a file of an open group, and of its question', async () => {
       const profile = await run.profile();
-      const { site, link } = await slowAlbum(run, 64 * MIB, 200);
+      const { site, link } = await albumOf(run, { bytes: 64 * MIB, chunkDelayMs: 200 });
       const report = run.keep(
         await startRangeServer({ body: randomBytes(6 * MIB), fileName: 'Annual report 2026.pdf' }),
       );

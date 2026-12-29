@@ -158,10 +158,7 @@ describe('the real app, from start to quit', () => {
   it('stays in the tray when its window is closed during a download, and finishes it', async () => {
     const profile = await run.profile();
     const body = randomBytes(2 * 1024 * 1024);
-    // Slow enough that the download is still running when the window is closed.
-    const host = run.keep(
-      await startRangeServer({ body, chunkBytes: 16 * 1024, chunkDelayMs: 40 }),
-    );
+    const host = run.keep(await startRangeServer({ body, holdAfterBytes: 64 * 1024 }));
     const scia = await run.launch(profile);
     const { page } = scia;
     await paste(page, host.url);
@@ -176,6 +173,7 @@ describe('the real app, from start to quit', () => {
     expect(
       await scia.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.isVisible()),
     ).toBe(false);
+    host.release();
     await until(() => allCompleted(page));
     const written = await readFile(join(profile.downloads, 'sample.bin'));
     expect(Buffer.compare(written, body)).toBe(0);
@@ -249,9 +247,7 @@ describe('the real app, from start to quit', () => {
     // The notices of an earlier start, for another program to read.
     await writeFile(join(profile.path, 'notices.json'), '[]');
     const body = randomBytes(2 * 1024 * 1024);
-    const host = run.keep(
-      await startRangeServer({ body, chunkBytes: 16 * 1024, chunkDelayMs: 40 }),
-    );
+    const host = run.keep(await startRangeServer({ body, holdAfterBytes: 64 * 1024 }));
     const scia = await run.launch(profile);
     await paste(scia.page, host.url);
     await until(async () =>
@@ -353,11 +349,8 @@ describe('the real app, from start to quit', () => {
     'writes its state and ends at $what during a download, which goes on at the next start',
     async ({ how, hidden }) => {
       const profile = await run.profile();
-      // Slow enough that the download is still running when the session ends: seconds.
       const body = randomBytes(8 * 1024 * 1024);
-      const host = run.keep(
-        await startRangeServer({ body, chunkBytes: 16 * 1024, chunkDelayMs: 100 }),
-      );
+      const host = run.keep(await startRangeServer({ body, holdAfterBytes: 256 * 1024 }));
       const scia = await run.launch(profile);
       await paste(scia.page, host.url);
       await until(async () =>
@@ -389,6 +382,7 @@ describe('the real app, from start to quit', () => {
       expect(log).toMatch(/\squit\s*$/m);
       expect(log).not.toContain('update_installing');
 
+      host.release();
       const again = await run.launch(profile);
 
       await until(() => allCompleted(again.page));

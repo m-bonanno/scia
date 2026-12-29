@@ -119,6 +119,7 @@ function FileChoice({
   const [sent, setSent] = useState(false);
   const spins = useSpins(sent);
   const downloadPress = useOnePress();
+  const download = useRef<HTMLButtonElement>(null);
   const tabIndex = useGridTabIndex();
   const all = ticked.size === bundle.files.length;
   const none = ticked.size === 0;
@@ -127,19 +128,27 @@ function FileChoice({
       aria-label={`Files of ${bundle.name}`}
       onKeyDown={(event) => {
         const { target, currentTarget } = event;
-        if (!(target instanceof HTMLElement) || !target.matches(BOX)) return;
+        if (!(target instanceof HTMLElement)) return;
+        const isDownload = target === download.current;
+        if (!isDownload && !target.matches(BOX)) return;
         const modified = event.shiftKey || event.ctrlKey || event.altKey || event.metaKey;
         const paging = !modified && (event.key === 'PageUp' || event.key === 'PageDown');
         if (!paging && event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
-        // Past either end the key goes nowhere: kept from the list, it would leave the row.
+        // Up from Download is the last box; its other keys are the list's, as any control's.
+        if (isDownload && (event.key !== 'ArrowUp' || modified)) return;
+        // Kept from the list, which would leave the row.
         event.preventDefault();
         const boxes = [...currentTarget.querySelectorAll<HTMLElement>(BOX)];
-        const at = boxes.indexOf(target);
+        const at = isDownload ? boxes.length : boxes.indexOf(target);
         const beyond = event.key.endsWith('Down')
           ? boxes.slice(at + 1)
           : boxes.slice(0, at).reverse();
         const to = paging ? aPageFrom(target, beyond) : beyond[0];
-        if (to === undefined) return;
+        if (to === undefined) {
+          // A held key stops at the last box: from Download its repeats would run into the rows below.
+          if (event.key === 'ArrowDown' && !modified && !event.repeat) download.current?.focus();
+          return;
+        }
         to.focus({ preventScroll: paging });
         // Inside the scroller, the box and its outline, which its line's padding holds, in sight.
         to.closest('[data-line]')?.scrollIntoView({ block: 'nearest' });
@@ -190,6 +199,7 @@ function FileChoice({
       </Bleed>
       <Stack direction="row" hAlign="end" vPadding={['s', 0]}>
         <Button
+          ref={download}
           size="s"
           variant="primary"
           tabIndex={tabIndex}
