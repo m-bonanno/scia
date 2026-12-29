@@ -170,9 +170,10 @@ The default theme is Corallo, the owner's own: coral on near-black, or on light 
 ### Hierarchy
 
 - **Title** (500, 27px): the heading of Settings and of the AllDebrid page, ViraUI's own.
+- **Heading** (500, 18px): the heading of a section of Settings, ViraUI's own.
 - **Row name** (500, 14px): the name of a download.
 - **Body** (400, 14px): a row's line, the text of the add field, hints, notices.
-- **Label** (500, 14px; 600 on the name of a setting and, muted, on the heading of a section or of a group of the AllDebrid page): buttons, filters, settings. A menu's value and a number are 14px, 400; the add field's "Download" is 16px, 500.
+- **Label** (500, 14px; 600 on the name of a setting and, muted, on the heading of a group of the AllDebrid page): buttons, filters, settings. A menu's value and a number are 14px, 400.
 - **Small** (400, 12px): the version.
 - **Code** (monospace, 600, 22px, tracking 0.1em): the code that connects a service.
 
@@ -183,7 +184,7 @@ The default theme is Corallo, the owner's own: coral on near-black, or on light 
 - The window opens at 1040 by 720 and is never smaller than 640 by 420. There is no breakpoint of the window: every part answers to its own width. A line of controls wraps or keeps its icons alone, a folder's row, and one whose sentence wraps, puts its actions under its words, and the title bar puts the limit under the speed, then cuts the version, then gives up the limit and at last the version, or beside an update the speed. While everything is paused it says "Paused" before the speed, with an icon in the accent: there the speed leaves first, then the word beside the icon.
 - One column, at most 768px wide and centred, with 24px at its sides. The field and the filters stay; the list scrolls under them, the scroll bar in the margin beside it, so that the rows stay as wide as the field. A press on a scroll bar's track goes to that point, as ViraUI's does. The list keeps 96px clear of the notices: with the page enlarged, or a tall notice in the smallest window, the field and the filters scroll away.
 - The AllDebrid page takes the list's place under the field, in the same column, and gives it back as it was.
-- Spacing is ViraUI's scale, 2, 4, 8, 16, 24 and 32px: 8px between cards, and between a tile, its text and the bar; 16px inside a card, between the field and the filters, and between the rows of Settings; 24px between its sections.
+- Spacing is ViraUI's scale, 2, 4, 8, 16, 24 and 32px: 8px between cards, and between a tile, its text and the bar; 16px inside a card, between the field and the filters, and between a row of Settings and the line that parts it from the next; 32px between its sections.
 
 ## Elevation & Depth
 
@@ -191,14 +192,14 @@ No shadows, but for ViraUI's own under what opens above the page. Depth is tone:
 
 ## Shapes
 
-The bigger the thing, the rounder, and the same in every theme (#606): 6px for a check box and a switch, 12px for a button and a tile, 18px for a card, a number, a menu, a field and its "Download", 36px for Settings and the update's question. They are arcs of a circle, larger than ViraUI's own, which are superellipses of 4, 8, 12 and 24px. Bars are fully round. The icons are lucide's.
+The bigger the thing, the rounder, and the same in every theme (#606): 6px for a check box, 12px for a button, a switch and a tile, 18px for a card, a number, a menu and a field, 36px for Settings and the update's question. They are arcs of a circle, larger than ViraUI's own, which are superellipses of 4, 8, 12 and 24px. Bars are fully round. The icons are lucide's.
 
 ## Components
 
 ### Buttons
 
 - **Primary**: ViraUI's `primary`, filled with the accent, for the one action a question leads to, a key or a code included. So is a folder's filled, 32px tall.
-- **The field's "Download"**: ViraUI's `SplitButton`, 40px tall (#757), its opener beside the word.
+- **The field's "Download"**: ViraUI's `SplitButton`, 32px tall as ViraUI asks of a button in a field (#772), its opener beside the word.
 - **Text**: ViraUI's `secondary`, `foreground` thinned over what is under it, a little more of it under the pointer.
 - **Quiet**: a text button without its ground, for the way back and beside the filters: ViraUI's `flat`.
 - **Icon**: 32px with a 14px icon, no ground until the pointer is on it, always with a label and a tooltip.
@@ -224,7 +225,7 @@ A card with a 36px tile of the file's kind, the name, one line of state, its act
 
 ### Settings
 
-A sheet from the bottom of the window, 512px wide, that stops 8px below the title bar and scrolls past that. One column of three sections, each a heading and the card that holds its rows: Downloads (the folder, the two numbers, the speed limit, the clipboard), Integrations (the services), App (the theme, the font, what closing the window does, the betas). A fourth, Your accounts, stands after Integrations only while Scia holds the session of a site: a line on what that is, then each site by name with "Forget". Scia's version, "Report a problem" and "Support Scia" close it, outside the cards. Each setting is a row: its name and what it does on the left, its control on the right — a number typed or moved by one, a menu, a switch, or "Change…" beside the folder.
+A sheet from the bottom of the window, 512px wide, that stops 8px below the title bar and scrolls past that. One column of three sections, each a heading and the card that holds its rows, ViraUI's `Separator` between them; the title, the headings and the cards share one edge (#772): Downloads (the folder, the two numbers, the speed limit, the clipboard), Integrations (the services), App (the theme, the font, what closing the window does, the betas). A fourth, Your accounts, stands after Integrations only while Scia holds the session of a site: a line on what that is under its heading, then each site by name with "Forget". Scia's version, "Report a problem" and "Support Scia" close it, outside the cards. Each setting is a row: its name and what it does on the left, its control on the right — a number typed or moved by one, a menu, a switch, or "Change…" beside the folder.
 
 ### Notices
 

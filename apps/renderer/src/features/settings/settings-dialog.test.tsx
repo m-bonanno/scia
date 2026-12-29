@@ -1,6 +1,6 @@
 import { type Settings, SETTINGS_LIMITS, settingsPatchSchema } from '@scia/contracts';
 import type { ComponentProps } from 'react';
-import { act, render, screen, within } from '@testing-library/react';
+import { cleanup, act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '@/lib/api.ts';
@@ -1169,5 +1169,22 @@ describe('SettingsDialog', () => {
       expect(onError).toHaveBeenCalledWith(failure);
     });
     expect(screen.queryByText('Simultaneous downloads')).not.toBeInTheDocument();
+  });
+
+  it('says that changes are saved by themselves, but where the page is too narrow for the line', () => {
+    const wide = vi
+      .spyOn(window, 'matchMedia')
+      .mockImplementation((query) =>
+        Object.assign(new EventTarget() as MediaQueryList, { matches: true, media: query }),
+      );
+    const line = 'Changes are saved as you make them.';
+    render(<Dialog open onClose={ignore} onError={ignore} tell={ignore} />);
+    expect(screen.getByRole('dialog', { name: 'Settings' })).toHaveAccessibleDescription(line);
+    cleanup();
+
+    wide.mockRestore();
+    render(<Dialog open onClose={ignore} onError={ignore} tell={ignore} />);
+    expect(screen.getByRole('dialog', { name: 'Settings' })).toBeInTheDocument();
+    expect(screen.queryByText(line)).not.toBeInTheDocument();
   });
 });

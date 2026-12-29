@@ -13,7 +13,19 @@ describe('the real app names its version', () => {
     const { page } = scia;
     const version = await scia.app.evaluate(({ app }) => app.getVersion());
 
-    await page.getByRole('banner').getByText(version, { exact: true }).waitFor();
+    const bar = page.getByRole('banner');
+    await bar.getByText(version, { exact: true }).waitFor();
+    // Smaller than the name, and on its line of writing (#771).
+    const lineOf = (text: string) =>
+      bar.getByText(text, { exact: true }).evaluate((element) => {
+        const mark = document.createElement('span');
+        mark.style.display = 'inline-block';
+        element.append(mark);
+        const { bottom } = mark.getBoundingClientRect();
+        mark.remove();
+        return bottom;
+      });
+    expect(Math.abs((await lineOf(version)) - (await lineOf('Scia')))).toBeLessThan(1);
     // Main is asked as the page asks it: what a quit would install, and a restart for it.
     const answers = await page.evaluate(async () => {
       const shell = (

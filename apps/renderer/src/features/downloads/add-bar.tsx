@@ -185,9 +185,9 @@ export function LinksField({
         startAddon={<Link size={16} aria-hidden="true" />}
         endAddon={
           more === undefined ? (
-            <Button variant="primary" disabled={off} {...button} />
+            <Button size="s" variant="primary" disabled={off} {...button} />
           ) : (
-            <SplitButton disabled={off}>
+            <SplitButton size="s" disabled={off}>
               <SplitButton.Action {...button} />
               <Menu
                 onOpenChange={(_, { reason }) => {

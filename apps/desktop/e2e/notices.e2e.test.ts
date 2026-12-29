@@ -414,10 +414,10 @@ describe('the real app says what went wrong in a notice', () => {
     await scia.app.evaluate(({ dialog }) => {
       dialog.showOpenDialog = () => Promise.reject(new Error('the system said no'));
     });
-    await viewportOf(page, 1040, 1000);
+    await viewportOf(page, 1040, 1200);
     const settings = await openSettings(page);
     const change = settings.getByRole('button', { name: 'Change…' });
-    expect(await scrollsAround(change), 'Settings scrolls at 1000 px').toBe(false);
+    expect(await scrollsAround(change), 'Settings scrolls at 1200 px').toBe(false);
     const places = async () => [await settings.boundingBox(), await change.boundingBox()];
     const before = await places();
 
@@ -438,7 +438,7 @@ describe('the real app says what went wrong in a notice', () => {
     await scia.app.evaluate(({ dialog }) => {
       dialog.showOpenDialog = () => Promise.reject(new Error('the system said no'));
     });
-    await viewportOf(page, 1040, 1000);
+    await viewportOf(page, 1040, 1200);
     const settings = await openSettings(page);
     await settings.getByRole('button', { name: 'Change…' }).click();
     await noticesIn(settings).first().waitFor();

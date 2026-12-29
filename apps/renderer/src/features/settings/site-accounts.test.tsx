@@ -28,7 +28,7 @@ describe('SiteAccountsSection', () => {
       .spyOn(api, 'siteSessions')
       .mockResolvedValue(sites.map((site) => ({ site, notRead: false })));
   const rowOf = (name: string) =>
-    within(screen.getByText(name).closest<HTMLElement>('li') ?? document.body);
+    within(screen.getAllByRole('listitem').find((row) => within(row).queryByText(name) !== null)!);
 
   it('draws nothing while no site is held', async () => {
     const read = holding();
