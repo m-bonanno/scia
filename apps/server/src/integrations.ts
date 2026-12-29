@@ -18,7 +18,7 @@ import {
   type BundleFailure,
   type MagnetFailure,
   isServiceFailure,
-  renameWhenFree,
+  whenFree,
   ServiceFailure,
   UnlockFailure,
 } from '@scia/core';
@@ -652,7 +652,7 @@ export class Integrations implements LinkResolver, MagnetService {
     try {
       await mkdir(dirname(file), { recursive: true });
       await writeFile(`${file}.tmp`, JSON.stringify({ domains }));
-      await renameWhenFree(() => rename(`${file}.tmp`, file), sleep);
+      await whenFree(() => rename(`${file}.tmp`, file), sleep);
     } catch (error) {
       this.#deps.logger.warn('service_hosts_not_kept', { error: describeFailure(error) });
     }
@@ -663,7 +663,7 @@ export class Integrations implements LinkResolver, MagnetService {
     this.#readingHosts = undefined;
     const file = this.#deps.hostsFile;
     if (file === undefined) return;
-    await rm(file, { force: true }).catch((error: unknown) => {
+    await whenFree(() => rm(file, { force: true }), sleep).catch((error: unknown) => {
       this.#deps.logger.warn('service_hosts_not_forgotten', { error: describeFailure(error) });
     });
   }

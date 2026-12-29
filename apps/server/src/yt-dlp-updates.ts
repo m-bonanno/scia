@@ -3,7 +3,7 @@ import { createReadStream } from 'node:fs';
 import { chmod, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { renameWhenFree } from '@scia/core';
+import { whenFree } from '@scia/core';
 import { z } from 'zod';
 import { describeFailure, type Logger } from './logger.ts';
 import { type SigningKey, signedAt } from './openpgp.ts';
@@ -252,7 +252,7 @@ export class YtDlpUpdates {
       if ((this.#options.platform ?? process.platform) !== 'win32') {
         await chmod(`${target}${PART}`, 0o755);
       }
-      await renameWhenFree(() => rename(`${target}${PART}`, target), sleep);
+      await whenFree(() => rename(`${target}${PART}`, target), sleep);
       // Written before it is used: a start after this one finds what it runs.
       await this.#keep({ ...this.#state, build: { version: tag, sha256: expected } });
       const from = this.#inUse.version;
@@ -333,7 +333,7 @@ export class YtDlpUpdates {
   async #keep(state: State): Promise<void> {
     const path = join(this.#options.folder, STATE);
     await writeFile(`${path}.tmp`, JSON.stringify(state));
-    await renameWhenFree(() => rename(`${path}.tmp`, path), sleep);
+    await whenFree(() => rename(`${path}.tmp`, path), sleep);
     this.#state = state;
   }
 }
