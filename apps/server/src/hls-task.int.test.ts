@@ -14,6 +14,7 @@ import {
   type FolderServerOptions,
   startFolderServer,
 } from './testing/folder-server.ts';
+import { lasting } from './testing/lasting.ts';
 import { holdFile, letFilesGo } from './testing/held-files.ts';
 import { scratchFolder, until } from './testing/scratch.ts';
 
@@ -52,14 +53,6 @@ const TIMESCALE_AT = 16;
 function lengthOf(bytes: Buffer): number {
   const at = bytes.indexOf('mvhd') + TIMESCALE_AT;
   return bytes.readUInt32BE(at + 4) / bytes.readUInt32BE(at);
-}
-
-// The same file, byte for byte, its header saying it lasts so many seconds (#728).
-function lasting(bytes: Buffer, seconds: number): Buffer {
-  const said = Buffer.from(bytes);
-  const at = said.indexOf('mvhd') + TIMESCALE_AT;
-  said.writeUInt32BE(seconds * said.readUInt32BE(at), at + 4);
-  return said;
 }
 
 const CONNECTIONS = 2;
