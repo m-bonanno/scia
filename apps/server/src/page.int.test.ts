@@ -267,7 +267,7 @@ describe('DownloadManager and a link that is a page', () => {
     it('makes a post of one item a row of its own, in the post’s folder, the first free name beside a file of it; and names a post with no title', async () => {
       const site = await host({ body: page, contentType: 'text/html' });
       const photos = await host({ body: picture, contentType: 'image/jpeg' });
-      let title: string | undefined = 'Golden hour';
+      let title: string | undefined = 'Golden hour. Day 3';
       const { reader } = aReader(async () => ({
         title,
         items: [
@@ -275,14 +275,16 @@ describe('DownloadManager and a link that is a page', () => {
         ],
       }));
       await mkdir(inDownloads(''), { recursive: true });
-      await writeFile(inDownloads('Golden hour'), 'a file of that name');
+      await writeFile(inDownloads('Golden hour. Day 3'), 'a file of that name');
       const downloads = await open({ pageReader: reader });
 
       const [first] = downloads.add({ urls: [site.url] });
       await until(() => downloads.snapshot().downloads[0]?.status === DownloadStatus.Completed);
       expect(downloads.snapshot().downloads[0]?.group).toBeNull();
       expect(downloads.snapshot().groups).toEqual([]);
-      expect(await readdir(inDownloads('Golden hour (1)'))).toEqual(['01 Golden hour.jpg']);
+      expect(await readdir(inDownloads('Golden hour. Day 3 (1)'))).toEqual([
+        '01 Golden hour. Day 3.jpg',
+      ]);
       await downloads.remove(downloads.snapshot().downloads[0]!.id);
       expect(first).toBeDefined();
 

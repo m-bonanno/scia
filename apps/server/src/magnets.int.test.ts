@@ -740,20 +740,23 @@ describe('a magnet that goes through a service', () => {
     expect(Buffer.compare(await readFile(join(root, 'Day 1', 'beach.mkv')), film)).toBe(0);
   });
 
-  it("puts a magnet's files in a folder of their own when a file stands where its folder goes", async () => {
-    await mkdir(downloads(), { recursive: true });
-    await writeFile(join(downloads(), 'Holiday films'), 'a file of the same name');
-    const scia = await open(await connected(await serviceWith()));
+  // A title's dot begins no extension (#780).
+  it.each(['Holiday films', 'Golden hour. Day 3'])(
+    'puts the files of "%s" in a folder of their own when a file stands where its folder goes',
+    async (name) => {
+      await mkdir(downloads(), { recursive: true });
+      await writeFile(join(downloads(), name), 'a file of the same name');
+      const service = await serviceWith({ magnets: { [HASH]: holiday({ name }) } });
+      const scia = await open(await connected(service));
 
-    scia.addMagnets([MAGNET]);
+      scia.addMagnets([MAGNET]);
 
-    await until(() => allDone(scia));
-    const root = join(downloads(), 'Holiday films (1)');
-    expect(Buffer.compare(await readFile(join(root, 'Day 1', 'beach.mkv')), film)).toBe(0);
-    expect(await readFile(join(downloads(), 'Holiday films'), 'utf8')).toBe(
-      'a file of the same name',
-    );
-  });
+      await until(() => allDone(scia));
+      const root = join(downloads(), `${name} (1)`);
+      expect(Buffer.compare(await readFile(join(root, 'Day 1', 'beach.mkv')), film)).toBe(0);
+      expect(await readFile(join(downloads(), name), 'utf8')).toBe('a file of the same name');
+    },
+  );
 
   it('keeps every file of a magnet under its folder, whatever names its tree gives', async () => {
     const hostile = {

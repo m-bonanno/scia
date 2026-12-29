@@ -5,9 +5,12 @@ import {
   fileNameFromHost,
   fileNameFromUrl,
   sanitizeFileName,
+  sanitizeFolderName,
   isNameTaken,
   uniqueFileName,
+  uniqueFolderName,
 } from './file-name.ts';
+import { utf8Length } from './text.ts';
 
 // A name a host chooses (#383). Read again from each character of the run, it takes seconds; read
 // once, a few milliseconds.
@@ -62,6 +65,8 @@ describe('sanitizeFileName', () => {
   it('keeps a reserved device name from being one', () => {
     expect(sanitizeFileName('CON.txt')).toBe('_CON.txt');
     expect(sanitizeFileName('nul')).toBe('_nul');
+    expect(sanitizeFileName('con.a.txt')).toBe('_con.a.txt');
+    expect(sanitizeFileName('console.txt')).toBe('console.txt');
   });
 
   it('shortens an endless name without losing its extension', () => {
@@ -70,14 +75,57 @@ describe('sanitizeFileName', () => {
     expect(name.endsWith('.mkv')).toBe(true);
   });
 
+  // Linux counts a name in bytes, 255 at most, and a download's longest working name adds 13.
+  it.each([
+    ['Japanese', '\u6620'],
+    ['Arabic', '\u0641'],
+    ['an emoji of several', '\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67'],
+  ])('leaves a long name of %s room on a disk of Linux', (_script, character) => {
+    const name = sanitizeFileName(`${character.repeat(200)}.webm`);
+    const stem = name.slice(0, -'.webm'.length);
+
+    expect(name.endsWith('.webm')).toBe(true);
+    expect(utf8Length(`${name} (999).scia.picture`)).toBeLessThanOrEqual(255);
+    // As long as it can be, and whole characters alone.
+    expect(utf8Length(name)).toBeGreaterThan(200);
+    expect(stem.replaceAll(character, '')).toBe('\u2026');
+  });
+
+  it('keeps the end of a long name, which tells an episode from the next', () => {
+    const episode = (number: string) =>
+      sanitizeFileName(`${'\u0436'.repeat(150)} \u0421\u0435\u0440\u0438\u044f ${number}.mkv`);
+
+    expect(episode('01').endsWith('\u0421\u0435\u0440\u0438\u044f 01.mkv')).toBe(true);
+    expect(episode('02')).not.toBe(episode('01'));
+  });
+
+  it('leaves no device name behind a character too long to keep', () => {
+    const endless = `${'\ud83d\udc68\u200d'.repeat(100)}\ud83d\udc68`;
+
+    expect(sanitizeFileName(`nul${endless}`)).toBe('nul\u2026');
+    expect(sanitizeFileName(`con${endless}.txt`)).toBe('con\u2026.txt');
+  });
+
   it('falls back when nothing is left', () => {
     expect(sanitizeFileName(' .. ')).toBe(FALLBACK_FILE_NAME);
   });
 
   it('reads a long run of dots inside a name once, not again from each of them', () => {
     const started = Date.now();
-    expect(sanitizeFileName(`a${'.'.repeat(LONG_RUN)}x`)).toBe(`a${'.'.repeat(197)}.x`);
+    expect(sanitizeFileName(`a${'.'.repeat(LONG_RUN)}x`)).toMatch(/^a\.+\u2026\.+x$/);
     expect(Date.now() - started).toBeLessThan(BOUND_MS);
+  });
+});
+
+describe('sanitizeFolderName', () => {
+  it('reads no extension in a title', () => {
+    expect(sanitizeFolderName('Golden hour. Day 3')).toBe('Golden hour. Day 3');
+  });
+
+  it('is safe as a file name is', () => {
+    expect(sanitizeFolderName('a/b: c. ')).toBe('a_b_ c');
+    expect(sanitizeFolderName('Aux. Volume 2')).toBe('_Aux. Volume 2');
+    expect(sanitizeFolderName('..')).toBe(FALLBACK_FILE_NAME);
   });
 });
 
@@ -179,6 +227,17 @@ describe('uniqueFileName', () => {
 
   it('numbers a name without extension at its end', () => {
     expect(uniqueFileName('LICENSE', (name) => name === 'LICENSE')).toBe('LICENSE (1)');
+  });
+});
+
+describe('uniqueFolderName', () => {
+  it('numbers a copy at its end, whatever dot its title has', () => {
+    const taken = new Set(['Golden hour. Day 3', 'Golden hour. Day 3 (1)']);
+
+    expect(uniqueFolderName('Golden hour. Day 3', (name) => taken.has(name))).toBe(
+      'Golden hour. Day 3 (2)',
+    );
+    expect(uniqueFolderName('Free', () => false)).toBe('Free');
   });
 });
 

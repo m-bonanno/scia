@@ -46,6 +46,7 @@ import {
   planSegments,
   renameWhenFree,
   sanitizeFileName,
+  sanitizeFolderName,
   titleOfVideo,
   type Segment,
   SMOOTHING_MS,
@@ -55,6 +56,7 @@ import {
   isUnderWay,
   isUnfinished,
   uniqueFileName,
+  uniqueFolderName,
   UnlockFailure,
   WaitCause,
 } from '@scia/core';
@@ -1682,7 +1684,7 @@ export class DownloadManager {
     const [own = FALLBACK_FILE_NAME] = magnetFolders(record.name, []);
     const folder = alone
       ? null
-      : uniqueFileName(own, (candidate) => isFileThere(join(record.directory, candidate)));
+      : uniqueFolderName(own, (candidate) => isFileThere(join(record.directory, candidate)));
     const root = folder === null ? record.directory : join(record.directory, folder);
     const rooted = isUnderMagnetFolder(
       record.name,
@@ -1815,7 +1817,7 @@ export class DownloadManager {
     // Its folder, or the first free one beside it when a file of its name stands there: a folder
     // of that name is shared, as the files take free names inside it.
     const folder = inFolder
-      ? uniqueFileName(record.name, (candidate) => isFileThere(join(record.directory, candidate)))
+      ? uniqueFolderName(record.name, (candidate) => isFileThere(join(record.directory, candidate)))
       : null;
     const root = folder === null ? record.directory : join(record.directory, folder);
     const added = files.map((file) => {
@@ -2397,7 +2399,7 @@ export class DownloadManager {
     // had just been read.
     const album = await bunkr.readAlbum(record.url, signal);
     signal.throwIfAborted();
-    const folder = uniqueFileName(sanitizeFileName(album.name), (candidate) =>
+    const folder = uniqueFolderName(sanitizeFolderName(album.name), (candidate) =>
       isFileThere(join(record.directory, candidate)),
     );
     const root = join(record.directory, folder);
@@ -2952,8 +2954,8 @@ export class DownloadManager {
   // item that cannot be taken fails on its own row; the others go on.
   #openPost(record: DownloadRecord, post: PagePost): void {
     const title = post.title?.trim();
-    const folder = uniqueFileName(
-      sanitizeFileName(title === undefined || title === '' ? UNTITLED : title),
+    const folder = uniqueFolderName(
+      sanitizeFolderName(title === undefined || title === '' ? UNTITLED : title),
       (candidate) => isFileThere(join(record.directory, candidate)),
     );
     const root = join(record.directory, folder);
@@ -3115,7 +3117,10 @@ export class DownloadManager {
       inList: reserved,
       onDisk: (name: string) => existsSync(join(record.directory, name)),
     };
-    return uniqueFileName(wanted, (candidate) => isNameTaken(candidate, used, WORKING_SUFFIXES));
+    // Made safe again: a list saved by an earlier Scia holds names too long for the disk (#780).
+    return uniqueFileName(sanitizeFileName(wanted), (candidate) =>
+      isNameTaken(candidate, used, WORKING_SUFFIXES),
+    );
   }
 
   async #finish(record: DownloadRecord): Promise<void> {

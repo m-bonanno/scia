@@ -1,4 +1,4 @@
-import { sanitizeFileName } from './file-name.ts';
+import { sanitizeFolderName } from './file-name.ts';
 import { ServiceFailure, UnlockFailure } from './service.ts';
 
 // Where the service is with a magnet of its account: fetching it, ready, or failed (#138).
@@ -58,13 +58,15 @@ export function isUnderMagnetFolder(
   magnetName: string,
   foldersOfFiles: readonly (readonly string[])[],
 ): boolean {
-  const own = sanitizeFileName(magnetName);
-  return foldersOfFiles.every(([first]) => first !== undefined && sanitizeFileName(first) === own);
+  const own = sanitizeFolderName(magnetName);
+  return foldersOfFiles.every(
+    ([first]) => first !== undefined && sanitizeFolderName(first) === own,
+  );
 }
 
 // The folders a magnet's file lands in, under the download folder: the magnet's own, then the
 // ones the magnet puts it in — each a name from a host, made safe for the disk, so that none climbs
 // out of the magnet's folder or names a device.
 export function magnetFolders(magnetName: string, folders: readonly string[]): string[] {
-  return [magnetName, ...folders].map((name) => sanitizeFileName(name));
+  return [magnetName, ...folders].map((name) => sanitizeFolderName(name));
 }
