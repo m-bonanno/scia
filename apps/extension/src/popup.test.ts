@@ -21,6 +21,7 @@ let jar: { name: string; value: string; domain: string }[] = [];
 let handedOver: SiteId[] = [];
 let mayReadCookies = true;
 let posts: unknown;
+let chosen: object = {};
 const button = (name: string) =>
   [...document.querySelectorAll('button')].filter((one) => !one.hidden && one.textContent === name);
 const sendMessage = vi.fn(async () => posts);
@@ -75,7 +76,7 @@ async function open(
     ...(mayReadCookies && { cookies: { getAll: async () => jar } }),
     storage: {
       local: {
-        get: async () => ({ token: 'code', port: 47821, handedOver }),
+        get: async () => ({ token: 'code', port: 47821, handedOver, ...chosen }),
         set: async () => undefined,
       },
       session: { get: async () => ({ 'media:1': media }) },
@@ -98,6 +99,7 @@ describe('the popup', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     posts = [];
+    chosen = {};
   });
 
   it('sends with "Download all" only the files not sent yet', async () => {
@@ -180,6 +182,21 @@ describe('the popup', () => {
     expect(names()).toEqual([]);
     expect(status()).toBe('0 of 7 files on this page');
   });
+
+  it.each([
+    [0, 1, true],
+    [3, 3, false],
+    [3, 4, true],
+    [null, 9, false],
+  ])(
+    'shows the search as chosen: over %s, with %s files, %s (#743)',
+    async (searchOver, files, seen) => {
+      chosen = { searchOver };
+      await open(Array.from({ length: files }, (_, at) => item(`${String(at)}.mp4`)));
+
+      expect(document.getElementById('narrow')?.hidden).toBe(!seen);
+    },
+  );
 
   it('turns its buttons off while Scia is closed, and on by itself once it is open (#742)', async () => {
     const off = () => [...button('Download'), ...button('Download all')].map((one) => one.disabled);
@@ -483,13 +500,13 @@ describe('the popup', () => {
     await open([], 204, 'https://www.instagram.com/p/abc/', true);
 
     expect(document.getElementById('account')?.hidden).toBe(true);
-    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(fetchFn.mock.calls.filter(([url]) => url.includes('nonce'))).toEqual([]);
   });
 
   it('offers no account on any other page', async () => {
     await open([]);
 
     expect(document.getElementById('account')?.hidden).toBe(true);
-    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(fetchFn.mock.calls.filter(([url]) => url.includes('nonce'))).toEqual([]);
   });
 });

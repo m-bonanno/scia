@@ -5,10 +5,10 @@ import html from '../static/options.html?raw';
 const fetchFn = vi.fn<() => Promise<Response>>();
 const result = () => document.getElementById('result')?.textContent ?? '';
 
-async function open(token: string, status: number): Promise<void> {
+async function open(token: string, status: number, chosen: object = {}): Promise<void> {
   fetchFn.mockImplementation(async () => new Response(null, { status }));
   vi.stubGlobal('fetch', fetchFn);
-  vi.stubGlobal('chrome', { storage: { local: { get: async () => ({ token }) } } });
+  vi.stubGlobal('chrome', { storage: { local: { get: async () => ({ token, ...chosen }) } } });
   document.body.innerHTML = new DOMParser().parseFromString(html, 'text/html').body.innerHTML;
   vi.resetModules();
   await import('./options.ts');
@@ -48,14 +48,50 @@ describe('the options page', () => {
 
     expect(offer()).toBe(true);
     await vi.waitFor(() => {
-      expect(set).toHaveBeenCalledWith(
-        expect.objectContaining({ token: 'code', interceptDownloads: true }),
+      expect(set).toHaveBeenCalledWith({ interceptDownloads: true });
+    });
+    expect(document.activeElement?.id).toBe('intercept');
+  });
+
+  it('keeps each choice as it is changed, with no button to press (#743)', async () => {
+    const set = vi.fn(async (_settings: object) => undefined);
+    await open('code', 204);
+    vi.stubGlobal('chrome', { storage: { local: { get: async () => ({}), set } } });
+    const field = (id: string) => document.getElementById(id) as HTMLInputElement;
+    const change = (id: string, to: string | boolean, event = 'change') => {
+      if (typeof to === 'boolean') field(id).checked = to;
+      else field(id).value = to;
+      field(id).dispatchEvent(new Event(event));
+      return set.mock.lastCall?.[0];
+    };
+
+    expect(field('which').hidden).toBe(true);
+    expect(change('intercept', true)).toEqual({ interceptDownloads: true });
+    expect(field('which').hidden).toBe(false);
+    expect(change('size', '10485760')).toEqual({ takeFromBytes: 10 * 1024 * 1024 });
+    const written = 'https://www.bank.example/in\nmail.example';
+    expect(change('sites', written, 'input')).toEqual({
+      keptSites: ['bank.example', 'mail.example'],
+    });
+    // Not rewritten under the person's fingers, but once they leave it.
+    expect(field('sites').value).toBe(written);
+    change('sites', written);
+    expect(field('sites').value).toBe('bank.example\nmail.example');
+    expect(change('search-over', '0')).toEqual({ searchOver: 0 });
+    expect(change('search-over', 'never')).toEqual({ searchOver: null });
+    expect(change('count', false)).toEqual({ countOnIcon: false });
+  });
+
+  it('shows what was chosen, and its defaults before (#743)', async () => {
+    const shown = () =>
+      ['size', 'sites', 'search-over'].map(
+        (id) => (document.getElementById(id) as HTMLInputElement).value,
       );
-    });
-    await vi.waitFor(() => {
-      expect(result()).toMatch(/^Paired/);
-    });
-    expect(offer()).toBe(true);
+    await open('', 204);
+    expect(shown()).toEqual(['0', '', '6']);
+
+    await open('', 204, { takeFromBytes: 1048576, keptSites: ['a.test'], searchOver: null });
+    expect(shown()).toEqual(['1048576', 'a.test', 'never']);
   });
 
   it('says nothing before a code was ever saved', async () => {

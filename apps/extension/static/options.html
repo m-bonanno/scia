@@ -4,42 +4,80 @@
     <meta charset="UTF-8" />
     <title>Scia — Options</title>
     <link rel="stylesheet" href="ui.css" />
+    <script type="module" blocking="render" src="options.js"></script>
   </head>
   <body>
-    <form id="form" class="options">
-      <div>
-        <h1>Pairing with Scia</h1>
-        <p class="muted">Paste Scia’s pairing code here.</p>
-      </div>
-      <label>
-        Pairing code
-        <input id="token" type="text" autocomplete="off" spellcheck="false" />
-      </label>
-      <label>
-        Port
-        <input id="port" type="number" min="1" max="65535" />
-        <span class="muted" style="font-weight: 400"
-          >Leave it as it is unless you changed it in Scia.</span
-        >
-      </label>
-      <label class="check">
-        <input id="intercept" type="checkbox" />
-        <span>
-          Send the browser’s downloads to Scia
-          <span class="muted" style="display: block">
-            A file Scia cannot reach, such as one behind a login, stays with the browser.
+    <main class="options">
+      <form id="form" class="group">
+        <div>
+          <h1>Pairing with Scia</h1>
+          <p class="muted">Paste Scia’s pairing code here.</p>
+        </div>
+        <label>
+          Pairing code
+          <input id="token" type="text" autocomplete="off" spellcheck="false" />
+        </label>
+        <label>
+          Port
+          <input id="port" type="number" min="1" max="65535" />
+          <span class="muted note">Leave it as it is unless you changed it in Scia.</span>
+        </label>
+        <div class="actions">
+          <button type="submit">Save and check</button>
+          <p id="result" role="status"></p>
+        </div>
+        <div id="offer" class="actions" hidden>
+          <p>Scia can also take the downloads you start in this browser.</p>
+          <button id="take" type="button">Send them to Scia</button>
+        </div>
+      </form>
+      <section class="group" aria-labelledby="downloads">
+        <h2 id="downloads">The browser’s downloads</h2>
+        <label class="check">
+          <input id="intercept" type="checkbox" />
+          <span>
+            Send the browser’s downloads to Scia
+            <span class="muted note">
+              A file Scia cannot reach, such as one behind a login, stays with the browser.
+            </span>
           </span>
-        </span>
-      </label>
-      <div class="actions">
-        <button type="submit">Save and check</button>
-        <p id="result" role="status"></p>
-      </div>
-      <div id="offer" class="actions" hidden>
-        <p>Scia can also take the downloads you start in this browser.</p>
-        <button id="take" type="button">Send them to Scia</button>
-      </div>
-    </form>
-    <script type="module" src="options.js"></script>
+        </label>
+        <div id="which" class="group" hidden>
+          <label>
+            Send files of
+            <select id="size">
+              <option value="0">Any size</option>
+              <option value="1048576">1 MB or more</option>
+              <option value="10485760">10 MB or more</option>
+              <option value="52428800">50 MB or more</option>
+              <option value="104857600">100 MB or more</option>
+            </select>
+          </label>
+          <label>
+            Never from these sites
+            <textarea id="sites" rows="3" spellcheck="false" placeholder="example.com"></textarea>
+            <span class="muted note">One for each line. The browser keeps their downloads.</span>
+          </label>
+        </div>
+      </section>
+      <section class="group" aria-labelledby="look">
+        <h2 id="look">The icon and its list</h2>
+        <label>
+          Show the search and the kinds of file
+          <select id="search-over">
+            <option value="0">Always</option>
+            <option value="3">Over 3 files</option>
+            <option value="6">Over 6 files</option>
+            <option value="10">Over 10 files</option>
+            <option value="20">Over 20 files</option>
+            <option value="never">Never</option>
+          </select>
+        </label>
+        <label class="check">
+          <input id="count" type="checkbox" />
+          <span>Show how many files a page has on the icon</span>
+        </label>
+      </section>
+    </main>
   </body>
 </html>

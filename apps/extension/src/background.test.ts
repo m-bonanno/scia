@@ -136,6 +136,39 @@ describe('the service worker', () => {
     expect(badge).toBe('2');
   });
 
+  it('takes the number off the icon, and puts it back, as the person chooses (#743)', async () => {
+    settings = { countOnIcon: false };
+    changed({ countOnIcon: {} });
+    await vi.waitFor(() => {
+      expect(badge).toBe('');
+    });
+    settings = { countOnIcon: true };
+    changed({ countOnIcon: {} });
+    await vi.waitFor(() => {
+      expect(badge).toBe('2');
+    });
+  });
+
+  it('goes on to the other tabs when one was closed meanwhile (#743)', async () => {
+    const written: number[] = [];
+    vi.stubGlobal('chrome', {
+      ...chrome,
+      tabs: { ...chrome.tabs, query: async () => [{ id: 1 }, { id: 2 }] },
+      action: {
+        setBadgeBackgroundColor: async ({ tabId }: { tabId: number }) => {
+          if (tabId === 1) throw new Error('No tab with id: 1.');
+        },
+        setBadgeText: async ({ tabId }: { tabId: number }) => {
+          written.push(tabId);
+        },
+      },
+    });
+    changed({ countOnIcon: {} });
+    await vi.waitFor(() => {
+      expect(written).toEqual([2]);
+    });
+  });
+
   it('sends the picture of a link Scia cannot fetch', async () => {
     const fetchFn = vi.fn(async (_url: string, _init: RequestInit) => new Response(null));
     vi.stubGlobal('fetch', fetchFn);
@@ -305,6 +338,21 @@ describe('the service worker', () => {
       });
       expect(cancel).not.toHaveBeenCalled();
       late.mockRestore();
+    });
+
+    it('leaves to the browser a file under the size chosen, and what comes from a site it keeps (#743)', async () => {
+      const chosen = { ...settings, takeFromBytes: 5001 };
+      settings = chosen;
+      await starts(201);
+      settings = { ...chosen, takeFromBytes: 0, keptSites: ['bank.example'] };
+      await starts(201, { referrer: 'https://my.bank.example/papers' });
+      await starts(201, { finalUrl: 'https://bank.example/x.zip' });
+      expect(suggest).toHaveBeenCalledTimes(3);
+      expect(cancel).not.toHaveBeenCalled();
+
+      settings = { ...chosen, takeFromBytes: 5000 };
+      await starts(201);
+      expect(cancel).toHaveBeenCalledOnce();
     });
 
     it('leaves every one to the browser with Scia closed', async () => {

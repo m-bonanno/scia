@@ -1,35 +1,7 @@
-/* The app's default theme (apps/renderer/src/themes.css), so the extension reads as part of it: a
-   spec holds the two together (apps/desktop/src/theme-colours.test.ts). The theme a person chose
-   in the app is the app's: the extension does not know it. */
-:root {
-  color-scheme: dark;
-  --background: #070707;
-  --surface: #161616;
-  --tonal: #2a2a2a;
-  --foreground: #fff9f5;
-  --muted-foreground: #9c9c9c;
-  --accent: #ff7f50;
-  --primary: #ff7f50;
-  --primary-foreground: #111111;
-  --destructive: #ffb0c0;
-  --border: #3d3d3d;
-}
-
-@media (prefers-color-scheme: light) {
-  :root {
-    color-scheme: light;
-    --background: #f3f3f3;
-    --surface: #fbfbfb;
-    --tonal: #e0e0e0;
-    --foreground: #473729;
-    --muted-foreground: #5c5c5c;
-    --accent: #c94a14;
-    --primary: #ff7f50;
-    --primary-foreground: #111111;
-    --destructive: #a3123f;
-    --border: #c4c4c4;
-  }
-}
+@import '@fontsource-variable/geist/index.css';
+@import '@fontsource-variable/oxanium/index.css';
+/* The app's own themes: the extension wears the one chosen in Scia (src/theme.ts). */
+@import '../../renderer/src/themes.css';
 
 * {
   box-sizing: border-box;
@@ -40,12 +12,14 @@ body {
   background: var(--background);
   color: var(--foreground);
   font:
-    14px/1.45 system-ui,
-    'Segoe UI',
+    14px/1.45 'Oxanium Variable',
+    'Geist Variable',
+    system-ui,
     sans-serif;
 }
 
-h1 {
+h1,
+h2 {
   margin: 0;
   font-size: 15px;
   font-weight: 600;
@@ -75,6 +49,14 @@ button {
   cursor: pointer;
 }
 
+::placeholder {
+  color: var(--muted-foreground);
+}
+
+input[type='checkbox'] {
+  accent-color: var(--accent);
+}
+
 button.quiet {
   background: var(--tonal);
   color: var(--foreground);
@@ -87,21 +69,37 @@ button[aria-disabled='true'] {
 }
 
 button:focus-visible,
-input:focus-visible {
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
+textarea {
+  min-height: 72px;
+  padding: 8px 10px;
+  resize: vertical;
+}
+
 input[type='text'],
-input[type='number'] {
-  width: 100%;
+input[type='number'],
+select {
   height: 36px;
   padding: 0 10px;
+}
+
+input[type='text'],
+input[type='number'],
+select,
+textarea {
+  width: 100%;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--surface);
   color: var(--foreground);
   font: inherit;
+  font-weight: 400;
 }
 
 /* Popup */
@@ -244,10 +242,29 @@ input[type='number'] {
 }
 
 /* Options */
-.options {
+.options,
+.options .group {
   display: flex;
   flex-direction: column;
   gap: 20px;
+}
+
+.options .group[hidden] {
+  display: none;
+}
+
+.options section {
+  padding-top: 28px;
+  border-top: 1px solid var(--border);
+}
+
+.options .note {
+  display: block;
+  font-weight: 400;
+}
+
+.options {
+  gap: 28px;
   max-width: 520px;
   margin: 0 auto;
   padding: 32px 20px;

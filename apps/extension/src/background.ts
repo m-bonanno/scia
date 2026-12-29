@@ -1,4 +1,5 @@
 import manifest from '../static/manifest.json' with { type: 'json' };
+import { isOfSites } from './kept-sites.ts';
 import { mediaOf } from './media.ts';
 import { ownOf, readerOf, WHICH_POST } from './posts.ts';
 import { lookForScia, showPresence } from './presence.ts';
@@ -19,8 +20,18 @@ const BADGE_COLOUR = '#c94a14';
 const FEEDBACK_MS = 1500;
 
 async function showCount(tabId: number, count: number): Promise<void> {
+  const { countOnIcon } = await loadSettings();
   await chrome.action.setBadgeBackgroundColor({ tabId, color: BADGE_COLOUR });
-  await chrome.action.setBadgeText({ tabId, text: count === 0 ? '' : String(count) });
+  await chrome.action.setBadgeText({
+    tabId,
+    text: count === 0 || !countOnIcon ? '' : String(count),
+  });
+}
+
+async function showCounts(): Promise<void> {
+  for (const { id } of await chrome.tabs.query({}))
+    // A tab closed meanwhile has no icon to write on: the others have.
+    if (id !== undefined) await showCount(id, (await mediaOfTab(id)).length).catch(() => undefined);
 }
 
 // The badge says for a moment how a send went, without a notification to dismiss.
@@ -152,6 +163,8 @@ async function takenByScia(item: chrome.downloads.DownloadItem): Promise<boolean
   // Another extension's is its own, and one of unknown size cannot be told from a login's page.
   if (!settings.interceptDownloads || item.byExtensionId !== undefined) return false;
   if (!isHttp(url) || item.totalBytes <= 0) return false;
+  if (item.totalBytes < settings.takeFromBytes) return false;
+  if (isOfSites([url, item.url, item.referrer], settings.keptSites)) return false;
   // The browser's own copy is given up on its word (#730).
   if (!(await isScia(settings))) return false;
   const outcome = await takeByScia(settings, {
@@ -194,5 +207,6 @@ async function listenWhileWanted(): Promise<void> {
 chrome.storage.onChanged.addListener((changes) => {
   if ('interceptDownloads' in changes) void listenWhileWanted();
   if ('token' in changes || 'port' in changes) look();
+  if ('countOnIcon' in changes) void showCounts();
 });
 void listenWhileWanted();

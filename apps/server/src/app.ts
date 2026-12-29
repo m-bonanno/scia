@@ -34,7 +34,7 @@ import {
   takeDownloadSchema,
 } from '@scia/contracts';
 import { extensionTokenOf } from '@scia/contracts/pairing';
-import type { Theme } from '@scia/contracts/theme';
+import type { Theme, WornTheme } from '@scia/contracts/theme';
 import { isServiceFailure, ServiceFailure, UnlockFailure } from '@scia/core';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
@@ -86,6 +86,7 @@ const EXTENSION_ROUTES: ReadonlySet<string> = new Set([
   `POST ${API_PREFIX}/downloads`,
   `POST ${API_PREFIX}/downloads/take`,
   `GET ${API_PREFIX}/extension/check`,
+  `GET ${API_PREFIX}/extension/theme`,
   `GET ${API_PREFIX}/extension/sessions`,
   `PUT ${API_PREFIX}/extension/sessions`,
 ]);
@@ -550,6 +551,10 @@ export function createApp(deps: AppDeps): Hono {
   });
 
   app.get(`${API_PREFIX}/extension/check`, (c) => c.body(null, 204));
+
+  app.get(`${API_PREFIX}/extension/theme`, (c) =>
+    c.json({ data: { theme: manager.settings().theme } satisfies WornTheme }),
+  );
 
   // The sessions of the sites (docs/adr/0034): the extension hands them over, sealed, and the app
   // forgets them. No answer holds a cookie.
