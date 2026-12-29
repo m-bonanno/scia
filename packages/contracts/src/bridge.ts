@@ -26,11 +26,11 @@ export const BridgeChannel = {
   // Copies a report of a problem and opens GitHub's form for it: `ProblemReport`. The page names a
   // failed download by id, or nothing (#679).
   ReportProblem: 'support.reportProblem',
-  // The bytes of the next .torrent file a person opened with Scia from the system (#598), or null
-  // when none waits. The page names nothing.
-  TakeOpenedTorrent: 'torrents.takeOpened',
-  // Sent by main to the page, with nothing in it: files were opened; the page asks.
-  TorrentsOpened: 'torrents.opened',
+  // The next thing a person opened with Scia from the system: the bytes of a .torrent file (#598), a
+  // magnet as its text (#777), or null when nothing waits. The page names nothing.
+  TakeOpened: 'opened.take',
+  // Sent by main to the page, with nothing in it: something was opened; the page asks.
+  Opened: 'opened.arrived',
   // Sent by main to the page, with nothing in it: the window was asked to close, and the person is to
   // say what that does (#740); the page asks.
   CloseAsked: 'window.closeAsked',

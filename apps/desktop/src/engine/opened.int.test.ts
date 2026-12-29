@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { readOpened } from './opened-torrents.ts';
+import { readOpened } from './opened.ts';
 
 describe('the bytes of a .torrent file opened from the system (#598)', () => {
   let folder = '';

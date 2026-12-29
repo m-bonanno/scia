@@ -100,6 +100,9 @@ export function pastedNotTakenMessage(
   return `Scia’s engine did not take the ${sent} you pasted.`;
 }
 
+// The same of a magnet clicked in the browser, which the system opened with Scia (#777).
+export const OPENED_MAGNET_NOT_TAKEN = 'Scia’s engine did not take the magnet you opened.';
+
 // Said once the link was added: it may be whole, with a title beside it.
 export const LINK_CUT_AT_SPACE =
   'A link was read up to its first space. If it goes on, write %20 for each space.';

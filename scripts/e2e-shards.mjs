@@ -29,7 +29,7 @@ export const SECONDS = {
   'site-sessions': 13,
   'yt-dlp-update': 11,
   'list-keys': 10,
-  'opened-torrents': 4,
+  opened: 4,
   version: 4,
   'yt-dlp-runs': 3,
   'start-now': 2,

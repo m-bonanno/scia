@@ -70,9 +70,18 @@ async function expectShippedYtDlp(resources: string): Promise<void> {
   expect(stdout.trim()).toBe(YT_DLP_VERSION);
 }
 
-// What GLib says opens a .torrent file: the program a desktop takes, and every one that names the
-// type (docs/adr/0033).
-const torrentPrograms = async () => (await run('gio', ['mime', 'application/x-bittorrent'])).stdout;
+// What GLib says opens a .torrent file and a magnet: the program a desktop takes, and every one that
+// names the type (docs/adr/0033, docs/adr/0041).
+const torrentPrograms = async () =>
+  (
+    await Promise.all(
+      ['application/x-bittorrent', 'x-scheme-handler/magnet'].map((type) =>
+        run('gio', ['mime', type]),
+      ),
+    )
+  )
+    .map(({ stdout }) => stdout)
+    .join('');
 
 // The command of a .desktop entry's `Exec=` line, without the field codes a launcher fills in.
 function execOf(desktopEntry: string): string[] {
@@ -383,7 +392,7 @@ describe.skipIf(process.platform !== 'linux')('the Linux packages, run and insta
     exe = execOf(await readFile(DEB_DESKTOP_FILE, 'utf8'));
     expect(exe).toEqual([join(DEB_DIR, 'scia')]);
     await expectShippedYtDlp(join(DEB_DIR, 'resources'));
-    // A program a person may choose for a .torrent file, and that no desktop takes by itself.
+    // A program a person may choose for a .torrent file or a magnet, and that no desktop takes by itself.
     const entry = await readFile(DEB_DESKTOP_FILE, 'utf8');
     expect(entry).toMatch(/^Exec=.* %U$/m);
     expect(entry).toMatch(/^MimeType=application\/x-scia;$/m);

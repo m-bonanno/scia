@@ -69,7 +69,7 @@ import {
 import { shownName } from '@/features/downloads/shown-name.ts';
 import { isPressAround } from '@/features/downloads/use-row-grid.ts';
 import { rowKeyOf } from '@/features/downloads/row-place.ts';
-import { sendTorrents, useFilesDropped, useFilesOpened } from '@/features/downloads/torrents.ts';
+import { sendTorrents, useFilesDropped, useOpened } from '@/features/downloads/torrents.ts';
 import { useSelection } from '@/features/downloads/use-selection.ts';
 import { removing, useListStatus } from '@/features/downloads/use-list-status.ts';
 import { SAY_LATER_MS, useStatus } from '@/features/downloads/use-status.ts';
@@ -100,6 +100,7 @@ import {
   TRASH_NOT_DONE,
   trashRefusedMessage,
   magnetActionMessage,
+  OPENED_MAGNET_NOT_TAKEN,
   pastedNotTakenMessage,
   REPORT_PAGE_NOT_OPENED,
   torrentsNotTakenMessage,
@@ -376,7 +377,20 @@ export function App(): ReactNode {
     [report, tell, showAdded],
   );
   useFilesDropped(addTorrents);
-  useFilesOpened(reached, addTorrents);
+  const addOpenedMagnet = useCallback(
+    async (magnet: string) => {
+      try {
+        await api.addMagnets([magnet]);
+        showAdded();
+      } catch (error) {
+        if (error instanceof ApiError && error.code === ApiErrorCode.InvalidRequest)
+          tell(OPENED_MAGNET_NOT_TAKEN);
+        else report(error);
+      }
+    },
+    [report, tell, showAdded],
+  );
+  useOpened(reached, addTorrents, addOpenedMagnet);
 
   // A link on the clipboard is a download one keystroke away: Ctrl+V anywhere but in a field.
   useEffect(() => {

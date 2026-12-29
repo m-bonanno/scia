@@ -84,29 +84,36 @@ export function useFilesDropped(onFiles: (files: readonly File[]) => Promise<voi
   }, [onFiles]);
 }
 
-// Files opened with Scia from the system (#598): main reads them, one an ask until none waits —
-// whenever the engine is reached, as main gives each once, and each time main says that some were
-// opened. They are given on as files, which the page then treats as dropped ones: main read no more
-// of a file than tells it is too large, and nothing of one it could not read.
-export function useFilesOpened(
+// What was opened with Scia from the system: main gives one an ask until none waits — whenever the
+// engine is reached, as main gives each once, and each time main says that some arrived. The bytes
+// of a file (#598) are given on as files, which the page then treats as dropped ones: main read no
+// more of a file than tells it is too large, and nothing of one it could not read. A magnet (#777)
+// is its text, which nobody read before the engine does.
+export function useOpened(
   reached: boolean,
   onFiles: (files: readonly File[]) => Promise<void>,
+  onMagnet: (magnet: string) => Promise<void>,
 ): void {
   useEffect(() => {
     const shell = bridge();
     if (shell === undefined || !reached) return undefined;
     const take = async () => {
       const files: File[] = [];
+      const magnets: string[] = [];
       for (;;) {
-        const bytes = await shell.takeOpenedTorrent().catch(() => null);
-        if (!ArrayBuffer.isView(bytes)) break;
-        files.push(new File([bytes as Uint8Array<ArrayBuffer>], `opened${EXTENSION}`));
+        const next = await shell.takeOpened().catch(() => null);
+        if (typeof next === 'string') magnets.push(next);
+        else if (ArrayBuffer.isView(next)) {
+          files.push(new File([next as Uint8Array<ArrayBuffer>], `opened${EXTENSION}`));
+        } else break;
       }
       if (files.length > 0) await onFiles(files);
+      // One a request: a magnet the engine does not take stops none of the others.
+      for (const magnet of magnets) await onMagnet(magnet);
     };
     void take();
-    return shell.onTorrentsOpened(() => void take());
-  }, [reached, onFiles]);
+    return shell.onOpened(() => void take());
+  }, [reached, onFiles, onMagnet]);
 }
 
 // Held while their window is open: nothing else refers to them, and one collected is never answered.

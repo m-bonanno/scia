@@ -2,10 +2,10 @@ import { execFile, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { access, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { join } from 'node:path';
+import { join, win32 } from 'node:path';
 import { promisify } from 'node:util';
 import { scratchFolder, until } from '@scia/server/testing/scratch.ts';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 const run = promisify(execFile);
 
@@ -128,6 +128,37 @@ Section
 SectionEnd
 `;
 
+// A program made of the include's own registration for magnets, for a name and a scheme of the
+// spec's: it offers the program named by /exe=, or with /leave takes back what it wrote.
+const magnets = (include: string, name: string, scheme: string) => `
+Unicode true
+Name "magnets"
+OutFile "magnets.exe"
+RequestExecutionLevel user
+SilentInstall silent
+!define PRODUCT_NAME "${name}"
+!define SCIA_MAGNET_CLASS "${scheme}"
+!include FileFunc.nsh
+!include "${include}"
+
+Function .onInit
+  \${GetParameters} $2
+  \${GetOptions} $2 "/exe=" $R3
+  ClearErrors
+  \${GetOptions} $2 "/leave" $4
+  \${If} \${Errors}
+    !insertmacro sciaOfferForMagnets "$R3"
+  \${Else}
+    !insertmacro sciaLeaveMagnets
+  \${EndIf}
+  SetErrorLevel 0
+  Quit
+FunctionEnd
+
+Section
+SectionEnd
+`;
+
 // How long the fake lives on once its window is gone, as a Scia whose engine is still stopping.
 const FAKE_LINGER_MS = 3000;
 
@@ -232,6 +263,8 @@ const POWERSHELL = join(
   'powershell.exe',
 );
 
+const REGISTERED = win32.join('HKCU', 'Software', 'RegisteredApplications');
+
 const exitCodeOf = (attempt: Promise<unknown>) =>
   attempt.then(
     () => 0,
@@ -248,6 +281,8 @@ const exists = (path: string) =>
 describe.runIf(process.platform === 'win32')('the installer, before it installs', () => {
   // A key of this run's own, under the person's Software, removed at the end.
   const key = `Software\\Scia-installer-spec-${randomBytes(6).toString('hex')}`;
+  const name = `Scia-magnet-spec-${randomBytes(6).toString('hex')}`;
+  const scheme = name.toLowerCase();
   let folder: Awaited<ReturnType<typeof scratchFolder>>;
 
   beforeAll(async () => {
@@ -264,6 +299,7 @@ describe.runIf(process.platform === 'win32')('the installer, before it installs'
     await compile('deciding.nsi', deciding(INCLUDE));
     await compile('installing.nsi', installing(INCLUDE, '1.0.0', key));
     await compile('ending.nsi', ending(INCLUDE));
+    await compile('magnets.nsi', magnets(INCLUDE, name, scheme));
   }, 120_000);
 
   afterAll(async () => {
@@ -434,6 +470,125 @@ describe.runIf(process.platform === 'win32')('the installer, before it installs'
 
       expect(await install()).toBe(0);
       expect(await readFile(join(folder.path, 'installed.txt'), 'utf8')).toBe('stack');
+    });
+  });
+
+  // The registry is the person's own, with a scheme no program has but this spec's (docs/adr/0041).
+  describe('offers Scia for magnets, and is their program only while no other is', () => {
+    const type = win32.join('HKCU', 'Software', 'Classes', `${name}.magnet`);
+    const magnetsKey = win32.join('HKCU', 'Software', 'Classes', scheme);
+    const own = win32.join('HKCU', 'Software', name);
+    const ofAnother = '"C:\\Another\\client.exe" "%1"';
+
+    const reg = async (...args: string[]) => (await run('reg', args)).stdout;
+    const commandOf = async (keyOf: string) =>
+      /REG_SZ\s+(.*\S)/.exec(
+        await reg('query', win32.join(keyOf, 'shell', 'open', 'command'), '/ve').catch(() => ''),
+      )?.[1];
+    const registered = () =>
+      reg('query', REGISTERED, '/v', name).then(
+        () => true,
+        () => false,
+      );
+    const program = (...args: string[]) =>
+      run(join(folder.path, 'magnets.exe'), args, { timeout: 10_000 });
+    const offer = (exe: string) => program(`/exe=${exe}`);
+    const leave = () => program('/leave');
+    const setAnother = () =>
+      reg('add', win32.join(magnetsKey, 'shell', 'open', 'command'), '/ve', '/d', ofAnother, '/f');
+
+    afterEach(async () => {
+      await leave();
+      await reg('delete', magnetsKey, '/f').catch(() => undefined);
+    });
+
+    it('is their program where none is, and leaves nothing behind', async () => {
+      await offer('C:\\Scia\\Scia.exe');
+
+      expect(await commandOf(magnetsKey)).toBe('"C:\\Scia\\Scia.exe" -- "%1"');
+      expect(await reg('query', magnetsKey, '/v', 'URL Protocol')).toContain('URL Protocol');
+      expect(await commandOf(type)).toBe('"C:\\Scia\\Scia.exe" -- "%1"');
+      expect(await registered()).toBe(true);
+      expect(
+        await reg('query', win32.join(own, 'Capabilities', 'URLAssociations'), '/v', scheme),
+      ).toContain(`${name}.magnet`);
+
+      await leave();
+
+      for (const gone of [magnetsKey, type, own]) {
+        await expect(reg('query', gone)).rejects.toThrow();
+      }
+      expect(await registered()).toBe(false);
+    });
+
+    it('is offered beside the one that has them, which keeps them, also once Scia left', async () => {
+      await setAnother();
+
+      await offer('C:\\Scia\\Scia.exe');
+
+      expect(await commandOf(magnetsKey)).toBe(ofAnother);
+      expect(await commandOf(type)).toBe('"C:\\Scia\\Scia.exe" -- "%1"');
+      expect(await registered()).toBe(true);
+
+      await leave();
+
+      expect(await commandOf(magnetsKey)).toBe(ofAnother);
+    });
+
+    it('leaves them to one that took them since, at a repair and at the removal', async () => {
+      await offer('C:\\Scia\\Scia.exe');
+      await setAnother();
+
+      await offer('C:\\Scia\\Scia.exe');
+      expect(await commandOf(magnetsKey)).toBe(ofAnother);
+
+      await leave();
+      expect(await commandOf(magnetsKey)).toBe(ofAnother);
+    });
+
+    // As qBittorrent's installer leaves it: a scheme with no command, and the program's own type.
+    it('is offered beside one that only "Default apps" lists, also one that came after Scia', async () => {
+      const other = `Another-${name}`;
+      const capabilities = win32.join('Software', other, 'Capabilities');
+      await offer('C:\\Scia\\Scia.exe');
+      try {
+        await reg(
+          'add',
+          win32.join('HKCU', capabilities, 'URLAssociations'),
+          '/v',
+          scheme,
+          '/d',
+          other,
+          '/f',
+        );
+        await reg('add', REGISTERED, '/v', other, '/d', capabilities, '/f');
+
+        await offer('C:\\Scia\\Scia.exe');
+
+        await expect(reg('query', magnetsKey)).rejects.toThrow();
+        expect(await registered()).toBe(true);
+      } finally {
+        await reg('delete', REGISTERED, '/v', other, '/f').catch(() => undefined);
+        await reg('delete', win32.join('HKCU', 'Software', other), '/f');
+      }
+    });
+
+    it('leaves what another wrote beside its own', async () => {
+      await offer('C:\\Scia\\Scia.exe');
+      await reg('add', magnetsKey, '/v', 'Another', '/d', 'kept', '/f');
+
+      await leave();
+
+      expect(await commandOf(magnetsKey)).toBeUndefined();
+      expect(await reg('query', magnetsKey)).toContain('kept');
+    });
+
+    it('stays their program from another folder', async () => {
+      await offer('C:\\Scia\\Scia.exe');
+
+      await offer('D:\\Scia\\Scia.exe');
+
+      expect(await commandOf(magnetsKey)).toBe('"D:\\Scia\\Scia.exe" -- "%1"');
     });
   });
 

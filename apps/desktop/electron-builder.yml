@@ -79,7 +79,8 @@ nsis:
   # an older version says so (build/installer.nsh, held by build/installer.int.test.ts).
   deleteAppDataOnUninstall: false
   # Refuses to install a version older than the one installed (docs/adr/0018), and has Windows offer
-  # Scia for .torrent files (docs/adr/0033): `fileAssociations` would make Scia their program.
+  # Scia for .torrent files and magnets (docs/adr/0033, docs/adr/0041): `fileAssociations` and
+  # `protocols` would make Scia their program.
   include: build/installer.nsh
 
 linux:
@@ -98,7 +99,7 @@ linux:
   synopsis: 'A download manager: any link, over several connections, resumable'
   description: Paste a link, and Scia fetches it over several connections, resumes it if it breaks, and asks nothing else of you.
   artifactName: ${productName}-${version}.${ext}
-  # A type no file has, never .torrent's (docs/adr/0033): a desktop takes a program that names a type
+  # A type no file has, never .torrent's nor a magnet's (docs/adr/0033, docs/adr/0041): a desktop takes a program that names a type
   # as its own where the person chose none. COSMIC offers for any file every program that names one.
   mimeTypes: [application/x-scia]
 

@@ -87,12 +87,28 @@ const TORRENT = win32.join(CLASSES, '.torrent');
 const PROGRAMS = win32.join(TORRENT, 'OpenWithProgids');
 const OWN_TYPE = win32.join(CLASSES, 'Scia.torrent');
 const ANOTHER = 'Another.torrent';
+const MAGNET = win32.join(CLASSES, 'magnet');
 const torrentPrograms = async () => ({
   ownedBy: /REG_SZ\s+(\S+)/.exec(await reg('query', TORRENT, '/ve'))?.[1],
   offered: [...(await reg('query', PROGRAMS)).matchAll(/^\s+(\S+)\s+REG_SZ/gm)]
     .map(([, program]) => program)
     .sort(),
 });
+
+// The program Windows itself says opens a magnet: AssocQueryString, for the name of a scheme
+// (ASSOCF_IS_PROTOCOL, ASSOCSTR_EXECUTABLE). Nothing is opened.
+const magnetProgram = async () => {
+  const ask = `
+    Add-Type -Namespace Spec -Name Assoc -MemberDefinition '[DllImport("shlwapi.dll", CharSet = CharSet.Unicode)] public static extern int AssocQueryStringW(int flags, int what, string name, string verb, System.Text.StringBuilder answer, ref int length);'
+    $answer = New-Object System.Text.StringBuilder 1024
+    $length = $answer.Capacity
+    [void][Spec.Assoc]::AssocQueryStringW(0x1000, 2, 'magnet', 'open', $answer, [ref]$length)
+    $answer.ToString()`;
+  const { stdout } = await run('powershell', ['-NoProfile', '-NonInteractive', '-Command', ask], {
+    timeout: 60_000,
+  });
+  return stdout.trim();
+};
 
 const exitCodeOf = (attempt: Promise<unknown>) =>
   attempt.then(
@@ -191,6 +207,13 @@ describe('the installer, installed and started', () => {
     expect(command).toContain(`"${EXE}" "%1"`);
   });
 
+  // No program of a runner has them (docs/adr/0041); build/installer.int.test.ts holds the rest.
+  it('is what Windows opens a magnet with, where no program has them', async () => {
+    expect(await magnetProgram()).toBe(EXE);
+    const command = await reg('query', win32.join(MAGNET, 'shell', 'open', 'command'), '/ve');
+    expect(command).toContain(`"${EXE}" -- "%1"`);
+  });
+
   it('ships yt-dlp at the version it fixes, and yt-dlp answers', async () => {
     const { stdout } = await run(YT_DLP, ['--version'], { timeout: 60_000 });
 
@@ -231,6 +254,25 @@ describe('the installer, installed and started', () => {
     expect(Buffer.compare(written, body)).toBe(0);
     // The decision on its end was Windows' own, asked through koffi in the installed app (ADR 0020).
     await until(async () => /downloads_ended {[^}]*asked: 'answered'/.test(await profile!.log()));
+  });
+
+  // Started as Windows starts it, with the profile of this spec: a quote in the magnet, which a web
+  // page writes, made several arguments of it, and what follows it is no option of any program.
+  it('takes a magnet, and nothing a page wrote after it', async () => {
+    const magnet = `magnet:?xt=urn:btih:${'c'.repeat(40)}&dn=Clicked.magnet`;
+    const elsewhere = join(profile!.path, 'elsewhere');
+
+    await run(
+      EXE,
+      [`--user-data-dir=${profile!.path}`, '--', magnet, `--user-data-dir=${elsewhere}`],
+      { timeout: 60_000 },
+    );
+
+    const row = rowOf(scia!.page, 'Clicked.magnet');
+    await row.waitFor({ timeout: 30_000 });
+    expect(await exists(elsewhere)).toBe(false);
+    await row.getByRole('button', { name: 'Remove', exact: true }).click();
+    await row.waitFor({ state: 'detached' });
   });
 
   // An update by hand: the installer tells the Scia that runs that its session ends, and Scia
@@ -337,5 +379,9 @@ describe('the installer, installed and started', () => {
     // Nor its name among the programs of a .torrent file.
     expect(await torrentPrograms()).toEqual({ ownedBy: ANOTHER, offered: [ANOTHER] });
     expect(await exitCodeOf(reg('query', OWN_TYPE))).not.toBe(0);
+    // Nor anything of it for magnets.
+    for (const gone of [MAGNET, win32.join(CLASSES, 'Scia.magnet')]) {
+      expect(await exitCodeOf(reg('query', gone))).not.toBe(0);
+    }
   });
 });
