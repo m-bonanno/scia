@@ -15,16 +15,14 @@ export function SettingsSection({ title, about, children }: SettingsSectionProps
   const rows = Children.toArray(children).filter(isValidElement);
   return (
     <Stack rowGap="m" expandChildren render={<section aria-labelledby={titleId} />}>
-      <Stack rowGap="s">
-        <Title size="6" render={<h3 id={titleId} />}>
-          {title}
-        </Title>
-        {about !== undefined && (
-          <Text size="s" tone="muted" render={<p />}>
-            {about}
-          </Text>
-        )}
-      </Stack>
+      <Title size="6" render={<h3 id={titleId} />}>
+        {title}
+      </Title>
+      {about !== undefined && (
+        <Text size="s" tone="muted" render={<p />}>
+          {about}
+        </Text>
+      )}
       <Surface
         color={2}
         radius="m"

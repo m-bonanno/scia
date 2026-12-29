@@ -1,5 +1,5 @@
 import { type KeptSite, SITE_NAME } from '@scia/contracts';
-import { Stack, Text } from '@viraui/react';
+import { Text } from '@viraui/react';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { ConfirmButton } from '@/components/confirm-button.tsx';
 import { api } from '@/lib/api.ts';
@@ -41,18 +41,16 @@ export function SiteAccountsSection({
       title="Your accounts"
       about="Through the browser extension, Scia can use your account on these sites. Forgetting one here does not sign you out in the browser."
     >
-      <Stack rowGap="m" hPadding={[0, 0]} expandChildren render={<ul />}>
-        {sites.map((kept) => (
-          <SiteRow
-            key={kept.site}
-            kept={kept}
-            onForgotten={(focused) => {
-              if (focused) takeFocus();
-              setSites((before) => before.filter((other) => other.site !== kept.site));
-            }}
-          />
-        ))}
-      </Stack>
+      {sites.map((kept) => (
+        <SiteRow
+          key={kept.site}
+          kept={kept}
+          onForgotten={(focused) => {
+            if (focused) takeFocus();
+            setSites((before) => before.filter((other) => other.site !== kept.site));
+          }}
+        />
+      ))}
     </SettingsSection>
   );
 }
@@ -64,7 +62,7 @@ interface SiteRowProps {
 
 function SiteRow({ kept: { site, notRead }, onForgotten }: SiteRowProps): ReactNode {
   const nameId = useId();
-  const row = useRef<HTMLLIElement>(null);
+  const row = useRef<HTMLDivElement>(null);
   const [forgetting, setForgetting] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
 
@@ -90,7 +88,7 @@ function SiteRow({ kept: { site, notRead }, onForgotten }: SiteRowProps): ReactN
 
   return (
     <SettingRow
-      render={<li ref={row} />}
+      render={<div ref={row} />}
       label={<span id={nameId}>{SITE_NAME[site]}</span>}
       below={
         trouble !== null && (
