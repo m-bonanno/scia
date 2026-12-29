@@ -1,7 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { renameWhenFree } from '@scia/core';
+import { whenFree } from '@scia/core';
 import type { ThemeStore } from './engine/remembered-theme.ts';
 import type { NoticeStore } from './engine/shown-notices.ts';
 
@@ -29,6 +29,6 @@ export class JsonFile implements NoticeStore, ThemeStore {
     await mkdir(dirname(this.#path), { recursive: true });
     const temporary = `${this.#path}.tmp`;
     await writeFile(temporary, JSON.stringify(value));
-    await renameWhenFree(() => rename(temporary, this.#path), sleep);
+    await whenFree(() => rename(temporary, this.#path), sleep);
   }
 }

@@ -458,7 +458,9 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
     // of its runs' name there: only a folder this account made is removed (CVE-2022-21658).
     const leftAlone = (logger: ReturnType<typeof recordingLogger>, entry: string) => {
       const lines = logger.lines.map((line) => JSON.parse(line) as Record<string, unknown>);
-      expect(lines).toEqual([{ level: 'warn', event: 'yt_dlp_run_not_ours', entry }]);
+      expect(lines).toEqual([
+        { level: 'warn', event: 'yt_dlp_runs_not_ours', entries: [entry], count: 1 },
+      ]);
     };
 
     it('leaves alone a link named as one of its runs, and what it points to', async () => {
@@ -474,6 +476,27 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
       expect((await lstat(join(tempDir, `${PREFIX}link`))).isSymbolicLink()).toBe(true);
       expect(await readdir(files)).toEqual(['kept.txt']);
       leftAlone(logger, `${PREFIX}link`);
+    });
+
+    it('says in one line all that it left alone, and names a few (#372)', async () => {
+      const logger = recordingLogger();
+      const files = join(folder.path, 'the-person’s-files');
+      await mkdir(files);
+      await mkdir(tempDir);
+      for (let n = 1; n <= 7; n += 1) {
+        await symlink(files, join(tempDir, `${PREFIX}${String(n)}`), 'junction');
+      }
+
+      await opened(logger);
+
+      expect(logger.lines.map((line) => JSON.parse(line) as Record<string, unknown>)).toEqual([
+        {
+          level: 'warn',
+          event: 'yt_dlp_runs_not_ours',
+          entries: [1, 2, 3, 4, 5].map((n) => `${PREFIX}${String(n)}`),
+          count: 7,
+        },
+      ]);
     });
 
     it.runIf(process.getuid !== undefined)(

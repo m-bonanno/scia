@@ -1,110 +1,17 @@
 import { utilityProcess } from 'electron';
-import type { ReadyMessage, ShutdownMessage } from '@scia/server';
-import { EngineExited } from './engine/engine-failure.ts';
-import { endOfProcess, OUTPUT_END_LIMIT_MS } from './engine/process-end.ts';
-import { EXIT_LIMIT_MS, STOP_LIMIT_MS, stopAndRead } from './engine/process-stop.ts';
+import { engineOf, type EngineProcessOptions } from './engine/engine-process.ts';
 import type { StartedServer } from './engine/server-supervisor.ts';
 
-// Never tuned against a warm start: the first launch after an install is slow (the antivirus
-// scans the new files).
-const READY_LIMIT_MS = 60_000;
-
-export interface ServerLog {
-  info(message: string): void;
-  warn(message: string, details?: object): void;
-}
-
-export interface StartServerOptions {
+export interface StartServerOptions extends EngineProcessOptions {
   readonly entry: string;
   readonly env: Record<string, string>;
-  readonly log: ServerLog;
-  // What main answers to a message of the engine's that asks something of it — today, the key
-  // of a service (engine/key-vault.ts). Undefined for a message that asks nothing; it never
-  // rejects.
-  readonly answer: (message: unknown) => Promise<unknown>;
 }
 
-function isReadyMessage(message: unknown): message is ReadyMessage {
-  return (
-    typeof message === 'object' &&
-    message !== null &&
-    (message as Partial<ReadyMessage>).type === 'ready' &&
-    typeof (message as Partial<ReadyMessage>).port === 'number'
-  );
-}
-
-export async function startServer(options: StartServerOptions): Promise<StartedServer> {
+export function startServer(options: StartServerOptions): Promise<StartedServer> {
   const child = utilityProcess.fork(options.entry, [], {
     env: options.env,
     stdio: 'pipe',
     serviceName: 'Scia engine',
   });
-  child.stdout?.on('data', (chunk: Buffer) => {
-    options.log.info(`[engine] ${chunk.toString().trimEnd()}`);
-  });
-  child.stderr?.on('data', (chunk: Buffer) => {
-    options.log.warn(`[engine] ${chunk.toString().trimEnd()}`);
-  });
-  // From its first moment: the engine asks for its keys before it listens.
-  child.on('message', (message: unknown) => {
-    void options.answer(message).then((answer) => {
-      if (answer !== undefined) child.postMessage(answer);
-    });
-  });
-  let hasExited = false;
-  const exited = new Promise<number>((resolve) => {
-    child.once('exit', (code) => {
-      hasExited = true;
-      resolve(code);
-    });
-  });
-  // The engine's last lines — `stopped`, `shutdown_failed`, `state_not_saved` — are in main.log
-  // once the stop resolves (#273).
-  const ended = endOfProcess(exited, [child.stdout, child.stderr], OUTPUT_END_LIMIT_MS).then(
-    (outputEnded) => {
-      if (!outputEnded) {
-        options.log.warn('engine_output_open', { limitMs: OUTPUT_END_LIMIT_MS });
-      }
-    },
-  );
-
-  // Its end, once its last lines are read: whoever hears of it may end Scia at once (#273).
-  const over = ended.then(() => exited);
-
-  const port = await new Promise<number>((resolve, reject) => {
-    const limit = setTimeout(() => {
-      child.kill();
-      reject(new Error(`The engine was not ready after ${String(READY_LIMIT_MS)} ms.`));
-    }, READY_LIMIT_MS);
-    child.on('message', (message: unknown) => {
-      if (!isReadyMessage(message)) return;
-      clearTimeout(limit);
-      resolve(message.port);
-    });
-    void over.then((code) => {
-      clearTimeout(limit);
-      reject(new EngineExited(code));
-    });
-  });
-
-  return {
-    port,
-    exited: over,
-    stop: () =>
-      stopAndRead(
-        {
-          exited,
-          ended,
-          hasExited: () => hasExited,
-          ask: () => {
-            child.postMessage({ type: 'shutdown' } satisfies ShutdownMessage);
-          },
-          kill: () => {
-            child.kill();
-          },
-        },
-        { askMs: STOP_LIMIT_MS, exitMs: EXIT_LIMIT_MS },
-        options.log,
-      ),
-  };
+  return engineOf(child, options);
 }

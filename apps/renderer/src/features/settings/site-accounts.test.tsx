@@ -77,7 +77,9 @@ describe('SiteAccountsSection', () => {
     render(<Section onError={ignore} takeFocus={ignore} />);
 
     expect(await screen.findByText(/could not read back/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Forget X' })).toBeEnabled();
+    const forget = screen.getByRole('button', { name: 'Forget X' });
+    expect(forget).toBeEnabled();
+    expect(forget).toHaveAccessibleDescription(/could not read back/);
   });
 
   it('leaves the page with the last site', async () => {
@@ -102,10 +104,13 @@ describe('SiteAccountsSection', () => {
     render(<Section onError={ignore} takeFocus={ignore} />);
 
     const button = await screen.findByRole('button', { name: 'Forget Facebook' });
+    expect(button).not.toHaveAttribute('aria-describedby');
     await userEvent.click(button);
     await userEvent.click(button);
 
-    expect(await screen.findByRole('alert')).not.toBeEmptyDOMElement();
+    const why = await screen.findByRole('alert');
+    expect(why).not.toBeEmptyDOMElement();
+    expect(button).toHaveAccessibleDescription(why.textContent);
     expect(screen.getByText('Facebook')).toBeInTheDocument();
   });
 

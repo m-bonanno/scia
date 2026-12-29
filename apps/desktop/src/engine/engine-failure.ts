@@ -1,7 +1,7 @@
 import { PORT_TAKEN_EXIT_CODE } from '@scia/contracts';
 
 export const EngineFailure = {
-  // The first start: another program has the engine's port.
+  // Another program has the engine's port: at the first start, or at the last of the restarts.
   PortTaken: 'port-taken',
   // The first start: the engine exited for anything else, or said nothing in time.
   NeverStarted: 'never-started',
@@ -25,6 +25,13 @@ export function failureOfStart(error: unknown): EngineFailure {
     : EngineFailure.NeverStarted;
 }
 
+// `last` is why the last restart failed, when it was a restart that did.
+export function failureOfRestarts(last: unknown): EngineFailure {
+  return failureOfStart(last) === EngineFailure.PortTaken
+    ? EngineFailure.PortTaken
+    : EngineFailure.KeepsStopping;
+}
+
 export interface EngineFailureDetails {
   readonly port: number;
   readonly logPath: string;
@@ -44,7 +51,7 @@ export function engineFailureNotice(
   const log = `Technical details: ${details.logPath}`;
   if (failure === EngineFailure.PortTaken) {
     return {
-      title: 'Scia cannot start',
+      title: 'Scia cannot run',
       body: `Another program is using port ${String(details.port)}, which Scia needs. Close that program and open Scia again.\n\n${log}`,
     };
   }

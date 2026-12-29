@@ -514,6 +514,9 @@ async function removeRun(folder: string): Promise<void> {
   }
 }
 
+// How many of the entries that are no run of this account's a line of the log names.
+const NOT_OURS_NAMED = 5;
+
 // The adapter of PageReader over yt-dlp, run once per page (docs/adr/0009).
 export class YtDlp implements PageReader {
   readonly #options: YtDlpOptions;
@@ -531,6 +534,7 @@ export class YtDlp implements PageReader {
     const account = process.getuid?.();
     // A folder not there yet holds nothing; one that cannot be read is said by the first read.
     const entries = await readdir(tempDir).catch(() => []);
+    const notOurs: string[] = [];
     for (const entry of entries.filter((name) => name.startsWith(runPrefix))) {
       const path = join(tempDir, entry);
       try {
@@ -540,13 +544,18 @@ export class YtDlp implements PageReader {
         // made is removed — a run's, made by `mkdtemp`, which no other account can write in.
         const found = await lstat(path);
         if (!found.isDirectory() || (account !== undefined && found.uid !== account)) {
-          logger.warn('yt_dlp_run_not_ours', { entry });
+          notOurs.push(entry);
           continue;
         }
         await rm(path, { recursive: true, force: true });
       } catch (error) {
         logger.warn('yt_dlp_run_not_removed', { entry, error: describeFailure(error) });
       }
+    }
+    // One line, however many another account made (#372).
+    if (notOurs.length > 0) {
+      const entries = notOurs.slice(0, NOT_OURS_NAMED);
+      logger.warn('yt_dlp_runs_not_ours', { entries, count: notOurs.length });
     }
     return new YtDlp(options);
   }

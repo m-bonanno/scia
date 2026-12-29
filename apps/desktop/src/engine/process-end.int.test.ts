@@ -47,7 +47,7 @@ const late = () =>
     },
   });
 
-// A child read as main reads the engine (server-process.ts): Electron hands main each output as a
+// A child read as main reads the engine (engine-process.ts): Electron hands main each output as a
 // stream of its own, and main relays every chunk it reads to its log.
 function startChild(script: string) {
   const child = spawn(process.execPath, ['-e', script], { stdio: ['ignore', 'pipe', 'pipe'] });

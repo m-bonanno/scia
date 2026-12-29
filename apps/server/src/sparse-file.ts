@@ -2,13 +2,15 @@ import { execFile } from 'node:child_process';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
-// Makes a new, empty part file sparse before its size is set (docs/adr/0026).
-export type MarkSparse = (path: string) => Promise<void>;
+// Makes a new, empty part file sparse before its size is set (docs/adr/0026). Its download's signal
+// ends it: a pause or a quit does not wait for the system's program (#267).
+export type MarkSparse = (path: string, signal: AbortSignal) => Promise<void>;
 
 export interface RunOptions {
   readonly timeout: number;
   readonly windowsHide: boolean;
   readonly env: Record<string, string>;
+  readonly signal?: AbortSignal;
 }
 
 // Runs a program to its end; rejects when it fails, or when it is ended at its `timeout`.
@@ -37,7 +39,7 @@ export function sparseMarkerFor(
   { run = runProgram, limitMs = SPARSE_LIMIT_MS }: { run?: RunProgram; limitMs?: number } = {},
 ): MarkSparse {
   if (platform !== 'win32') return () => Promise.resolve();
-  return async (path) => {
+  return async (path, signal) => {
     const systemRoot = process.env.SystemRoot;
     const fsutil =
       systemRoot === undefined ? 'fsutil.exe' : join(systemRoot, 'System32', 'fsutil.exe');
@@ -45,6 +47,7 @@ export function sparseMarkerFor(
       timeout: limitMs,
       windowsHide: true,
       env: systemRoot === undefined ? {} : { SystemRoot: systemRoot },
+      signal,
     });
   };
 }

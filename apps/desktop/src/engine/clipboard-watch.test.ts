@@ -586,6 +586,30 @@ describe('ClipboardWatch', () => {
       expect(vi.getTimerCount()).toBe(0);
     });
 
+    it('says so again in a turn of its own, never for a read left from the turn before', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      let hangs = false;
+      const clipboard = aWatch({
+        read: () => (hangs ? never() : Promise.resolve('copied before')),
+      });
+      await clipboard.on();
+      hangs = true;
+      await clipboard.beat();
+      await vi.advanceTimersByTimeAsync(CLIPBOARD_ANSWER_LIMIT_MS / 2);
+      clipboard.watch.watch(false);
+      await clipboard.on();
+
+      await vi.advanceTimersByTimeAsync(CLIPBOARD_ANSWER_LIMIT_MS / 2);
+      expect(clipboard.warnings).toHaveLength(0);
+      await passLimit();
+      expect(clipboard.warnings).toHaveLength(1);
+
+      clipboard.watch.watch(false);
+      await clipboard.on();
+      await passLimit();
+      expect(clipboard.warnings).toHaveLength(2);
+    });
+
     it('asks the formats again too', async () => {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       let hangs = true;

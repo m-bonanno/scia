@@ -11,7 +11,7 @@ import {
   movieLasting,
   PageFailure,
   parsePlaylist,
-  renameWhenFree,
+  whenFree,
   type Segment,
 } from '@scia/core';
 import { PageError } from './media-choice.ts';
@@ -244,7 +244,7 @@ export class HlsTask {
       } finally {
         await piecefile.close();
       }
-      await renameWhenFree(() => rename(`${path}.part`, path), sleep);
+      await whenFree(() => rename(`${path}.part`, path), sleep);
     });
     this.#done.set(piece.index, bytes.byteLength);
   }

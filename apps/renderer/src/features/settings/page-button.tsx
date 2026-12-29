@@ -1,5 +1,5 @@
 import { Button, Text } from '@viraui/react';
-import { type ReactNode, useRef, useState } from 'react';
+import { type ReactNode, useId, useRef, useState } from 'react';
 import { useOnePress } from '@/components/one-press.ts';
 
 interface PageButtonProps {
@@ -14,6 +14,7 @@ interface PageButtonProps {
 export function PageButton({ label, open, notOpened }: PageButtonProps): ReactNode {
   const press = useOnePress();
   const [failed, setFailed] = useState(false);
+  const whyId = useId();
   // Every ask carries its turn, moved on at each press: main answers in the system's own time, and
   // an answer is said only while its ask is still the last one.
   const turn = useRef(0);
@@ -23,6 +24,7 @@ export function PageButton({ label, open, notOpened }: PageButtonProps): ReactNo
       <Button
         size="s"
         variant="flat"
+        aria-describedby={failed ? whyId : undefined}
         onKeyDown={press.onKeyDown}
         onClick={(event) => {
           if (press.sawTheOneBefore(event)) return;
@@ -41,7 +43,7 @@ export function PageButton({ label, open, notOpened }: PageButtonProps): ReactNo
           size="s"
           tone="danger"
           style={{ flexBasis: '100%', order: 1 }}
-          render={<p role="alert" />}
+          render={<p id={whyId} role="alert" />}
         >
           {notOpened}
         </Text>

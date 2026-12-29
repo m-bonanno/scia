@@ -66,6 +66,7 @@ interface SiteRowProps {
 
 function SiteRow({ kept: { site, notRead }, onForgotten }: SiteRowProps): ReactNode {
   const nameId = useId();
+  const troubleId = useId();
   const row = useRef<HTMLDivElement>(null);
   const [forgetting, setForgetting] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -96,7 +97,11 @@ function SiteRow({ kept: { site, notRead }, onForgotten }: SiteRowProps): ReactN
       label={<span id={nameId}>{SITE_NAME[site]}</span>}
       below={
         trouble !== null && (
-          <Text size="s" tone="danger" render={<p {...(refusal !== null && { role: 'alert' })} />}>
+          <Text
+            size="s"
+            tone="danger"
+            render={<p id={troubleId} {...(refusal !== null && { role: 'alert' })} />}
+          >
             {trouble}
           </Text>
         )
@@ -109,6 +114,7 @@ function SiteRow({ kept: { site, notRead }, onForgotten }: SiteRowProps): ReactN
         destructive
         busy={forgetting}
         of={nameId}
+        describedBy={trouble === null ? undefined : troubleId}
         onConfirm={forget}
       >
         Forget

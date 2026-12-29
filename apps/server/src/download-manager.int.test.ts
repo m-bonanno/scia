@@ -15,6 +15,7 @@ import {
   open as openFile,
   readdir,
   readFile,
+  stat,
   rm,
   writeFile,
 } from 'node:fs/promises';
@@ -445,6 +446,42 @@ describe('DownloadManager', () => {
 
     expect(Buffer.compare(await readFile(inDownloads('Film.mkv')), body)).toBe(0);
     expect(warned).toEqual(['part_file_not_sparse']);
+  });
+
+  it('pauses at once a download whose fsutil never answers, says nothing in the log, and goes on after it (#267)', async () => {
+    const { url } = await host({ fileName: 'Film.mkv' });
+    const warned: string[] = [];
+    let silent = true;
+    let asked = false;
+    const downloads = await open({
+      logger: {
+        ...silentLogger,
+        warn: (event) => {
+          warned.push(event);
+        },
+      },
+      markSparse: async (path, signal) => {
+        if (!silent) return;
+        asked = true;
+        await sparseMarkerFor('win32', { run: neverAnswers, limitMs: 20_000 })(path, signal);
+      },
+    });
+    const [added] = downloads.add({ urls: [url] });
+    await until(() => asked);
+    const began = performance.now();
+
+    await downloads.pause(added!.id);
+
+    expect(performance.now() - began).toBeLessThan(10_000);
+    expect(statusOf(downloads, added!.id)).toBe(DownloadStatus.Paused);
+    expect(warned).toEqual([]);
+    // Given its size unmarked, it would hold all of it on the disk while it waits.
+    expect((await stat(inDownloads(`Film.mkv${PART_SUFFIX}`))).size).toBe(0);
+
+    silent = false;
+    downloads.resume(added!.id);
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
+    expect(Buffer.compare(await readFile(inDownloads('Film.mkv')), body)).toBe(0);
   });
 
   it.runIf(process.platform === 'win32')(

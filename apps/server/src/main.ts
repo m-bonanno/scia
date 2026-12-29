@@ -3,7 +3,6 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { serve } from '@hono/node-server';
-import { PORT_TAKEN_EXIT_CODE } from '@scia/contracts';
 import { AllDebrid } from './alldebrid.ts';
 import { createApp } from './app.ts';
 import { Bunkr } from './bunkr.ts';
@@ -13,6 +12,7 @@ import { DownloadManager } from './download-manager.ts';
 import { HttpSource } from './http-source.ts';
 import { Integrations } from './integrations.ts';
 import { MemoryVault, ParentVault } from './key-vault.ts';
+import { exitCodeOf } from './listen-failure.ts';
 import { createJsonLogger, describeFailure, type Logger } from './logger.ts';
 import { signingKeyOf } from './openpgp.ts';
 import type { PageReader } from './page-reader.ts';
@@ -158,7 +158,7 @@ export async function main(
   });
   server.on('error', (error: NodeJS.ErrnoException) => {
     logger.error('listen_failed', { port: config.port, error: describeFailure(error) });
-    process.exit(error.code === 'EADDRINUSE' ? PORT_TAKEN_EXIT_CODE : 1);
+    process.exit(exitCodeOf(error));
   });
 
   let stopping = false;

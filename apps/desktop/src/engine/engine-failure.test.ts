@@ -4,6 +4,7 @@ import {
   EngineExited,
   EngineFailure,
   engineFailureNotice,
+  failureOfRestarts,
   failureOfStart,
 } from './engine-failure.ts';
 
@@ -12,7 +13,7 @@ const details = { port: 47821, logPath: 'C:\\Scia\\logs\\main.log' };
 describe('engineFailureNotice', () => {
   it('says that the port is taken as a fact, with its remedy', () => {
     expect(engineFailureNotice(EngineFailure.PortTaken, details)).toEqual({
-      title: 'Scia cannot start',
+      title: 'Scia cannot run',
       body: 'Another program is using port 47821, which Scia needs. Close that program and open Scia again.\n\nTechnical details: C:\\Scia\\logs\\main.log',
     });
   });
@@ -34,6 +35,14 @@ describe('engineFailureNotice', () => {
       body: 'The download engine keeps stopping, and Scia gave up starting it again. Open Scia again.\n\nTechnical details: C:\\Scia\\logs\\main.log',
     });
     expect(notice.body).not.toMatch(/port|network/);
+  });
+});
+
+describe('failureOfRestarts', () => {
+  it('names a port taken since, and no cause for anything else', () => {
+    expect(failureOfRestarts(new EngineExited(PORT_TAKEN_EXIT_CODE))).toBe(EngineFailure.PortTaken);
+    expect(failureOfRestarts(new EngineExited(1))).toBe(EngineFailure.KeepsStopping);
+    expect(failureOfRestarts(undefined)).toBe(EngineFailure.KeepsStopping);
   });
 });
 

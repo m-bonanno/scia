@@ -24,7 +24,7 @@ import { formatBytes, formatCount, formatDuration } from './format.ts';
 // name what was refused; any other caller gets the general sentence, true of every cause (#142).
 const BY_CODE: Readonly<Record<string, string>> = {
   [ApiErrorCode.NotFound]: 'This download is no longer in the list.',
-  [ApiErrorCode.Conflict]: 'The download has already changed state. Try again in a moment.',
+  [ApiErrorCode.Conflict]: 'The download has already changed state.',
   [ApiErrorCode.Unauthorized]:
     'Scia does not recognize this window. Close the app and open it again.',
 };
@@ -48,7 +48,7 @@ export const trashRefusedMessage = (refused: number): string =>
 
 // Main says only that it failed: no browser took the page. The place is how a person types it.
 const supportPage = new URL(SUPPORT_PAGE);
-export const SUPPORT_PAGE_NOT_OPENED = `Scia could not open the page. Go to ${supportPage.host}${supportPage.pathname}.`;
+export const SUPPORT_PAGE_NOT_OPENED = `Scia could not open Ko-fi. Go to ${supportPage.host}${supportPage.pathname}.`;
 
 // The form's own words say, where it opens, that the report was copied.
 const issuesPage = new URL('.', REPORT_PAGE);
