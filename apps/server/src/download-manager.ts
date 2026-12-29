@@ -3013,8 +3013,9 @@ export class DownloadManager {
     }
     if (found === undefined) return undefined;
     if (isPagePost(found) && postItem === null) throw new PostRead(found);
-    // An item of a post takes its own item again, known by its id, never another (#208); two that
-    // share one are told apart by their place, which moves as the post loses an item.
+    // An item of a post takes its own item again, known by its id, never another (#208). Its place
+    // moves as the post loses an item, and is asked first only for two that share an id: nothing
+    // tells those apart once their post has lost one.
     const item = isPagePost(found)
       ? (found.items.find((each) => each.id === postItem?.id && each.place === postItem.place) ??
         found.items.find((each) => each.id === postItem?.id))

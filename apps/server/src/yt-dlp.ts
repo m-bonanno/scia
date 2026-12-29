@@ -514,10 +514,10 @@ async function removeRun(folder: string): Promise<void> {
   }
 }
 
-// The adapter of PageReader over yt-dlp, run once per page (docs/adr/0009).
 // How many of the entries that are no run of this account's a line of the log names.
 const NOT_OURS_NAMED = 5;
 
+// The adapter of PageReader over yt-dlp, run once per page (docs/adr/0009).
 export class YtDlp implements PageReader {
   readonly #options: YtDlpOptions;
 

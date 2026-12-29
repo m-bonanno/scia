@@ -380,6 +380,27 @@ describe('DownloadManager and a link that is a page', () => {
       expect(downloads.find(second.id).failure).toBe(PageFailure.Drm);
     });
 
+    it('finds an item that moved in its post, which lost the one before it', async () => {
+      const site = await host({ body: page, contentType: 'text/html' });
+      const photos = await host({ body: picture, contentType: 'image/jpeg' });
+      let items: PagePost['items'] = [
+        { id: 'one', place: 1, failure: PageFailure.Drm },
+        { id: 'two', place: 2, failure: PageFailure.Drm },
+      ];
+      const { reader } = aReader(async () => ({ title: 'Golden hour', items }));
+      const downloads = await open({ pageReader: reader });
+      downloads.add({ urls: [site.url] });
+      await until(() => downloads.snapshot().downloads[1]?.status === DownloadStatus.Failed);
+      const second = downloads.snapshot().downloads[1]!;
+
+      items = [
+        { id: 'two', place: 1, media: { title: undefined, formats: [asImage(photos.url)] } },
+      ];
+      downloads.resume(second.id);
+
+      await until(() => statusOf(downloads, second.id) === DownloadStatus.Completed);
+    });
+
     it('fails an item no longer in the post alone', async () => {
       const site = await host({ body: page, contentType: 'text/html' });
       const photos = await host({ body: picture, contentType: 'image/jpeg' });

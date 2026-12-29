@@ -15,6 +15,7 @@ import {
   open as openFile,
   readdir,
   readFile,
+  stat,
   rm,
   writeFile,
 } from 'node:fs/promises';
@@ -474,6 +475,8 @@ describe('DownloadManager', () => {
     expect(performance.now() - began).toBeLessThan(10_000);
     expect(statusOf(downloads, added!.id)).toBe(DownloadStatus.Paused);
     expect(warned).toEqual([]);
+    // Given its size unmarked, it would hold all of it on the disk while it waits.
+    expect((await stat(inDownloads(`Film.mkv${PART_SUFFIX}`))).size).toBe(0);
 
     silent = false;
     downloads.resume(added!.id);
