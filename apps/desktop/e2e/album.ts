@@ -7,14 +7,22 @@ const KIB = 1024;
 export const ALBUM = 'Holiday 2026';
 export const FILES = ['Day 1.mp4', 'Day 2.mp4', 'Day 3.mp4'] as const;
 
-// An album of three files on Bunkr's stand-in (`--bunkr=`, docs/adr/0024), each served slowly by a
-// file server that refuses a link not signed (#398): never Bunkr itself.
-export async function slowAlbum(
-  run: Run,
-  bytes: number,
-  chunkDelayMs: number,
+interface AlbumOptions {
+  // Of each file.
+  readonly bytes: number;
+  // Files still on their way until `release()`, however slow the computer.
+  readonly held?: boolean;
+  // Files that go on filling, for a capture.
+  readonly chunkDelayMs?: number;
   // Paths of the site answered with this status alone: a file it no longer has.
-  status: Record<string, number> = {},
+  readonly status?: Record<string, number>;
+}
+
+// An album of three files on Bunkr's stand-in (`--bunkr=`, docs/adr/0024), each served by a file
+// server that refuses a link not signed (#398): never Bunkr itself.
+export async function albumOf(
+  run: Run,
+  { bytes, held = false, chunkDelayMs, status = {} }: AlbumOptions,
 ) {
   const hosts = await Promise.all(
     FILES.map(async () =>
@@ -23,7 +31,8 @@ export async function slowAlbum(
           body: randomBytes(bytes),
           accepts: isSigned,
           chunkBytes: 32 * KIB,
-          chunkDelayMs,
+          ...(chunkDelayMs === undefined ? {} : { chunkDelayMs }),
+          ...(held ? { holdAfterBytes: 64 * KIB } : {}),
         }),
       ),
     ),
@@ -44,5 +53,8 @@ export async function slowAlbum(
       },
     }),
   );
-  return { site, link: `${site.url}/a/AbCd12` };
+  const release = () => {
+    for (const host of hosts) host.release();
+  };
+  return { site, link: `${site.url}/a/AbCd12`, release };
 }

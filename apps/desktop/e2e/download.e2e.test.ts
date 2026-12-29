@@ -75,13 +75,12 @@ describe('the real app downloads', () => {
     const second = randomBytes(1024 * 1024);
     const one = run.keep(await startRangeServer({ body: first, fileName: 'one.bin' }));
     const two = run.keep(await startRangeServer({ body: second, fileName: 'two.bin' }));
-    // Slow enough to be paused while it runs.
+    // Still on its way as it is paused.
     const slow = run.keep(
       await startRangeServer({
         body: randomBytes(8 * 1024 * 1024),
         fileName: 'slow.bin',
-        chunkBytes: 16 * 1024,
-        chunkDelayMs: 40,
+        holdAfterBytes: 64 * 1024,
       }),
     );
     const { page } = await run.launch(profile);
@@ -322,14 +321,8 @@ describe('the real app downloads', () => {
     async () => {
       const profile = await run.profile();
       const body = randomBytes(4 * 1024 * 1024);
-      // Slow enough that the download is still running when it is paused.
       const host = run.keep(
-        await startRangeServer({
-          body,
-          fileName: 'sample.bin',
-          chunkBytes: 16 * 1024,
-          chunkDelayMs: 40,
-        }),
+        await startRangeServer({ body, fileName: 'sample.bin', holdAfterBytes: 64 * 1024 }),
       );
       const scia = await run.launch(profile);
       await paste(scia.page, host.url);

@@ -47,7 +47,6 @@ import {
   fileToOpen,
   groupFolderPath,
   isFile,
-  isFolder,
   downloadOf,
 } from './engine/download-location.ts';
 import { trashDownloads } from './engine/trash.ts';
@@ -749,7 +748,7 @@ async function boot(): Promise<void> {
   );
   window.answer(BridgeChannel.OpenGroupFolder, async (id) => {
     const failure = await shell.openPath(
-      await groupFolderPath(id, engine(), ENGINE_ANSWER_LIMIT_MS, isFolder),
+      await groupFolderPath(id, engine(), ENGINE_ANSWER_LIMIT_MS),
     );
     if (failure !== '') throw new Error(failure);
   });

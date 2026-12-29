@@ -131,7 +131,7 @@ describe('the installer, installed and started', () => {
   let profile: Profile | undefined;
   let scia: InstalledScia | undefined;
   let host: RangeServer | undefined;
-  let slow: RangeServer | undefined;
+  let held: RangeServer | undefined;
 
   beforeAll(async () => {
     if (
@@ -157,7 +157,7 @@ describe('the installer, installed and started', () => {
   afterAll(async () => {
     await scia?.close();
     await host?.close();
-    await slow?.close();
+    await held?.close();
     await profile?.remove();
   });
 
@@ -279,14 +279,12 @@ describe('the installer, installed and started', () => {
   // writes its state and ends before anything is replaced (build/installer.nsh, #13).
   it('is closed with its state written by an installer run during a download, which goes on at its next start', async () => {
     const body = randomBytes(8 * 1024 * 1024);
-    // Slow enough that the download is still running when the installer starts: seconds.
-    slow = await startRangeServer({
+    held = await startRangeServer({
       body,
       fileName: 'during-install.bin',
-      chunkBytes: 16 * 1024,
-      chunkDelayMs: 100,
+      holdAfterBytes: 64 * 1024,
     });
-    await paste(scia!.page, slow.url);
+    await paste(scia!.page, held.url);
     await until(async () =>
       (await downloadsOf(scia!.page)).some((download) => download.downloadedBytes > 0),
     );
@@ -341,6 +339,7 @@ describe('the installer, installed and started', () => {
     expect(log).toMatch(/\squit\s*$/m);
     expect(log).not.toContain('update_installing');
 
+    held.release();
     scia = await launchInstalled(profile!, EXE);
 
     await rowOf(scia.page, 'during-install.bin')

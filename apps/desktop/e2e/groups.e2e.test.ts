@@ -2,9 +2,9 @@ import { join } from 'node:path';
 import { DownloadStatus } from '@scia/core';
 import type { Page } from 'playwright-core';
 import { describe, expect, it } from 'vitest';
-import { downloadsOf, paste, rowOf, type Scia, until, useRun } from './scia.ts';
+import { allCompleted, downloadsOf, paste, rowOf, type Scia, until, useRun } from './scia.ts';
 import { captureTo, viewportOf } from './under-notices.ts';
-import { ALBUM, FILES, slowAlbum } from './album.ts';
+import { ALBUM, albumOf, FILES } from './album.ts';
 
 const MIB = 1024 * 1024;
 
@@ -31,10 +31,7 @@ async function untilAllCompleted(page: Page, limitMs: number): Promise<void> {
       const each = downloads.map((d) => `${d.fileName} ${d.status} ${String(d.downloadedBytes)}`);
       seen.push(`${String(Math.round((at - started) / 1000))} s: ${each.join(', ')}`);
     }
-    return (
-      downloads.length > 0 &&
-      downloads.every((download) => download.status === DownloadStatus.Completed)
-    );
+    return allCompleted(page);
   }, limitMs).catch((error: unknown) => {
     throw new Error(`Not every download completed in ${String(limitMs)} ms:\n${seen.join('\n')}`, {
       cause: error,
@@ -65,7 +62,7 @@ describe('the real app, with a link that opens into several files (#214)', () =>
   const run = useRun();
 
   it('says in words what failed where there is little room, and asks under the pointer (#564)', async () => {
-    const { site, link } = await slowAlbum(run, MIB, 0, { '/f/day-3': 404 });
+    const { site, link } = await albumOf(run, { bytes: MIB, status: { '/f/day-3': 404 } });
     const { page } = await run.launch(await run.profile(), { args: [`--bunkr=${site.url}`] });
     await paste(page, link);
     const group = groupOf(page);
@@ -103,7 +100,7 @@ describe('the real app, with a link that opens into several files (#214)', () =>
 
   it('draws them as one row that opens into theirs, acts on them all at once, and opens their folder', async () => {
     const profile = await run.profile();
-    const { site, link } = await slowAlbum(run, 12 * MIB, 300);
+    const { site, link, release } = await albumOf(run, { bytes: 2 * MIB, held: true });
     const scia = await run.launch(profile, { args: [`--bunkr=${site.url}`] });
     const { page } = scia;
     await oneAtATime(page);
@@ -169,6 +166,7 @@ describe('the real app, with a link that opens into several files (#214)', () =>
     await page.getByRole('textbox', { name: 'Links to download' }).focus();
     await question.waitFor({ state: 'hidden' });
     await viewportOf(page, 1040, 720);
+    release();
     await group.getByRole('button', { name: 'Resume', exact: true }).click();
     await untilAllCompleted(page, 75_000);
 
@@ -215,7 +213,7 @@ describe('the real app, with a link that opens into several files (#214)', () =>
 
     it('of a group of files running, closed and open', async () => {
       const profile = await run.profile();
-      const { site, link } = await slowAlbum(run, 64 * MIB, 200);
+      const { site, link } = await albumOf(run, { bytes: 64 * MIB, chunkDelayMs: 200 });
       const scia = await run.launch(profile, { args: [`--bunkr=${site.url}`] });
       const { page } = scia;
       await viewportOf(page, 1040, 520);

@@ -321,15 +321,13 @@ describe.skipIf(process.platform !== 'linux')('the Linux packages, run and insta
   // #417; engine/tray-host.ts). The download goes on at the next start.
   it('quits the AppImage on a close with a download running, where no tray is shown, and goes on at the next start', async () => {
     const body = randomBytes(8 * 1024 * 1024);
-    // Slow enough that the download is still running at the close: seconds.
-    const slow = await startRangeServer({
+    const held = await startRangeServer({
       body,
       fileName: 'during-close.bin',
-      chunkBytes: 16 * 1024,
-      chunkDelayMs: 100,
+      holdAfterBytes: 64 * 1024,
     });
-    hosts.push(slow);
-    await paste(scia!.page, slow.url);
+    hosts.push(held);
+    await paste(scia!.page, held.url);
     await until(async () =>
       (await downloadsOf(scia!.page)).some((download) => download.downloadedBytes > 0),
     );
@@ -360,6 +358,7 @@ describe.skipIf(process.platform !== 'linux')('the Linux packages, run and insta
     expect(during?.status).toBe(DownloadStatus.Queued);
     expect(during?.segments.some((segment) => segment.downloaded > 0)).toBe(true);
 
+    held.release();
     scia = await launchInstalled(profile!, resolve(APPIMAGE!));
 
     await rowOf(scia.page, 'during-close.bin')
