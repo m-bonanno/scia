@@ -58,7 +58,12 @@ import type { EngineAccess } from './engine/engine-access.ts';
 import { Kept } from './engine/kept.ts';
 import { lastAsked } from './engine/last-asked.ts';
 import { followDownloads } from './engine/engine-events.ts';
-import { EngineFailure, engineFailureNotice } from './engine/engine-failure.ts';
+import {
+  type EngineFailure,
+  engineFailureNotice,
+  failureOfRestarts,
+  failureOfStart,
+} from './engine/engine-failure.ts';
 import { betasOfEngine, keepWindowClose } from './engine/engine-settings.ts';
 import { KeyVault } from './engine/key-vault.ts';
 import { parseLaunchOptions } from './engine/launch-options.ts';
@@ -660,8 +665,8 @@ async function boot(): Promise<void> {
       log.info('engine_restarted', { port });
       void followEngine();
     },
-    onGaveUp: () => {
-      giveUp(EngineFailure.KeepsStopping, 'too many restarts');
+    onGaveUp: (last) => {
+      giveUp(failureOfRestarts(last), 'too many restarts');
     },
     log,
   });
@@ -671,7 +676,7 @@ async function boot(): Promise<void> {
   // minute to start.
 
   // Quitting never hangs and never goes through the window: the window hides at once, the
-  // engine is asked to stop and write its state (server-process.ts bounds the wait), then the
+  // engine is asked to stop and write its state (engine/engine-process.ts bounds the wait), then the
   // process ends (engine/quit.ts). Whether to install is decided while the engine still runs (it
   // keeps the betas switch), and the installer starts once the engine has stopped and written its
   // state: the installer ends whatever still runs of Scia. The end of the session takes the same
@@ -836,7 +841,7 @@ async function boot(): Promise<void> {
     port = await supervisor.start();
   } catch (error) {
     if (isQuitting()) return;
-    giveUp(EngineFailure.NeverStarted, String(error));
+    giveUp(failureOfStart(error), String(error));
     return;
   }
   log.info('engine_ready', { port });

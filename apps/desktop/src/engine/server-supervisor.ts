@@ -2,7 +2,8 @@ import type { RestartPolicy } from './restart-policy.ts';
 
 export interface StartedServer {
   readonly port: number;
-  // Resolves with the exit code when the process ends, however it ends.
+  // Resolves with the exit code when the process has ended, however it ended, and what it wrote
+  // before is read.
   readonly exited: Promise<number>;
   // Asks the engine to stop and resolves once it has, and what it wrote before its exit is read.
   stop(): Promise<void>;
@@ -15,7 +16,8 @@ export interface SupervisorOptions {
   readonly sleep: (ms: number) => Promise<void>;
   // The engine is back, perhaps on another port: the window follows it.
   readonly onRestarted: (port: number) => void;
-  readonly onGaveUp: () => void;
+  // With what the last restart failed of; undefined when the engine started, and stopped again.
+  readonly onGaveUp: (last: unknown) => void;
   readonly log: { warn(message: string, details: object): void };
 }
 
@@ -65,10 +67,11 @@ export class ServerSupervisor {
     this.#current = undefined;
     this.#options.log.warn('engine_exited', { code, ranForMs });
     let lastRunMs = ranForMs;
+    let last: unknown;
     for (;;) {
       const delayMs = this.#options.policy.next(lastRunMs);
       if (delayMs === null) {
-        this.#options.onGaveUp();
+        this.#options.onGaveUp(last);
         return;
       }
       await this.#options.sleep(delayMs);
@@ -82,6 +85,7 @@ export class ServerSupervisor {
         if (this.#isStopping()) return;
         this.#options.log.warn('engine_restart_failed', { error: String(error) });
         lastRunMs = 0;
+        last = error;
       }
     }
   }

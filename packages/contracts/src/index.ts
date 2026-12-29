@@ -264,6 +264,10 @@ export const SETTINGS_LIMITS = {
 export const ENGINE_THREADPOOL_SIZE =
   SETTINGS_LIMITS.maxConcurrentDownloads.max * SETTINGS_LIMITS.connectionsPerDownload.max + 4;
 
+// What the engine ends with when another program has its port: the one failed start whose remedy
+// is known. A code Node never ends with by itself.
+export const PORT_TAKEN_EXIT_CODE = 98;
+
 export const settingsSchema = z.object({
   maxConcurrentDownloads: z
     .number()

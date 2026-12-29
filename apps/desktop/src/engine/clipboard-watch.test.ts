@@ -1,12 +1,13 @@
 import { MAX_URLS_PER_REQUEST } from '@scia/contracts';
-import { describe, expect, it } from 'vitest';
-import { CLIPBOARD_READ_MS, ClipboardWatch } from './clipboard-watch.ts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { CLIPBOARD_ANSWER_LIMIT_MS, CLIPBOARD_READ_MS, ClipboardWatch } from './clipboard-watch.ts';
 
 function aWatch(
   options: {
     offer?: (links: readonly string[]) => Promise<number>;
     offerMagnets?: (magnets: readonly string[]) => Promise<number>;
     holdsText?: () => Promise<boolean>;
+    read?: () => Promise<string>;
   } = {},
 ) {
   // Something is on the clipboard before the reading starts, as it nearly always is.
@@ -26,11 +27,13 @@ function aWatch(
   const infos: string[] = [];
   const timers: { ms: number; run: () => void; cancelled: boolean }[] = [];
   const watch = new ClipboardWatch({
-    read: async () => {
-      reads += 1;
-      if (failing) throw new Error('The system said no.');
-      return refused ? '' : text;
-    },
+    read:
+      options.read ??
+      (async () => {
+        reads += 1;
+        if (failing) throw new Error('The system said no.');
+        return refused ? '' : text;
+      }),
     holdsText:
       options.holdsText ??
       (async () => {
@@ -534,6 +537,91 @@ describe('ClipboardWatch', () => {
     await clipboard.on();
     await clipboard.beat();
     expect(clipboard.offered).toEqual([]);
+  });
+
+  describe('with a system that does not answer', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const never = () => new Promise<never>(() => undefined);
+    const passLimit = async () => {
+      await vi.advanceTimersByTimeAsync(CLIPBOARD_ANSWER_LIMIT_MS);
+      await settle();
+    };
+
+    it('reads again once a text has not come in time, says so once, and takes no late one', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const answers: ((text: string) => void)[] = [];
+      let hangs = false;
+      let text = 'copied before';
+      const clipboard = aWatch({
+        read: () =>
+          hangs
+            ? new Promise((resolve) => {
+                answers.push(resolve);
+              })
+            : Promise.resolve(text),
+      });
+      await clipboard.on();
+      hangs = true;
+      await clipboard.beat();
+      await clipboard.beat();
+      expect(answers).toHaveLength(1);
+
+      await passLimit();
+      await clipboard.beat();
+      expect(answers).toHaveLength(2);
+      await passLimit();
+      answers[0]?.('https://example.com/late.zip');
+      await settle();
+      hangs = false;
+      text = 'https://example.com/a.zip';
+      await clipboard.beat();
+
+      expect(clipboard.offered).toEqual([['https://example.com/a.zip']]);
+      expect(clipboard.warnings).toEqual([
+        `clipboard_not_answered {"limitMs":${String(CLIPBOARD_ANSWER_LIMIT_MS)}}`,
+      ]);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('says so again in a turn of its own, never for a read left from the turn before', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      let hangs = false;
+      const clipboard = aWatch({
+        read: () => (hangs ? never() : Promise.resolve('copied before')),
+      });
+      await clipboard.on();
+      hangs = true;
+      await clipboard.beat();
+      await vi.advanceTimersByTimeAsync(CLIPBOARD_ANSWER_LIMIT_MS / 2);
+      clipboard.watch.watch(false);
+      await clipboard.on();
+
+      await vi.advanceTimersByTimeAsync(CLIPBOARD_ANSWER_LIMIT_MS / 2);
+      expect(clipboard.warnings).toHaveLength(0);
+      await passLimit();
+      expect(clipboard.warnings).toHaveLength(1);
+
+      clipboard.watch.watch(false);
+      await clipboard.on();
+      await passLimit();
+      expect(clipboard.warnings).toHaveLength(2);
+    });
+
+    it('asks the formats again too', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      let hangs = true;
+      const clipboard = aWatch({ holdsText: () => (hangs ? never() : Promise.resolve(false)) });
+      await clipboard.on();
+      await passLimit();
+      hangs = false;
+      clipboard.copy('https://example.com/a.zip');
+      await clipboard.beat();
+
+      expect(clipboard.offered).toEqual([['https://example.com/a.zip']]);
+    });
   });
 
   it('goes on reading when it is turned off and on again while the engine is asked', async () => {

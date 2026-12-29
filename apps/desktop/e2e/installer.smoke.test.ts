@@ -331,12 +331,12 @@ describe('the installer, installed and started', () => {
       expect([DownloadStatus.Downloading, DownloadStatus.Queued]).toContain(during?.status);
     } else {
       expect(during?.status).toBe(DownloadStatus.Queued);
-      expect(thisEnd).toMatch(/"event":"stopped"[\s\S]*\squit\s*$/m);
+      expect(thisEnd).toMatch(/"event":"stopped"[\s\S]*\squit\s*$/);
     }
     expect(during?.segments.some((segment) => segment.downloaded > 0)).toBe(true);
     // Quit's own last line, written once the engine's process has ended: Scia ended itself, not
     // Electron at once.
-    expect(log).toMatch(/\squit\s*$/m);
+    expect(log).toMatch(/\squit\s*$/);
     expect(log).not.toContain('update_installing');
 
     held.release();

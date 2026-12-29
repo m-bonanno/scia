@@ -69,7 +69,7 @@ describe('ServerSupervisor', () => {
     first.exit(1);
 
     await vi.waitFor(() => {
-      expect(onGaveUp).toHaveBeenCalledOnce();
+      expect(onGaveUp).toHaveBeenCalledExactlyOnceWith(new Error('no more engines'));
     });
     expect(onRestarted).not.toHaveBeenCalled();
   });

@@ -12,6 +12,7 @@ import { DownloadManager } from './download-manager.ts';
 import { HttpSource } from './http-source.ts';
 import { Integrations } from './integrations.ts';
 import { MemoryVault, ParentVault } from './key-vault.ts';
+import { exitCodeOf } from './listen-failure.ts';
 import { createJsonLogger, describeFailure, type Logger } from './logger.ts';
 import { signingKeyOf } from './openpgp.ts';
 import type { PageReader } from './page-reader.ts';
@@ -155,9 +156,9 @@ export async function main(
     // Once the engine answers: nothing in its start waits on yt-dlp's releases.
     updates?.start(manager);
   });
-  server.on('error', (error) => {
+  server.on('error', (error: NodeJS.ErrnoException) => {
     logger.error('listen_failed', { port: config.port, error: describeFailure(error) });
-    process.exit(1);
+    process.exit(exitCodeOf(error));
   });
 
   let stopping = false;
