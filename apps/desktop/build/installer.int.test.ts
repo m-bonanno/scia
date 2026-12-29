@@ -573,6 +573,50 @@ describe.runIf(process.platform === 'win32')('the installer, before it installs'
       }
     });
 
+    describe('where the person chose a program in Windows', () => {
+      const choices = win32.join(
+        'HKCU',
+        'Software',
+        'Microsoft',
+        'Windows',
+        'Shell',
+        'Associations',
+        'UrlAssociations',
+        scheme,
+      );
+      const other = `Another-${name}.magnet`;
+      const otherType = win32.join('HKCU', 'Software', 'Classes', other);
+      const choose = (where: string, program: string) =>
+        reg('add', win32.join(choices, where), '/v', 'ProgId', '/d', program, '/f');
+
+      afterEach(async () => {
+        for (const key of [choices, otherType]) await reg('delete', key, '/f').catch(() => '');
+      });
+
+      it.each(['UserChoice', win32.join('UserChoiceLatest', 'ProgId')])(
+        'leaves magnets to the one in %s while it is there, and takes them once it is gone',
+        async (where) => {
+          await reg('add', win32.join(otherType, 'shell'), '/f');
+          await choose(where, other);
+
+          await offer('C:\\Scia\\Scia.exe');
+          await expect(reg('query', magnetsKey)).rejects.toThrow();
+
+          await reg('delete', otherType, '/f');
+          await offer('C:\\Scia\\Scia.exe');
+          expect(await commandOf(magnetsKey)).toBe('"C:\\Scia\\Scia.exe" -- "%1"');
+        },
+      );
+
+      it('stays their program where the person chose Scia', async () => {
+        await choose('UserChoice', `${name}.magnet`);
+
+        await offer('C:\\Scia\\Scia.exe');
+
+        expect(await commandOf(magnetsKey)).toBe('"C:\\Scia\\Scia.exe" -- "%1"');
+      });
+    });
+
     it('leaves what another wrote beside its own', async () => {
       await offer('C:\\Scia\\Scia.exe');
       await reg('add', magnetsKey, '/v', 'Another', '/d', 'kept', '/f');

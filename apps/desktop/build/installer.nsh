@@ -473,8 +473,8 @@ FunctionEnd
 !define SCIA_MAGNETS_KEY "Software\Classes\${SCIA_MAGNET_CLASS}"
 !define SCIA_CAPABILITIES "Software\${PRODUCT_NAME}\Capabilities"
 !define SCIA_COMMAND "shell\open\command"
-; The program the person chose for magnets in Windows.
-!define SCIA_MAGNET_CHOICE "Software\Microsoft\Windows\Shell\Associations\UrlAssociations\${SCIA_MAGNET_CLASS}\UserChoice"
+; Where Windows keeps the program the person chose for magnets.
+!define SCIA_MAGNET_CHOICES "Software\Microsoft\Windows\Shell\Associations\UrlAssociations\${SCIA_MAGNET_CLASS}"
 
 ; An address of the scheme, opened by Scia: what the key of a scheme, or of a type for one, holds.
 ; A web page writes the address, and a quote in it ends the argument: past "--" what follows is no
@@ -512,6 +512,22 @@ FunctionEnd
   ${EndIf}
 !macroend
 
+; $0 the type of the program the person chose for magnets, read in KEY, and empty when it is Scia's
+; or is no longer there: a program removed leaves the choice of it.
+!macro sciaReadMagnetChoice KEY
+  ${If} $0 == ""
+    ReadRegStr $0 HKCU "${SCIA_MAGNET_CHOICES}\${KEY}" "ProgId"
+    ${If} $0 != ""
+      ClearErrors
+      EnumRegKey $1 HKCR $0 0
+      ${If} ${Errors}
+      ${OrIf} $0 == "${SCIA_MAGNET_TYPE}"
+        StrCpy $0 ""
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
+!macroend
+
 ; $0 not empty when a program registered under ROOT for "Default apps", other than Scia, opens
 ; magnets: one may have no command for them anywhere else, as qBittorrent's installer leaves it.
 !macro sciaFindMagnetProgram ROOT
@@ -544,10 +560,10 @@ FunctionEnd
   WriteRegStr SHELL_CONTEXT "${SCIA_CAPABILITIES}" "ApplicationDescription" "A download manager"
   WriteRegStr SHELL_CONTEXT "${SCIA_CAPABILITIES}\URLAssociations" "${SCIA_MAGNET_CLASS}" "${SCIA_MAGNET_TYPE}"
   WriteRegStr SHELL_CONTEXT "Software\RegisteredApplications" "${PRODUCT_NAME}" "${SCIA_CAPABILITIES}"
-  ReadRegStr $0 HKCU "${SCIA_MAGNET_CHOICE}" "ProgId"
-  ${If} $0 == "${SCIA_MAGNET_TYPE}"
-    StrCpy $0 ""
-  ${EndIf}
+  StrCpy $0 ""
+  ; Windows 11 keeps the choice in the first, and earlier ones in the second alone.
+  !insertmacro sciaReadMagnetChoice "UserChoiceLatest\ProgId"
+  !insertmacro sciaReadMagnetChoice "UserChoice"
   ${If} $0 == ""
     ReadRegStr $0 HKCR "${SCIA_MAGNET_CLASS}\${SCIA_COMMAND}" ""
   ${EndIf}
