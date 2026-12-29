@@ -378,6 +378,30 @@ describe('AccountPage', () => {
     expect(within(region()).getByRole('heading', { name: 'AllDebrid' })).toHaveFocus();
   });
 
+  it('leaves a focus that moved elsewhere while the window was in the background', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.spyOn(api, 'accountMagnets').mockResolvedValueOnce([holiday]).mockResolvedValue([]);
+    const { region } = page();
+    const download = await within(region()).findByRole('button', {
+      name: 'Download Holiday films',
+    });
+    download.focus();
+
+    // Chromium says nothing to the element a focus left while its window was behind another.
+    const elsewhere = document.body.appendChild(document.createElement('input'));
+    const unheard = (event: FocusEvent) => {
+      event.stopImmediatePropagation();
+    };
+    window.addEventListener('focusout', unheard, true);
+    elsewhere.focus();
+    window.removeEventListener('focusout', unheard, true);
+    await act(() => vi.advanceTimersByTimeAsync(ACCOUNT_POLL_MS));
+
+    await within(region()).findByText(/No magnets on the AllDebrid account/);
+    expect(elsewhere).toHaveFocus();
+    elsewhere.remove();
+  });
+
   describe('what went wrong, each cause in its own words', () => {
     // Mended in Settings: asked about again when Settings closes.
     const mendedInSettings: [ApiErrorCode, string][] = [

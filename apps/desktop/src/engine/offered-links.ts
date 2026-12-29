@@ -4,13 +4,13 @@ import { z } from 'zod';
 import type { EngineAccess } from './engine-access.ts';
 
 // Hands the links read on the clipboard to the engine, which adds those it knows, ready
-// (docs/adr/0012). Answers how many it added. Rejects when the engine refuses, answers something
+// (docs/adr/0012). Answers the ids of those it added, in the list's order. Rejects when the engine refuses, answers something
 // else, or says nothing within `limitMs`.
 export async function offerToEngine(
   links: readonly string[],
   engine: EngineAccess,
   limitMs: number,
-): Promise<number> {
+): Promise<string[]> {
   const response = await engine.fetch(`${engine.origin}${API_PREFIX}/downloads/offered`, {
     method: 'POST',
     headers: { authorization: `Bearer ${engine.apiToken}`, 'content-type': 'application/json' },
@@ -18,7 +18,8 @@ export async function offerToEngine(
     signal: AbortSignal.timeout(limitMs),
   });
   if (!response.ok) throw new Error('The engine did not take the links.');
-  return z.object({ data: z.array(downloadSchema) }).parse(await response.json()).data.length;
+  const { data } = z.object({ data: z.array(downloadSchema) }).parse(await response.json());
+  return data.map((download) => download.id);
 }
 
 // Hands the magnets read on the clipboard to the engine, which sends them to the connected

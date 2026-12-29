@@ -5,6 +5,8 @@ import { extractLinks, extractMagnets } from '@scia/contracts/links';
 // How often main reads the clipboard while the switch is on. Electron has no event for a change
 // of the clipboard: it is read on a timer, and a link copied is in the list within a second.
 export const CLIPBOARD_READ_MS = 1000;
+// A read the system has not answered by then is given up, and the next beat reads again.
+export const CLIPBOARD_ANSWER_LIMIT_MS = 10_000;
 // What a turn knows when the clipboard held no text at its start.
 const EMPTY = Symbol('empty');
 
@@ -51,6 +53,8 @@ export class ClipboardWatch {
   #seen: string | typeof EMPTY | undefined;
   // A read or an offer under way: one at a time.
   #busy = false;
+  // Said once in a turn, not at every read of a clipboard that never answers.
+  #silenceSaid = false;
   // Each turn on or off is a new one: what a read or an offer of an earlier one finds is not
   // this one's to keep.
   #turn = 0;
@@ -63,6 +67,7 @@ export class ClipboardWatch {
     if (on === (this.#cancel !== undefined)) return;
     this.#turn += 1;
     this.#seen = undefined;
+    this.#silenceSaid = false;
     // What a read or an offer of the turn before holds is not this turn's to wait for.
     this.#busy = false;
     if (!on) {
@@ -82,8 +87,9 @@ export class ClipboardWatch {
   }
 
   // A beat that comes while a read or an offer is under way does nothing: a text copied while the
-  // engine is asked is read at the next beat after its answer. A read the system refuses — of the
-  // text or of the formats — is passed over, and read again at the next beat.
+  // engine is asked is read at the next beat after its answer. A read the system refuses, or does
+  // not answer in time — of the text or of the formats — is passed over, and read again at the next
+  // beat.
   async #oneAtATime(turn: number, run: () => Promise<void>): Promise<void> {
     if (this.#busy) return;
     this.#busy = true;
@@ -103,11 +109,11 @@ export class ClipboardWatch {
     // and a text read after that answer was copied after it; one that holds text is known only
     // once its text is read, however long the system keeps it closed (#134).
     if (this.#seen === undefined) {
-      const holdsText = await this.#deps.holdsText();
+      const holdsText = await this.#answered(this.#deps.holdsText());
       if (turn !== this.#turn) return;
       if (!holdsText) this.#know(EMPTY);
     }
-    const text = await this.#deps.read();
+    const text = await this.#answered(this.#deps.read());
     if (turn !== this.#turn) return;
     // An empty read tells nothing from the copy before it, and is passed over.
     if (text === '') return;
@@ -122,6 +128,25 @@ export class ClipboardWatch {
     await this.#offer(turn, extractLinks(text));
     // Turned off while the links were on their way: the magnets of the copy are not this turn's.
     if (turn === this.#turn) await this.#offerMagnets(turn, extractMagnets(text));
+  }
+
+  async #answered<T>(asked: Promise<T>): Promise<T> {
+    const turn = this.#turn;
+    let limit: ReturnType<typeof setTimeout> | undefined;
+    const silent = new Promise<never>((_resolve, reject) => {
+      limit = setTimeout(() => {
+        if (turn === this.#turn && !this.#silenceSaid) {
+          this.#silenceSaid = true;
+          this.#deps.log.warn('clipboard_not_answered', { limitMs: CLIPBOARD_ANSWER_LIMIT_MS });
+        }
+        reject(new Error('The clipboard did not answer.'));
+      }, CLIPBOARD_ANSWER_LIMIT_MS);
+    });
+    try {
+      return await Promise.race([asked, silent]);
+    } finally {
+      clearTimeout(limit);
+    }
   }
 
   // What was on the clipboard when the reading started: whether it held text, never what.

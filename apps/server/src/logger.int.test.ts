@@ -1,7 +1,9 @@
 import { execFile } from 'node:child_process';
 import { rename, writeFile } from 'node:fs/promises';
+import { type AddressInfo, createServer } from 'node:net';
 import { join, posix, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PORT_TAKEN_EXIT_CODE } from '@scia/contracts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { describeFailure } from './logger.ts';
 import { runProgram } from './sparse-file.ts';
@@ -26,7 +28,7 @@ describe('describeFailure', () => {
   function entryRun(
     env: Record<string, string>,
     ...flags: string[]
-  ): Promise<{ code: unknown; stderr: string }> {
+  ): Promise<{ code: unknown; stdout: string; stderr: string }> {
     const entry = fileURLToPath(new URL('./entry.ts', import.meta.url));
     const system =
       process.env.SystemRoot === undefined ? {} : { SystemRoot: process.env.SystemRoot };
@@ -35,8 +37,8 @@ describe('describeFailure', () => {
         process.execPath,
         [...flags, entry],
         { env: { ...system, ...env }, timeout: 10_000 },
-        (error, _out, stderr) => {
-          done({ code: error === null ? 0 : error.code, stderr });
+        (error, stdout, stderr) => {
+          done({ code: error === null ? 0 : error.code, stdout, stderr });
         },
       );
     });
@@ -134,6 +136,28 @@ describe('describeFailure', () => {
       event: 'engine_start_failed',
       error: { name: 'Error', code: 'ENOTDIR', syscall: 'mkdir' },
     });
+  });
+
+  it('says that its port is taken, and exits with a code of its own (#25)', async () => {
+    const other = createServer();
+    await new Promise<void>((listening) => {
+      other.listen(0, '127.0.0.1', listening);
+    });
+    const { port } = other.address() as AddressInfo;
+    try {
+      const { code, stdout } = await entryRun({
+        SCIA_API_TOKEN: 'a-token-made-up-for-this-spec',
+        SCIA_PORT: String(port),
+        SCIA_DATA_DIR: join(folder.path, 'profile'),
+        SCIA_DOWNLOAD_DIR: join(folder.path, 'downloads'),
+      });
+
+      expect(code).toBe(PORT_TAKEN_EXIT_CODE);
+      const last = stdout.trim().split('\n').at(-1) ?? '';
+      expect(JSON.parse(last)).toMatchObject({ event: 'listen_failed', port });
+    } finally {
+      other.close();
+    }
   });
 
   it('says such a failure the same way when it is the cause of another', async () => {

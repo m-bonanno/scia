@@ -262,7 +262,13 @@ export const DownloadRow = memo(function DownloadRow({
               </ConfirmButton>
             )}
             <ConfirmButton
-              label={asksToDelete ? 'Cancel and delete' : completed ? 'Remove from list' : 'Remove'}
+              label={
+                asksToDelete
+                  ? 'Cancel and delete'
+                  : completed || status === DownloadStatus.Ready
+                    ? 'Remove from list'
+                    : 'Remove'
+              }
               confirmLabel={asksToDelete ? 'Delete' : undefined}
               destructive
               onConfirm={() => {

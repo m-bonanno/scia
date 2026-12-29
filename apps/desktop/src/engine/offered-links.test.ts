@@ -41,14 +41,14 @@ function anEngine(answer: () => Promise<Response>) {
 }
 
 describe('offerToEngine', () => {
-  it("hands the links to the engine with main's token, and answers how many it added", async () => {
+  it("hands the links to the engine with main's token, and answers which it added", async () => {
     const { engine, fetch } = anEngine(async () =>
       Response.json({ data: [aDownload('a'), aDownload('b')] }),
     );
 
     const added = await offerToEngine(['https://example.com/a.zip'], engine, 5000);
 
-    expect(added).toBe(2);
+    expect(added).toEqual(['a', 'b']);
     const [url, init] = fetch.mock.calls[0]!;
     expect(url).toBe(`http://127.0.0.1:47883${API_PREFIX}/downloads/offered`);
     expect(init.method).toBe('POST');

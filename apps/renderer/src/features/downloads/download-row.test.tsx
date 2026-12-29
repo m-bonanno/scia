@@ -157,7 +157,7 @@ describe('DownloadRow', () => {
     expect(screen.getByText('Ready')).toHaveAttribute('data-text-tone', 'muted');
     expect(
       screen.getAllByRole('button').map((button) => button.getAttribute('aria-label')),
-    ).toEqual(['Start', 'Remove']);
+    ).toEqual(['Start', 'Remove from list']);
     // Its bar is empty and still: nothing has started.
     expect(screen.getByRole('progressbar')).not.toHaveAttribute('data-indeterminate');
 
@@ -165,7 +165,7 @@ describe('DownloadRow', () => {
     expect(row.start).toHaveBeenCalledExactlyOnceWith('d1');
 
     // Nothing is on the disk yet: the row goes at the first press, asking nothing.
-    screen.getByRole('button', { name: 'Remove' }).focus();
+    screen.getByRole('button', { name: 'Remove from list' }).focus();
     await userEvent.keyboard('{Enter}');
     expect(row.remove).toHaveBeenCalledExactlyOnceWith('d1');
   });
