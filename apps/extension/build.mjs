@@ -18,7 +18,7 @@ await build({
   logLevel: 'info',
 });
 await cp('static', 'dist', { recursive: true });
-// The app's letters, from the same packages: carried by the extension, fetched from nobody.
+// The app's letters, from the renderer's packages: carried by the extension, fetched from nobody.
 await build({
   entryPoints: ['static/ui.css'],
   outdir: 'dist',
@@ -29,7 +29,7 @@ await build({
   assetNames: 'fonts/[name]',
   logLevel: 'info',
 });
-for (const font of ['geist', 'oxanium'])
+for (const font of ['geist', 'ibm-plex-sans', 'inter', 'oxanium'])
   await cp(`../desktop/third-party/${font}`, `dist/third-party/${font}`, { recursive: true });
 if (SCIA_VERSION) {
   const versioned = { ...manifest, ...manifestVersion(SCIA_VERSION) };

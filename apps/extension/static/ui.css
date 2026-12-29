@@ -1,6 +1,5 @@
-@import '@fontsource-variable/geist/index.css';
-@import '@fontsource-variable/oxanium/index.css';
-/* The app's own themes: the extension wears the one chosen in Scia (src/theme.ts). */
+/* The app's own letters and themes: the extension wears those chosen in Scia (src/theme.ts). */
+@import '../../renderer/src/fonts.css';
 @import '../../renderer/src/themes.css';
 
 * {
@@ -11,11 +10,7 @@ body {
   margin: 0;
   background: var(--background);
   color: var(--foreground);
-  font:
-    14px/1.45 'Oxanium Variable',
-    'Geist Variable',
-    system-ui,
-    sans-serif;
+  font: 14px/1.45 var(--letters);
 }
 
 h1,

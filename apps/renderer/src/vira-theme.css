@@ -20,13 +20,13 @@
   /* What opens above the page is opaque: ViraUI lets a fifth of the page through, and over a bright
      button the secondary text falls under 4.5:1 in most themes. */
   --effect-vibrancy: initial;
-  /* One shape and one set of letters for every theme (#606, #685): corners rounder than ViraUI's own,
-     and Oxanium, then Geist for the alphabets it lacks. */
+  /* One shape for every theme (#606): corners rounder than ViraUI's own. The letters are the person's
+     choice, apart from the theme (#685, #723; fonts.css). */
   --radius-xs: 0.375rem;
   --radius-s: 0.75rem;
   --radius-m: 1.125rem;
   --radius-l: 2.25rem;
   --corner-shape: round;
-  --font-family-body: 'Oxanium Variable', 'Geist Variable', system-ui, sans-serif;
-  --font-family-heading: 'Oxanium Variable', 'Geist Variable', system-ui, sans-serif;
+  --font-family-body: var(--letters);
+  --font-family-heading: var(--letters);
 }

@@ -89,6 +89,7 @@ describe('a queued download started now (#492)', () => {
         downloadDirectory: downloadsFolder(),
         speedLimitBytesPerSecond: null,
         theme: 'black-tie',
+        font: 'oxanium',
         betaUpdates: false,
         watchClipboard: false,
         windowClose: 'ask',

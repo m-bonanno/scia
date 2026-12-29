@@ -1,0 +1,23 @@
+/* The letters of the interface, carried by Scia and fetched from nobody: the page wears the font
+   named on <html> (data-font), as it wears its theme, and so does the extension (#723). Geist is
+   for the alphabets Oxanium lacks; what any of them lacks is the system's. */
+@import '@fontsource-variable/geist/index.css';
+@import '@fontsource-variable/ibm-plex-sans/index.css';
+@import '@fontsource-variable/inter/index.css';
+@import '@fontsource-variable/oxanium/index.css';
+
+:root {
+  --letters: 'Oxanium Variable', 'Geist Variable', system-ui, sans-serif;
+}
+
+:root[data-font='system'] {
+  --letters: system-ui, sans-serif;
+}
+
+:root[data-font='inter'] {
+  --letters: 'Inter Variable', system-ui, sans-serif;
+}
+
+:root[data-font='ibm-plex-sans'] {
+  --letters: 'IBM Plex Sans Variable', system-ui, sans-serif;
+}

@@ -18,6 +18,7 @@ import {
   settingsSchema,
   timelineSchema,
 } from '@scia/contracts';
+import { DEFAULT_FONT } from '@scia/contracts/font';
 import { DEFAULT_THEME } from '@scia/contracts/theme';
 import { WindowClose } from '@scia/contracts/bridge';
 import { z } from 'zod';
@@ -193,6 +194,7 @@ export const DEFAULT_SETTINGS = {
   connectionsPerDownload: 8,
   speedLimitBytesPerSecond: null,
   theme: DEFAULT_THEME,
+  font: DEFAULT_FONT,
   // The stables only: the betas are for whoever turns them on (the owner, #82).
   betaUpdates: false,
   watchClipboard: false,
@@ -213,6 +215,7 @@ const storedSettingsSchema = settingsSchema.extend({
     DEFAULT_SETTINGS.speedLimitBytesPerSecond,
   ),
   theme: settingsSchema.shape.theme.catch(DEFAULT_SETTINGS.theme),
+  font: settingsSchema.shape.font.catch(DEFAULT_SETTINGS.font),
   betaUpdates: settingsSchema.shape.betaUpdates.catch(DEFAULT_SETTINGS.betaUpdates),
   watchClipboard: settingsSchema.shape.watchClipboard.catch(DEFAULT_SETTINGS.watchClipboard),
   windowClose: settingsSchema.shape.windowClose.catch(DEFAULT_SETTINGS.windowClose),

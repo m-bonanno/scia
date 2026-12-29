@@ -226,6 +226,7 @@ describe('DownloadManager', () => {
         downloadDirectory: downloadsFolder,
         speedLimitBytesPerSecond: null,
         theme: 'black-tie',
+        font: 'oxanium',
         betaUpdates: false,
         watchClipboard: false,
         windowClose: 'ask',
@@ -1095,6 +1096,7 @@ describe('DownloadManager', () => {
             downloadDirectory: downloadsFolder,
             speedLimitBytesPerSecond: null,
             theme: 'black-tie',
+            font: 'oxanium',
             betaUpdates: false,
             watchClipboard: false,
             windowClose: 'ask',
@@ -1179,6 +1181,7 @@ describe('DownloadManager', () => {
       downloadDirectory: join(folder.path, 'downloads'),
       speedLimitBytesPerSecond: null,
       theme: 'corallo',
+      font: 'oxanium',
       betaUpdates: false,
       watchClipboard: false,
       windowClose: 'ask',
@@ -1213,6 +1216,24 @@ describe('DownloadManager', () => {
     await first.close();
 
     expect((await open()).settings().theme).toBe('black-tie');
+  });
+
+  it('loads a state written before the font with Scia’s own, and keeps the one chosen since (#723)', async () => {
+    const first = await open();
+    first.updateSettings({ font: 'ibm-plex-sans' });
+    await first.close();
+    const kept = await open();
+    expect(kept.settings().font).toBe('ibm-plex-sans');
+    await kept.close();
+    const statePath = join(folder.path, 'data', 'state.json');
+    const state = JSON.parse(await readFile(statePath, 'utf8')) as {
+      settings: Record<string, unknown>;
+    };
+    delete state.settings.font;
+    await writeFile(statePath, JSON.stringify(state));
+
+    expect((await open()).settings().font).toBe('oxanium');
+    expect(existsSync(`${statePath}.unreadable`)).toBe(false);
   });
 
   it('loads a state that names a theme of another time with the default one, and keeps its downloads', async () => {

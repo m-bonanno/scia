@@ -14,6 +14,7 @@ import {
 } from '@scia/contracts';
 import { extensionTokenOf } from '@scia/contracts/pairing';
 import { BundleFailure, UnlockFailure } from '@scia/core';
+import { DEFAULT_FONT } from '@scia/contracts/font';
 import { DEFAULT_THEME } from '@scia/contracts/theme';
 import type { Hono } from 'hono';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -179,7 +180,9 @@ describe('the engine API', () => {
     expect(added.status).toBe(201);
     expect((await call('/extension/check', { token: EXTENSION_TOKEN })).status).toBe(204);
     const worn = await call('/extension/theme', { token: EXTENSION_TOKEN });
-    expect(await worn.json()).toEqual({ data: { theme: manager.settings().theme } });
+    expect(await worn.json()).toEqual({
+      data: { theme: manager.settings().theme, font: manager.settings().font },
+    });
     // The code the token is made from stays home (docs/adr/0034): on its own it opens nothing.
     expect((await call('/extension/check', { token: EXTENSION_CODE })).status).toBe(401);
     expect((await call('/extension/check', { token: 'an-old-code' })).status).toBe(401);
@@ -1429,6 +1432,8 @@ describe('the engine API', () => {
       ((await response.json()) as { data: { theme: string } }).data.theme;
     const choose = (theme: unknown) =>
       call('/settings', { method: 'PATCH', token: APP_TOKEN, body: JSON.stringify({ theme }) });
+    const chooseFont = (font: unknown) =>
+      call('/settings', { method: 'PATCH', token: APP_TOKEN, body: JSON.stringify({ font }) });
 
     it('is the default one until a person chooses another, and only one that exists', async () => {
       expect(await themeOf(await call('/settings', { token: APP_TOKEN }))).toBe(DEFAULT_THEME);
@@ -1438,6 +1443,22 @@ describe('the engine API', () => {
       }
       expect(await themeOf(await choose('ice'))).toBe('ice');
       expect(await themeOf(await call('/settings', { token: APP_TOKEN }))).toBe('ice');
+    });
+
+    it('has letters a person chooses too, among those that exist, whatever the theme (#723)', async () => {
+      const settings = async () =>
+        (
+          (await (await call('/settings', { token: APP_TOKEN })).json()) as {
+            data: { theme: string; font: string };
+          }
+        ).data;
+      expect((await settings()).font).toBe(DEFAULT_FONT);
+
+      for (const refused of ['comic-sans', '', 3, null]) {
+        expect((await chooseFont(refused)).status, String(refused)).toBe(400);
+      }
+      expect((await chooseFont('system')).status).toBe(200);
+      expect(await settings()).toMatchObject({ theme: DEFAULT_THEME, font: 'system' });
     });
 
     it('is on the page the engine serves, before any script runs', async () => {
@@ -1464,11 +1485,16 @@ describe('the engine API', () => {
       });
       const page = async (path: string) => (await serving.request(`${ORIGIN}${path}`)).text();
 
-      expect(await page('/')).toContain(`<html lang="en" data-theme="${DEFAULT_THEME}">`);
+      expect(await page('/')).toContain(
+        `<html lang="en" data-theme="${DEFAULT_THEME}" data-font="${DEFAULT_FONT}">`,
+      );
 
       await choose('wood-floor');
+      await chooseFont('inter');
 
-      expect(await page('/')).toContain('<html lang="en" data-theme="wood-floor">');
+      expect(await page('/')).toContain(
+        '<html lang="en" data-theme="wood-floor" data-font="inter">',
+      );
       // Every address that is not a file is the page.
       expect(await page('/anything')).toContain('data-theme="wood-floor"');
       // And so is the page asked for by its file's name.

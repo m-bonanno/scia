@@ -238,6 +238,7 @@ describe('JsonStateStore against a real folder', () => {
       downloadDirectory: join(folder.path, 'downloads'),
       speedLimitBytesPerSecond: null,
       theme: 'black-tie',
+      font: 'oxanium',
       betaUpdates: false,
       watchClipboard: false,
       windowClose: 'ask',

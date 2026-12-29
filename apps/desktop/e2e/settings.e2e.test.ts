@@ -56,6 +56,34 @@ describe('the real app, with what Settings says', () => {
     expect(Buffer.compare(written, body)).toBe(0);
   });
 
+  it('is written in the font chosen in Settings, at once and at the next start (#723)', async () => {
+    const profile = await run.profile();
+    const first = await run.launch(profile);
+    // The font the page asks for first, and whether it came with Scia.
+    const written = (page: Page) =>
+      page.evaluate(() => {
+        const font = getComputedStyle(document.body).fontFamily.split(',')[0]?.replaceAll('"', '');
+        const loaded = [...document.fonts].some(
+          (face) => face.family.replaceAll('"', '') === font && face.status === 'loaded',
+        );
+        return loaded ? font : undefined;
+      });
+    await until(async () => (await written(first.page)) === 'Oxanium Variable');
+
+    await first.page.getByRole('button', { name: 'Settings' }).click();
+    await choose(first.page, 'Font', 'Inter');
+    await until(async () => (await written(first.page)) === 'Inter Variable');
+    await first.quit();
+
+    const again = await run.launch(profile);
+
+    // In the page as the engine serves it: no script has to run first.
+    expect(await again.page.evaluate(async () => (await fetch('/')).text())).toContain(
+      'data-font="inter"',
+    );
+    await until(async () => (await written(again.page)) === 'Inter Variable');
+  });
+
   it('downloads into the folder chosen in Settings', async () => {
     const profile = await run.profile();
     const chosen = join(profile.path, 'chosen');

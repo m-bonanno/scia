@@ -170,7 +170,7 @@ The default theme is Corallo, the owner's own: coral on near-black, or on light 
 
 ## Typography
 
-**Font:** Oxanium Variable in every theme, Geist Variable for the alphabets Oxanium lacks, both shipped with the app, over the system's sans. The system's monospace is used once.
+**Font:** the person's choice in Settings, apart from the theme (#723): Oxanium Variable, the default, with Geist Variable for the alphabets it lacks; the system's; Inter Variable; IBM Plex Sans Variable. All but the system's are shipped with the app, over the system's sans. The one list is `--letters`, in `apps/renderer/src/fonts.css`. The system's monospace is used once.
 
 ### Hierarchy
 
