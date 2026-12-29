@@ -4196,6 +4196,38 @@ describe('what the status region says of the list (#336)', () => {
     expect(status()).toHaveTextContent(/^Added 1 link\.$/);
   });
 
+  describe('counts a link added as downloads the person took off the list leave', () => {
+    const completed = aDownload({ id: 'd1', fileName: 'a.zip', status: DownloadStatus.Completed });
+    const goes = (press: () => void) => {
+      vi.spyOn(api, 'remove').mockResolvedValue(undefined);
+      vi.spyOn(api, 'clearCompleted').mockResolvedValue(undefined);
+      live.downloads = [completed];
+      const { rerender } = render(<App />);
+      press();
+      next(rerender, () => {
+        live.downloads = [aDownload({ id: 'd2', fileName: 'b.zip' })];
+      });
+      later(1000);
+    };
+
+    it('by a row of its own', () => {
+      goes(() => {
+        fireEvent.click(screen.getByRole('button', { name: 'Remove from list' }));
+      });
+
+      expect(status()).toHaveTextContent(/^Added 1 link\.$/);
+    });
+
+    it('by "Clear completed"', () => {
+      goes(() => {
+        fireEvent.click(screen.getByRole('button', { name: 'Clear completed' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Clear 1 completed' }));
+      });
+
+      expect(status()).toHaveTextContent(/^Added 1 link\.$/);
+    });
+  });
+
   it('says a magnet ready whose removal the engine refused', async () => {
     vi.spyOn(api, 'removeMagnet').mockRejectedValue(new Error('refused'));
     live.magnets = [{ ...holidayFilms, accountMagnet: 1 }];

@@ -10,13 +10,19 @@ export interface Lists {
   readonly groups: readonly Group[];
 }
 
+interface NamedRow {
+  readonly id: string;
+  readonly name: string;
+}
+
 export interface Changes {
   readonly failed: {
-    readonly downloads: readonly string[];
-    readonly magnets: readonly string[];
-    readonly links: readonly string[];
+    readonly downloads: readonly NamedRow[];
+    readonly magnets: readonly NamedRow[];
+    readonly links: readonly NamedRow[];
   };
-  readonly added: number;
+  // Their ids.
+  readonly added: readonly string[];
   readonly choosing: readonly { readonly name: string; readonly files: number }[];
   readonly magnetsReady: readonly string[];
   readonly completed: readonly string[];
@@ -24,7 +30,7 @@ export interface Changes {
 
 export const NO_CHANGES: Changes = {
   failed: { downloads: [], magnets: [], links: [] },
-  added: 0,
+  added: [],
   choosing: [],
   magnetsReady: [],
   completed: [],
@@ -81,23 +87,27 @@ export function changesBetween(before: Lists, after: Lists, removed: ReadonlySet
     (bundle) => !bundlesAfter.has(bundle.id) && !removed.has(bundle.id),
   );
   // The engine puts a row in a download's place in one step: a ready download started becomes the
-  // link it opens into, an album or a post of one file becomes that file.
+  // link it opens into, an album or a post of one file becomes that file. One the person removed
+  // was put in nothing's place.
   const downloadsAfter = byId(after.downloads);
-  const aDownloadReplaced = before.downloads.some((download) => !downloadsAfter.has(download.id));
+  const aDownloadReplaced = before.downloads.some(
+    (download) => !downloadsAfter.has(download.id) && !removed.has(download.id),
+  );
   // A row that arrives failed is said failed, and that is enough.
   const arrived = <T extends { readonly id: string; readonly status: string }>(
     rows: readonly T[],
     before: ReadonlyMap<string, T>,
     failed: string,
   ) => rows.filter((row) => isNew(row, before) && row.status !== failed);
-  const added =
-    arrived(after.magnets, magnetsBefore, MagnetStatus.Failed).length +
-    (aDownloadReplaced ? 0 : arrived(after.bundles, bundlesBefore, BundleStatus.Failed).length) +
-    (linkLeft || aDownloadReplaced
-      ? 0
+  const added = [
+    ...arrived(after.magnets, magnetsBefore, MagnetStatus.Failed),
+    ...(aDownloadReplaced ? [] : arrived(after.bundles, bundlesBefore, BundleStatus.Failed)),
+    ...(linkLeft || aDownloadReplaced
+      ? []
       : arrived(after.downloads, downloadsBefore, DownloadStatus.Failed).filter(
           (download) => download.group === null && !isOfAListedMagnet(download),
-        ).length);
+        )),
+  ].map((row) => row.id);
   const filesOf = (downloads: readonly Download[], group: string) =>
     downloads.filter((download) => download.group === group);
   const groupsCompleted = after.groups
@@ -116,13 +126,13 @@ export function changesBetween(before: Lists, after: Lists, removed: ReadonlySet
     failed: {
       downloads: after.downloads
         .filter((download) => reached(download, downloadsBefore, DownloadStatus.Failed))
-        .map(shownName),
+        .map((download) => ({ id: download.id, name: shownName(download) })),
       magnets: after.magnets
         .filter((magnet) => reached(magnet, magnetsBefore, MagnetStatus.Failed))
-        .map((magnet) => magnet.name),
+        .map(({ id, name }) => ({ id, name })),
       links: after.bundles
         .filter((bundle) => reached(bundle, bundlesBefore, BundleStatus.Failed))
-        .map((bundle) => bundle.name),
+        .map(({ id, name }) => ({ id, name })),
     },
     added,
     choosing: after.bundles
@@ -144,13 +154,16 @@ export function changesBetween(before: Lists, after: Lists, removed: ReadonlySet
 }
 
 export function mergeChanges(a: Changes, b: Changes): Changes {
+  const { downloads, magnets, links } = b.failed;
+  const failedNow = new Set([...downloads, ...magnets, ...links].map((row) => row.id));
   return {
     failed: {
       downloads: [...a.failed.downloads, ...b.failed.downloads],
       magnets: [...a.failed.magnets, ...b.failed.magnets],
       links: [...a.failed.links, ...b.failed.links],
     },
-    added: a.added + b.added,
+    // One that arrived and failed since is said failed, as one that arrives failed is.
+    added: [...a.added.filter((id) => !failedNow.has(id)), ...b.added],
     choosing: [...a.choosing, ...b.choosing],
     magnetsReady: [...a.magnetsReady, ...b.magnetsReady],
     completed: [...a.completed, ...b.completed],
@@ -171,23 +184,24 @@ const oneOrCount = (
 // One utterance for a batch, the fact first and the name last, no reason: the row's line has it.
 export function listSentence(changes: Changes): string | null {
   const { failed, added, choosing, magnetsReady, completed } = changes;
+  const namesOf = (rows: readonly NamedRow[]) => rows.map((row) => row.name);
   const sentences = [
     oneOrCount(
-      failed.downloads,
+      namesOf(failed.downloads),
       (name) => `Download failed: ${name}.`,
       (n) => `${countOf(n, 'download')} failed.`,
     ),
     oneOrCount(
-      failed.magnets,
+      namesOf(failed.magnets),
       (name) => `Magnet failed: ${name}.`,
       (n) => `${countOf(n, 'magnet')} failed.`,
     ),
     oneOrCount(
-      failed.links,
+      namesOf(failed.links),
       (name) => `Link failed: ${name}.`,
       (n) => `${countOf(n, 'link')} failed.`,
     ),
-    added === 0 ? null : `Added ${countOf(added, 'link')}.`,
+    added.length === 0 ? null : `Added ${countOf(added.length, 'link')}.`,
     choosing.length === 1 && choosing[0] !== undefined
       ? `${countOf(choosing[0].files, 'file')} to choose from: ${choosing[0].name}.`
       : choosing.length > 1
