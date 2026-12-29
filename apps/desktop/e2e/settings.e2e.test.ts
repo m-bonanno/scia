@@ -115,20 +115,20 @@ describe('the real app, with what Settings says', () => {
       await rowOf(page, name).waitFor();
     };
 
-    await add('one.bin', 'Choose a folder…');
-    await rowOf(page, 'one.bin').getByRole('button', { name: 'Show in folder' }).waitFor();
-    expect(Buffer.compare(await readFile(join(chosen, 'one.bin')), body)).toBe(0);
+    await add('one.zip', 'Choose a folder…');
+    await rowOf(page, 'one.zip').getByRole('button', { name: 'Show in folder' }).waitFor();
+    expect(Buffer.compare(await readFile(join(chosen, 'one.zip')), body)).toBe(0);
     await until(() => field.evaluate((input) => input === document.activeElement));
 
-    await add('two.bin', 'Add without starting');
-    expect((await downloadsOf(page)).find(({ fileName }) => fileName === 'two.bin')?.status).toBe(
+    await add('two.zip', 'Add without starting');
+    expect((await downloadsOf(page)).find(({ fileName }) => fileName === 'two.zip')?.status).toBe(
       'ready',
     );
-    await rowOf(page, 'two.bin')
+    await rowOf(page, 'two.zip')
       .getByRole('button', { name: /^Start/ })
       .click();
-    await rowOf(page, 'two.bin').getByRole('button', { name: 'Show in folder' }).waitFor();
-    expect(Buffer.compare(await readFile(join(profile.downloads, 'two.bin')), body)).toBe(0);
+    await rowOf(page, 'two.zip').getByRole('button', { name: 'Show in folder' }).waitFor();
+    expect(Buffer.compare(await readFile(join(profile.downloads, 'two.zip')), body)).toBe(0);
   });
 
   it('holds one download under the limit chosen from its row, while the next runs free (#42)', async () => {
