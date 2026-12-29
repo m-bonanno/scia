@@ -1,6 +1,6 @@
 import { type Settings, SETTINGS_LIMITS, type SettingsPatch } from '@scia/contracts';
 import { FolderChange, isFolderChange, SELF_UPDATING_PLATFORMS } from '@scia/contracts/bridge';
-import { Button, Dialog, Stack, Text } from '@viraui/react';
+import { BreakpointsProvider, Button, Dialog, Stack, Text, useBreakpoints } from '@viraui/react';
 import {
   type CSSProperties,
   type ReactNode,
@@ -65,14 +65,20 @@ export interface SettingsLayer {
   readonly top: () => HTMLElement | null;
 }
 
-export function SettingsDialog({
-  open,
-  onClose,
-  over,
-  ...content
-}: SettingsDialogProps): ReactNode {
+export function SettingsDialog(props: SettingsDialogProps): ReactNode {
+  return (
+    <BreakpointsProvider>
+      <SettingsSheet {...props} />
+    </BreakpointsProvider>
+  );
+}
+
+function SettingsSheet({ open, onClose, over, ...content }: SettingsDialogProps): ReactNode {
   const services = useKeptServices();
   const body = useRef<HTMLDivElement>(null);
+  // With the page enlarged the line under the title would leave the settings no room: it does not
+  // scroll away with them.
+  const roomy = useBreakpoints('extra-small');
   return (
     <Dialog
       open={open}
@@ -95,7 +101,7 @@ export function SettingsDialog({
     >
       <Dialog.Sheet
         title="Settings"
-        description="Changes are saved as you make them."
+        description={roomy ? 'Changes are saved as you make them.' : undefined}
         showCloseButton
         showHandle={false}
         fitContent

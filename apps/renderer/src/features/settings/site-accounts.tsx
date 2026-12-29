@@ -1,5 +1,5 @@
 import { type KeptSite, SITE_NAME } from '@scia/contracts';
-import { Text } from '@viraui/react';
+import { Separator, Stack, Text } from '@viraui/react';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { ConfirmButton } from '@/components/confirm-button.tsx';
 import { api } from '@/lib/api.ts';
@@ -41,16 +41,20 @@ export function SiteAccountsSection({
       title="Your accounts"
       about="Through the browser extension, Scia can use your account on these sites. Forgetting one here does not sign you out in the browser."
     >
-      {sites.map((kept) => (
-        <SiteRow
-          key={kept.site}
-          kept={kept}
-          onForgotten={(focused) => {
-            if (focused) takeFocus();
-            setSites((before) => before.filter((other) => other.site !== kept.site));
-          }}
-        />
-      ))}
+      <Stack rowGap="m" hPadding={[0, 0]} expandChildren render={<ul />}>
+        {sites.map((kept, index) => (
+          <Stack key={kept.site} rowGap="m" render={<li />}>
+            {index > 0 && <Separator />}
+            <SiteRow
+              kept={kept}
+              onForgotten={(focused) => {
+                if (focused) takeFocus();
+                setSites((before) => before.filter((other) => other.site !== kept.site));
+              }}
+            />
+          </Stack>
+        ))}
+      </Stack>
     </SettingsSection>
   );
 }

@@ -308,7 +308,7 @@ describe('the real app, with what Settings says', () => {
     await until(() => clipboard.isChecked());
     await settings.getByRole('button', { name: 'Close' }).click();
     await settings.waitFor({ state: 'hidden' });
-    await viewportOf(page, 1040, 900);
+    await viewportOf(page, 1040, 1250);
     await page.getByRole('button', { name: 'Settings' }).click();
     await integrations.getByText(/^Connected as ada/).waitFor();
     await capture('settings.png', 'dark');
