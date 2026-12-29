@@ -418,3 +418,7 @@ The roadmap gave these without a date; the issue holds it.
   - until when the folder changes: "Finché non è partito" — over moving the bytes of one that runs.
   - the values of one download's limit: "Gli stessi delle Impostazioni" — over a number typed by hand.
   - a video that a site gives above 1080p in webm alone: "Webm solo se ha più qualità" — over a setting, and over the mp4 always.
+
+## 29 December 2026
+
+- #740, what closing the window does: "vorrei che quando clicchi su x ti chiede se lo vuoi ridurre a icona, in tray o chiudere del tutto", with a setting for it and "non chiedere piu ricorda". It takes the place of deciding by what is downloading (#6, #13, #654), which stands only where the question cannot be asked.

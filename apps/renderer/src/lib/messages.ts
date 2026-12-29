@@ -118,6 +118,7 @@ const SETTING_CHANGED: Readonly<Record<keyof SettingsPatch, string>> = {
   theme: 'the theme',
   betaUpdates: 'whether it updates to beta versions',
   watchClipboard: 'whether it takes links from the clipboard',
+  windowClose: 'what closing the window does',
 };
 
 // Refused, out of its range, not answered: what is true of every cause the page can tell is that

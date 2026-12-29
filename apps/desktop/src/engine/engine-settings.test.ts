@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { EngineAccess } from './engine-access.ts';
-import { betasOfEngine } from './engine-settings.ts';
+import { betasOfEngine, keepWindowClose } from './engine-settings.ts';
 
 const settings = {
   maxConcurrentDownloads: 3,
@@ -60,5 +60,24 @@ describe('betasOfEngine', () => {
     );
 
     await expect(betasOfEngine(engine, 20)).rejects.toThrow();
+  });
+});
+
+describe('keepWindowClose (#740)', () => {
+  it('has the engine keep the choice, and that alone', async () => {
+    const engine = engineWith(async () => Response.json({ data: settings }));
+
+    await keepWindowClose('tray', engine, 1000);
+
+    const [url, init] = engine.fetch.mock.calls[0]!;
+    expect(url).toBe('http://127.0.0.1:47821/api/v1/settings');
+    expect(init.method).toBe('PATCH');
+    expect(init.body).toBe('{"windowClose":"tray"}');
+  });
+
+  it('rejects when the engine does not keep it', async () => {
+    const engine = engineWith(async () => Response.json({}, { status: 500 }));
+
+    await expect(keepWindowClose('quit', engine, 1000)).rejects.toThrow('did not keep');
   });
 });

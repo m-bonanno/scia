@@ -17,6 +17,7 @@ import { ScrollRoom } from '@/components/scroll-room.tsx';
 import { api } from '@/lib/api.ts';
 import { bridge } from '@/lib/bridge.ts';
 import { FOLDER_NOT_CHANGED, FOLDER_REFUSED, settingNotChangedMessage } from '@/lib/messages.ts';
+import { CloseChoice } from './close-choice.tsx';
 import { IntegrationsSection } from './integrations.tsx';
 import { SettingNumber } from './setting-number.tsx';
 import { SettingRow } from './setting-row.tsx';
@@ -50,6 +51,8 @@ interface SettingsContentProps {
 interface SettingsDialogProps extends SettingsContentProps {
   readonly open: boolean;
   readonly onClose: () => void;
+  // A dialog that may open over Settings: inside it, so that Escape answers the one on top alone.
+  readonly over?: ReactNode;
 }
 
 // What the page draws over Settings while it is open — its notices — needs the sheet, and the top
@@ -59,7 +62,12 @@ export interface SettingsLayer {
   readonly top: () => HTMLElement | null;
 }
 
-export function SettingsDialog({ open, onClose, ...content }: SettingsDialogProps): ReactNode {
+export function SettingsDialog({
+  open,
+  onClose,
+  over,
+  ...content
+}: SettingsDialogProps): ReactNode {
   const services = useKeptServices();
   const body = useRef<HTMLDivElement>(null);
   return (
@@ -91,6 +99,7 @@ export function SettingsDialog({ open, onClose, ...content }: SettingsDialogProp
         maxHeight={TALLEST}
       >
         <SettingsContent {...content} body={body} services={services} />
+        {over}
       </Dialog.Sheet>
     </Dialog>
   );
@@ -290,6 +299,15 @@ function SettingsContent({
                 void change('theme', theme);
               }}
             />
+            {/* The window is main's: a browser tab has none to close. */}
+            {shell !== undefined && (
+              <CloseChoice
+                value={settings.windowClose}
+                onChange={(windowClose) => {
+                  void change('windowClose', windowClose);
+                }}
+              />
+            )}
             {updatesItself && (
               <SettingSwitch
                 label="Beta versions"

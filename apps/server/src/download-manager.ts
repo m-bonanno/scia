@@ -595,6 +595,7 @@ export class DownloadManager {
       groups: this.#groups.map(({ id, name }) => ({ id, name })),
       paused: this.#paused,
       watchClipboard: this.#settings.watchClipboard,
+      windowClose: this.#settings.windowClose,
       connectedServices: [...(this.#deps.services?.connected() ?? [])],
       codeConnectFailed: this.#deps.services?.codeConnectFailed() ?? null,
     };
@@ -1352,6 +1353,7 @@ export class DownloadManager {
       ...(patch.theme === undefined ? {} : { theme: patch.theme }),
       ...(patch.betaUpdates === undefined ? {} : { betaUpdates: patch.betaUpdates }),
       ...(patch.watchClipboard === undefined ? {} : { watchClipboard: patch.watchClipboard }),
+      ...(patch.windowClose === undefined ? {} : { windowClose: patch.windowClose }),
     };
     // At once, also for what is already running.
     if (patch.speedLimitBytesPerSecond !== undefined) {

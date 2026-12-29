@@ -49,17 +49,28 @@ describe('the tray menu', () => {
 
 describe('the notice of a window put away', () => {
   it('says that Scia is still downloading while something runs or waits', () => {
-    expect(hiddenNotice({ downloading: 1, queued: 0 }).title).toBe('Scia is still downloading');
-    expect(hiddenNotice({ downloading: 0, queued: 1 }).title).toBe('Scia is still downloading');
+    expect(hiddenNotice({ downloading: 1, queued: 0, awaitsResume: false }).title).toBe(
+      'Scia is still downloading',
+    );
+    expect(hiddenNotice({ downloading: 0, queued: 1, awaitsResume: false }).title).toBe(
+      'Scia is still downloading',
+    );
   });
 
   it('says that Scia is paused when nothing does, and is said once of its own (#654)', () => {
-    const paused = hiddenNotice({ downloading: 0, queued: 0 });
+    const paused = hiddenNotice({ downloading: 0, queued: 0, awaitsResume: true });
 
     expect(paused.title).toBe('Scia is paused');
     expect(paused.body).toBe(
       'Click its icon in the system tray to open it, right-click to resume or quit.',
     );
-    expect(paused.id).not.toBe(hiddenNotice({ downloading: 1, queued: 0 }).id);
+    expect(paused.id).not.toBe(hiddenNotice({ downloading: 1, queued: 0, awaitsResume: false }).id);
+  });
+
+  it('says where Scia is when the person chose the tray with nothing to download (#740)', () => {
+    const idle = hiddenNotice({ downloading: 0, queued: 0, awaitsResume: false });
+
+    expect(idle.title).toBe('Scia is in the system tray');
+    expect(idle.body).toBe('Click its icon to open it, right-click to quit.');
   });
 });

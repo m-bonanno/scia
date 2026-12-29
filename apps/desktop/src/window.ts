@@ -126,13 +126,14 @@ export class MainWindow {
   }
 
   // A named notice to the page, with nothing in it: the page asks what it needs to know. Sent only
-  // to the app's own page, and to none while the window has no page of the app.
-  tell(channel: string): void {
-    if (this.#window.isDestroyed()) return;
+  // to the app's own page, and to none while the window has no page of the app: whether it was sent.
+  tell(channel: string): boolean {
+    if (this.#window.isDestroyed()) return false;
     const contents = this.#window.webContents;
-    if (!URL.canParse(contents.getURL())) return;
-    if (new URL(contents.getURL()).origin !== appOrigin(this.#port)) return;
+    if (!URL.canParse(contents.getURL())) return false;
+    if (new URL(contents.getURL()).origin !== appOrigin(this.#port)) return false;
     contents.send(channel);
+    return true;
   }
 
   // The engine is ready, or came back after a restart, perhaps on another port.
@@ -150,6 +151,10 @@ export class MainWindow {
 
   hide(): void {
     if (!this.#window.isDestroyed()) this.#window.hide();
+  }
+
+  minimize(): void {
+    if (!this.#window.isDestroyed()) this.#window.minimize();
   }
 
   isVisible(): boolean {

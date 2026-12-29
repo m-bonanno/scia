@@ -31,6 +31,7 @@ const settings = {
   theme: 'black-tie',
   betaUpdates: false,
   watchClipboard: false,
+  windowClose: 'ask',
 } as const;
 
 // What the page hears of the engine: changed by a spec, then the page is rendered again.
@@ -147,6 +148,9 @@ describe('App', () => {
       reportProblem: vi.fn(async () => 'opened'),
       takeOpenedTorrent: vi.fn(async () => null),
       onTorrentsOpened: vi.fn(() => () => undefined),
+      onCloseAsked: vi.fn(() => () => undefined),
+      takeCloseQuestion: vi.fn(async () => null),
+      closeWindow: vi.fn(async () => undefined),
       takeRowAsked: vi.fn(async () => null),
       onRowAsked: vi.fn(() => () => undefined),
     };
@@ -768,6 +772,9 @@ describe('App', () => {
       reportProblem: vi.fn(async () => 'opened'),
       takeOpenedTorrent: vi.fn(async () => null),
       onTorrentsOpened: vi.fn(() => () => undefined),
+      onCloseAsked: vi.fn(() => () => undefined),
+      takeCloseQuestion: vi.fn(async () => null),
+      closeWindow: vi.fn(async () => undefined),
       takeRowAsked: vi.fn(async () => null),
       onRowAsked: vi.fn(() => () => undefined),
     };
@@ -1589,6 +1596,9 @@ describe('App', () => {
         reportProblem: vi.fn(async () => 'opened'),
         takeOpenedTorrent: vi.fn(async () => null),
         onTorrentsOpened: vi.fn(() => () => undefined),
+        onCloseAsked: vi.fn(() => () => undefined),
+        takeCloseQuestion: vi.fn(async () => null),
+        closeWindow: vi.fn(async () => undefined),
         takeRowAsked: vi.fn(async () => null),
         onRowAsked: vi.fn(() => () => undefined),
       };
@@ -2051,6 +2061,9 @@ describe('App', () => {
         reportProblem: vi.fn(async () => 'opened'),
         takeOpenedTorrent: vi.fn(async () => null),
         onTorrentsOpened: vi.fn(() => () => undefined),
+        onCloseAsked: vi.fn(() => () => undefined),
+        takeCloseQuestion: vi.fn(async () => null),
+        closeWindow: vi.fn(async () => undefined),
         takeRowAsked: vi.fn(async () => null),
         onRowAsked: vi.fn(() => () => undefined),
       };
@@ -4264,6 +4277,9 @@ describe('App, its version and an update', () => {
       reportProblem: vi.fn(async () => 'opened'),
       takeOpenedTorrent: vi.fn(async () => null),
       onTorrentsOpened: vi.fn(() => () => undefined),
+      onCloseAsked: vi.fn(() => () => undefined),
+      takeCloseQuestion: vi.fn(async () => null),
+      closeWindow: vi.fn(async () => undefined),
       takeRowAsked: vi.fn(async () => null),
       onRowAsked: vi.fn(() => () => undefined),
       ...overrides,
@@ -4276,6 +4292,32 @@ describe('App, its version and an update', () => {
       },
     };
   }
+
+  it('asks what closing does over Settings too, which an Escape there leaves open (#740)', async () => {
+    let close: () => void = () => undefined;
+    const { shell } = aShell({
+      onCloseAsked: (listener) => {
+        close = listener;
+        return () => undefined;
+      },
+      takeCloseQuestion: async () => ({ tray: true }),
+    });
+    render(<App />);
+    await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    await screen.findByRole('dialog', { name: 'Settings' });
+
+    await act(async () => {
+      close();
+    });
+    await screen.findByRole('dialog', { name: 'Close Scia?' });
+    await userEvent.keyboard('{Escape}');
+
+    await vi.waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Close Scia?' })).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole('dialog', { name: 'Settings' })).toBeInTheDocument();
+    expect(shell.closeWindow).not.toHaveBeenCalled();
+  });
 
   it('sends the .torrent files opened from the system before it started, and those opened since (#598)', async () => {
     const add = vi.spyOn(api, 'addTorrent').mockResolvedValue(aMagnet);

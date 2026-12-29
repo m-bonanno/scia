@@ -1,4 +1,5 @@
-import { API_PREFIX, settingsSchema } from '@scia/contracts';
+import { API_PREFIX, type SettingsPatch, settingsSchema } from '@scia/contracts';
+import type { CloseChoice } from '@scia/contracts/bridge';
 import { z } from 'zod';
 import type { EngineAccess } from './engine-access.ts';
 
@@ -18,4 +19,19 @@ export async function settingsOfEngine(engine: EngineAccess, limitMs: number): P
 export async function betasOfEngine(engine: EngineAccess, limitMs: number): Promise<boolean> {
   const settings = await settingsOfEngine(engine, limitMs);
   return settingsSchema.pick({ betaUpdates: true }).parse(settings).betaUpdates;
+}
+
+// Remembers what closing the window does, as the person asked in the question itself (#740).
+export async function keepWindowClose(
+  windowClose: CloseChoice,
+  engine: EngineAccess,
+  limitMs: number,
+): Promise<void> {
+  const kept = await engine.fetch(`${engine.origin}${API_PREFIX}/settings`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${engine.apiToken}` },
+    body: JSON.stringify({ windowClose } satisfies SettingsPatch),
+    signal: AbortSignal.timeout(limitMs),
+  });
+  if (!kept.ok) throw new Error('The engine did not keep the choice.');
 }

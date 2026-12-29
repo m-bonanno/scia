@@ -13,6 +13,7 @@ import { bundleSchema } from './bundles.ts';
 import { groupSchema } from './groups.ts';
 import { httpUrl, magnetUri } from './links.ts';
 import { magnetSchema } from './magnets.ts';
+import { WindowClose } from './bridge.ts';
 import { Theme } from './theme.ts';
 
 export { API_PREFIX, DEFAULT_API_PORT } from './endpoint.ts';
@@ -203,6 +204,8 @@ export const snapshotSchema = z.object({
   // Whether main reads the clipboard: main follows the engine's events, and hears the switch
   // there the moment it changes, whoever changed it.
   watchClipboard: z.boolean(),
+  // What closing the window does: main hears it here too, before the window is closed (#740).
+  windowClose: z.enum(WindowClose),
   // The services Scia holds a key for: main and the page hear one connected while Settings is
   // closed — a code confirmed after it closed (#146) — the moment it is.
   connectedServices: z.array(z.enum(IntegrationId)),
@@ -268,6 +271,8 @@ export const settingsSchema = z.object({
   betaUpdates: z.boolean(),
   // Whether main takes the links copied to the clipboard (#128). Off by default.
   watchClipboard: z.boolean(),
+  // What closing the window does (#740): it asks, until the person has an answer remembered.
+  windowClose: z.enum(WindowClose),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 
@@ -279,6 +284,7 @@ export const settingsPatchSchema = settingsSchema
     theme: true,
     betaUpdates: true,
     watchClipboard: true,
+    windowClose: true,
   })
   .partial();
 export type SettingsPatch = z.infer<typeof settingsPatchSchema>;

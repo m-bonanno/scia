@@ -1,3 +1,4 @@
+import { WindowClose } from '@scia/contracts/bridge';
 import { describe, expect, it, vi } from 'vitest';
 import { CloseOutcome, WindowCloser } from './close-policy.ts';
 import type { AskedActivity, DownloadActivity } from './download-activity.ts';
@@ -10,10 +11,20 @@ describe('WindowCloser', () => {
       quitting?: () => boolean;
       visible?: () => boolean;
       awaitsResume?: boolean;
+      chosen?: WindowClose;
+      ask?: () => Promise<boolean>;
     } = {},
   ) {
     const calls: string[] = [];
     const closer = new WindowCloser({
+      chosen: () => overrides.chosen,
+      ask: () => {
+        calls.push('question');
+        return (overrides.ask ?? (async () => true))();
+      },
+      minimize: () => {
+        calls.push('minimize');
+      },
       trayAvailable: () => {
         calls.push('tray');
         return (overrides.tray ?? (async () => true))();
@@ -237,6 +248,9 @@ describe('WindowCloser', () => {
     let asked = false;
     let answer: (activity: AskedActivity) => void = () => undefined;
     const closer = new WindowCloser({
+      chosen: () => undefined,
+      ask: async () => false,
+      minimize: () => undefined,
       trayAvailable: async () => true,
       quitting: () => false,
       visible: () => visible,
@@ -271,5 +285,94 @@ describe('WindowCloser', () => {
     await closer.close();
 
     expect(calls).toEqual(['hide', 'tray', 'ask', 'hide', 'tray', 'ask']);
+  });
+
+  describe('with what the person chose (#740)', () => {
+    it('asks, and leaves the window where it is', async () => {
+      const { calls, closer } = closing({ chosen: WindowClose.Ask });
+
+      expect(await closer.close()).toEqual({ outcome: CloseOutcome.Asked });
+      expect(calls).toEqual(['question']);
+    });
+
+    it('decides by itself when the question cannot be asked', async () => {
+      const { calls, closer } = closing({ chosen: WindowClose.Ask, ask: async () => false });
+
+      expect(await closer.close()).toEqual({ outcome: CloseOutcome.Quit });
+      expect(calls).toEqual(['question', 'hide', 'tray', 'ask', 'quit']);
+    });
+
+    it('asks once while the page has not taken the question', async () => {
+      let taken: (is: boolean) => void = () => undefined;
+      const { calls, closer } = closing({
+        chosen: WindowClose.Ask,
+        ask: () =>
+          new Promise((resolve) => {
+            taken = resolve;
+          }),
+      });
+
+      const first = closer.close();
+      expect(await closer.close()).toEqual({ outcome: CloseOutcome.Ignored });
+      taken(true);
+
+      expect(await first).toEqual({ outcome: CloseOutcome.Asked });
+      expect(calls).toEqual(['question']);
+    });
+
+    it('minimizes the window, and asks nobody anything', async () => {
+      const { calls, closer } = closing({ chosen: WindowClose.Minimize });
+
+      expect(await closer.close()).toEqual({ outcome: CloseOutcome.Minimized });
+      expect(calls).toEqual(['minimize']);
+    });
+
+    it('quits, also with downloads running', async () => {
+      const { calls, closer } = closing({
+        chosen: WindowClose.Quit,
+        activity: async () => ({ downloading: 5, queued: 0 }),
+      });
+
+      expect(await closer.close()).toEqual({ outcome: CloseOutcome.Quit });
+      expect(calls).toEqual(['hide', 'quit']);
+    });
+
+    it('stays in the tray with nothing to download, or an engine that does not answer', async () => {
+      const idle = closing({ chosen: WindowClose.Tray });
+      const silent = closing({
+        chosen: WindowClose.Tray,
+        activity: async () => {
+          throw new Error('no answer in time');
+        },
+      });
+
+      for (const { calls, closer } of [idle, silent]) {
+        expect(await closer.close()).toEqual({
+          outcome: CloseOutcome.Hidden,
+          activity: { downloading: 0, queued: 0, awaitsResume: false },
+        });
+        expect(calls).toEqual(['hide', 'tray', 'ask']);
+      }
+    });
+
+    it('quits where the tray chosen is not shown: nothing would bring the window back', async () => {
+      const { closer } = closing({ chosen: WindowClose.Tray, tray: async () => false });
+
+      expect(await closer.close()).toEqual({ outcome: CloseOutcome.Quit });
+    });
+
+    it('does as the answer says, but once a quit has begun', async () => {
+      const { calls, closer } = closing({ chosen: WindowClose.Ask });
+      expect(await closer.closeAs(WindowClose.Minimize)).toEqual({
+        outcome: CloseOutcome.Minimized,
+      });
+      expect(calls).toEqual(['minimize']);
+
+      const quitting = closing({ quitting: () => true });
+      expect(await quitting.closer.closeAs(WindowClose.Quit)).toEqual({
+        outcome: CloseOutcome.Ignored,
+      });
+      expect(quitting.calls).toEqual([]);
+    });
   });
 });
