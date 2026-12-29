@@ -332,6 +332,40 @@ describe('what the list says of its changes (#336)', () => {
       ).toBe('Magnet ready: Magnet m. Its files are in the list.');
     });
 
+    it('says ready one that had failed, tried again and ready before the list showed it', () => {
+      expect(
+        said(
+          lists({ magnets: [magnet('m', { accountMagnet: 1, status: 'failed' })] }),
+          lists({ downloads: [file('a', { accountMagnet: 1 })] }),
+        ),
+      ).toBe('Magnet ready: Magnet m. Its files are in the list.');
+    });
+
+    it('does not say ready one dropped as the same as another, whose files arrived', () => {
+      expect(
+        said(
+          lists({ magnets: [magnet('m'), magnet('n', { accountMagnet: 1 })] }),
+          lists({ downloads: [file('a', { accountMagnet: 1 })] }),
+        ),
+      ).toBe('Magnet ready: Magnet n. Its files are in the list.');
+    });
+
+    it('says nothing of one the person removed as its files arrive', () => {
+      expect(
+        said(
+          lists({ magnets: [magnet('m', { accountMagnet: 1 })] }),
+          lists({ downloads: [file('a', { accountMagnet: 1 })] }),
+          new Set(['m']),
+        ),
+      ).toBeNull();
+    });
+
+    it('counts as added the file of a magnet the list never showed', () => {
+      expect(said(lists(), lists({ downloads: [file('a', { accountMagnet: 1 })] }))).toBe(
+        'Added 1 link.',
+      );
+    });
+
     it('says a link added as a magnet gets ready, each for what it is', () => {
       expect(
         said(

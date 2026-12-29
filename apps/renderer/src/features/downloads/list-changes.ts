@@ -63,13 +63,20 @@ export function changesBetween(before: Lists, after: Lists, removed: ReadonlySet
   const unknownArrived = [...magnetsWithFiles].some((id) => !magnetsKnown.has(id));
   const magnetsReady = before.magnets.filter(
     (magnet) =>
-      magnet.status !== MagnetStatus.Failed &&
       !magnetsAfter.has(magnet.id) &&
       !removed.has(magnet.id) &&
-      (magnet.accountMagnet === null ? unknownArrived : magnetsWithFiles.has(magnet.accountMagnet)),
+      (magnet.accountMagnet === null
+        ? unknownArrived && magnet.status !== MagnetStatus.Failed
+        : magnetsWithFiles.has(magnet.accountMagnet)),
   );
+  // A magnet that was in the list is not added again by its file; one of a single file that the
+  // list never showed is added now.
+  const isOfAListedMagnet = ({ accountMagnet }: Download) =>
+    accountMagnet !== null &&
+    (magnetsKnown.has(accountMagnet) ||
+      magnetsReady.some((magnet) => magnet.accountMagnet === null));
   // The engine makes a link's files and takes it off the list in one step: the downloads that
-  // arrive with it are its files, not links added. A magnet's files say whose they are.
+  // arrive with it are its files, not links added.
   const linkLeft = before.bundles.some(
     (bundle) => !bundlesAfter.has(bundle.id) && !removed.has(bundle.id),
   );
@@ -89,7 +96,7 @@ export function changesBetween(before: Lists, after: Lists, removed: ReadonlySet
     (linkLeft || aDownloadReplaced
       ? 0
       : arrived(after.downloads, downloadsBefore, DownloadStatus.Failed).filter(
-          (download) => download.group === null && download.accountMagnet === null,
+          (download) => download.group === null && !isOfAListedMagnet(download),
         ).length);
   const filesOf = (downloads: readonly Download[], group: string) =>
     downloads.filter((download) => download.group === group);

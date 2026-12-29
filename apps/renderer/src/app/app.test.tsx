@@ -4059,12 +4059,12 @@ describe('what the status region says of the list (#336)', () => {
   });
 
   it('says a magnet ready when it leaves and its files arrive', () => {
-    live.magnets = [holidayFilms];
+    live.magnets = [{ ...holidayFilms, accountMagnet: 1 }];
     const { rerender } = render(<App />);
 
     next(rerender, () => {
       live.magnets = [];
-      live.downloads = [aDownload({ id: 'd1', fileName: 'beach.mkv' })];
+      live.downloads = [aDownload({ id: 'd1', fileName: 'beach.mkv', accountMagnet: 1 })];
     });
     later(1000);
 
@@ -4075,13 +4075,13 @@ describe('what the status region says of the list (#336)', () => {
 
   it('says nothing of a magnet the person removed, as its row leaves', () => {
     vi.spyOn(api, 'removeMagnet').mockResolvedValue(undefined);
-    live.magnets = [holidayFilms];
+    live.magnets = [{ ...holidayFilms, accountMagnet: 1 }];
     const { rerender } = render(<App />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
     next(rerender, () => {
       live.magnets = [];
-      live.downloads = [aDownload({ id: 'd1', fileName: 'a.zip' })];
+      live.downloads = [aDownload({ id: 'd1', fileName: 'a.zip', accountMagnet: 1 })];
     });
     later(1500);
 
@@ -4090,7 +4090,7 @@ describe('what the status region says of the list (#336)', () => {
 
   it('still says nothing of a magnet the person removed when a list comes between the ask and its leaving', () => {
     vi.spyOn(api, 'removeMagnet').mockResolvedValue(undefined);
-    live.magnets = [holidayFilms];
+    live.magnets = [{ ...holidayFilms, accountMagnet: 1 }];
     live.downloads = [aDownload({ id: 'd0', fileName: 'z.zip' })];
     const { rerender } = render(<App />);
 
@@ -4100,7 +4100,10 @@ describe('what the status region says of the list (#336)', () => {
     });
     next(rerender, () => {
       live.magnets = [];
-      live.downloads = [...live.downloads, aDownload({ id: 'd1', fileName: 'a.zip' })];
+      live.downloads = [
+        ...live.downloads,
+        aDownload({ id: 'd1', fileName: 'a.zip', accountMagnet: 1 }),
+      ];
     });
     later(1500);
 
@@ -4110,7 +4113,7 @@ describe('what the status region says of the list (#336)', () => {
   it('says nothing of a magnet the person removed from the selection, as its row leaves', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.spyOn(api, 'removeMagnets').mockResolvedValue({ count: 1 });
-    live.magnets = [holidayFilms];
+    live.magnets = [{ ...holidayFilms, accountMagnet: 1 }];
     const { rerender } = render(<App />);
     const row = document.querySelector('[data-row="magnet:m1"]');
     if (row === null) throw new Error('no row');
@@ -4123,7 +4126,7 @@ describe('what the status region says of the list (#336)', () => {
 
     next(rerender, () => {
       live.magnets = [];
-      live.downloads = [aDownload({ id: 'd1', fileName: 'a.zip' })];
+      live.downloads = [aDownload({ id: 'd1', fileName: 'a.zip', accountMagnet: 1 })];
     });
     later(1500);
 
@@ -4161,7 +4164,7 @@ describe('what the status region says of the list (#336)', () => {
 
   it('says a magnet ready whose removal the engine refused', async () => {
     vi.spyOn(api, 'removeMagnet').mockRejectedValue(new Error('refused'));
-    live.magnets = [holidayFilms];
+    live.magnets = [{ ...holidayFilms, accountMagnet: 1 }];
     const { rerender } = render(<App />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
@@ -4170,7 +4173,7 @@ describe('what the status region says of the list (#336)', () => {
     });
     next(rerender, () => {
       live.magnets = [];
-      live.downloads = [aDownload({ id: 'd1', fileName: 'beach.mkv' })];
+      live.downloads = [aDownload({ id: 'd1', fileName: 'beach.mkv', accountMagnet: 1 })];
     });
     later(1000);
 
