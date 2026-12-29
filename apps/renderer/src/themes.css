@@ -10,9 +10,9 @@
    Floor, whose accent is itself a red or an orange, move it toward crimson so that the two stay
    apart. docs/design/themes.md says which is which.
 
-   The ground of the page's main button is its own token (--primary): Corallo's coral is seen as
-   a button in light, with dark words on it, but not as a bar on its track. Elsewhere it is the
-   accent.
+   The ground of the extension's main button is its own token (--primary): Corallo's coral is seen
+   as a button in light, with dark words on it, but not as a bar on its track. Elsewhere it is the
+   accent, with which ViraUI fills the page's own.
 
    A paused bar (--paused) is the secondary text's hue, darker than the accent and 3:1 on its
    track — but in Black Tie light, Earth dark and Wood Floor dark, where it stays the secondary

@@ -31,14 +31,16 @@ export function ClearCompleted({ count, onClear, onLeaveFocused }: ClearComplete
   }, []);
   return (
     <span ref={holder} className="contents clear-completed">
-      <ConfirmButton
-        shape="word"
-        icon={{ drawn: <X aria-hidden="true" />, tooltip: 'Clear completed' }}
-        confirmLabel={`Clear ${formatCount(count)} completed`}
-        onConfirm={onClear}
-      >
-        Clear completed
-      </ConfirmButton>
+      <span className="contents asks-over">
+        <ConfirmButton
+          shape="word"
+          icon={{ drawn: <X aria-hidden="true" />, tooltip: 'Clear completed' }}
+          confirmLabel={`Clear ${formatCount(count)} completed`}
+          onConfirm={onClear}
+        >
+          Clear completed
+        </ConfirmButton>
+      </span>
     </span>
   );
 }

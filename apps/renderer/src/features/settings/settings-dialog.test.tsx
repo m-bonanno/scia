@@ -83,8 +83,9 @@ describe('SettingsDialog', () => {
 
     const sheet = await screen.findByRole('dialog', { name: 'Settings' });
 
-    const scrolls = sheet.querySelector<HTMLElement>('.room-under-notices');
-    expect(scrolls?.style.getPropertyValue('--notices-height')).toBe('80px');
+    const held = sheet.querySelector('.room-under-notices');
+    if (held === null) throw new Error('Nothing in the sheet keeps the room.');
+    expect(getComputedStyle(held).getPropertyValue('--notices-height')).toBe('80px');
   });
 
   it('asks to be closed at Escape, and at its button', async () => {
@@ -421,18 +422,14 @@ describe('SettingsDialog', () => {
     expect(change).toHaveAccessibleDescription('Download folder /home/me/Downloads');
   });
 
-  // #40: a path cut at its end hid the name just chosen. Written right to left, the box cuts its
-  // start; the path inside it keeps its own order. That the name shows is read in the built app
+  // #40: a path cut at its end hid the name just chosen. That it is whole is read in the built app
   // (`apps/desktop/e2e/settings.e2e.test.ts`): jsdom lays nothing out.
-  it('cuts a long path at its start, so that the folder’s own name shows', async () => {
+  it('says the whole path of the folder, on as many lines as it takes', async () => {
     render(<Dialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />);
 
     const path = await screen.findByText('/home/me/Downloads');
 
-    expect(path).toHaveAttribute('dir', 'ltr');
-    expect(path.closest('output')).toHaveAttribute('dir', 'rtl');
-    // Its tooltip says the whole of it.
-    expect(path.closest('output')).toHaveAttribute('data-tip', '');
+    expect(path.closest('output')).not.toHaveAttribute('data-tip');
   });
 
   // The folder read again is the one before, as after a failure of main: the refusal is the

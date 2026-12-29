@@ -25,3 +25,7 @@ afterEach(cleanup);
 afterEach(() => {
   fireEvent.keyUp(document.body, { key: 'Enter' });
 });
+
+// jsdom has no media queries: nothing is asked of the page.
+window.matchMedia = (query) =>
+  Object.assign(new EventTarget() as MediaQueryList, { matches: false, media: query });

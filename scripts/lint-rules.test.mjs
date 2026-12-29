@@ -160,6 +160,25 @@ describe('a control made by hand in the renderer (CLAUDE.md, #548)', () => {
     },
   );
 
+  it.each([
+    { what: 'its variable', style: "'--vui-button-background': 'red'" },
+    { what: 'its room', style: 'paddingInline: 0' },
+    { what: 'its outline', style: "outline: 'none'" },
+  ])('flags $what set over the look of ViraUI (#759)', async ({ style }) => {
+    const code = `export const a = <Button style={{ ${style} }} />;`;
+
+    expect(await flagsOf(COMPONENT, code)).toEqual([
+      expect.stringMatching(/^A look of ViraUI set by Scia/),
+    ]);
+  });
+
+  it('leaves where a component stands, and what Scia draws', async () => {
+    const code =
+      'export const a = [<Text key="a" style={{ order: 1 }} />, <div key="b" style={{ padding: 0 }} />];';
+
+    expect(await flagsOf(COMPONENT, code)).toEqual([]);
+  });
+
   it('leaves the specs alone', async () => {
     expect(await flagsOf(RENDERER_SPEC, 'export const a = <button />;')).toEqual([]);
   });

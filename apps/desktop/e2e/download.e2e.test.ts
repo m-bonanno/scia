@@ -241,7 +241,8 @@ describe('the real app downloads', () => {
       });
     const before = await line();
     const icon = await clear.boundingBox();
-    expect(icon?.width).toBe(32);
+    // ViraUI's own padding around the icon alone, and no word.
+    expect(icon?.width).toBeLessThan(40);
     expect(before.kind).toBe(before.filters);
     await clear.click();
     await question.waitFor();

@@ -267,7 +267,7 @@ describe('ConfirmButton', () => {
     await userEvent.click(button);
 
     expect(button).toHaveAccessibleName('Cancel and delete');
-    expect(button).toHaveClass('destructive-fill');
+    expect(button).toHaveAttribute('data-variant', 'destructive');
     expect(button).not.toHaveAttribute('data-tip');
   });
 
@@ -291,16 +291,16 @@ describe('ConfirmButton', () => {
     const plain = screen.getByRole('button', { name: 'Keep' });
     // At rest it is a text button like any other.
     expect(destructive).toHaveAttribute('data-variant', 'secondary');
-    expect(destructive).not.toHaveClass('destructive-fill');
+    expect(destructive).not.toHaveAttribute('data-variant', 'destructive');
 
     await userEvent.click(destructive);
     expect(destructive).toHaveAccessibleName('Delete 3 unfinished');
-    expect(destructive).toHaveClass('destructive-fill');
+    expect(destructive).toHaveAttribute('data-variant', 'destructive');
 
     await userEvent.click(plain);
     expect(plain).toHaveAccessibleName('Remove 5');
     expect(plain).toHaveAttribute('data-variant', 'secondary');
-    expect(plain).not.toHaveClass('destructive-fill');
+    expect(plain).not.toHaveAttribute('data-variant', 'destructive');
   });
 
   it('asks on the tonal ground when nothing is thrown away', async () => {
@@ -312,7 +312,10 @@ describe('ConfirmButton', () => {
       'data-variant',
       'secondary',
     );
-    expect(screen.getByRole('button', { name: 'Run' })).not.toHaveClass('destructive-fill');
+    expect(screen.getByRole('button', { name: 'Run' })).not.toHaveAttribute(
+      'data-variant',
+      'destructive',
+    );
   });
 
   it('inside a grid, leaves the Tab order in both shapes; outside, stays in it', async () => {

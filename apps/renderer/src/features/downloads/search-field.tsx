@@ -111,8 +111,8 @@ export function SearchField({ text, onText, flexible = false, ref }: SearchField
     >
       <Textfield
         ref={input}
-        className="search-field"
-        type="search"
+        // Not a search field of the browser, which draws a second button to empty it.
+        role="searchbox"
         fullWidth
         aria-label="Search downloads"
         placeholder="Name or site"

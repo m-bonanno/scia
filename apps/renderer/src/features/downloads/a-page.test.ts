@@ -5,7 +5,7 @@ import { aPageFrom } from './a-page.ts';
 function itemsIn(shown: number, heights: readonly number[], padding = ''): HTMLElement[] {
   const area = document.createElement('div');
   area.style.overflowY = 'scroll';
-  area.style.scrollPaddingBottom = padding;
+  area.style.setProperty('--notices-height', padding);
   Object.defineProperty(area, 'clientHeight', { value: shown });
   document.body.append(area);
   let top = 0;

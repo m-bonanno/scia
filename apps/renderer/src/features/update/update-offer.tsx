@@ -1,5 +1,5 @@
 import { UpdateRestart } from '@scia/contracts/bridge';
-import { Button, Elevator, Popover, SROnly, Stack, Surface, Text } from '@viraui/react';
+import { Button, ClampText, Elevator, Popover, SROnly, Stack, Surface, Text } from '@viraui/react';
 import { CircleArrowUp } from 'lucide-react';
 import {
   type ReactNode,
@@ -138,15 +138,13 @@ export function UpdateOffer({
 
   if (offered === null) {
     return (
-      <Text
-        size="xs"
-        tone="muted"
-        whiteSpace="nowrap"
-        className="no-drag cut-text"
+      <ClampText
+        className="no-drag version"
         data-tip={`Scia ${version}`}
+        render={<Text size="xs" tone="muted" />}
       >
         {version}
-      </Text>
+      </ClampText>
     );
   }
 
@@ -212,7 +210,7 @@ export function UpdateOffer({
     <Stack
       inline
       minWidth="var(--space-xl)"
-      className="no-drag"
+      className="no-drag update-offer"
       onFocus={() => {
         holdsFocus.current = true;
       }}
@@ -235,15 +233,11 @@ export function UpdateOffer({
           data-tip={open ? undefined : `Scia ${version}`}
           aria-description={`Scia ${version}`}
           render={
-            <Button
-              size="s"
-              variant="secondary"
-              className="gives-way"
-              addon={<CircleArrowUp aria-hidden="true" />}
-            />
+            <Button size="s" variant="secondary" addon={<CircleArrowUp aria-hidden="true" />} />
           }
         >
-          {`Update to ${offered}`}
+          {'Update '}
+          <span className="offered">{`to ${offered}`}</span>
         </Popover.Trigger>
         {/* Its own chrome, for a width of its own: a sentence would make ViraUI's as wide. */}
         <Popover.Sheet unstyled align="start">
@@ -273,13 +267,7 @@ export function UpdateOffer({
               <Stack direction="row" hAlign="end" columnGap="s">
                 {back}
                 {asked === Asked.NotInstalled && (
-                  <Button
-                    size="s"
-                    variant="primary"
-                    className="primary-fill"
-                    aria-describedby={textId}
-                    onClick={showFile}
-                  >
+                  <Button size="s" variant="primary" aria-describedby={textId} onClick={showFile}>
                     Show in folder
                   </Button>
                 )}
@@ -287,7 +275,6 @@ export function UpdateOffer({
                   <Button
                     size="s"
                     variant="primary"
-                    className="primary-fill"
                     aria-describedby={textId}
                     disabled={restarting}
                     loading={spins}

@@ -159,7 +159,7 @@ describe('DownloadRow', () => {
       screen.getAllByRole('button').map((button) => button.getAttribute('aria-label')),
     ).toEqual(['Start', 'Remove']);
     // Its bar is empty and still: nothing has started.
-    expect(screen.getByRole('progressbar')).toHaveClass('bar-at-rest');
+    expect(screen.getByRole('progressbar')).not.toHaveAttribute('data-indeterminate');
 
     await userEvent.click(screen.getByRole('button', { name: 'Start' }));
     expect(row.start).toHaveBeenCalledExactlyOnceWith('d1');

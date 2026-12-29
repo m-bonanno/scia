@@ -17,6 +17,8 @@ const inText = (pattern, message) => [
   { selector: `TemplateElement[value.cooked=${pattern}]`, message },
 ];
 
+const OVER_VIRAUI =
+  'A look of ViraUI set by Scia: its components are used as ViraUI proposes them, by their parts, their props and the theme (CLAUDE.md, "Nothing in the interface is made by hand").';
 const RAW_COLOUR =
   'A raw colour: use a token of src/themes.css (apps/renderer/CLAUDE.md, "Tokens, never raw colours"). An id or an issue number spelled in hex digits (`#add`, `#138`) reads as one too.';
 
@@ -31,6 +33,12 @@ const RENDERER_SYNTAX = [
     RAW_COLOUR,
   ),
   ...inText(String.raw`/\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\(/`, RAW_COLOUR),
+  ...inText('/--vui-/', OVER_VIRAUI),
+  {
+    selector:
+      "JSXOpeningElement:not([name.name=/^[a-z]/]) > JSXAttribute[name.name='style'] Property:matches([key.name=/^(?:background|color|border|outline|boxShadow|padding|gap|rowGap|columnGap|font|letterSpacing|lineHeight|opacity|willChange|transform|transition|animation)/])",
+    message: OVER_VIRAUI,
+  },
   {
     selector: "MemberExpression:matches([property.name='toFixed'], [property.value='toFixed'])",
     message:

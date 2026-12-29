@@ -261,7 +261,10 @@ describe('IntegrationsSection', () => {
     const service = await typeAKey('   ');
 
     expect(service.getByRole('button', { name: 'Connect' })).toBeDisabled();
-    expect(service.getByRole('button', { name: 'Connect' })).toHaveClass('primary-fill');
+    expect(service.getByRole('button', { name: 'Connect' })).toHaveAttribute(
+      'data-variant',
+      'primary',
+    );
     await userEvent.keyboard('{Enter}');
 
     expect(connect).not.toHaveBeenCalled();
@@ -791,7 +794,7 @@ describe('IntegrationsSection', () => {
         ),
       ).toHaveAttribute('aria-live', 'polite');
       const open = service.getByRole('button', { name: 'Open AllDebrid' });
-      expect(open).toHaveClass('primary-fill');
+      expect(open).toHaveAttribute('data-variant', 'primary');
       expect(open).toHaveFocus();
       expect(open).toHaveAccessibleDescription('On alldebrid.com/pin, enter this code: ABCD');
       await user.click(open);

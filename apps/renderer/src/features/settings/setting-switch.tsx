@@ -17,7 +17,6 @@ export function SettingSwitch({ label, hint, value, onChange }: SettingSwitchPro
   return (
     <SettingRow render={<label />} label={<span id={labelId}>{label}</span>} hint={hint}>
       <Switch
-        className="switch"
         aria-labelledby={labelId}
         checked={value}
         onCheckedChange={onChange}

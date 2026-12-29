@@ -71,8 +71,8 @@ rounded:
   full: '9999px'
 components:
   button-primary:
-    backgroundColor: '{colors.primary}'
-    textColor: '{colors.primary-foreground}'
+    backgroundColor: '{colors.accent}'
+    textColor: '{colors.accent-foreground}'
     typography: '{typography.label}'
     rounded: '{rounded.xl}'
     height: '32px'
@@ -87,8 +87,7 @@ components:
   button-text-hover:
     backgroundColor: '{colors.border}'
   button-destructive:
-    backgroundColor: '{colors.destructive}'
-    textColor: '{colors.destructive-foreground}'
+    textColor: '{colors.destructive}'
     typography: '{typography.label}'
     rounded: '{rounded.xl}'
     height: '32px'
@@ -101,7 +100,7 @@ components:
     backgroundColor: '{colors.surface}'
     textColor: '{colors.foreground}'
     rounded: '18px'
-    height: '48px'
+    height: '40px'
   row-card:
     backgroundColor: '{colors.surface}'
     textColor: '{colors.foreground}'
@@ -148,21 +147,21 @@ The default theme is Corallo, the owner's own: coral on near-black, or on light 
 
 ### Primary
 
-- **Accent** (`accent`, text on it `accent-foreground`): progress, a ticked box, selected text.
-- **Primary** (`primary`, text on it `primary-foreground`): the ground of the primary action. It is the accent in every theme but light Corallo, whose coral is seen as a button and not as a bar.
+- **Accent** (`accent`, text on it `accent-foreground`): progress, the primary action, a switch that is on, a ticked box, selected text.
+- **Primary** (`primary`, text on it `primary-foreground`): the main button of the browser extension. It is the accent in every theme but light Corallo, whose coral is seen as a button and not as a bar. In the app ViraUI fills the primary action with the accent (#759).
 
 ### Neutral
 
-- **Background** (`background`): the page, and the sheet of Settings.
-- **Surface** (`surface`; a card selected or under the pointer, `surface-hover`): a row's card, the add field, a card of Settings, a menu.
+- **Background** (`background`): the page.
+- **Surface** (`surface`; a card selected or under the pointer, `surface-hover`): a row's card, the add field, the sheet of Settings, a menu. A card of Settings is `surface-hover`.
 - **Tonal** (`tonal`): a bar's track, a row's tile, a notice.
 - **Text** (`foreground`, `muted-foreground`): the name, and what is said of it.
-- A field's boundary is ViraUI's `--global-contrast`. `border` is given to ViraUI, and one line of the page wears it: the one around Settings.
+- A field's boundary is ViraUI's `--global-contrast`. `border` is given to ViraUI; no line of the page wears it.
 - **Ring** (`ring`): the focus outline.
 
 ### States
 
-- **Destructive** (`destructive`, text on it `destructive-foreground`): a failure, and a question whose answer throws bytes away.
+- **Destructive** (`destructive`, text on it `destructive-foreground`): a failure, and the words of a question whose answer throws bytes away, on ViraUI's wash of it.
 - **Paused** (`paused`): a paused bar.
 - A ready or a queued bar is `muted-foreground`.
 
@@ -192,17 +191,17 @@ The default theme is Corallo, the owner's own: coral on near-black, or on light 
 
 ## Elevation & Depth
 
-No shadows, but for ViraUI's own under what opens above the page. Depth is tone: `background`, `surface` on it, `tonal` on both. Settings opens on the page's own ground with a line in `border` all around, for on a dark ground its shadow is not seen, its cards on it as the list's are, over the page, which ViraUI scales down a little, dims and blurs, the ground of the window's own buttons with it; a notice is `tonal`, and a menu and the update's question are `surface` with an edge. What opens above the page is opaque.
+No shadows, but for ViraUI's own under what opens above the page. Depth is tone: `background`, `surface` on it, `tonal` on both. Settings opens on ViraUI's own sheet, `surface`, its cards on it, over the page, which ViraUI scales down a little, dims and blurs, the ground of the window's own buttons with it; a notice is `tonal`, and a menu and the update's question are `surface` with an edge. What opens above the page is opaque.
 
 ## Shapes
 
-The bigger the thing, the rounder, and the same in every theme (#606): 6px for a check box and a switch, 12px for a button, a tile and the search, 18px for a card, a notice, a number, a menu, a field and its "Download", 36px for Settings and the update's question. They are arcs of a circle, larger than ViraUI's own, which are superellipses of 4, 8, 12 and 24px. Bars are fully round. The icons are lucide's.
+The bigger the thing, the rounder, and the same in every theme (#606): 6px for a check box and a switch, 12px for a button and a tile, 18px for a card, a notice, a number, a menu, a field and its "Download", 36px for Settings and the update's question. They are arcs of a circle, larger than ViraUI's own, which are superellipses of 4, 8, 12 and 24px. Bars are fully round. The icons are lucide's.
 
 ## Components
 
 ### Buttons
 
-- **Primary**: `primary`, the one action a question leads to, a key or a code included: ViraUI's `primary`, which would be filled with the accent, given this ground, a step lighter under the pointer in dark and a step darker in light. The field's "Download" is its larger form, 40px tall. So is a folder's filled, 32px tall.
+- **Primary**: ViraUI's `primary`, filled with the accent, for the one action a question leads to, a key or a code included. The field's "Download" is its larger form, 40px tall. So is a folder's filled, 32px tall.
 - **Text**: ViraUI's `secondary`, `foreground` thinned over what is under it, a little more of it under the pointer.
 - **Quiet**: a text button without its ground, for the way back and beside the filters: ViraUI's `flat`.
 - **Icon**: 32px with a 14px icon, no ground until the pointer is on it, always with a label and a tooltip.
@@ -212,11 +211,11 @@ The bigger the thing, the rounder, and the same in every theme (#606): 6px for a
 
 ### The add field
 
-ViraUI's `Textfield`, 48px tall: a link icon, the text, the primary action inside it, 4px from its edge. The focus outline is around the whole of it. A refusal is said under it in `destructive`, which its boundary takes too.
+ViraUI's `Textfield`, 40px tall: a link icon, the text, the primary action inside it. The focus outline is around the whole of it. A refusal is said under it in `destructive`, which its boundary takes too.
 
 ### Filters
 
-Three text buttons with their counts, 4px apart, the one in use on ViraUI's `secondary`. A count is in `muted-foreground` where its button has no ground, and in the text's colour on one. In forced colours the one in use takes the system's highlight. While rows are selected the selection's bar takes their place. Beside them "Start all", "Select N failed" and "Clear completed", when there is what they act on, have an icon and no ground, and are their icons alone where the column is narrower than its full width, and while the search is open or a kind is chosen. At the end of the line "Pause all", or "Resume all" in its place, has their look, is its icon alone also while two of them are there, as all of them are while "Select N failed" and "Clear completed" are, and leaves while rows are selected. After it, whatever is selected, stand a menu of kinds, an icon at rest and a text button with its word once a kind is chosen, and the search: an icon that opens into ViraUI's `Textfield`, as tall as the buttons beside it and with their corners. The filters wrap when their counts do not fit, as in the smallest window with the page enlarged.
+Three text buttons with their counts, 4px apart, the one in use on ViraUI's `secondary`. A count is in `muted-foreground`, and in the text's colour on the one in use. While rows are selected the selection's bar takes their place. Beside them "Start all", "Select N failed" and "Clear completed", when there is what they act on, have an icon and no ground, and are their icons alone where the column is narrower than its full width, and while the search is open or a kind is chosen. At the end of the line "Pause all", or "Resume all" in its place, has their look, is its icon alone also while two of them are there, as all of them are while "Select N failed" and "Clear completed" are, and leaves while rows are selected. After it, whatever is selected, stand a menu of kinds, an icon at rest and a text button with its word once a kind is chosen, and the search: an icon that opens into ViraUI's `Textfield`. The filters wrap when their counts do not fit, as in the smallest window with the page enlarged.
 
 ### A row
 
@@ -224,11 +223,11 @@ A card with a 36px tile of the file's kind, the name, one line of state, its act
 
 ### The segment bar (signature)
 
-4px tall on a `tonal` track. Each connection fills its own stretch, in the colour of the download's state. When the size is unknown it is ViraUI's `LinearProgress`: one stretch moves along the track, and a paused one is an empty track. In forced colours a bar has an edge.
+4px tall on a `tonal` track. Each connection fills its own stretch, in the colour of the download's state. When the size is unknown it is ViraUI's `LinearProgress`: one stretch moves along the track, and a paused one is an empty track. In forced colours Scia's own bar has an edge.
 
 ### Settings
 
-A sheet from the bottom of the window, 512px wide inside the line around it, that stops 8px below the title bar and scrolls past that. One column of three sections, each a heading and the card that holds its rows: Downloads (the folder, the two numbers, the speed limit, the clipboard), Integrations (the services), App (the theme, the font, what closing the window does, the betas). A fourth, Your accounts, stands after Integrations only while Scia holds the session of a site: a line on what that is, then each site by name with "Forget". Scia's version, "Report a problem" and "Support Scia" close it, outside the cards. Each setting is a row: its name and what it does on the left, its control on the right — a number typed or moved by one, a menu, a switch, or "Change…" beside the folder.
+A sheet from the bottom of the window, 512px wide, that stops 8px below the title bar and scrolls past that. One column of three sections, each a heading and the card that holds its rows: Downloads (the folder, the two numbers, the speed limit, the clipboard), Integrations (the services), App (the theme, the font, what closing the window does, the betas). A fourth, Your accounts, stands after Integrations only while Scia holds the session of a site: a line on what that is, then each site by name with "Forget". Scia's version, "Report a problem" and "Support Scia" close it, outside the cards. Each setting is a row: its name and what it does on the left, its control on the right — a number typed or moved by one, a menu, a switch, or "Change…" beside the folder.
 
 ### Notices
 
@@ -236,7 +235,7 @@ At the bottom of the window, at most 448px wide, with a `destructive` icon and a
 
 ### Motion
 
-Every time is one of ViraUI's `--duration-*`. A row or a notice arrives in 200ms (`--duration-fast`, `--easing-entrance`, 4px up), and a stretch grows in 300ms (`--duration-normal`, linear, as the bytes come). `prefers-reduced-motion` turns all of it off: a bar without a measure, which moves otherwise, is a dashed line then.
+Every time is one of ViraUI's `--duration-*`. A row or a notice arrives in 200ms (`--duration-fast`, `--easing-entrance`, 4px up), and a stretch grows in 300ms (`--duration-normal`, linear, as the bytes come). `prefers-reduced-motion` turns all of it off: a bar without a measure, which moves otherwise, is an empty track then.
 
 ## Do's and Don'ts
 
@@ -245,6 +244,7 @@ Every time is one of ViraUI's `--duration-*`. A row or a notice arrives in 200ms
 - **Do** use a ViraUI component before writing anything (`CLAUDE.md`, "Nothing in the interface is made by hand").
 - **Do** add a new token, or a new pairing of two, to the contrast spec: 4.5:1 for text, 3:1 for a bar, an icon or the focus outline.
 - **Do** keep the segment bar.
+- **Do** leave out what ViraUI does not offer, and ask its author for it (#759).
 
 ### Don't:
 

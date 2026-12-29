@@ -76,32 +76,6 @@ function over(ground: string, ink: string, share: number): string {
     .join('')}`;
 }
 
-// `oklab(from hex calc(l + step) a b)`: in OKLab a step of lightness is the same step of the cube
-// root of what each of the eye's three cones takes in.
-function stepped(hex: string, step: number): string {
-  const [red = 0, green = 0, blue = 0] = linear(hex);
-  const [long = 0, medium = 0, short = 0] = [
-    0.4122214708 * red + 0.5363325363 * green + 0.0514459929 * blue,
-    0.2119034982 * red + 0.6806995451 * green + 0.1073969566 * blue,
-    0.0883024619 * red + 0.2817188376 * green + 0.6299787005 * blue,
-  ].map((cone) => (Math.cbrt(cone) + step) ** 3);
-  return `#${[
-    4.0767416621 * long - 3.3077115913 * medium + 0.2309699292 * short,
-    -1.2684380046 * long + 2.6097574011 * medium - 0.3413193965 * short,
-    -0.0041960863 * long - 0.7034186147 * medium + 1.707614701 * short,
-  ]
-    .map((channel) => Math.min(1, Math.max(0, channel)))
-    .map((channel) =>
-      channel <= 0.0031308 ? 12.92 * channel : 1.055 * channel ** (1 / 2.4) - 0.055,
-    )
-    .map((channel) =>
-      Math.round(channel * 255)
-        .toString(16)
-        .padStart(2, '0'),
-    )
-    .join('')}`;
-}
-
 // 1.4.3: text against what it is written on.
 const TEXT = 4.5;
 // 1.4.11: what is not text and has to be seen — a bar on its track, an icon, the focus outline.
@@ -136,13 +110,6 @@ const PAIRS: readonly (readonly [string, string, number])[] = [
   // A focused button of a row under the pointer; the × inside a notice.
   ['ring', 'surface-hover', NOT_TEXT],
   ['ring', 'tonal', NOT_TEXT],
-  // The scrollbar's thumb, at rest and under the pointer, on the grounds of the areas that
-  // scroll: the list, the AllDebrid page and Settings on the page's, a menu on a surface (#154,
-  // #206).
-  ['muted-foreground', 'background', NOT_TEXT],
-  ['muted-foreground', 'surface', NOT_TEXT],
-  ['foreground', 'background', NOT_TEXT],
-  ['foreground', 'surface', NOT_TEXT],
 ];
 
 describe('the themes of the page', () => {
@@ -216,19 +183,6 @@ describe('a failed bar', () => {
   );
 });
 
-// A state of the page is a pair too: selected text is written on the selection's own ground,
-// whatever was under it.
-describe('selected text', () => {
-  const rule = /::selection\s*\{([^}]*)\}/.exec(pageRules)?.[1] ?? '';
-
-  it('is two tokens that every theme holds to the contrast of text', () => {
-    const ground = /background:\s*var\(--([\w-]+)\);/.exec(rule)?.[1];
-    const text = /(?:^|\s)color:\s*var\(--([\w-]+)\);/.exec(rule)?.[1];
-
-    expect(PAIRS).toContainEqual([text, ground, TEXT]);
-  });
-});
-
 // Rows selected (#411) are pairs too, in every state they are drawn in.
 describe('the rows selected', () => {
   // Two levels, the page and what stands on it: a card selected, or under the pointer, is no hole.
@@ -288,14 +242,12 @@ describe('the classes of the page', () => {
     .filter((name) => /\.tsx?$/.test(name) && !name.includes('.test.'))
     .map(sheet)
     .join('\n');
-  const rules = [pageRules, sheet('vira-overrides.css')]
-    .join('\n')
-    .replace(/\/\*[\s\S]*?\*\//g, '');
+  const rules = pageRules.replace(/\/\*[\s\S]*?\*\//g, '');
   const defined = new Set(
     [...rules.matchAll(/(?<!\w)\.([a-z][\w-]*)/g)].map(([, name = '']) => name),
   );
 
-  const worn = [...code.matchAll(/className=(?:"[^"]*"|\{[^}]*\})/g)]
+  const worn = [...code.matchAll(/(?<=\s)(?:className|holds)=(?:"[^"]*"|\{[^}]*\})/g)]
     .flatMap(([given]) => [...given.matchAll(/["']([^"']*)["']/g)])
     .flatMap(([, names = '']) => names.split(' '));
 
@@ -432,119 +384,68 @@ describe('the page’s style sheets', () => {
   });
 });
 
-// The token one of Scia's rules over ViraUI gives to a variable of a component.
-function givenIn(rule: string, variable: string): string | undefined {
-  return new RegExp(`--${variable}:\\s*var\\(--([\\w-]+)\\)`).exec(bodyOf(rule))?.[1];
-}
+// The owner, #759: ViraUI's components are used as ViraUI proposes them, by their parts, their props
+// and the theme. What they do not offer is asked of ViraUI, never written over it.
+describe('ViraUI’s components', () => {
+  const names = readdirSync(RENDERER, { recursive: true, encoding: 'utf8' });
+  const written = names
+    .filter((name) => /\.(?:css|tsx?)$/.test(name) && !name.includes('.test.'))
+    .map((name) => [name, sheet(name)] as const);
 
-function bodyOf(rule: string): string {
-  const rules = sheet('vira-overrides.css');
-  const at = rules.indexOf(rule);
-  return at < 0 ? '' : rules.slice(at, rules.indexOf('}', at));
-}
-
-describe('a switch', () => {
-  // On, ViraUI draws its thumb black or white, whichever is seen on the track.
-  it('has an edge and a thumb off, and a track on, that every theme holds to 3:1 on a card', () => {
-    const rule = '.switch:not([data-checked]) {';
-    const edge = /box-shadow: inset 0 0 0 1px var\(--([\w-]+)\)/.exec(bodyOf(rule))?.[1];
-
-    expect(PAIRS).toContainEqual([edge, 'surface', NOT_TEXT]);
-    expect(givenIn(rule, 'vui-switch-thumb-background')).toBe(edge);
-    // A full track is a switch that is on.
-    expect(bodyOf(rule)).toContain('--vui-switch-track-background: transparent;');
-    const on = /--global-primary:\s*var\(--([\w-]+)\)/.exec(sheet('vira-theme.css'))?.[1];
-    expect(PAIRS).toContainEqual([on, 'surface', NOT_TEXT]);
-  });
-});
-
-// ViraUI fills its primary button with the accent, which is only drawn in Scia.
-describe('the one action a question leads to', () => {
-  it('has a label that every theme holds to 4.5:1 on its ground', () => {
-    const rule = ".primary-fill:not(:disabled, [aria-disabled='true']) {";
-
-    expect(PAIRS).toContainEqual([
-      givenIn(rule, 'vui-button-color'),
-      givenIn(rule, 'vui-button-background'),
-      TEXT,
-    ]);
+  it('are given no variable of their own, but the theme’s', () => {
+    expect(written.length).toBeGreaterThan(50);
+    expect(written.filter(([, text]) => text.includes('--vui-')).map(([name]) => name)).toEqual([]);
   });
 
-  // ViraUI's step of lightness under the pointer, the way that keeps its words readable in every
-  // theme.
-  it.each(variants)(
-    'changes under the pointer and stays readable in $theme, $scheme',
-    ({ theme, scheme }) => {
-      const steps = [
-        ...sheet('vira-overrides.css').matchAll(
-          /oklab\(from var\(--primary\) calc\(l ([+-]) ([\d.]+)\) a b\)/g,
+  it('are reached by no rule of Scia’s, by a class, a layer or a part of theirs', () => {
+    const theirs =
+      /viraui__|@layer viraui[\w.]*\s*\{|\[(?:data-(?:variant|scrollbar|orientation|checked|loading|indeterminate|progressing|complete|invalid|dirty)|aria-pressed|role='(?:dialog|menu|listbox|progressbar|tooltip|switch|checkbox)')|::-webkit-s/g;
+
+    expect(
+      written
+        .filter(([name]) => name.endsWith('.css'))
+        .flatMap(([name, text]) =>
+          [...text.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(theirs)].map(
+            ([found]) => `${name}: ${found}`,
+          ),
         ),
-      ].map(([, sign = '', size = '']) => Number(sign + size));
-      const step = steps[scheme === ColourScheme.Light ? 0 : 1] ?? 0;
-      const { primary = '', 'primary-foreground': label = '' } = tokensOf(theme, scheme);
+    ).toEqual([]);
+  });
 
-      expect(stepped(primary, step)).not.toBe(primary);
-      expect(contrast(label, stepped(primary, step))).toBeGreaterThanOrEqual(TEXT);
+  // A class of Scia's says where a thing stands. A look of its own is of what Scia draws.
+  it('are given no look by a class of Scia’s', () => {
+    const drawnByScia =
+      /\[data-(?:tile|box)|\.(?:stretches|word|asks-over)\b|^\s*(?::root|html|body|:host)/;
+    const look =
+      /(?:^|;)\s*((?:background|color|border|outline|box-shadow|corner-shape|padding|gap|row-gap|column-gap|font|letter-spacing|line-height|text-(?!align|overflow)|opacity|fill|stroke|filter|backdrop)[\w-]*)\s*:/g;
+
+    expect(
+      written
+        .filter(([name]) => name === 'styles.css')
+        .flatMap(([, text]) => [
+          ...text.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{};]+)\{([^{}]*)/g),
+        ])
+        .filter(([, selector = '']) => !drawnByScia.test(selector))
+        .flatMap(([, selector = '', rule = '']) =>
+          [...rule.matchAll(look)].map(([, property]) => `${selector.trim()}: ${property ?? ''}`),
+        ),
+    ).toEqual([]);
+  });
+
+  // A switch that is on, a bar, a ticked box and selected text are drawn with it too.
+  it.each(variants)(
+    'draw a primary button whose words are readable at rest in $theme, $scheme',
+    ({ theme, scheme }) => {
+      const primary = /--global-primary:\s*var\(--([\w-]+)\)/.exec(sheet('vira-theme.css'))?.[1];
+      const ground = tokensOf(theme, scheme)[primary ?? ''] ?? '';
+
+      expect(PAIRS).toContainEqual([primary, 'surface', NOT_TEXT]);
+      // Black or white, whichever is read better on it: ViraUI's `contrast-color`.
+      expect(
+        Math.max(contrast('#000000', ground), contrast('#ffffff', ground)),
+      ).toBeGreaterThanOrEqual(TEXT);
     },
   );
-});
-
-describe('a field whose text was refused', () => {
-  it('keeps a focus outline that every theme holds above 3:1', () => {
-    const rule = /input\[data-invalid\]\[data-dirty\]\) \{\s*outline-color: var\(--([\w-]+)\)/;
-    const outline = rule.exec(sheet('vira-overrides.css'))?.[1];
-
-    expect(PAIRS).toContainEqual([outline, 'background', TEXT]);
-    expect(PAIRS).toContainEqual([outline, 'surface', TEXT]);
-  });
-});
-
-// The scrollbar is in the page's tokens, ViraUI's and the page's own where ViraUI draws none: the
-// system's has arrow buttons and no theme.
-describe('the scrollbar', () => {
-  const groundOf = (selector: string) => {
-    const at = pageRules.indexOf(`${selector} {`);
-    const rule = at < 0 ? '' : pageRules.slice(at, pageRules.indexOf('}', at));
-    return /background:\s*var\(--([\w-]+)\)/.exec(rule)?.[1];
-  };
-
-  it.each([
-    ['at rest', '::-webkit-scrollbar-thumb'],
-    ['under the pointer', '::-webkit-scrollbar-thumb:hover'],
-  ])('wears a thumb %s that every theme holds to 3:1 on every ground that scrolls', (_, rule) => {
-    const thumb = groundOf(rule);
-
-    expect(PAIRS).toContainEqual([thumb, 'background', NOT_TEXT]);
-    expect(PAIRS).toContainEqual([thumb, 'surface', NOT_TEXT]);
-  });
-
-  it.each([
-    ['at rest', '[data-scrollbar] {'],
-    ['under the pointer', '[data-scrollbar] > [data-orientation] > :hover {'],
-  ])(
-    'gives ViraUI’s thumb %s a tone that every theme holds to 3:1 on every ground that scrolls',
-    (_, rule) => {
-      const thumb = givenIn(rule, 'vui-scroll-area-thumb-background');
-
-      expect(PAIRS).toContainEqual([thumb, 'background', NOT_TEXT]);
-      expect(PAIRS).toContainEqual([thumb, 'surface', NOT_TEXT]);
-    },
-  );
-
-  // Chromium lets the standard properties win over its own pseudo-elements, and with them it
-  // draws its arrow buttons again.
-  it('is not handed back to the system by the standard properties', () => {
-    expect(pageRules).not.toMatch(/scrollbar-(width|color)\s*:/);
-  });
-
-  it('is taken back from ViraUI, whose reset sets them on everything', () => {
-    const everything = /\*,\s*::before,\s*::after\s*\{([^}]*)\}/.exec(
-      sheet('vira-overrides.css'),
-    )?.[1];
-
-    expect(everything).toContain('scrollbar-width: auto;');
-    expect(everything).toContain('scrollbar-color: auto;');
-  });
 });
 
 // The owner, #723: chosen apart from the theme, and carried by Scia, licence and all.

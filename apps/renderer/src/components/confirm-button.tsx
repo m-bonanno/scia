@@ -103,14 +103,14 @@ export function ConfirmButton(props: ConfirmButtonProps): ReactNode {
     <Button
       ref={element}
       size="s"
-      variant={asking || (word && icon === undefined) ? 'secondary' : 'flat'}
-      className={
-        asking
-          ? props.destructive === true
-            ? 'destructive-fill'
-            : icon && 'solid-fill'
-          : icon && 'folds'
+      variant={
+        asking && props.destructive === true
+          ? 'destructive'
+          : asking || (word && icon === undefined)
+            ? 'secondary'
+            : 'flat'
       }
+      className={!asking && icon ? 'folds' : undefined}
       // A toolbar gives its buttons their own, which this would undo.
       {...(props.inToolbar !== true && { tabIndex })}
       addon={word ? icon?.drawn : asking ? undefined : children}

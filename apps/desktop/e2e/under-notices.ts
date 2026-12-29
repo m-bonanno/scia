@@ -16,16 +16,12 @@ export async function bottomOf(thing: Locator): Promise<number> {
   return thing.evaluate((element) => element.getBoundingClientRect().bottom);
 }
 
-// The room the area that scrolls around a thing keeps under its end, once the page knows how tall
-// the notices are: a focus is kept out of it, whichever way the room is made.
+// The room what scrolls around a thing keeps under its end, once the page knows how tall the
+// notices are: a focus is kept out of it.
 export async function roomAround(thing: Locator): Promise<number> {
-  return thing.evaluate((element) => {
-    let area = element.parentElement;
-    while (area !== null && !['auto', 'scroll'].includes(getComputedStyle(area).overflowY)) {
-      area = area.parentElement;
-    }
-    return area === null ? 0 : Number.parseFloat(getComputedStyle(area).scrollPaddingBottom);
-  });
+  return thing.evaluate((element) =>
+    Number.parseFloat(getComputedStyle(element).getPropertyValue('--notices-height') || '0'),
+  );
 }
 
 // Whether the area around a thing has more than it shows.

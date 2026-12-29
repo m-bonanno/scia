@@ -25,16 +25,17 @@ export function SettingSelect({
 }: SettingSelectProps): ReactNode {
   const labelId = useId();
   // The list opens inside the sheet: beside it, it would be drawn behind.
-  const sheet = useRef<HTMLElement>(null);
-  const inSheet = useCallback((trigger: HTMLElement | null) => {
-    sheet.current = trigger?.closest<HTMLElement>('[role="dialog"]') ?? null;
+  const room = useRef<HTMLElement>(null);
+  const inRoom = useCallback((trigger: HTMLElement | null) => {
+    const sheet = trigger?.closest('[role="dialog"]');
+    room.current = sheet?.querySelector<HTMLElement>('.menus > *') ?? null;
   }, []);
   return (
     <SettingRow label={<span id={labelId}>{label}</span>} hint={hint}>
       <Select
-        ref={inSheet}
+        ref={inRoom}
         aria-labelledby={labelId}
-        container={sheet}
+        container={room}
         alignListWithTrigger={false}
         items={options}
         value={value}

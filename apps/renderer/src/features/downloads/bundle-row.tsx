@@ -192,7 +192,6 @@ function FileChoice({
         <Button
           size="s"
           variant="primary"
-          className="primary-fill"
           tabIndex={tabIndex}
           aria-disabled={none || sent ? true : undefined}
           loading={spins}

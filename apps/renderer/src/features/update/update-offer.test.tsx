@@ -71,7 +71,10 @@ describe('UpdateOffer', () => {
     expect(opener).not.toHaveAttribute('data-tip');
     await focusOn('Later');
     expect(props.onRestart).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Restart now' })).toHaveClass('primary-fill');
+    expect(screen.getByRole('button', { name: 'Restart now' })).toHaveAttribute(
+      'data-variant',
+      'primary',
+    );
 
     await userEvent.click(screen.getByRole('button', { name: 'Restart now' }));
 

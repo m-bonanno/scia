@@ -332,7 +332,7 @@ describe('GroupRow (#214)', () => {
     await userEvent.click(remove);
     expect(actions.remove).not.toHaveBeenCalled();
     expect(remove).toHaveTextContent('Remove 3');
-    expect(remove).not.toHaveClass('destructive-fill');
+    expect(remove).not.toHaveAttribute('data-variant', 'destructive');
 
     await userEvent.click(remove);
     expect(actions.remove).toHaveBeenCalledExactlyOnceWith(files.map((file) => file.id));
@@ -346,7 +346,7 @@ describe('GroupRow (#214)', () => {
 
     await userEvent.click(remove);
     expect(remove).toHaveTextContent('Delete 2 unfinished');
-    expect(remove).toHaveClass('destructive-fill');
+    expect(remove).toHaveAttribute('data-variant', 'destructive');
 
     await userEvent.click(remove);
     expect(actions.remove).toHaveBeenCalledExactlyOnceWith(files.map((file) => file.id));
@@ -444,7 +444,7 @@ describe('GroupRow (#214)', () => {
 
     await userEvent.click(trash);
     expect(trash).toHaveAccessibleName('Trash 2, delete 1 unfinished');
-    expect(trash).toHaveClass('destructive-fill');
+    expect(trash).toHaveAttribute('data-variant', 'destructive');
     expect(actions.trash).not.toHaveBeenCalled();
     await userEvent.click(trash);
 
@@ -469,7 +469,7 @@ describe('GroupRow (#214)', () => {
     await userEvent.click(trash);
 
     expect(trash).toHaveAccessibleName('Move 2 to trash');
-    expect(trash).not.toHaveClass('destructive-fill');
+    expect(trash).not.toHaveAttribute('data-variant', 'destructive');
   });
 
   it('says the whole of a line that can be cut in its tooltip, as it is seen', () => {
