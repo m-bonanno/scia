@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { startRangeServer } from '@scia/server/testing/range-server.ts';
 import type { Page } from 'playwright-core';
 import { describe, expect, it } from 'vitest';
-import { ALBUM, FILES, slowAlbum } from './album.ts';
+import { ALBUM, albumOf, FILES } from './album.ts';
 import { allCompleted, drawnCompleted, paste, type Run, until, useRun } from './scia.ts';
 import { viewportOf } from './under-notices.ts';
 
@@ -181,7 +181,7 @@ describe('the real app, its list of downloads walked with the keyboard (#442)', 
 
   it('opens a group with →, enters its controls with → again, reaches its files with ↓, and goes back and closes it with ←', async () => {
     const profile = await run.profile();
-    const { site, link } = await slowAlbum(run, 12 * MIB, 300);
+    const { site, link } = await albumOf(run, { bytes: 2 * MIB, held: true });
     const { page } = await run.launch(profile, { args: [`--bunkr=${site.url}`] });
     await paste(page, link);
     const group = rowsOf(page)
