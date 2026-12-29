@@ -1681,8 +1681,7 @@ export class DownloadManager {
     this.#letGoMagnets([record]);
     // A magnet of one file is that file, straight into the download folder (the owner, #150).
     const alone = files.length === 1;
-    // Its folder, or the first free one beside it when a file of its name stands there: a folder of
-    // that name is the magnet's to share, as its files take free names inside it.
+    // A folder of that name is the magnet's to share, as its files take free names inside it.
     const [own = FALLBACK_FILE_NAME] = magnetFolders(record.name, []);
     const folder = alone ? null : this.#freeFolder(record.directory, own);
     const root = folder === null ? record.directory : join(record.directory, folder);
@@ -1814,8 +1813,6 @@ export class DownloadManager {
   // (docs/adr/0025), under the name the service gave over its host's; with none, its host's.
   #bundleDone(record: BundleRecord, files: readonly BundleFile[], inFolder: boolean): Download[] {
     this.#bundles = this.#bundles.filter((other) => other !== record);
-    // Its folder, or the first free one beside it when a file of its name stands there: a folder
-    // of that name is shared, as the files take free names inside it.
     const folder = inFolder ? this.#freeFolder(record.directory, record.name) : null;
     const root = folder === null ? record.directory : join(record.directory, folder);
     const added = files.map((file) => {
