@@ -253,6 +253,7 @@ describe('the service worker', () => {
       url: 'https://a.test/get',
       finalUrl: 'https://a.test/x.zip',
       referrer: 'https://a.test/',
+      filename: 'The name of the page.zip',
       totalBytes: 5000,
       mime: 'application/zip',
       incognito: false,
@@ -295,6 +296,7 @@ describe('the service worker', () => {
         url: item.finalUrl,
         referrer: item.referrer,
         totalBytes: 5000,
+        fileName: 'The name of the page.zip',
       });
       expect(cancel).toHaveBeenCalledWith(7);
       expect(erase).toHaveBeenCalledWith({ id: 7, state: 'interrupted' });

@@ -703,12 +703,18 @@ export class DownloadManager {
   add(input: {
     readonly urls: readonly string[];
     readonly referrer?: string | undefined;
+    // What the browser calls the one link it handed over: it goes before what the host says.
+    readonly fileName?: string | undefined;
   }): Download[] {
+    const given = input.fileName === undefined ? undefined : fileNameFromHost(input.fileName);
     // A link that opens into several files is not a download: its files are, once chosen (#181).
     const bundled = input.urls.filter((url) => this.#opensIntoSeveral(url));
     const added = input.urls
       .filter((url) => !bundled.includes(url))
-      .map((url) => this.#newRecord(url, input.referrer ?? null, this.#statusOfAdded()));
+      .map((url) => ({
+        ...this.#newRecord(url, input.referrer ?? null, this.#statusOfAdded()),
+        ...(given !== undefined && { fileName: given, nameKept: true }),
+      }));
     this.#records.push(...added);
     for (const url of bundled)
       this.#addBundle(url, input.referrer ?? null, this.#settings.downloadDirectory);

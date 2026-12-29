@@ -170,6 +170,7 @@ async function takenByScia(item: chrome.downloads.DownloadItem): Promise<boolean
   const outcome = await takeByScia(settings, {
     url,
     totalBytes: item.totalBytes,
+    fileName: item.filename,
     ...(isHttp(item.referrer) ? { referrer: item.referrer } : {}),
   });
   if (outcome !== SendOutcome.Sent) return false;

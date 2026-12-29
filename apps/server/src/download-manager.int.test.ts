@@ -290,6 +290,20 @@ describe('DownloadManager', () => {
     expect(finished.completedAt).not.toBeNull();
   });
 
+  it('saves a file under the name the browser gives it, over the host’s, and never over a file (#756)', async () => {
+    const { url } = await host({ fileName: '2024-6f25.pdf' });
+    const downloads = await open();
+    await mkdir(join(folder.path, 'downloads'), { recursive: true });
+    await writeFile(inDownloads('Hacker Journal_293.pdf'), 'not ours');
+
+    const [added] = downloads.add({ urls: [url], fileName: 'Hacker Journal_293.pdf' });
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
+
+    expect(downloads.find(added!.id).fileName).toBe('Hacker Journal_293 (1).pdf');
+    expect(await readFile(inDownloads('Hacker Journal_293.pdf'), 'utf8')).toBe('not ours');
+    expect(Buffer.compare(await readFile(inDownloads('Hacker Journal_293 (1).pdf')), body)).toBe(0);
+  });
+
   it('marks a file as coming from the network before it appears under its name', async () => {
     const { url } = await host({ fileName: 'setup.exe' });
     const marked: { path: string; alreadyNamed: boolean }[] = [];

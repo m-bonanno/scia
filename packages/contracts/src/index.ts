@@ -147,6 +147,9 @@ export const takeDownloadSchema = z.object({
   url: httpUrl,
   referrer: httpUrl.optional(),
   totalBytes: z.number().int().positive(),
+  // The name the browser was about to save it under: a page may name its file, and the host does
+  // not say it again (#756). None from an extension of before.
+  fileName: z.string().optional(),
 });
 export type TakeDownload = z.infer<typeof takeDownloadSchema>;
 

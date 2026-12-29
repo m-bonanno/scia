@@ -208,8 +208,8 @@ export function createApp(deps: AppDeps): Hono {
     if (!(await manager.reaches(parsed.data))) {
       return fail(409, ApiErrorCode.Conflict, 'The host does not give Scia this file.');
     }
-    const { url, referrer } = parsed.data;
-    return c.json({ data: manager.add({ urls: [url], referrer }) }, 201);
+    const { url, referrer, fileName } = parsed.data;
+    return c.json({ data: manager.add({ urls: [url], referrer, fileName }) }, 201);
   });
 
   // The links main read on the clipboard (docs/adr/0012): the app's token only, as every route
