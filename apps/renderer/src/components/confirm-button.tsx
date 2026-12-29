@@ -80,6 +80,8 @@ export function ConfirmButton(props: ConfirmButtonProps): ReactNode {
   const element = useRef<HTMLButtonElement>(null);
   const id = useId();
   const press = useOnePress();
+  // The Escape that answered is still down: its repeats are the same press.
+  const escaping = useRef(false);
   const { spins, pressed } = usePressSpins(props.busy === true);
   const tabIndex = useGridTabIndex();
 
@@ -120,7 +122,9 @@ export function ConfirmButton(props: ConfirmButtonProps): ReactNode {
       data-tip={asking ? undefined : tooltip}
       onKeyDown={(event) => {
         press.onKeyDown(event);
-        if (!asking || event.key !== 'Escape') return;
+        if (event.key !== 'Escape') return;
+        escaping.current = asking || (event.repeat && escaping.current);
+        if (!escaping.current) return;
         // The answer is no, and the key is spent: Settings stays open, the selection as it was.
         event.preventDefault();
         event.stopPropagation();
