@@ -21,7 +21,7 @@ const MAX_REDIRECTS = 10;
 // A host is dead when it has not answered a request this long after it was made, or when a
 // read has waited this long for more of a body: the segment tries again.
 const IDLE_TIMEOUT_MS = 30_000;
-const SILENT = 'The host stopped answering.';
+const silent = () => Object.assign(new Error('The host stopped answering.'), { code: 'ETIMEDOUT' });
 // Answers that say "not now" rather than "no". A 204 to a range is one of them: a direct link
 // of AllDebrid answered it for parts of a file the service had, most likely, not fetched from
 // its hoster yet, and answered the same ranges a moment later (#65).
@@ -55,7 +55,7 @@ async function* whileAnswering(
   try {
     for (;;) {
       const silence = setTimeout(() => {
-        response.destroy(new Error(SILENT));
+        response.destroy(silent());
       }, idleTimeoutMs);
       const next = await chunks.next().finally(() => {
         clearTimeout(silence);
@@ -246,7 +246,7 @@ export class HttpSource implements RemoteSource {
         },
       );
       const silence = setTimeout(() => {
-        request.destroy(new Error(SILENT));
+        request.destroy(silent());
       }, this.#idleTimeoutMs);
       request.on('error', (error) => {
         clearTimeout(silence);

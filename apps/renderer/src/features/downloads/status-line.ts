@@ -1,5 +1,5 @@
 import type { Download } from '@scia/contracts';
-import { AlbumFailure, DownloadFailure, DownloadStatus, PageFailure } from '@scia/core';
+import { AlbumFailure, DownloadFailure, DownloadStatus, PageFailure, WaitCause } from '@scia/core';
 import {
   formatBytes,
   formatDuration,
@@ -180,7 +180,13 @@ export function statusLine(download: Download): string {
     case DownloadStatus.Ready:
       return download.title === null ? 'Ready' : ['Ready', siteOf(download.url)].join(SEPARATOR);
     case DownloadStatus.Queued:
-      return 'Queued';
+      if (download.waiting === null) return 'Queued';
+      return [
+        download.waiting === WaitCause.Service && service !== undefined
+          ? `${service} is not available`
+          : 'No answer from the server',
+        'Scia keeps trying',
+      ].join(SEPARATOR);
     case DownloadStatus.Completed:
       return [
         formatBytes(download.totalBytes ?? download.downloadedBytes),
