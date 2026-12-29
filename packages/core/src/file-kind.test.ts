@@ -131,6 +131,21 @@ describe('capturableMediaKind', () => {
     ).toBeUndefined();
   });
 
+  it('leaves out a fragment served as an mp4, by the hls in its name or in the one its host gives', () => {
+    const mp4 = (name: string, givenName?: string) =>
+      capturableMediaKind({
+        url: `https://cdn.test/${name}?e=1`,
+        contentType: 'video/mp4',
+        contentLength: big,
+        givenName,
+      });
+
+    expect(mp4('output_hls_720p_00001.mp4')).toBeUndefined();
+    expect(mp4('1704988851446', 'output_hls_720p_00001.mp4')).toBeUndefined();
+    expect(mp4('1704988851446', 'film.mp4')).toBe(FileKind.Video);
+    expect(mp4('highlsummer.mp4')).toBe(FileKind.Video);
+  });
+
   it('ignores what is not media', () => {
     expect(
       capturableMediaKind({

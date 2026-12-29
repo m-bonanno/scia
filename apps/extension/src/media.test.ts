@@ -57,6 +57,35 @@ describe('mediaOf', () => {
     expect(mediaOf(response({ 'content-type': 'application/vnd.apple.mpegurl' }))).toBeUndefined();
   });
 
+  it('ignores a piece of a stream served as a file of its own', () => {
+    const piece = (name: string) =>
+      mediaOf(
+        response(
+          { 'content-type': 'video/mp4', 'content-length': String(MIB) },
+          { url: `https://cdn.example.com/playlist/${name}?e=1` },
+        ),
+      );
+    expect(piece('output_hls_720p_00001.mp4')).toBeUndefined();
+    expect(piece('film-HLS2.mp4')).toBeUndefined();
+    expect(piece('highlsummer.mp4')?.fileName).toBe('highlsummer.mp4');
+  });
+
+  it('ignores a piece of a stream named by its host, at an address that names nothing', () => {
+    const named = (fileName: string) =>
+      mediaOf(
+        response(
+          {
+            'content-type': 'video/mp4',
+            'content-length': String(MIB),
+            'content-disposition': `attachment; filename="${fileName}"`,
+          },
+          { url: 'https://cdn.example.com/playlist/0/1704988851446?e=1' },
+        ),
+      );
+    expect(named('output_hls_720p_00001.mp4')).toBeUndefined();
+    expect(named('film.mp4')?.fileName).toBe('film.mp4');
+  });
+
   it('ignores an upload, a redirect and an error', () => {
     const video = { 'content-type': 'video/mp4' };
     expect(mediaOf(response(video, { method: 'POST' }))).toBeUndefined();

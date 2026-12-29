@@ -46,14 +46,15 @@ export function mediaOf(request: ObservedRequest): MediaItem | undefined {
     request.statusCode === 206
       ? byteCount(/\/(\d+)$/.exec(header('content-range') ?? '')?.[1])
       : byteCount(header('content-length'));
+  const disposition = header('content-disposition');
+  const named = disposition === undefined ? undefined : fileNameFromContentDisposition(disposition);
   const kind = capturableMediaKind({
     url: request.url,
     contentType: header('content-type') ?? null,
     contentLength: size,
+    givenName: named,
   });
   if (kind === undefined) return undefined;
-  const disposition = header('content-disposition');
-  const named = disposition === undefined ? undefined : fileNameFromContentDisposition(disposition);
   return { url: request.url, kind, fileName: named ?? fileNameFromUrl(request.url), size };
 }
 

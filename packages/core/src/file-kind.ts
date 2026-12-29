@@ -58,6 +58,8 @@ export interface ObservedResponse {
   readonly url: string;
   readonly contentType: string | null;
   readonly contentLength: number | null;
+  // The name its host gives the file beside the address, which may name nothing.
+  readonly givenName?: string | undefined;
 }
 
 export type MediaKind = typeof FileKind.Video | typeof FileKind.Audio;
@@ -66,7 +68,8 @@ export type MediaKind = typeof FileKind.Video | typeof FileKind.Audio;
 export const MIN_MEDIA_BYTES = 512 * 1024;
 
 // The pieces of an adaptive stream (HLS, DASH): thousands per film, none a file on its own.
-const STREAM_FRAGMENT = /\.(ts|m4s|m4f|cmfv|cmfa)$/i;
+// Some hosts call each an `.mp4`, and say what it is of in its name: `output_hls_…` (#766).
+const STREAM_FRAGMENT = /\.(ts|m4s|m4f|cmfv|cmfa)$|(?<![a-z\d])hls(?![a-z])/i;
 const STREAM_TYPES = ['mpegurl', 'dash+xml', 'mp2t'];
 const UNTYPED = new Set(['', 'application/octet-stream', 'binary/octet-stream']);
 
@@ -84,7 +87,7 @@ export function capturableMediaKind(response: ObservedResponse): MediaKind | und
   const type = mediaType(response.contentType);
   if (STREAM_TYPES.some((stream) => type.includes(stream))) return undefined;
   const name = fileNameFromUrl(response.url);
-  if (STREAM_FRAGMENT.test(name)) return undefined;
+  if ([name, response.givenName ?? ''].some((said) => STREAM_FRAGMENT.test(said))) return undefined;
   if (response.contentLength !== null && response.contentLength < MIN_MEDIA_BYTES) {
     return undefined;
   }
