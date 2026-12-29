@@ -27,7 +27,18 @@ describe('sanitizeFileName', () => {
   });
 
   it('leaves no character nobody sees, but those a script or an emoji is written with', () => {
-    for (const mark of ['007f', '0085', '009f', '00ad', '200b', '2060', 'feff']) {
+    for (const mark of [
+      '007f',
+      '0085',
+      '009f',
+      '00ad',
+      '200b',
+      '2060',
+      '206f',
+      '3164',
+      'feff',
+      'fffb',
+    ]) {
       const hidden = `re${String.fromCharCode(parseInt(mark, 16))}port.pdf`;
       expect(sanitizeFileName(hidden), mark).toBe('report.pdf');
     }
@@ -40,6 +51,8 @@ describe('sanitizeFileName', () => {
   it('reads a reserved name also when a character nobody sees stands in it', () => {
     expect(sanitizeFileName('C\u200bON.txt')).toBe('_CON.txt');
     expect(sanitizeFileName('\u202e')).toBe(FALLBACK_FILE_NAME);
+    // No name at all: whoever asked looks for another one.
+    expect(fileNameFromHost('\u200b')).toBeUndefined();
   });
 
   it('drops the trailing dots and spaces Windows would silently remove', () => {

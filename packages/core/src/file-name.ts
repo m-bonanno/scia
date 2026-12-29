@@ -11,7 +11,7 @@ const FORBIDDEN = /[<>:"/\\|?*\u0000-\u001f]/g;
 // What turns the reading of a text around — "gpj.exe" drawn "exe.jpg" — and what nobody sees. Not
 // U+200C and U+200D, which Persian and the emoji are written with.
 const UNSEEN =
-  /[\u007f-\u009f\u00ad\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g;
+  /[\u007f-\u009f\u00ad\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\u2800\u3164\ufeff\uffa0\ufff9-\ufffb]/g;
 const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 const LONGEST_EXTENSION = 10;
 
@@ -51,7 +51,7 @@ export function sanitizeFileName(raw: string): string {
 // What a host or a service calls a file, without any path it came with, made safe for the
 // disk. Undefined when it gives no name.
 export function fileNameFromHost(raw: string): string | undefined {
-  const name = lastPathSegment(raw.trim());
+  const name = lastPathSegment(raw.replace(UNSEEN, '').trim());
   // A path's own steps are no name.
   return name === '' || name === '.' || name === '..' ? undefined : sanitizeFileName(name);
 }
