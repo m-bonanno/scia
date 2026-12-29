@@ -90,6 +90,27 @@ describe('ConfirmButton', () => {
 
   // The window's blur leaves the button the document's focus: someone who comes back to the window
   // finds no question asked before they left.
+  it('takes Escape for a no: the question goes, the focus stays, and nothing around it hears the key', async () => {
+    const onConfirm = vi.fn();
+    const around = vi.fn<(event: { readonly key: string }) => void>();
+    render(<div onKeyDown={around}>{aButton(onConfirm)}</div>);
+    document.addEventListener('keydown', around);
+
+    await userEvent.tab();
+    await userEvent.keyboard('{Enter}');
+    around.mockClear();
+    await userEvent.keyboard('{Escape}');
+
+    expect(screen.getByRole('button', { name: 'Open' })).toHaveFocus();
+    expect(around).not.toHaveBeenCalled();
+    expect(onConfirm).not.toHaveBeenCalled();
+
+    // With nothing asked, the key is of whatever is around the button.
+    await userEvent.keyboard('{Escape}');
+    expect(around).toHaveBeenCalledWith(expect.objectContaining({ key: 'Escape' }));
+    document.removeEventListener('keydown', around);
+  });
+
   it('goes back when the window loses the activation', async () => {
     render(aButton(vi.fn()));
     await userEvent.click(screen.getByRole('button', { name: 'Open' }));
