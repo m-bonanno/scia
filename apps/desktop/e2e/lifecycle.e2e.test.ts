@@ -11,6 +11,7 @@ import { STARTING_LINE } from '../src/engine/starting-page.ts';
 import { HIDDEN_TO_TRAY_NOTICE } from '../src/engine/tray-presentation.ts';
 import {
   allCompleted,
+  answerClose,
   choose,
   downloadsOf,
   kill,
@@ -100,15 +101,58 @@ describe('the real app, from start to quit', () => {
     },
   );
 
-  it('quits when its window is closed with nothing to download', async () => {
+  it('quits when its window is closed, and quitting is the answer', async () => {
     const profile = await run.profile();
     const scia = await run.launch(profile);
 
     await scia.closeWindow();
+    await answerClose(scia.page, 'Quit Scia');
 
     await scia.exited;
     // The engine's `stopped`, relayed from its output, is read before Quit's own last line (#273).
     expect(await profile.log()).toMatch(/"event":"stopped"[\s\S]*\squit\s*$/m);
+  });
+
+  it('minimizes its window when that is remembered, until Settings has it ask again (#740)', async () => {
+    const profile = await run.profile();
+    const scia = await run.launch(profile);
+    const { page } = scia;
+    const minimized = () =>
+      scia.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.isMinimized());
+    const restore = () =>
+      scia.app.evaluate(({ BrowserWindow }) => {
+        BrowserWindow.getAllWindows()[0]?.restore();
+      });
+    const closing = page.getByRole('combobox', { name: 'Closing the window' });
+    const question = page.getByRole('dialog', { name: 'Close Scia?' });
+
+    await scia.closeWindow();
+    await question.waitFor();
+    await page.keyboard.press('Escape');
+    await question.waitFor({ state: 'detached' });
+    expect(await minimized()).toBe(false);
+
+    await scia.closeWindow();
+    await answerClose(page, 'Minimize', { remember: true });
+    await until(async () => (await minimized()) === true);
+    await restore();
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await until(async () => (await closing.textContent())?.includes('Minimize') === true);
+
+    await scia.closeWindow();
+    await until(async () => (await minimized()) === true);
+    expect(await question.count()).toBe(0);
+    await restore();
+
+    await choose(page, 'Closing the window', 'Ask me');
+    await until(async () => (await closing.textContent())?.includes('Ask me') === true);
+    // Main hears the change in the engine's events, a moment after the page.
+    await until(async () => {
+      if ((await question.count()) > 0) return true;
+      if ((await minimized()) === true) await restore();
+      await scia.closeWindow();
+      return false;
+    });
   });
 
   it('stays in the tray when its window is closed during a download, and finishes it', async () => {
@@ -126,6 +170,7 @@ describe('the real app, from start to quit', () => {
     );
 
     await scia.closeWindow();
+    await answerClose(page, 'Keep in the tray');
 
     await until(async () => (await profile.log()).includes('window_hidden_to_tray'));
     expect(
@@ -175,6 +220,7 @@ describe('the real app, from start to quit', () => {
     await inState(DownloadStatus.Downloading);
     await offers('Pause all');
     await scia.closeWindow();
+    await answerClose(page, 'Keep in the tray', { remember: true });
     await until(async () => (await profile.log()).includes('window_hidden_to_tray'));
 
     await press('Pause all');
@@ -214,7 +260,10 @@ describe('the real app, from start to quit', () => {
       ),
     );
 
-    await heldWhileWritten(profile.path, 'notices.json', () => scia.closeWindow());
+    await heldWhileWritten(profile.path, 'notices.json', async () => {
+      await scia.closeWindow();
+      await answerClose(scia.page, 'Keep in the tray');
+    });
     await until(async () => /notices_(not_)?kept/.test(await profile.log()));
 
     const log = await profile.log();
@@ -316,6 +365,7 @@ describe('the real app, from start to quit', () => {
       );
       if (hidden) {
         await scia.closeWindow();
+        await answerClose(scia.page, 'Keep in the tray');
         await until(async () => (await profile.log()).includes('window_hidden_to_tray'));
       }
       const pid = await scia.app.evaluate(() => process.pid);

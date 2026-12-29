@@ -6,9 +6,12 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import {
   BridgeChannel,
+  type CloseChoice,
+  isCloseChoice,
   type RowAsked,
   UpdateRestart,
   type UpdateState,
+  WindowClose,
 } from '@scia/contracts/bridge';
 import {
   DEFAULT_API_PORT,
@@ -23,7 +26,8 @@ import { app, BrowserWindow, clipboard, dialog, Notification, shell } from 'elec
 import log from 'electron-log/main';
 import { windowsAppId } from './engine/app-identity.ts';
 import { ClipboardWatch } from './engine/clipboard-watch.ts';
-import { CloseOutcome, WindowCloser } from './engine/close-policy.ts';
+import { CloseOutcome, type CloseResult, WindowCloser } from './engine/close-policy.ts';
+import { CloseQuestions } from './engine/close-question.ts';
 import {
   codeFailedNotice,
   connectedNotice,
@@ -50,7 +54,7 @@ import { Kept } from './engine/kept.ts';
 import { lastAsked } from './engine/last-asked.ts';
 import { followDownloads } from './engine/engine-events.ts';
 import { EngineFailure, engineFailureNotice } from './engine/engine-failure.ts';
-import { betasOfEngine } from './engine/engine-settings.ts';
+import { betasOfEngine, keepWindowClose } from './engine/engine-settings.ts';
 import { KeyVault } from './engine/key-vault.ts';
 import { parseLaunchOptions } from './engine/launch-options.ts';
 import {
@@ -100,6 +104,8 @@ import { appOrigin, MainWindow } from './window.ts';
 // How long main waits for the engine to answer a question of its own. The engine is on this
 // computer: one that has not answered by then is not going to.
 const ENGINE_ANSWER_LIMIT_MS = 2000;
+// How long the page may take to take the question of a close: it is loaded, and on this computer.
+const PAGE_ANSWER_LIMIT_MS = 2000;
 // How long main waits for the engine to take the links read on the clipboard: the engine may ask
 // AllDebrid which hosts it knows first, within limits of its own.
 const OFFER_ANSWER_LIMIT_MS = 10_000;
@@ -224,7 +230,7 @@ async function boot(): Promise<void> {
   const notInstalled = await readNotInstalled(updateRecord, app.getVersion(), log);
 
   let port = 0;
-  // A quit the person asked for — the tray's Quit, or a close with nothing left to download —
+  // A quit the person asked for — the tray's Quit, or a close that quits —
   // is the only one that installs an update (docs/adr/0007-automatic-updates.md).
   let quitAskedByPerson = false;
   const quitAsAsked = () => {
@@ -282,19 +288,41 @@ async function boot(): Promise<void> {
   });
   const notices = new ShownNotices(new JsonFile(layout.noticesPath), log);
 
-  // The window goes at once; then Scia stays in the tray while it has downloads to finish, or all of
-  // them paused at once, and a tray is shown, and quits otherwise (engine/close-policy.ts,
-  // engine/tray-host.ts).
-  const closer = new WindowCloser({
-    trayAvailable: async () => {
-      const shown = await trayShown({
-        trayMade: tray !== undefined,
-        platform: process.platform,
-        askHost: () => askTrayHost(),
-      });
-      log.info('tray_host', shown);
-      return shown.shown;
+  const trayAvailable = async () => {
+    const shown = await trayShown({
+      trayMade: tray !== undefined,
+      platform: process.platform,
+      askHost: () => askTrayHost(),
+    });
+    log.info('tray_host', shown);
+    return shown.shown;
+  };
+  // What closing does, as the engine last said the person chose (#740).
+  let windowClose: WindowClose | undefined;
+  const closeQuestions = new CloseQuestions({
+    tell: () => window.tell(BridgeChannel.CloseAsked),
+    trayShown: trayAvailable,
+    wait: (run) => {
+      const timer = setTimeout(run, PAGE_ANSWER_LIMIT_MS);
+      return () => {
+        clearTimeout(timer);
+      };
     },
+  });
+  // The window does what the person chose, or the page asks them; where it cannot, it goes at once
+  // and Scia stays in the tray while it has downloads to finish, or all of them paused at once, and
+  // a tray is shown, and quits otherwise (engine/close-policy.ts, engine/tray-host.ts).
+  const closer = new WindowCloser({
+    chosen: () => windowClose,
+    ask: () => {
+      // One closed from the taskbar may be minimized: the question is to be seen.
+      openWindow();
+      return closeQuestions.ask();
+    },
+    minimize: () => {
+      window.minimize();
+    },
+    trayAvailable,
     quitting: isQuitting,
     visible: () => window.isVisible(),
     hide: () => {
@@ -457,7 +485,35 @@ async function boot(): Promise<void> {
   }
 
   async function closeRequested(): Promise<void> {
-    const result = await closer.close();
+    await sayWhereItWent(await closer.close());
+  }
+
+  // The person's answer to the question. What is remembered is written before a quit stops the engine;
+  // what could not be is said to the page, which tells the person, once the window did as asked.
+  async function closeAnswered(choice: CloseChoice, remember: boolean): Promise<void> {
+    log.info('close_answered', { choice, remember });
+    const kept = remember
+      ? keepWindowClose(choice, engine(), ENGINE_ANSWER_LIMIT_MS).then(
+          () => {
+            // Before the engine's next event, which says it too.
+            windowClose = choice;
+            return true;
+          },
+          (error: unknown) => {
+            log.warn('close_choice_not_kept', { error: String(error) });
+            return false;
+          },
+        )
+      : Promise.resolve(true);
+    if (choice === WindowClose.Quit) {
+      window.hide();
+      await kept;
+    }
+    await sayWhereItWent(await closer.closeAs(choice));
+    if (!(await kept)) throw new Error('The choice was not remembered.');
+  }
+
+  async function sayWhereItWent(result: CloseResult): Promise<void> {
     if (result.outcome !== CloseOutcome.Hidden) return;
     log.info('window_hidden_to_tray', { ...result.activity });
     // Asked in this order: a notice is recorded as shown only where it can be shown.
@@ -665,6 +721,11 @@ async function boot(): Promise<void> {
     return path === undefined ? null : readOpened(path, TORRENT_MOST_BYTES);
   });
 
+  window.answer(BridgeChannel.TakeCloseQuestion, () => closeQuestions.take());
+  window.answer(BridgeChannel.CloseWindow, async (choice, remember) => {
+    if (!isCloseChoice(choice)) throw new Error('Not a way to close the window.');
+    await closeAnswered(choice, remember === true);
+  });
   window.answer(BridgeChannel.TakeRowAsked, () => {
     const taken = rowAsked;
     rowAsked = null;
@@ -770,6 +831,7 @@ async function boot(): Promise<void> {
     onSnapshot: (snapshot) => {
       const { downloads, groups, watchClipboard, connectedServices, codeConnectFailed } = snapshot;
       latest = downloads;
+      windowClose = snapshot.windowClose;
       paused = snapshot.paused;
       tray?.offer(allCommand(snapshot));
       updates?.engineSays({ idle: unfinished(activityOf(downloads)) === 0 });

@@ -16,6 +16,7 @@ const settings = {
   theme: 'black-tie',
   betaUpdates: false,
   watchClipboard: false,
+  windowClose: 'ask',
 } as const;
 const MIB = 1024 * 1024;
 
@@ -66,6 +67,9 @@ describe('SettingsDialog', () => {
       reportProblem: vi.fn(async () => 'opened'),
       takeOpenedTorrent: vi.fn(async () => null),
       onTorrentsOpened: vi.fn(() => () => undefined),
+      onCloseAsked: vi.fn(() => () => undefined),
+      takeCloseQuestion: vi.fn(async () => null),
+      closeWindow: vi.fn(async () => undefined),
       takeRowAsked: vi.fn(async () => null),
       onRowAsked: vi.fn(() => () => undefined),
     };
@@ -170,6 +174,29 @@ describe('SettingsDialog', () => {
     expect(screen.getByRole('button', { name: 'Report a problem' })).toHaveFocus();
     await userEvent.tab();
     expect(screen.getByRole('button', { name: 'Support Scia' })).toHaveFocus();
+  });
+
+  it('changes what closing the window does, where there is a window to close (#740)', async () => {
+    const update = vi
+      .spyOn(api, 'updateSettings')
+      .mockResolvedValue({ ...settings, windowClose: 'tray' });
+    const inATab = render(
+      <Dialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />,
+    );
+    await screen.findByRole('combobox', { name: 'Theme' });
+    expect(screen.queryByRole('combobox', { name: 'Closing the window' })).toBeNull();
+    inATab.unmount();
+
+    aShell(async () => 'kept');
+    render(<Dialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />);
+    const closing = await screen.findByRole('combobox', { name: 'Closing the window' });
+    expect(closing).toHaveTextContent('Ask me');
+    await choose(closing, 'Keep in the tray');
+
+    expect(update).toHaveBeenCalledExactlyOnceWith({ windowClose: 'tray' });
+    await vi.waitFor(() => {
+      expect(closing).toHaveTextContent('Keep in the tray');
+    });
   });
 
   describe('the links of the clipboard', () => {

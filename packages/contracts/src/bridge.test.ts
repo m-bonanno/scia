@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isRowAsked, isUpdateState } from './bridge.ts';
+import { isCloseChoice, isCloseQuestion, isRowAsked, isUpdateState } from './bridge.ts';
 
 describe('isUpdateState', () => {
   it('takes what main answers of the update: a version or null, twice', () => {
@@ -21,6 +21,17 @@ describe('isUpdateState', () => {
       [],
     ]) {
       expect(isUpdateState(answer)).toBe(false);
+    }
+  });
+});
+
+describe('isCloseChoice and isCloseQuestion (#740)', () => {
+  it('take what the page and main say to each other, and nothing else', () => {
+    expect(['minimize', 'tray', 'quit'].every(isCloseChoice)).toBe(true);
+    for (const value of ['ask', 'hide', null, undefined]) expect(isCloseChoice(value)).toBe(false);
+    expect(isCloseQuestion({ tray: false })).toBe(true);
+    for (const value of [null, {}, { tray: 'yes' }, 'tray']) {
+      expect(isCloseQuestion(value)).toBe(false);
     }
   });
 });

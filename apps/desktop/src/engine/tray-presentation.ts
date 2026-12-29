@@ -1,6 +1,6 @@
 import { LOCALE } from '@scia/contracts/locale';
 import { AllCommand } from '@scia/core';
-import { type DownloadActivity, unfinished } from './download-activity.ts';
+import { type AskedActivity, type DownloadActivity, unfinished } from './download-activity.ts';
 
 export const TrayCommand = { Open: 'open', Quit: 'quit' } as const;
 export type TrayCommand = (typeof TrayCommand)[keyof typeof TrayCommand];
@@ -55,10 +55,16 @@ const HIDDEN_PAUSED_NOTICE = {
   title: 'Scia is paused',
   body: 'Click its icon in the system tray to open it, right-click to resume or quit.',
 } as const;
+const HIDDEN_IDLE_NOTICE = {
+  id: 'hidden-to-tray-idle',
+  title: 'Scia is in the system tray',
+  body: 'Click its icon to open it, right-click to quit.',
+} as const;
 
 // Each said once, the first time the window goes away while Scia stays: a window that vanishes with
 // no word looks like a crash, and a download that goes on unseen looks like a leak. With nothing
-// running or waiting, Scia stays only because everything is paused.
-export function hiddenNotice(activity: DownloadActivity) {
-  return unfinished(activity) === 0 ? HIDDEN_PAUSED_NOTICE : HIDDEN_TO_TRAY_NOTICE;
+// running or waiting, Scia stays because everything is paused, or because the person chose so (#740).
+export function hiddenNotice(activity: AskedActivity) {
+  if (unfinished(activity) > 0) return HIDDEN_TO_TRAY_NOTICE;
+  return activity.awaitsResume ? HIDDEN_PAUSED_NOTICE : HIDDEN_IDLE_NOTICE;
 }

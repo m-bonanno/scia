@@ -29,10 +29,42 @@ export const BridgeChannel = {
   TakeOpenedTorrent: 'torrents.takeOpened',
   // Sent by main to the page, with nothing in it: files were opened; the page asks.
   TorrentsOpened: 'torrents.opened',
+  // Sent by main to the page, with nothing in it: the window was asked to close, and the person is to
+  // say what that does (#740); the page asks.
+  CloseAsked: 'window.closeAsked',
+  // The question the page is to show, or null when none waits: `CloseQuestion`.
+  TakeCloseQuestion: 'window.takeCloseQuestion',
+  // The person's answer, a `WindowClose` but Ask, and whether to remember it.
+  CloseWindow: 'window.close',
   TakeRowAsked: 'downloads.takeRowAsked',
   RowAsked: 'downloads.rowAsked',
 } as const;
 export type BridgeChannel = (typeof BridgeChannel)[keyof typeof BridgeChannel];
+
+// What closing the window does (#740): a setting, and, but for Ask, the answer to the question.
+export const WindowClose = {
+  Ask: 'ask',
+  Minimize: 'minimize',
+  Tray: 'tray',
+  Quit: 'quit',
+} as const;
+export type WindowClose = (typeof WindowClose)[keyof typeof WindowClose];
+export type CloseChoice = Exclude<WindowClose, typeof WindowClose.Ask>;
+
+export function isCloseChoice(value: unknown): value is CloseChoice {
+  return value !== WindowClose.Ask && Object.values(WindowClose).some((close) => close === value);
+}
+
+// What main answers to `takeCloseQuestion`: whether a tray is shown, for the tray to be offered.
+export interface CloseQuestion {
+  readonly tray: boolean;
+}
+
+export function isCloseQuestion(value: unknown): value is CloseQuestion {
+  return typeof value === 'object' && value !== null && 'tray' in value
+    ? typeof value.tray === 'boolean'
+    : false;
+}
 
 // Where a person can support Scia (#271). The page asks main to open it and names nothing: main
 // opens this address alone, in the person's browser.

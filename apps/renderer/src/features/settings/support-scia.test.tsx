@@ -29,6 +29,9 @@ describe('SupportScia', () => {
       reportProblem: vi.fn(async () => 'opened'),
       takeOpenedTorrent: vi.fn(async () => null),
       onTorrentsOpened: vi.fn(() => () => undefined),
+      onCloseAsked: vi.fn(() => () => undefined),
+      takeCloseQuestion: vi.fn(async () => null),
+      closeWindow: vi.fn(async () => undefined),
       takeRowAsked: vi.fn(async () => null),
       onRowAsked: vi.fn(() => () => undefined),
     };

@@ -74,6 +74,7 @@ import { removing, useListStatus } from '@/features/downloads/use-list-status.ts
 import { SAY_LATER_MS, useStatus } from '@/features/downloads/use-status.ts';
 import { Notices } from '@/features/notices/notices.tsx';
 import { useNotices } from '@/features/notices/use-notices.ts';
+import { CloseQuestion } from '@/features/close/close-question.tsx';
 import { SettingsDialog, type SettingsLayer } from '@/features/settings/settings-dialog.tsx';
 import { useLearnedSettings } from '@/features/settings/use-learned-settings.ts';
 import { UpdateOffer } from '@/features/update/update-offer.tsx';
@@ -1138,8 +1139,10 @@ export function App(): ReactNode {
           </Stack>
         </ScrollRoom>
       </main>
+      {!settingsOpen && <CloseQuestion onError={report} tell={tell} />}
       <SettingsDialog
         ref={setSettingsLayer}
+        over={settingsOpen && <CloseQuestion onError={report} tell={tell} />}
         open={settingsOpen}
         onClose={() => {
           setSettingsOpen(false);

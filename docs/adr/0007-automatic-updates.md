@@ -1,6 +1,6 @@
 # ADR 0007 — Automatic updates, from the releases of this repository
 
-- **Status**: accepted; decision 4 ("Scia stays closed") amended for a restart the person asks for by [ADR 0015](./0015-a-restart-to-install-an-update.md), after which Scia opens again; "Linux is not updated" superseded by [ADR 0029](./0029-scia-updates-itself-on-linux.md): the AppImage and the `.deb` update themselves
+- **Status**: accepted; decision 4 ("Scia stays closed") amended for a restart the person asks for by [ADR 0015](./0015-a-restart-to-install-an-update.md), after which Scia opens again; "Linux is not updated" superseded by [ADR 0029](./0029-scia-updates-itself-on-linux.md): the AppImage and the `.deb` update themselves; "closing the window with nothing left to download" amended by #740 (29 December 2026): a close is a quit the person asked for when "Quit Scia" is their answer to the question at the X, or their choice in Settings, also with downloads running
 - **Date**: 2026-11-20
 
 ## Context

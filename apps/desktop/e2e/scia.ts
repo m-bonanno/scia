@@ -320,6 +320,18 @@ export async function choose(page: Page, menu: string, option: string): Promise<
   await page.getByRole('option', { name: option, exact: true }).click();
 }
 
+// Answers the question the X asks (#740). The press is not waited for beyond the page: a quit ends it.
+export async function answerClose(
+  page: Page,
+  choice: 'Minimize' | 'Keep in the tray' | 'Quit Scia',
+  { remember = false } = {},
+): Promise<void> {
+  const question = page.getByRole('dialog', { name: 'Close Scia?' });
+  await question.waitFor();
+  if (remember) await question.getByRole('checkbox').click();
+  await question.getByRole('button', { name: choice }).click({ noWaitAfter: true });
+}
+
 // A colour token as the page resolves it, read through an element that wears it: the built
 // stylesheet writes it in its shortest form.
 export const tokenOf = (page: Page, token: string) =>
