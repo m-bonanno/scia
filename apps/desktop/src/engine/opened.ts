@@ -80,9 +80,9 @@ export async function finishWithOpened(
 // of a file larger than `most` one byte more than that, by which the page refuses it, and none of
 // one that cannot be read.
 export async function readOpened(path: string, most: number): Promise<Uint8Array> {
-  // Asked first: a pipe named so would never end.
-  if (!(await isFile(path))) return new Uint8Array();
   try {
+    // Asked first: a pipe named so would never end.
+    if (!(await isFile(path))) return new Uint8Array();
     return await buffer(createReadStream(path, { end: most }));
   } catch {
     return new Uint8Array();

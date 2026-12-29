@@ -100,25 +100,31 @@ describe('openIfThere', () => {
   it('opens nothing that is not on the disk now, and says it is gone', async () => {
     const isThere = vi.fn(async () => false);
     const open = vi.fn(async () => '');
+    const log = { info: vi.fn() };
 
-    expect(await openIfThere(path, isThere, open)).toBe(OpenAnswer.Gone);
+    expect(await openIfThere(path, isThere, open, log)).toBe(OpenAnswer.Gone);
 
     expect(isThere).toHaveBeenCalledExactlyOnceWith(path);
     expect(open).not.toHaveBeenCalled();
+    expect(log.info).toHaveBeenCalledExactlyOnceWith('not_opened', { answer: OpenAnswer.Gone });
   });
 
   it('tells what the system opened from what it refused', async () => {
     const open = vi.fn(async () => '');
+    const log = { info: vi.fn() };
 
-    expect(await openIfThere(path, async () => true, open)).toBe(OpenAnswer.Opened);
+    expect(await openIfThere(path, async () => true, open, log)).toBe(OpenAnswer.Opened);
+    expect(log.info).not.toHaveBeenCalled();
     expect(open).toHaveBeenCalledExactlyOnceWith(path);
     expect(
       await openIfThere(
         path,
         async () => true,
         async () => 'No application is associated with it.',
+        log,
       ),
     ).toBe(OpenAnswer.Refused);
+    expect(log.info).toHaveBeenCalledExactlyOnceWith('not_opened', { answer: OpenAnswer.Refused });
   });
 });
 

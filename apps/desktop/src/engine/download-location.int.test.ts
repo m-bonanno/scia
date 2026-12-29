@@ -24,6 +24,15 @@ describe('isFolder', () => {
     expect(await isFolder(folder)).toBe(true);
     expect(await isFolder(file)).toBe(false);
     expect(await isFolder(join(root, 'gone'))).toBe(false);
+    expect(await isFolder(join(file, 'below a file'))).toBe(false);
+  });
+
+  it('takes a disk that does not say for no answer, not for nothing there', async () => {
+    // Refused by the system on both, with a code that is not "no such file".
+    const tooLong = join(root, 'x'.repeat(40_000));
+
+    await expect(isFolder(tooLong)).rejects.toThrow();
+    await expect(isFile(tooLong)).rejects.toThrow();
   });
 });
 

@@ -752,6 +752,7 @@ async function boot(): Promise<void> {
         shell.showItemInFolder(path);
         return Promise.resolve('');
       },
+      log,
     );
   });
   window.answer(BridgeChannel.OpenDownload, async (id) => {
@@ -759,17 +760,23 @@ async function boot(): Promise<void> {
       await completedDownloadPath(id, engine(), ENGINE_ANSWER_LIMIT_MS),
       isFile,
       (path) => shell.openPath(path),
+      log,
     );
   });
   // The page names downloads by id; main moves only the files the engine names (#491).
-  window.answer(BridgeChannel.TrashDownloads, (ids) =>
-    trashDownloads(ids, engine(), ENGINE_ANSWER_LIMIT_MS, (path) => shell.trashItem(path)),
-  );
+  window.answer(BridgeChannel.TrashDownloads, async (ids) => {
+    const answer = await trashDownloads(ids, engine(), ENGINE_ANSWER_LIMIT_MS, (path) =>
+      shell.trashItem(path),
+    );
+    if (answer.refused > 0) log.warn('files_not_trashed', { refused: answer.refused });
+    return answer;
+  });
   window.answer(BridgeChannel.OpenGroupFolder, async (id) => {
     return openIfThere(
       await groupFolderPath(id, engine(), ENGINE_ANSWER_LIMIT_MS),
       isFolder,
       (path) => shell.openPath(path),
+      log,
     );
   });
 

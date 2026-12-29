@@ -121,8 +121,30 @@ describe('the real app says what went wrong in a notice', () => {
     await paste(page, host.url);
     const row = rowOf(page, 'sample.bin');
     await row.getByRole('button', { name: 'Show in folder' }).waitFor({ timeout: 30_000 });
-    await rm(join(profile.downloads, 'sample.bin'));
+    // Asked of the system while the file is there, and only then (#795): its answers written down.
+    await scia.app.evaluate(({ shell }) => {
+      const asked: string[] = [];
+      Object.assign(globalThis, { asked });
+      shell.openPath = (path) => {
+        asked.push(`open ${path}`);
+        return Promise.resolve('Failed to open path');
+      };
+      shell.showItemInFolder = (path) => {
+        asked.push(`show ${path}`);
+      };
+    });
+    const asked = () =>
+      scia.app.evaluate(() => (globalThis as unknown as { asked: string[] }).asked);
+    const file = join(profile.downloads, 'sample.bin');
+    await row.getByRole('button', { name: 'Show in folder' }).click();
+    await until(async () => (await asked()).length === 1);
+    await row.getByRole('button', { name: 'Open' }).click();
+    const refused = noticesIn(page).filter({ hasText: 'The system did not open the file.' });
+    await dismissOf(refused).click();
+    expect(await asked()).toEqual([`show ${file}`, `open ${file}`]);
+    await until(async () => (await profile.log()).includes('not_opened'));
     const notices = noticesIn(page);
+    await rm(join(profile.downloads, 'sample.bin'));
 
     await row.getByRole('button', { name: 'Open' }).click();
 

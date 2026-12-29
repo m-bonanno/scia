@@ -14,7 +14,9 @@ export async function answerPage(
   try {
     return await work();
   } catch (error) {
-    log.warn('page_not_answered', { channel, error: failureCode(error) });
+    // `fetch` says what stopped it in its cause alone.
+    const cause = error instanceof Error ? (error.cause ?? error) : error;
+    log.warn('page_not_answered', { channel, error: failureCode(cause) });
     throw error;
   }
 }

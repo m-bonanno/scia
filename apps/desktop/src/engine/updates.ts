@@ -201,7 +201,8 @@ export class Updates {
     if (offered === undefined || offered !== this.#options.notInstalled) return undefined;
     if (this.#ready !== offered) return undefined;
     const file = this.#options.downloadedFile();
-    if (file === undefined || !(await this.#options.isFile(file))) return undefined;
+    if (file === undefined || !(await this.#options.isFile(file).catch(() => false)))
+      return undefined;
     return file;
   }
 

@@ -44,8 +44,8 @@ const GONE = {
   folder: 'The folder is no longer where it was.',
 } as const;
 const REFUSED = {
-  file: 'The system could not open the file. It may have no program for this kind of file.',
-  folder: 'The system could not open the folder.',
+  file: 'The system did not open the file.',
+  folder: 'The system did not open the folder.',
 } as const;
 // Main says only that the trash failed, or refused some files: their rows stay in the list (#491).
 // Says both a refusal and a failure after some files went: what stayed is still in the list, and a

@@ -93,7 +93,8 @@ export const OpenAnswer = {
   Opened: 'opened',
   // The file, or the folder, is not where it was downloaded.
   Gone: 'gone',
-  // It is there, and the system did not open it: no program for its kind, among other causes.
+  // It is there, and the system did not open it. Linux does not say it: `xdg-open` is not waited
+  // for, and one that found no program counts as opened.
   Refused: 'refused',
 } as const;
 export type OpenAnswer = (typeof OpenAnswer)[keyof typeof OpenAnswer];

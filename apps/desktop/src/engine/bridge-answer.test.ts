@@ -31,10 +31,23 @@ describe('answerPage', () => {
         log,
       ),
     ).rejects.toThrow('aborted');
+    await expect(
+      answerPage(
+        'downloads.reveal',
+        async () =>
+          Promise.reject(
+            new TypeError('fetch failed', {
+              cause: Object.assign(new Error('connect'), { code: 'ECONNREFUSED' }),
+            }),
+          ),
+        log,
+      ),
+    ).rejects.toThrow('fetch failed');
 
     expect(log.warn.mock.calls).toEqual([
       ['page_not_answered', { channel: 'downloads.open', error: 'EPERM' }],
       ['page_not_answered', { channel: 'groups.openFolder', error: 'TimeoutError' }],
+      ['page_not_answered', { channel: 'downloads.reveal', error: 'ECONNREFUSED' }],
     ]);
   });
 });

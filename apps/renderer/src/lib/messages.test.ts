@@ -43,10 +43,8 @@ describe('what a press of "Open" came to', () => {
     expect(openedMessage('folder', 'gone')).toBe(
       'The folder is no longer where it was. It may have been moved or deleted.',
     );
-    expect(openedMessage('file', 'refused')).toBe(
-      'The system could not open the file. It may have no program for this kind of file.',
-    );
-    expect(openedMessage('folder', 'refused')).toBe('The system could not open the folder.');
+    expect(openedMessage('file', 'refused')).toBe('The system did not open the file.');
+    expect(openedMessage('folder', 'refused')).toBe('The system did not open the folder.');
     for (const answer of [undefined, null, 'else', {}]) {
       expect(openedMessage('file', answer)).toBe(
         'Scia could not find out where the file is. Try again.',
