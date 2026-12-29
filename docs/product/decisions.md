@@ -421,4 +421,5 @@ The roadmap gave these without a date; the issue holds it.
 
 ## 29 December 2026
 
+- #732, the extension's version, and its zip in the releases: "E magari la versioniamo anche quella?", then "allega anche lo zip dell'estensione alle release" — every release, beta or stable, carries it.
 - #724, how long a download waits for a host, or a line, that went away: "Finché non torna (Recommended)" — it tries again by itself, at most a minute apart, its row says so, and it leaves its place to the other downloads — over an hour, and over ten minutes, after which it would fail.
