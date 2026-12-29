@@ -73,8 +73,9 @@ import { sendTorrents, useFilesDropped, useFilesOpened } from '@/features/downlo
 import { useSelection } from '@/features/downloads/use-selection.ts';
 import { removing, useListStatus } from '@/features/downloads/use-list-status.ts';
 import { SAY_LATER_MS, useStatus } from '@/features/downloads/use-status.ts';
+import { EngineAway } from '@/features/notices/engine-away.tsx';
 import { Notices } from '@/features/notices/notices.tsx';
-import { useNotices } from '@/features/notices/use-notices.ts';
+import { useNotices } from '@/features/notices/use-notices.tsx';
 import { CloseQuestion } from '@/features/close/close-question.tsx';
 import { SettingsDialog, type SettingsLayer } from '@/features/settings/settings-dialog.tsx';
 import { useLearnedSettings } from '@/features/settings/use-learned-settings.ts';
@@ -146,7 +147,8 @@ export function App(): ReactNode {
   const trail = useRef<Trail>([]);
   const searchField = useRef<SearchFieldHandle>(null);
   const kindMenu = useRef<KindMenuHandle>(null);
-  const { notices, tell, dismiss } = useNotices();
+  const engineAway = live.connection === Connection.Offline;
+  const { manager, tell } = useNotices(engineAway ? ENGINE_UNREACHABLE : null);
   const [noticesHeight, setNoticesHeight] = useState(0);
   // Whether a press of the pointer is in this task: the focus it gives is not scrolled.
   const pressing = useRef(false);
@@ -240,7 +242,7 @@ export function App(): ReactNode {
         setConnected(on);
         if (!on) setAccountOpen(false);
       })
-      // An engine that did not answer: what was learned last stands, and the notice that the
+      // An engine that did not answer: what was learned last stands, and the line that says the
       // engine is not responding says the rest.
       .catch(() => undefined);
   }, []);
@@ -902,7 +904,7 @@ export function App(): ReactNode {
         }
       />
       {/* With the page enlarged the list keeps a row's height, and what is above it scrolls away
-            (#537); at the smallest window three notices ask for it too. `useStillRows` alone keeps the
+            (#537); at the smallest window a tall notice asks for it too. `useStillRows` alone keeps the
             rows where they are, so the browser's own anchoring is off. */}
       <main className="takes-room">
         <ScrollRoom areaRef={pageRoom} holds="page-room">
@@ -912,13 +914,14 @@ export function App(): ReactNode {
             {settingsOpen && settingsLayer !== null
               ? createPortal(statusRegion, settingsLayer.element)
               : statusRegion}
-            <Stack enableContainer fullWidth maxWidth="48rem" hPadding="l" vPadding="m">
+            <Stack enableContainer fullWidth maxWidth="48rem" rowGap="m" hPadding="l" vPadding="m">
               <AddBar
                 onAdd={(pasted, how) => add(pasted, true, how)}
                 chooseFolder={bridge() === undefined ? undefined : chooseFolder}
                 inputRef={field}
                 takesMagnets={connected}
               />
+              {engineAway && <EngineAway />}
             </Stack>
             {/* The list and the account's page, one in the place of the other. The list stays laid
               out under it, out of sight and out of reach (`styles.css`), and comes back as it was. */}
@@ -1179,13 +1182,12 @@ export function App(): ReactNode {
         settings={settings}
         learn={learn}
         noticesHeight={noticesHeight}
+        engineAway={engineAway}
       />
       {/* Over Settings while it is open: a modal dialog leaves the rest of the page out of reach.
           A focus whose notices are all gone goes to the field, or to the top of the dialog. */}
       <Notices
-        notices={notices}
-        lasting={live.connection === Connection.Offline ? ENGINE_UNREACHABLE : null}
-        onDismiss={dismiss}
+        manager={manager}
         onHeight={setNoticesHeight}
         home={() => (settingsOpen ? (settingsLayer?.top() ?? null) : home())}
         layer={settingsOpen ? (settingsLayer?.element ?? null) : null}

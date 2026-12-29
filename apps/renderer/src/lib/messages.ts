@@ -301,7 +301,7 @@ function accountRefused(
 }
 
 // Why the page's last ask of the account gave no list, and whether it goes on asking.
-// An engine that did not answer says nothing here: the notice that it is not responding does.
+// An engine that did not answer says nothing here: the line under the field does.
 export interface AccountTrouble {
   readonly text: string | null;
   readonly heals: boolean;

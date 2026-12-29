@@ -172,19 +172,6 @@
   .at-end {
     margin-inline-start: auto;
   }
-  /* At the bottom of the window, over what is there and out of the pointer's way beside its boxes. */
-  .notices {
-    position: fixed;
-    inset-inline: 0;
-    inset-block-end: 0;
-    z-index: 10;
-    pointer-events: none;
-  }
-  .notices > * {
-    pointer-events: auto;
-    /* As tall as one with a button, which gives a line its height. */
-    min-height: 3rem;
-  }
   /* The filters' line (#534, #545, #547). What does not fit folds inside the bar of the selection,
      and the search gives up some of its width, before the line itself folds. */
   .filters-line {
@@ -298,7 +285,7 @@
   [data-tile]:not(:hover) > svg + [data-box] {
     display: none;
   }
-  /* A row that was not there, and a notice. */
+  /* A row that was not there. */
   .arrives {
     animation: arrive var(--duration-fast) var(--easing-entrance);
   }

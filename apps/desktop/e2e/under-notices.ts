@@ -3,13 +3,28 @@ import { join } from 'node:path';
 import type { Locator, Page } from 'playwright-core';
 import { until } from './scia.ts';
 
-// Where the notices begin: what is drawn below it lies under them.
+// The notices, the newest first and in front of the others: ViraUI hides each from a screen reader
+// until one has the focus, and keeps an alert beside them for it to hear.
+export function noticesIn(place: Page | Locator): Locator {
+  return place
+    .getByRole('region', { name: 'Notifications', includeHidden: true })
+    .getByRole('alertdialog', { includeHidden: true });
+}
+
+// Its button by its word: what is hidden from a screen reader has no name.
+export function dismissOf(notice: Locator): Locator {
+  return notice.locator('button', { hasText: 'Dismiss' });
+}
+
+// Where the notices begin, once the newest has arrived: what is drawn below it lies under them.
 export async function topOfNotices(page: Page): Promise<number> {
-  return page
-    .getByRole('list', { name: 'Notices' })
-    .getByRole('listitem')
+  return noticesIn(page)
     .first()
-    .evaluate((item) => item.getBoundingClientRect().top);
+    .evaluate(async (notice) => {
+      await new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn)));
+      await Promise.allSettled(notice.getAnimations().map((animation) => animation.finished));
+      return notice.getBoundingClientRect().top;
+    });
 }
 
 export async function bottomOf(thing: Locator): Promise<number> {

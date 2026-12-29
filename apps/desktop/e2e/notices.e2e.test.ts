@@ -2,14 +2,25 @@ import { randomBytes } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { startRangeServer } from '@scia/server/testing/range-server.ts';
-import type { Locator, Page } from 'playwright-core';
+import type { Locator, Page, Request } from 'playwright-core';
 import { API_PREFIX, ApiErrorCode } from '@scia/contracts';
 import { describe, expect, it } from 'vitest';
 import { NOTICE_MS } from '../../renderer/src/features/notices/notice-limits.ts';
-import { atRest, allCompleted, drawnCompleted, paste, rowOf, until, useRun } from './scia.ts';
+import {
+  type Scia,
+  allCompleted,
+  atRest,
+  drawnCompleted,
+  paste,
+  rowOf,
+  until,
+  useRun,
+} from './scia.ts';
 import {
   bottomOf,
   captureTo,
+  dismissOf,
+  noticesIn,
   placeUnderNotices,
   roomAround,
   scrollsAround,
@@ -58,6 +69,47 @@ async function openSettings(page: Page): Promise<Locator> {
   return settings;
 }
 
+const GONE = 'Annual report 2026.pdf';
+
+async function downloadThreeFiles(run: ReturnType<typeof useRun>, page: Page): Promise<void> {
+  for (const fileName of ['Holiday photos.zip', GONE, 'Setup notes.txt']) {
+    const body = randomBytes(3 * 1024 * 1024);
+    const host = run.keep(await startRangeServer({ body, fileName }));
+    await paste(page, host.url);
+    await rowOf(page, fileName)
+      .getByRole('button', { name: 'Show in folder' })
+      .waitFor({ timeout: 30_000 });
+  }
+}
+
+async function wear(scia: Scia, variant: 'dark' | 'light'): Promise<void> {
+  await scia.app.evaluate(({ nativeTheme }, source) => {
+    nativeTheme.themeSource = source;
+  }, variant);
+  await until(() =>
+    scia.page.evaluate(
+      (wanted) => matchMedia(`(prefers-color-scheme: ${wanted})`).matches,
+      variant,
+    ),
+  );
+}
+
+// What the engine answers to a page that begins to listen, without the stream that follows, which
+// never ends by itself.
+async function firstEventOf(request: Request): Promise<string> {
+  const response = await fetch(request.url(), { headers: request.headers() });
+  const reader = response.body?.pipeThrough(new TextDecoderStream()).getReader();
+  if (reader === undefined) throw new Error('The engine sent no events.');
+  let text = '';
+  while (!text.includes('\n\n')) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    text += value;
+  }
+  await reader.cancel();
+  return text;
+}
+
 describe('the real app says what went wrong in a notice', () => {
   const run = useRun();
 
@@ -70,12 +122,14 @@ describe('the real app says what went wrong in a notice', () => {
     const row = rowOf(page, 'sample.bin');
     await row.getByRole('button', { name: 'Show in folder' }).waitFor({ timeout: 30_000 });
     await rm(join(profile.downloads, 'sample.bin'));
-    const notices = page.getByRole('list', { name: 'Notices' });
+    const notices = noticesIn(page);
 
     await row.getByRole('button', { name: 'Open' }).click();
 
-    const notice = notices.getByRole('listitem').filter({ hasText: NOT_OPENED });
+    const notice = notices.filter({ hasText: NOT_OPENED });
     await notice.waitFor();
+    // Risen to its place: on its way its middle is still below the window.
+    await atRest(page);
     expect(await isOnTop(notice)).toBe(true);
     const box = await notice.boundingBox();
     const viewport = await page.evaluate(() => window.innerHeight);
@@ -83,8 +137,65 @@ describe('the real app says what went wrong in a notice', () => {
     await until(async () => (await notices.count()) === 0, 15_000);
 
     await row.getByRole('button', { name: 'Open' }).click();
-    await notice.getByRole('button', { name: 'Dismiss' }).click();
+    await dismissOf(notice).click();
     await until(async () => (await notices.count()) === 0);
+  });
+
+  it('of a file gone since, in both variants: takes the captures', async () => {
+    const profile = await run.profile();
+    const scia = await run.launch(profile);
+    const { page } = scia;
+    await downloadThreeFiles(run, page);
+    await rm(join(profile.downloads, GONE));
+    await viewportOf(page, 1040, 720);
+
+    for (const [variant, capture] of [
+      ['light', 'a-notice-light.png'],
+      ['dark', 'a-notice.png'],
+    ] as const) {
+      await wear(scia, variant);
+      await rowOf(page, GONE).getByRole('button', { name: 'Open' }).click();
+      const notice = noticesIn(page).filter({ hasText: NOT_OPENED });
+      await notice.waitFor();
+      await page.mouse.move(1, 1);
+      await atRest(page);
+      await page.screenshot({ path: await captureTo(capture) });
+      await dismissOf(notice).click();
+      await until(async () => (await noticesIn(page).count()) === 0);
+    }
+  });
+
+  it('but for an engine that does not answer, said in the page until it does: takes the captures', async () => {
+    const scia = await run.launch(await run.profile());
+    const { page } = scia;
+    await downloadThreeFiles(run, page);
+    await viewportOf(page, 1040, 720);
+    await wear(scia, 'dark');
+    const events = `**${API_PREFIX}/events`;
+    let heard = false;
+    await page.route(events, async (route) => {
+      if (heard) return route.abort();
+      heard = true;
+      return route.fulfill({
+        contentType: 'text/event-stream',
+        body: await firstEventOf(route.request()),
+      });
+    });
+
+    await page.reload();
+
+    const away = page.getByRole('main').getByRole('alert');
+    await away.waitFor();
+    expect(await away.textContent()).toContain('Scia’s engine is not responding');
+    expect(await noticesIn(page).count()).toBe(0);
+    await rowOf(page, GONE).waitFor();
+    await page.mouse.move(1, 1);
+    await page.screenshot({ path: await captureTo('engine-unreachable.png') });
+    await wear(scia, 'light');
+    await page.screenshot({ path: await captureTo('engine-unreachable-light.png') });
+
+    await page.unroute(events);
+    await away.waitFor({ state: 'detached' });
   });
 
   it('stays while the pointer is on it, and goes once the pointer has left', async () => {
@@ -97,7 +208,7 @@ describe('the real app says what went wrong in a notice', () => {
     await row.getByRole('button', { name: 'Show in folder' }).waitFor({ timeout: 30_000 });
     await rm(join(profile.downloads, 'sample.bin'));
     await row.getByRole('button', { name: 'Open' }).click();
-    const notice = page.getByRole('list', { name: 'Notices' }).getByRole('listitem');
+    const notice = noticesIn(page);
     await notice.waitFor();
 
     await notice.hover();
@@ -110,7 +221,7 @@ describe('the real app says what went wrong in a notice', () => {
     await until(async () => (await notice.count()) === 0, NOTICE_MS + 5000);
   });
 
-  it('hands the focus of a notice pushed out by a newer one to the one now in its place', async () => {
+  it('hands the focus of a notice put out of reach by newer ones to the newest', async () => {
     const profile = await run.profile();
     const scia = await run.launch(profile);
     const { page } = scia;
@@ -138,7 +249,7 @@ describe('the real app says what went wrong in a notice', () => {
         body: JSON.stringify({ error: { code: refusal?.code, message: 'refused' } }),
       });
     });
-    const notices = page.getByRole('list', { name: 'Notices' }).getByRole('listitem');
+    const notices = noticesIn(page);
     await page
       .getByRole('textbox', { name: 'Links to download' })
       .fill('https://example.com/a.zip');
@@ -148,20 +259,15 @@ describe('the real app says what went wrong in a notice', () => {
       await download.click();
       await until(async () => (await notices.count()) === told);
     }
-    const oldest = await notices.first().textContent();
 
     await download.click();
-    await notices.first().getByRole('button', { name: 'Dismiss' }).focus();
+    await dismissOf(notices.last()).focus();
     focusPlaced();
-    await until(async () => (await notices.first().textContent()) !== oldest);
+    await until(async () => (await notices.count()) === refusals.length);
 
-    expect(await notices.count()).toBe(refusals.length - 1);
-    const focused = await page.evaluate(() => {
-      const active = document.activeElement;
-      const first = document.querySelector('[aria-label="Notices"] li');
-      return active?.getAttribute('aria-label') === 'Dismiss' && (first?.contains(active) ?? false);
-    });
-    expect(focused).toBe(true);
+    await until(() =>
+      notices.first().evaluate((newest) => newest.contains(document.activeElement)),
+    );
   });
 
   // The owner, #143: a press of the pointer hands the focus to nothing, and the notices left go in
@@ -182,18 +288,17 @@ describe('the real app says what went wrong in a notice', () => {
         body: JSON.stringify({ error: { code, message: 'refused' } }),
       });
     });
-    const notices = page.getByRole('list', { name: 'Notices' }).getByRole('listitem');
+    const notices = noticesIn(page);
     for (let told = 1; told <= refusals.length; told += 1) {
       await paste(page, 'https://example.com/a.zip');
       await until(async () => (await notices.count()) === told);
     }
 
-    await notices.first().getByRole('button', { name: 'Dismiss' }).click();
+    await dismissOf(notices.first()).click();
     await until(async () => (await notices.count()) === 1);
-    const onADismiss = await page.evaluate(
-      () => document.activeElement?.getAttribute('aria-label') === 'Dismiss',
+    expect(await notices.first().evaluate((left) => left.contains(document.activeElement))).toBe(
+      false,
     );
-    expect(onADismiss).toBe(false);
     await page.mouse.move(5, 5);
     await until(async () => (await notices.count()) === 0, NOTICE_MS + 5000);
   });
@@ -212,15 +317,16 @@ describe('the real app says what went wrong in a notice', () => {
 
     await settings.getByRole('button', { name: 'Change…' }).click();
 
-    const notice = settings.getByRole('list', { name: 'Notices' }).getByRole('listitem');
+    const notice = noticesIn(settings);
     await notice.waitFor();
     // What is true of every cause main fails for, once the folder read again is the one before:
     // not the engine's "not responding" (#142).
     expect(await notice.innerText()).toContain(
       'Scia could not change the download folder. Try again.',
     );
+    await atRest(page);
     expect(await isOnTop(notice)).toBe(true);
-    await notice.getByRole('button', { name: 'Dismiss' }).click();
+    await dismissOf(notice).click();
     await until(async () => (await notice.count()) === 0);
     expect(await settings.isVisible()).toBe(true);
   });
@@ -243,7 +349,7 @@ describe('the real app says what went wrong in a notice', () => {
     expect(await scrollsAround(last)).toBe(true);
 
     await settings.getByRole('button', { name: 'Change…' }).click();
-    await settings.getByRole('list', { name: 'Notices' }).getByRole('listitem').waitFor();
+    await noticesIn(settings).first().waitFor();
     await until(async () => (await roomAround(last)) > 0);
 
     // A focus the page moves itself, onto a control already in the scrollport, under the notices.
@@ -289,7 +395,7 @@ describe('the real app says what went wrong in a notice', () => {
       });
     });
     await paste(page, 'https://example.com/a.zip');
-    await page.getByRole('list', { name: 'Notices' }).getByRole('listitem').waitFor();
+    await noticesIn(page).first().waitFor();
 
     const settings = await openSettings(page);
     const version = settings.getByText(/^Scia \d/);
@@ -316,7 +422,7 @@ describe('the real app says what went wrong in a notice', () => {
     const before = await places();
 
     await change.click();
-    await settings.getByRole('list', { name: 'Notices' }).getByRole('listitem').waitFor();
+    await noticesIn(settings).first().waitFor();
     await until(async () => (await roomAround(change)) > 0);
     await atRest(page);
 
@@ -335,7 +441,7 @@ describe('the real app says what went wrong in a notice', () => {
     await viewportOf(page, 1040, 1000);
     const settings = await openSettings(page);
     await settings.getByRole('button', { name: 'Change…' }).click();
-    await settings.getByRole('list', { name: 'Notices' }).getByRole('listitem').waitFor();
+    await noticesIn(settings).first().waitFor();
     const version = settings.getByText(/^Scia \d/);
     await until(async () => (await roomAround(version)) > 0);
     await scrollToEnd(version);
@@ -374,7 +480,7 @@ describe('the real app says what went wrong in a notice', () => {
       await viewportOf(page, 1040, height);
       const settings = await openSettings(page);
       await settings.getByRole('button', { name: 'Increment' }).first().click();
-      const notice = settings.getByRole('list', { name: 'Notices' }).getByRole('listitem');
+      const notice = noticesIn(settings);
       await notice.waitFor();
       // Nothing under the pointer, scrolled to the end, and every transition over (a hover's
       // colour going back included) before the capture.
@@ -431,7 +537,7 @@ describe('the real app says what went wrong in a notice', () => {
         });
       });
       await paste(page, 'https://example.com/a.zip');
-      const notice = page.getByRole('list', { name: 'Notices' }).getByRole('listitem');
+      const notice = noticesIn(page);
       await notice.waitFor();
       await until(async () => (await roomAround(lastRow)) > 0);
       const remove = lastRow.getByRole('button', { name: 'Remove from list' });
@@ -472,7 +578,7 @@ describe('the real app says what went wrong in a notice', () => {
     });
 
     await paste(page, 'https://example.com/a.zip');
-    await page.getByRole('list', { name: 'Notices' }).getByRole('listitem').waitFor();
+    await noticesIn(page).first().waitFor();
     await until(async () => (await roomAround(lastRow)) > 0);
     const lastButton = lastRow.getByRole('button').last();
 

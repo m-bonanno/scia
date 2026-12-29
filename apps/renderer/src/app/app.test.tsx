@@ -21,6 +21,7 @@ import { formatCount } from '@/lib/format.ts';
 import { ENGINE_UNREACHABLE, FOLDER_NOT_OPENED, trashRefusedMessage } from '@/lib/messages.ts';
 import { aDownload } from '@/test/a-download.ts';
 import { choose, chooseKind, kindMenu } from '@/test/choose.ts';
+import { dismissals, noNotices, noticesShown, theDismiss, theNotices } from '@/test/notices.ts';
 
 const MIB = 1024 * 1024;
 const settings = {
@@ -161,15 +162,15 @@ describe('App', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Open' }));
 
-    const notices = await screen.findByRole('list', { name: 'Notices' });
-    expect(within(notices).getByRole('alert')).toHaveTextContent(
+    const notices = await theNotices();
+    expect(notices).toHaveTextContent(
       'Scia could not open the file. It may have been moved or deleted.',
     );
     expect(notices).not.toHaveTextContent(ENGINE_UNREACHABLE);
     expect(openDownload).toHaveBeenCalledWith('d1');
 
-    await userEvent.click(within(notices).getByRole('button', { name: 'Dismiss' }));
-    expect(screen.queryByRole('list', { name: 'Notices' })).not.toBeInTheDocument();
+    await userEvent.click(theDismiss(notices));
+    await noNotices();
   });
 
   it('keeps what the engine refused of the typed text under the field, not in a notice', async () => {
@@ -187,7 +188,7 @@ describe('App', () => {
     });
     expect(field).toHaveAccessibleDescription('Scia’s engine did not take this link.');
     expect(field).toHaveValue('https://example.com/a.zip');
-    expect(screen.queryByRole('list', { name: 'Notices' })).not.toBeInTheDocument();
+    expect(noticesShown()).toHaveLength(0);
 
     await userEvent.type(field, 'x');
     expect(field).not.toHaveAttribute('aria-invalid', 'true');
@@ -211,7 +212,7 @@ describe('App', () => {
     });
     expect(add.mock.calls).toEqual([[links.slice(0, MAX_URLS_PER_REQUEST)], [links.slice(-1)]]);
     expect(field).not.toHaveAttribute('aria-invalid', 'true');
-    expect(screen.queryByRole('list', { name: 'Notices' })).not.toBeInTheDocument();
+    expect(noticesShown()).toHaveLength(0);
   });
 
   it('says that a link was read up to its first space when a file name goes on after it (#727)', async () => {
@@ -225,12 +226,12 @@ describe('App', () => {
     await vi.waitFor(() => {
       expect(field).toHaveValue('');
     });
-    expect(screen.queryByRole('list', { name: 'Notices' })).not.toBeInTheDocument();
+    expect(noticesShown()).toHaveLength(0);
 
     await userEvent.paste('https://example.com/a/annual report 2026.pdf');
     await userEvent.click(screen.getByRole('button', { name: 'Download' }));
 
-    expect(await screen.findByRole('list', { name: 'Notices' })).toHaveTextContent(
+    expect(await theNotices()).toHaveTextContent(
       'A link was read up to its first space. If it goes on, write %20 for each space.',
     );
     expect(add).toHaveBeenLastCalledWith(['https://example.com/a/annual']);
@@ -273,7 +274,7 @@ describe('App', () => {
       expect(field).toHaveValue(links.slice(MAX_URLS_PER_REQUEST).join(' '));
     });
     expect(field).toHaveAccessibleDescription('Scia’s engine did not take these links.');
-    expect(screen.queryByRole('list', { name: 'Notices' })).not.toBeInTheDocument();
+    expect(noticesShown()).toHaveLength(0);
   });
 
   // Links and magnets are sent apart: both refused, the field keeps both and says it once, as its
@@ -297,7 +298,7 @@ describe('App', () => {
     });
     expect(field).toHaveValue(sent);
     expect(field).toHaveAccessibleDescription('Scia’s engine did not take these links.');
-    expect(screen.queryByRole('list', { name: 'Notices' })).not.toBeInTheDocument();
+    expect(noticesShown()).toHaveLength(0);
   });
 
   // "A failed add never clears what was typed" (apps/renderer/CLAUDE.md, "Forgiving"): the words
@@ -312,7 +313,7 @@ describe('App', () => {
 
     await userEvent.click(download);
 
-    await screen.findByRole('list', { name: 'Notices' });
+    await theNotices();
     await vi.waitFor(() => {
       expect(download).toBeEnabled();
     });
@@ -371,7 +372,7 @@ describe('App', () => {
       expect(field).toHaveValue(links.at(-1));
     });
     expect(field).not.toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByRole('list', { name: 'Notices' })).toHaveTextContent(ENGINE_UNREACHABLE);
+    expect(await theNotices()).toHaveTextContent(ENGINE_UNREACHABLE);
   });
 
   it('sends one batch at a time, and nothing more while they are on their way', async () => {
@@ -809,13 +810,17 @@ describe('App', () => {
     const field = screen.getByRole('textbox', { name: 'Links to download' });
     await userEvent.type(field, 'https://example.com/a.zip');
     await userEvent.click(screen.getByRole('button', { name: 'Open' }));
-    const notices = await screen.findByRole('list', { name: 'Notices' });
-    within(notices).getByRole('button', { name: 'Dismiss' }).focus();
+    const notices = await theNotices();
+    theDismiss(notices).focus();
 
-    await userEvent.keyboard('{Enter>4/}');
+    await userEvent.keyboard('{Enter>4}');
 
-    expect(screen.queryByRole('list', { name: 'Notices' })).not.toBeInTheDocument();
-    expect(field).toHaveFocus();
+    await vi.waitFor(() => {
+      expect(field).toHaveFocus();
+    });
+    expect(noticesShown()).toHaveLength(0);
+    expect(fireEvent.keyDown(field, { key: 'Enter', repeat: true })).toBe(false);
+    fireEvent.keyUp(field, { key: 'Enter' });
     expect(add).not.toHaveBeenCalled();
     expect(field).toHaveValue('https://example.com/a.zip');
 
@@ -857,14 +862,19 @@ describe('App', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
     const dialog = await screen.findByRole('dialog', { name: 'Settings' });
     await choose(await within(dialog).findByRole('combobox', { name: 'Theme' }), 'Space');
-    const notices = await within(dialog).findByRole('list', { name: 'Notices' });
-    const dismisses = within(notices).getAllByRole('button', { name: 'Dismiss' });
+    const notices = await theNotices(within(dialog));
+    const dismisses = dismissals(notices);
     for (const dismiss of dismisses.slice(1).reverse()) await userEvent.click(dismiss);
     dismisses[0]?.focus();
 
-    await userEvent.keyboard('{Enter>4/}');
+    await userEvent.keyboard('{Enter>4}');
 
-    expect(within(dialog).getByRole('button', { name: 'Close dialog' })).toHaveFocus();
+    const close = within(dialog).getByRole('button', { name: 'Close dialog' });
+    await vi.waitFor(() => {
+      expect(close).toHaveFocus();
+    });
+    expect(fireEvent.keyDown(close, { key: 'Enter', repeat: true })).toBe(false);
+    fireEvent.keyUp(close, { key: 'Enter' });
     expect(dialog).toBeVisible();
   });
 
@@ -879,8 +889,8 @@ describe('App', () => {
       'https://example.com/a.zip',
     );
     await userEvent.click(screen.getByRole('button', { name: 'Download' }));
-    const notices = await screen.findByRole('list', { name: 'Notices' });
-    const dismiss = within(notices).getByRole('button', { name: 'Dismiss' });
+    const notices = await theNotices();
+    const dismiss = theDismiss(notices);
     dismiss.focus();
 
     live.downloads = [aDownload({ status: DownloadStatus.Downloading })];
@@ -898,16 +908,16 @@ describe('App', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
     const dialog = await screen.findByRole('dialog', { name: 'Settings' });
     await choose(await within(dialog).findByRole('combobox', { name: 'Theme' }), 'Space');
-    const notices = await within(dialog).findByRole('list', { name: 'Notices' });
+    const notices = await theNotices(within(dialog));
 
     // With the keyboard: a press of the pointer hands the focus to nothing (the owner, #143).
-    const dismisses = within(notices).getAllByRole('button', { name: 'Dismiss' });
+    const dismisses = dismissals(notices);
     act(() => {
       dismisses.at(-1)?.focus();
     });
-    for (const _ of dismisses) await userEvent.keyboard('{Enter}');
+    await userEvent.keyboard('{Enter}');
 
-    expect(within(dialog).queryByRole('list', { name: 'Notices' })).not.toBeInTheDocument();
+    await noNotices(within(dialog));
     expect(within(dialog).getByRole('button', { name: 'Close dialog' })).toHaveFocus();
   });
 
@@ -921,7 +931,7 @@ describe('App', () => {
     await userEvent.type(field, 'https://example.com/a.zip');
     await userEvent.click(screen.getByRole('button', { name: 'Download' }));
 
-    const notices = await screen.findByRole('list', { name: 'Notices' });
+    const notices = await theNotices();
     expect(notices).toHaveTextContent('Scia does not recognize this window.');
     expect(field).not.toHaveAttribute('aria-invalid', 'true');
     expect(field).toHaveValue('https://example.com/a.zip');
@@ -930,26 +940,10 @@ describe('App', () => {
   // WCAG 2.2, 2.4.11 (#143): Chromium scrolls a control Tab moves to clear of the scroll padding
   // under the notices, but not one the page focuses itself while it is already in the scrollport.
   describe('scrolls what takes the focus clear of the notices', () => {
-    // The stack measured as a browser would, 80 high; jsdom has neither layout nor scrolling.
-    class Measured implements ResizeObserver {
-      readonly #told: ResizeObserverCallback;
-      constructor(told: ResizeObserverCallback) {
-        this.#told = told;
-      }
-      observe(target: Element) {
-        const entry = { target, borderBoxSize: [{ blockSize: 80, inlineSize: 0 }] };
-        this.#told([entry as unknown as ResizeObserverEntry], this);
-      }
-      unobserve() {
-        // Nothing is watched after it was measured.
-      }
-      disconnect() {
-        // Nothing is watched after it was measured.
-      }
-    }
     const scrolled = vi.fn<Element['scrollIntoView']>();
     beforeEach(() => {
-      vi.stubGlobal('ResizeObserver', Measured);
+      // A notice 80 high, as a browser would measure it: jsdom has neither layout nor scrolling.
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(80);
       scrolled.mockReset();
       vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(scrolled);
     });
@@ -967,7 +961,7 @@ describe('App', () => {
         'https://example.com/a.zip',
       );
       await userEvent.click(screen.getByRole('button', { name: 'Download' }));
-      await screen.findByRole('list', { name: 'Notices' });
+      await theNotices();
       scrolled.mockClear();
     }
 
@@ -1060,7 +1054,7 @@ describe('App', () => {
 
     await userEvent.paste('https://example.com/a.zip');
 
-    const notices = await screen.findByRole('list', { name: 'Notices' });
+    const notices = await theNotices();
     expect(notices).toHaveTextContent('Scia’s engine did not take the link you pasted.');
     expect(field).not.toHaveAttribute('aria-invalid', 'true');
   });
@@ -1077,7 +1071,7 @@ describe('App', () => {
 
     await userEvent.paste(links.join(' '));
 
-    const notices = await screen.findByRole('list', { name: 'Notices' });
+    const notices = await theNotices();
     expect(notices).toHaveTextContent('Scia’s engine did not take some of the links you pasted.');
   });
 
@@ -1091,7 +1085,7 @@ describe('App', () => {
 
     await userEvent.paste(links.join(' '));
 
-    const notices = await screen.findByRole('list', { name: 'Notices' });
+    const notices = await theNotices();
     expect(notices).toHaveTextContent('Scia’s engine did not take the links you pasted.');
     expect(notices).not.toHaveTextContent('some of');
   });
@@ -1108,7 +1102,7 @@ describe('App', () => {
 
     await userEvent.paste(links.join(' '));
 
-    const notices = await screen.findByRole('list', { name: 'Notices' });
+    const notices = await theNotices();
     await vi.waitFor(() => {
       expect(notices).toHaveTextContent('Scia’s engine did not take the links you pasted.');
     });
@@ -1127,7 +1121,7 @@ describe('App', () => {
 
     await userEvent.paste(`https://example.com/a.zip magnet:?xt=urn:btih:${'a'.repeat(40)}`);
 
-    const notices = await screen.findByRole('list', { name: 'Notices' });
+    const notices = await theNotices();
     expect(notices).toHaveTextContent('Scia’s engine did not take the link you pasted.');
     expect(notices).not.toHaveTextContent('some of');
   });
@@ -1148,7 +1142,7 @@ describe('App', () => {
 
     await userEvent.paste([...links, ...magnets].join(' '));
 
-    const notices = await screen.findByRole('list', { name: 'Notices' });
+    const notices = await theNotices();
     await vi.waitFor(() => {
       expect(notices).toHaveTextContent('Scia’s engine did not take some of the links you pasted.');
     });
@@ -1163,21 +1157,58 @@ describe('App', () => {
 
     await userEvent.paste(`magnet:?xt=urn:btih:${'a'.repeat(40)}`);
 
-    const notices = await screen.findByRole('list', { name: 'Notices' });
+    const notices = await theNotices();
     expect(notices).toHaveTextContent('Scia’s engine did not take the magnet you pasted.');
   });
 
-  it('says that the engine is not answering for as long as it is not, with nothing to dismiss', () => {
+  it('says that the engine is not answering for as long as it is not, and not in a notice', () => {
     live.connection = 'offline';
     const { rerender } = render(<App />);
 
-    const notices = screen.getByRole('list', { name: 'Notices' });
-    expect(notices).toHaveTextContent(ENGINE_UNREACHABLE);
-    expect(within(notices).queryByRole('button', { name: 'Dismiss' })).not.toBeInTheDocument();
+    expect(within(screen.getByRole('main')).getByRole('alert')).toHaveTextContent(
+      ENGINE_UNREACHABLE,
+    );
+    expect(noticesShown()).toHaveLength(0);
 
     live.connection = 'live';
     rerender(<App />);
-    expect(screen.queryByRole('list', { name: 'Notices' })).not.toBeInTheDocument();
+    expect(screen.queryByText(ENGINE_UNREACHABLE)).not.toBeInTheDocument();
+  });
+
+  it('says it once when a press failed for it too, before or after', async () => {
+    vi.spyOn(api, 'addDownloads').mockRejectedValue(new TypeError('Failed to fetch'));
+    const { rerender } = render(<App />);
+    const field = screen.getByRole('textbox', { name: 'Links to download' });
+    await userEvent.type(field, 'https://example.com/a.zip');
+    const download = screen.getByRole('button', { name: 'Download' });
+    await userEvent.click(download);
+    expect(await theNotices()).toHaveTextContent(ENGINE_UNREACHABLE);
+
+    live.connection = 'offline';
+    rerender(<App />);
+    await noNotices();
+    await userEvent.click(download);
+    await vi.waitFor(() => {
+      expect(download).toBeEnabled();
+    });
+
+    expect(screen.getAllByText(ENGINE_UNREACHABLE)).toHaveLength(1);
+  });
+
+  it('says it in Settings too, heard there only when it became true after Settings opened', async () => {
+    const { rerender } = render(<App />);
+    await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Settings' });
+
+    live.connection = 'offline';
+    rerender(<App />);
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(ENGINE_UNREACHABLE);
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Close dialog' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    const again = await screen.findByRole('dialog', { name: 'Settings' });
+    expect(within(again).getByText(ENGINE_UNREACHABLE)).toBeInTheDocument();
+    expect(within(again).queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('shows what failed while Settings is open over it, where it can be reached', async () => {
@@ -1190,11 +1221,11 @@ describe('App', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Settings' });
     await choose(await within(dialog).findByRole('combobox', { name: 'Theme' }), 'Space');
 
-    const notices = await within(dialog).findByRole('region', { name: 'Notices' });
+    const notices = await theNotices(within(dialog));
     expect(notices).toHaveTextContent('Scia could not change the theme. Try again.');
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Close dialog' }));
-    expect(dialog).not.toContainElement(screen.getByRole('list', { name: 'Notices' }));
+    expect(dialog).not.toContainElement(await theNotices());
   });
 
   it('pauses everything at one press and resumes it at the next, and says how much (#648)', async () => {
@@ -1235,7 +1266,7 @@ describe('App', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Pause all' }));
 
-    expect(await screen.findByText(ENGINE_UNREACHABLE)).toBeInTheDocument();
+    expect(await theNotices()).toHaveTextContent(ENGINE_UNREACHABLE);
   });
 
   it("leaves the pause of the rows selected to their bar, and Scia's to its button after it", async () => {
@@ -1499,7 +1530,7 @@ describe('App', () => {
       await userEvent.click(button);
       await userEvent.click(button);
 
-      const notices = await screen.findByRole('list', { name: 'Notices' });
+      const notices = await theNotices();
       expect(notices).toHaveTextContent('Scia could not complete the operation.');
     });
 
@@ -1759,7 +1790,7 @@ describe('App', () => {
 
       await userEvent.click(within(groupRow()).getByRole('button', { name: 'Pause' }));
 
-      const notices = await screen.findByRole('list', { name: 'Notices' });
+      const notices = await theNotices();
       expect(notices).toHaveTextContent('Scia could not complete the operation.');
     });
 
@@ -1805,7 +1836,7 @@ describe('App', () => {
       await userEvent.click(within(groupRow()).getByRole('button', { name: 'Move 1 to trash' }));
 
       expect(trashDownloads).toHaveBeenCalledExactlyOnceWith(['f1']);
-      expect(await screen.findByText(trashRefusedMessage(1))).toBeInTheDocument();
+      expect(await theNotices()).toHaveTextContent(trashRefusedMessage(1));
     });
 
     it("asks main to open the group's folder by the group's id", async () => {
@@ -1830,8 +1861,8 @@ describe('App', () => {
 
       await userEvent.click(within(groupRow()).getByRole('button', { name: 'Open folder' }));
 
-      const notices = await screen.findByRole('list', { name: 'Notices' });
-      expect(within(notices).getByRole('alert')).toHaveTextContent(FOLDER_NOT_OPENED);
+      const notices = await theNotices();
+      expect(notices).toHaveTextContent(FOLDER_NOT_OPENED);
       expect(notices).not.toHaveTextContent(ENGINE_UNREACHABLE);
     });
   });
@@ -2305,7 +2336,7 @@ describe('App', () => {
         expect(field).toHaveValue('https://example.com/a.zip');
       });
       expect(magnets).toHaveBeenCalledExactlyOnceWith([MAGNET]);
-      expect(screen.getByRole('list', { name: 'Notices' })).toHaveTextContent(ENGINE_UNREACHABLE);
+      expect(await theNotices()).toHaveTextContent(ENGINE_UNREACHABLE);
     });
 
     it('keeps the whole field when nothing of it was taken', async () => {
@@ -2320,7 +2351,7 @@ describe('App', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Download 2 links' }));
 
       await vi.waitFor(() => {
-        expect(screen.getByRole('list', { name: 'Notices' })).toHaveTextContent(ENGINE_UNREACHABLE);
+        expect(noticesShown()[0]).toHaveTextContent(ENGINE_UNREACHABLE);
       });
       expect(field).toHaveValue(typed);
     });
@@ -2346,7 +2377,7 @@ describe('App', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
       await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
 
-      const notices = await screen.findByRole('list', { name: 'Notices' });
+      const notices = await theNotices();
       await vi.waitFor(() => {
         expect(notices).toHaveTextContent('This magnet is no longer in the list.');
       });
@@ -2355,7 +2386,10 @@ describe('App', () => {
   });
 
   describe('files dropped on the window (#597)', () => {
-    const notices = () => screen.queryByRole('list', { name: 'Notices' })?.textContent ?? '';
+    const notices = () =>
+      noticesShown()
+        .map((notice) => notice.textContent)
+        .join(' ');
 
     it('are sent one a request, whatever the case of their ending, and are kept from the browser', async () => {
       const add = vi.spyOn(api, 'addTorrent').mockResolvedValue(aMagnet);
@@ -2543,7 +2577,7 @@ describe('App', () => {
 
       expect(start).toHaveBeenCalledExactlyOnceWith('b1', [0, 1]);
       await new Promise((resolve) => setTimeout(resolve, 0));
-      expect(screen.queryByRole('list', { name: 'Notices' })).not.toBeInTheDocument();
+      expect(noticesShown()).toHaveLength(0);
     });
 
     it('gives the row back with a notice when the start is refused', async () => {
@@ -2555,7 +2589,7 @@ describe('App', () => {
 
       await userEvent.click(screen.getByRole('button', { name: 'Download 2 files' }));
 
-      await screen.findByRole('list', { name: 'Notices' });
+      await theNotices();
       await vi.waitFor(() => {
         expect(screen.getByRole('button', { name: 'Download 2 files' })).not.toHaveAttribute(
           'aria-disabled',
@@ -2695,7 +2729,7 @@ describe('App', () => {
 
       expect(retry).toHaveBeenCalledExactlyOnceWith('b1');
       expect(remove).toHaveBeenCalledExactlyOnceWith('b1');
-      const notices = await screen.findByRole('list', { name: 'Notices' });
+      const notices = await theNotices();
       await vi.waitFor(() => {
         expect(notices).toHaveTextContent('This link is no longer in the list.');
       });
@@ -2903,7 +2937,7 @@ describe('App', () => {
       await openPage();
       const add = vi.spyOn(api, 'addTorrent').mockResolvedValue(aMagnet);
       dropped(new File(['x'], 'notes.txt'));
-      expect(await screen.findByText('This file is not a .torrent file.')).toBeInTheDocument();
+      expect(await theNotices()).toHaveTextContent('This file is not a .torrent file.');
       expect(page()).toBeInTheDocument();
 
       dropped(new File(['x'], 'film.torrent'));
@@ -3707,7 +3741,7 @@ describe('App', () => {
         expect(status()).toBeEmptyDOMElement();
 
         await typing.click(startNow());
-        expect(await screen.findByRole('list', { name: 'Notices' })).toBeInTheDocument();
+        await theNotices();
       });
 
       it('retries each kind in one request of its own, and says one sentence of them all', async () => {
@@ -3845,8 +3879,8 @@ describe('App', () => {
         await typing.click(within(bar()).getByRole('button', { name: 'Retry' }));
         await settled();
 
-        const notices = screen.getByRole('list', { name: 'Notices' });
-        expect(within(notices).getByRole('alert')).toBeInTheDocument();
+        const notices = await theNotices();
+        expect(notices).toBeInTheDocument();
         expect(status()).toHaveTextContent(/^Retrying 1 download\.$/);
       });
 
@@ -4342,7 +4376,7 @@ describe('App, its version and an update', () => {
         await vi.waitFor(() => {
           expect(shell.chooseFolderForLinks).toHaveBeenCalledTimes(1);
         });
-        expect(screen.queryByRole('list', { name: 'Notices' })).not.toBeInTheDocument();
+        expect(noticesShown()).toHaveLength(0);
       } else {
         expect((await screen.findAllByText(new RegExp(said))).length).toBeGreaterThan(0);
       }
@@ -4633,7 +4667,7 @@ describe('App, its version and an update', () => {
     aShell({ takeOpenedTorrent: async () => waiting.shift() ?? null });
     render(<App />);
 
-    const notices = await screen.findByRole('list', { name: 'Notices' });
+    const notices = await theNotices();
     await vi.waitFor(() => {
       expect(notices).toHaveTextContent('1 of the 2 files is not a .torrent file.');
     });
@@ -4777,12 +4811,12 @@ describe('App, its version and an update', () => {
 
     const said =
       'Scia could not install 1.0.0-\u2060beta.18. Download it from github.com/m-bonanno/scia/releases and install it yourself.';
-    expect(await screen.findByText(said)).toBeVisible();
+    expect(await theNotices()).toHaveTextContent(said);
     offered.mockResolvedValue({ offered: '1.0.0-beta.18', notInstalled: '1.0.0-beta.18' });
     change();
     await screen.findByRole('button', { name: 'Update to 1.0.0-beta.18' });
 
-    expect(screen.getAllByText(said)).toHaveLength(1);
+    expect(noticesShown()).toHaveLength(1);
   });
 
   it('does not say it again once the person dismissed it', async () => {
@@ -4793,9 +4827,11 @@ describe('App, its version and an update', () => {
     const { change } = aShell({ updateOffered: offered });
     render(<App />);
     const said = /^Scia could not install 1\.0\.0/;
-    await screen.findByText(said);
+    const notices = await theNotices();
+    expect(notices).toHaveTextContent(said);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    await userEvent.click(theDismiss(notices));
+    await noNotices();
     offered.mockClear();
     change();
     await vi.waitFor(() => {

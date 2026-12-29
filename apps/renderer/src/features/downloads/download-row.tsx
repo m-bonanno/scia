@@ -143,7 +143,7 @@ export const DownloadRow = memo(function DownloadRow({
     isUnfinished(status) && (download.downloadedBytes > 0 || status === DownloadStatus.Downloading);
   // A file of a group, inside the group's card: the card's ground is the group's.
   const nested = place.level === 2;
-  const arrival = useArrival(place);
+  const arrives = useArrival(place);
   const selected = place.selected === 'all';
   // Read as the main action leaves, before it is taken out of the page: its row, which stays,
   // takes a focus it held once the change is drawn, if the focus went nowhere since.
@@ -168,7 +168,7 @@ export const DownloadRow = memo(function DownloadRow({
       {...(nested
         ? { ...(selected && { color: 2 }), radius: 's', hPadding: 's', vPadding: 's' }
         : cardLook(selected))}
-      className={nested ? undefined : arrival}
+      className={arrives && !nested ? 'arrives' : undefined}
       onDoubleClick={(event) => {
         // A double press on one of the row's buttons is that button's, not the row's.
         if (event.target instanceof Element && event.target.closest('button') !== null) return;

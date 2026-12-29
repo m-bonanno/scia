@@ -119,10 +119,6 @@ components:
     backgroundColor: '{colors.tonal}'
     rounded: '{rounded.full}'
     height: '4px'
-  notice:
-    backgroundColor: '{colors.tonal}'
-    textColor: '{colors.foreground}'
-    rounded: '18px'
 ---
 
 # Design System: Scia
@@ -154,7 +150,7 @@ The default theme is Corallo, the owner's own: coral on near-black, or on light 
 
 - **Background** (`background`): the page.
 - **Surface** (`surface`; a card selected or under the pointer, `surface-hover`): a row's card, the add field, the sheet of Settings, a menu. A card of Settings is `surface-hover`.
-- **Tonal** (`tonal`): a bar's track, a row's tile, a notice.
+- **Tonal** (`tonal`): a bar's track, a row's tile.
 - **Text** (`foreground`, `muted-foreground`): the name, and what is said of it.
 - A field's boundary is ViraUI's `--global-contrast`. `border` is given to ViraUI; no line of the page wears it.
 - **Ring** (`ring`): the focus outline.
@@ -185,17 +181,17 @@ The default theme is Corallo, the owner's own: coral on near-black, or on light 
 ## Layout
 
 - The window opens at 1040 by 720 and is never smaller than 640 by 420. There is no breakpoint of the window: every part answers to its own width. A line of controls wraps or keeps its icons alone, a folder's row, and one whose sentence wraps, puts its actions under its words, and the title bar puts the limit under the speed, then cuts the version, then gives up the limit and at last the version, or beside an update the speed. While everything is paused it says "Paused" before the speed, with an icon in the accent: there the speed leaves first, then the word beside the icon.
-- One column, at most 768px wide and centred, with 24px at its sides. The field and the filters stay; the list scrolls under them, the scroll bar in the margin beside it, so that the rows stay as wide as the field. A press on a scroll bar's track goes to that point, as ViraUI's does. The list keeps 96px clear of the notices: with the page enlarged, or three notices in the smallest window, the field and the filters scroll away.
+- One column, at most 768px wide and centred, with 24px at its sides. The field and the filters stay; the list scrolls under them, the scroll bar in the margin beside it, so that the rows stay as wide as the field. A press on a scroll bar's track goes to that point, as ViraUI's does. The list keeps 96px clear of the notices: with the page enlarged, or a tall notice in the smallest window, the field and the filters scroll away.
 - The AllDebrid page takes the list's place under the field, in the same column, and gives it back as it was.
 - Spacing is ViraUI's scale, 2, 4, 8, 16, 24 and 32px: 8px between cards, and between a tile, its text and the bar; 16px inside a card, between the field and the filters, and between the rows of Settings; 24px between its sections.
 
 ## Elevation & Depth
 
-No shadows, but for ViraUI's own under what opens above the page. Depth is tone: `background`, `surface` on it, `tonal` on both. Settings opens on ViraUI's own sheet, `surface`, its cards on it, over the page, which ViraUI scales down a little, dims and blurs, the ground of the window's own buttons with it; a notice is `tonal`, and a menu and the update's question are `surface` with an edge. What opens above the page is opaque.
+No shadows, but for ViraUI's own under what opens above the page. Depth is tone: `background`, `surface` on it, `tonal` on both. Settings opens on ViraUI's own sheet, `surface`, its cards on it, over the page, which ViraUI scales down a little, dims and blurs, the ground of the window's own buttons with it; a notice is ViraUI's own, and a menu and the update's question are `surface` with an edge. What opens above the page is opaque.
 
 ## Shapes
 
-The bigger the thing, the rounder, and the same in every theme (#606): 6px for a check box and a switch, 12px for a button and a tile, 18px for a card, a notice, a number, a menu, a field and its "Download", 36px for Settings and the update's question. They are arcs of a circle, larger than ViraUI's own, which are superellipses of 4, 8, 12 and 24px. Bars are fully round. The icons are lucide's.
+The bigger the thing, the rounder, and the same in every theme (#606): 6px for a check box and a switch, 12px for a button and a tile, 18px for a card, a number, a menu, a field and its "Download", 36px for Settings and the update's question. They are arcs of a circle, larger than ViraUI's own, which are superellipses of 4, 8, 12 and 24px. Bars are fully round. The icons are lucide's.
 
 ## Components
 
@@ -232,11 +228,11 @@ A sheet from the bottom of the window, 512px wide, that stops 8px below the titl
 
 ### Notices
 
-At the bottom of the window, at most 448px wide, with a `destructive` icon and a "Dismiss" button, both at the middle of the text's height. They stack, the newest last.
+ViraUI's `Toast`, at the bottom of the window and in its middle, 384px wide or as wide as the window leaves: what went wrong and a "Dismiss" button. The newest lies in front of the others, which show their edge, and the pointer or the focus on them spreads them out. That the engine does not answer is no notice: a card under the field, with a spinner beside its words, for as long as it is true.
 
 ### Motion
 
-Every time is one of ViraUI's `--duration-*`. A row or a notice arrives in 200ms (`--duration-fast`, `--easing-entrance`, 4px up), and a stretch grows in 300ms (`--duration-normal`, linear, as the bytes come). `prefers-reduced-motion` turns all of it off: a bar without a measure, which moves otherwise, is an empty track then.
+Every time is one of ViraUI's `--duration-*`. A row arrives in 200ms (`--duration-fast`, `--easing-entrance`, 4px up), and a stretch grows in 300ms (`--duration-normal`, linear, as the bytes come). `prefers-reduced-motion` turns all of it off: a bar without a measure, which moves otherwise, is an empty track then.
 
 ## Do's and Don'ts
 

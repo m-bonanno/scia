@@ -14,6 +14,7 @@ import {
 } from 'react';
 import { swallowHeldEnter } from '@/components/held-enter.ts';
 import { ScrollRoom } from '@/components/scroll-room.tsx';
+import { EngineAway } from '@/features/notices/engine-away.tsx';
 import { api } from '@/lib/api.ts';
 import { bridge } from '@/lib/bridge.ts';
 import { FOLDER_NOT_CHANGED, FOLDER_REFUSED, settingNotChangedMessage } from '@/lib/messages.ts';
@@ -46,6 +47,7 @@ interface SettingsContentProps {
   readonly learn: (ask: Promise<Settings>) => Promise<Settings>;
   // How tall the notices at the window's bottom are: 0 while none is shown.
   readonly noticesHeight?: number;
+  readonly engineAway?: boolean;
   readonly ref?: Ref<SettingsLayer | null>;
 }
 
@@ -122,6 +124,7 @@ function SettingsContent({
   settings,
   learn,
   noticesHeight = 0,
+  engineAway = false,
   ref,
   body,
   services,
@@ -134,6 +137,9 @@ function SettingsContent({
     // The first button of the sheet is the one that closes it.
     return element === null ? null : { element, top: () => element.querySelector('button') };
   }, [body]);
+  // Heard as it becomes true: the page said it before Settings opened.
+  const [awayBefore, setAwayBefore] = useState(engineAway);
+  if (awayBefore && !engineAway) setAwayBefore(false);
   const [folderRefused, setFolderRefused] = useState(false);
   const folderLabelId = useId();
   const folderPathId = useId();
@@ -209,6 +215,7 @@ function SettingsContent({
           hPadding="m"
           vPadding="s"
         >
+          {engineAway && <EngineAway heard={!awayBefore} />}
           {settings !== null && (
             <SettingsSection title="Downloads">
               <SettingRow
