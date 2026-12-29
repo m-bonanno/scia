@@ -18,6 +18,19 @@ await build({
   logLevel: 'info',
 });
 await cp('static', 'dist', { recursive: true });
+// The app's letters, from the same packages: carried by the extension, fetched from nobody.
+await build({
+  entryPoints: ['static/ui.css'],
+  outdir: 'dist',
+  allowOverwrite: true,
+  bundle: true,
+  target: 'chrome120',
+  loader: { '.woff2': 'file' },
+  assetNames: 'fonts/[name]',
+  logLevel: 'info',
+});
+for (const font of ['geist', 'oxanium'])
+  await cp(`../desktop/third-party/${font}`, `dist/third-party/${font}`, { recursive: true });
 if (SCIA_VERSION) {
   const versioned = { ...manifest, ...manifestVersion(SCIA_VERSION) };
   await writeFile('dist/manifest.json', `${JSON.stringify(versioned, null, 2)}\n`);

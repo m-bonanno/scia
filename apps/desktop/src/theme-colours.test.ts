@@ -548,9 +548,11 @@ describe('the scrollbar', () => {
 });
 
 describe('the extension’s pages', () => {
-  const extension = variantsOf(
-    readFileSync(join(import.meta.dirname, '..', '..', 'extension', 'static', 'ui.css'), 'utf8'),
+  const extensionSheet = readFileSync(
+    join(import.meta.dirname, '..', '..', 'extension', 'static', 'ui.css'),
+    'utf8',
   );
+  const extension = variantsOf(extensionSheet);
 
   it.each(Object.values(ColourScheme))(
     'wear the default theme of the app in its %s variant',
@@ -561,6 +563,14 @@ describe('the extension’s pages', () => {
       expect(tokensOf(DEFAULT_THEME, scheme)).toMatchObject(own);
     },
   );
+
+  it('are written in the letters of the app', () => {
+    const letters = /--font-family-body: ([^;]+);/.exec(sheet('vira-theme.css'))?.[1];
+    const body = /\nbody \{[^}]*\bfont:\s*\S+\s+([^;]+);/.exec(extensionSheet)?.[1];
+
+    expect(letters).toContain('Oxanium');
+    expect(body?.replaceAll(/\s+/g, ' ')).toBe(letters);
+  });
 
   // One colour for both variants, white on it: the light accent, the darker of the two.
   it('have a badge in the light accent of the default theme', () => {
