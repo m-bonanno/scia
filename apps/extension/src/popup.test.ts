@@ -50,7 +50,10 @@ async function open(
   incognito = false,
   title = 'A trip to the lake',
 ): Promise<void> {
-  fetchFn.mockImplementation(async () => new Response(null, { status }));
+  fetchFn.mockImplementation(async (_url, init) => {
+    const added = init?.method === 'POST' && status === 204;
+    return new Response(null, { status: added ? 201 : status });
+  });
   vi.stubGlobal('fetch', fetchFn);
   vi.stubGlobal('IntersectionObserver', Seen);
   vi.stubGlobal('chrome', {
@@ -207,6 +210,7 @@ describe('the popup', () => {
     function answerAsScia(held: SiteId[]): void {
       fetchFn.mockImplementation(async (url, init) => {
         const nonce = new URL(url).searchParams.get('nonce');
+        if (init?.method === 'POST') return new Response(null, { status: 201 });
         if (nonce === null || init?.method === 'PUT') return new Response(null, { status: 204 });
         const what = { sites: held, number: 'n-1' };
         return Response.json({ data: { ...what, signature: await signHeld('code', nonce, what) } });

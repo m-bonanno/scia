@@ -4,7 +4,13 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { type IntegrationAccount, IntegrationId } from '@scia/contracts';
-import { DownloadFailure, DownloadStatus, ServiceFailure, UnlockFailure } from '@scia/core';
+import {
+  DownloadFailure,
+  DownloadStatus,
+  ServiceFailure,
+  UnlockFailure,
+  WaitCause,
+} from '@scia/core';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { AllDebrid } from './alldebrid.ts';
 import { DownloadManager, PART_SUFFIX } from './download-manager.ts';
@@ -99,7 +105,10 @@ describe('a link that goes through a service', () => {
   }
 
   const statePath = () => join(folder.path, 'data', 'state.json');
-  async function open(resolver: Integrations | undefined): Promise<DownloadManager> {
+  async function open(
+    resolver: Integrations | undefined,
+    waitMs?: () => number,
+  ): Promise<DownloadManager> {
     manager = await DownloadManager.open({
       source,
       store: new JsonStateStore(statePath()),
@@ -107,6 +116,7 @@ describe('a link that goes through a service', () => {
       logger,
       retryDelayMs: () => 1,
       ...(resolver === undefined ? {} : { resolver }),
+      ...(waitMs === undefined ? {} : { waitMs }),
     });
     return manager;
   }
@@ -897,7 +907,7 @@ describe('a link that goes through a service', () => {
     ['NO_SERVER', DownloadFailure.NetworkRefused],
     ['LINK_ERROR', DownloadFailure.LinkRefused],
     ['AUTH_BAD_APIKEY', DownloadFailure.KeyRefused],
-    ['MAINTENANCE', DownloadFailure.Unavailable],
+    ['A_CODE_OF_TOMORROW', DownloadFailure.Unavailable],
   ] as const)(
     'fails with what the service said when it answers %s, and fetches nothing',
     async (code, failure) => {
@@ -914,6 +924,24 @@ describe('a link that goes through a service', () => {
       expect(await readdir(join(folder.path, 'downloads')).catch(() => [])).toEqual([]);
     },
   );
+
+  it.each([
+    ['says it is under maintenance', { error: 'MAINTENANCE' }],
+    ['answers a page of an error', { status: 503 }],
+  ])('waits for a service that %s, and goes on by itself (#726)', async (_what, wrong) => {
+    const host = await fileHost({ fileName: 'Film.mkv' });
+    const alldebrid = await serviceWith({ links: { [LINK]: { direct: host.url } } });
+    const resolver = await connected(alldebrid);
+    alldebrid.misbehave({ ...wrong, route: 'POST /v4/link/unlock' });
+    const downloads = await open(resolver, () => 50);
+
+    const [added] = downloads.add({ urls: [LINK] });
+    await until(() => downloads.find(added!.id).waiting === WaitCause.Service);
+    expect(downloads.find(added!.id)).toMatchObject({ failure: null, failures: 0 });
+
+    alldebrid.misbehave(undefined);
+    await finished(downloads, added!.id, DownloadStatus.Completed);
+  });
 
   it('asks the service once for a download that is paused and resumed', async () => {
     const host = await fileHost({ fileName: 'Film.mkv', ...HELD });

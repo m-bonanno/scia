@@ -3,6 +3,7 @@ import {
   AlbumFailure,
   DownloadFailure,
   DownloadStatus,
+  WaitCause,
   PageFailure,
   ServiceFailure,
   UnlockFailure,
@@ -59,6 +60,14 @@ describe('statusLine', () => {
 
   it('says a download waits its turn', () => {
     expect(statusLine(aDownload({ status: DownloadStatus.Queued }))).toBe('Queued');
+    // One whose host or service does not answer says whom it waits for, and that nobody has to (#724).
+    const waiting = { status: DownloadStatus.Queued, waiting: WaitCause.Host };
+    const noAnswer = 'No answer from the server · Scia keeps trying';
+    expect(statusLine(aDownload(waiting))).toBe(noAnswer);
+    expect(statusLine(aDownload({ ...waiting, via: 'alldebrid' }))).toBe(noAnswer);
+    expect(
+      statusLine(aDownload({ ...waiting, waiting: WaitCause.Service, via: 'alldebrid' })),
+    ).toBe('AllDebrid is not available · Scia keeps trying');
   });
 
   it('warns that a pause will cost the bytes when the host cannot resume', () => {
