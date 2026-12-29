@@ -121,6 +121,9 @@ jobs:
   extension:
     name: Extension
     needs: release
+    concurrency:
+      group: release-files-${{ github.event.inputs.installer_tag || needs.release.outputs.tag }}-extension
+      cancel-in-progress: false
     if: |
       always() &&
       (github.event.inputs.installer_tag != '' ||
