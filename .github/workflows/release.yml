@@ -19,7 +19,7 @@ on:
         type: boolean
         default: false
       installer_tag:
-        description: 'Build + attach the installers for an EXISTING tag (e.g. v1.2.0 or v1.3.0-beta.2). Blank = normal release run.'
+        description: 'Build + attach the installers and the extension for an EXISTING tag (e.g. v1.2.0 or v1.3.0-beta.2). Blank = normal release run.'
         required: false
         default: ''
 
@@ -108,6 +108,59 @@ jobs:
       - run: gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref develop -f stable=true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # The extension of the same version, to unpack and load until it is in the store (#732). A job of
+  # its own: nothing of it holds back what the updaters read.
+  extension:
+    name: Extension
+    needs: release
+    if: |
+      always() &&
+      (github.event.inputs.installer_tag != '' ||
+       (needs.release.result == 'success' && needs.release.outputs.tag != ''))
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TAG: ${{ github.event.inputs.installer_tag || needs.release.outputs.tag }}
+    steps:
+      - name: Refuse what is not a version tag
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$ ]] || { echo "::error::'$TAG' is not a version tag"; exit 1; }
+          echo "V=${TAG#v}" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TAG }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      # A tag older than #732 has no version to give its extension: nothing is attached, green.
+      - name: Read whether this tag's extension has a version
+        id: versioned
+        run: |
+          if [ -f apps/extension/src/version.ts ]; then echo "yes=yes" >> "$GITHUB_OUTPUT"; else echo "::notice::$TAG is older than #732: no zip"; fi
+      - if: steps.versioned.outputs.yes
+        run: npm ci --ignore-scripts
+      - name: Build
+        if: steps.versioned.outputs.yes
+        env:
+          SCIA_VERSION: ${{ env.V }}
+        run: npm run build -w @scia/extension
+      - name: Zip
+        if: steps.versioned.outputs.yes
+        working-directory: apps/extension/dist
+        run: |
+          [ "$(jq -r .version_name manifest.json)" = "$V" ] || { echo "::error::the manifest does not say $V"; exit 1; }
+          zip -r "$RUNNER_TEMP/Scia-extension-$V.zip" . -x '*.map'
+          unzip -tq "$RUNNER_TEMP/Scia-extension-$V.zip"
+      - name: Attach to the release
+        if: steps.versioned.outputs.yes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "$TAG" "$RUNNER_TEMP/Scia-extension-$V.zip" --clobber --repo "$GITHUB_REPOSITORY"
 
   # Every tag the release made, beta or stable: the beta switch of Settings reads the betas' files.
   installers:

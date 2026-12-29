@@ -228,6 +228,7 @@ describe('DownloadManager', () => {
         theme: 'black-tie',
         betaUpdates: false,
         watchClipboard: false,
+        windowClose: 'ask',
       },
       downloads: files.map(file),
       magnets: [],
@@ -1096,6 +1097,7 @@ describe('DownloadManager', () => {
             theme: 'black-tie',
             betaUpdates: false,
             watchClipboard: false,
+            windowClose: 'ask',
           },
           downloads: [
             completed('a', 'films'),
@@ -1179,6 +1181,7 @@ describe('DownloadManager', () => {
       theme: 'corallo',
       betaUpdates: false,
       watchClipboard: false,
+      windowClose: 'ask',
     });
     expect(existsSync(`${statePath}.unreadable`)).toBe(false);
   });

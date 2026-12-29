@@ -2,7 +2,7 @@ import { type ReactNode, type RefObject, useEffect, useRef } from 'react';
 import { type Added, LinksField } from '@/features/downloads/add-bar.tsx';
 import type { Pasted } from '@/features/downloads/pasted.ts';
 import { countOf } from '@/features/downloads/selection-status.ts';
-import { SERVICE_NAME } from '@/lib/messages.ts';
+import { LINK_CUT_AT_SPACE, SERVICE_NAME } from '@/lib/messages.ts';
 
 interface SaveLinksProps {
   readonly onSave: (pasted: Pasted) => Promise<Added>;
@@ -44,7 +44,10 @@ export function SaveLinks({ onSave, tell, opener, onClose }: SaveLinksProps): Re
           const field = input.current;
           if (!saved.taken) {
             if (field === null && saved.refusal !== null) tell(saved.refusal);
-          } else if (field?.value === sent) close();
+          } else {
+            if (pasted.cut) tell(LINK_CUT_AT_SPACE);
+            if (field?.value === sent) close();
+          }
           return saved;
         }}
         inputRef={input}

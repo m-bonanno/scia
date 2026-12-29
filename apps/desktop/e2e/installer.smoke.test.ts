@@ -8,7 +8,15 @@ import { type RangeServer, startRangeServer } from '@scia/server/testing/range-s
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { YT_DLP_OF_PLATFORM, YT_DLP_VERSION } from '../src/engine/runtime-layout.ts';
 import { type InstalledScia, launchInstalled } from './installed.ts';
-import { downloadsOf, paste, type Profile, rowOf, scratchProfile, until } from './scia.ts';
+import {
+  answerClose,
+  downloadsOf,
+  paste,
+  type Profile,
+  rowOf,
+  scratchProfile,
+  until,
+} from './scia.ts';
 
 const run = promisify(execFile);
 
@@ -307,6 +315,7 @@ describe('the installer, installed and started', () => {
     });
 
     await scia!.closeWindow();
+    await answerClose(scia!.page, 'Quit Scia');
 
     await until(() => ended);
     // Its hosts and the connection to its port, which outlive it.

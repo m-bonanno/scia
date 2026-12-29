@@ -1,4 +1,5 @@
-import { ProblemReport } from '@scia/contracts/bridge';
+import { type CloseChoice, ProblemReport } from '@scia/contracts/bridge';
+
 // What the desktop shell gives the page beyond HTTP. Fields are required so a half-wired bridge
 // does not compile. `window.scia` is absent in a plain browser during development, where the
 // Vite proxy adds the dev token instead.
@@ -45,6 +46,12 @@ export interface SciaBridge {
   // main reads it, and the page is told no path.
   takeOpenedTorrent(): Promise<unknown>;
   onTorrentsOpened(listener: () => void): () => void;
+  // The window was asked to close, and the person is to say what that does (#740): main says so with
+  // nothing more, and the page takes the question (`CloseQuestion`, @scia/contracts/bridge), or null.
+  // The answer is a `CloseChoice`, and whether to remember it.
+  onCloseAsked(listener: () => void): () => void;
+  takeCloseQuestion(): Promise<unknown>;
+  closeWindow(choice: CloseChoice, remember: boolean): Promise<unknown>;
   // The row a clicked notification leads to (`RowAsked`, @scia/contracts/bridge), given once, or
   // null: main says that one was clicked, and the page asks which.
   takeRowAsked(): Promise<unknown>;

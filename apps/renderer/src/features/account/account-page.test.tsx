@@ -1455,6 +1455,23 @@ describe('AccountPage', () => {
       expect(say).toHaveBeenCalledExactlyOnceWith('Saved 2 links on AllDebrid.');
     });
 
+    it('cut at a space are saved as they were read, and that is said (#727)', async () => {
+      saved();
+      const save = vi.spyOn(api, 'saveLink').mockResolvedValue(undefined);
+      const { region, tell } = page();
+      const field = await openField(region());
+      await userEvent.click(field);
+      await userEvent.paste('https://a.example/annual report.pdf');
+      await userEvent.keyboard('{Enter}');
+
+      await vi.waitFor(() => {
+        expect(tell).toHaveBeenCalledWith(
+          'A link was read up to its first space. If it goes on, write %20 for each space.',
+        );
+      });
+      expect(save).toHaveBeenCalledExactlyOnceWith('https://a.example/annual');
+    });
+
     it('not asked for once AllDebrid stopped answering stay in the field with the one it did not answer', async () => {
       const read = saved();
       const save = vi.spyOn(api, 'saveLink').mockRejectedValue(unavailable());

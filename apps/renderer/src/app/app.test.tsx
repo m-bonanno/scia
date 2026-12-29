@@ -31,6 +31,7 @@ const settings = {
   theme: 'black-tie',
   betaUpdates: false,
   watchClipboard: false,
+  windowClose: 'ask',
 } as const;
 
 // What the page hears of the engine: changed by a spec, then the page is rendered again.
@@ -147,6 +148,9 @@ describe('App', () => {
       reportProblem: vi.fn(async () => 'opened'),
       takeOpenedTorrent: vi.fn(async () => null),
       onTorrentsOpened: vi.fn(() => () => undefined),
+      onCloseAsked: vi.fn(() => () => undefined),
+      takeCloseQuestion: vi.fn(async () => null),
+      closeWindow: vi.fn(async () => undefined),
       takeRowAsked: vi.fn(async () => null),
       onRowAsked: vi.fn(() => () => undefined),
     };
@@ -205,6 +209,28 @@ describe('App', () => {
     expect(add.mock.calls).toEqual([[links.slice(0, MAX_URLS_PER_REQUEST)], [links.slice(-1)]]);
     expect(field).not.toHaveAttribute('aria-invalid', 'true');
     expect(screen.queryByRole('list', { name: 'Notices' })).not.toBeInTheDocument();
+  });
+
+  it('says that a link was read up to its first space when a file name goes on after it (#727)', async () => {
+    const add = vi.spyOn(api, 'addDownloads').mockResolvedValue([]);
+    render(<App />);
+    const field = screen.getByRole('textbox', { name: 'Links to download' });
+
+    await userEvent.click(field);
+    await userEvent.paste('https://example.com/a/report.pdf and more.pdf');
+    await userEvent.click(screen.getByRole('button', { name: 'Download' }));
+    await vi.waitFor(() => {
+      expect(field).toHaveValue('');
+    });
+    expect(screen.queryByRole('list', { name: 'Notices' })).not.toBeInTheDocument();
+
+    await userEvent.paste('https://example.com/a/annual report 2026.pdf');
+    await userEvent.click(screen.getByRole('button', { name: 'Download' }));
+
+    expect(await screen.findByRole('list', { name: 'Notices' })).toHaveTextContent(
+      'A link was read up to its first space. If it goes on, write %20 for each space.',
+    );
+    expect(add).toHaveBeenLastCalledWith(['https://example.com/a/annual']);
   });
 
   it('keeps in the field only the batch the engine refused, and says it there', async () => {
@@ -768,6 +794,9 @@ describe('App', () => {
       reportProblem: vi.fn(async () => 'opened'),
       takeOpenedTorrent: vi.fn(async () => null),
       onTorrentsOpened: vi.fn(() => () => undefined),
+      onCloseAsked: vi.fn(() => () => undefined),
+      takeCloseQuestion: vi.fn(async () => null),
+      closeWindow: vi.fn(async () => undefined),
       takeRowAsked: vi.fn(async () => null),
       onRowAsked: vi.fn(() => () => undefined),
     };
@@ -1589,6 +1618,9 @@ describe('App', () => {
         reportProblem: vi.fn(async () => 'opened'),
         takeOpenedTorrent: vi.fn(async () => null),
         onTorrentsOpened: vi.fn(() => () => undefined),
+        onCloseAsked: vi.fn(() => () => undefined),
+        takeCloseQuestion: vi.fn(async () => null),
+        closeWindow: vi.fn(async () => undefined),
         takeRowAsked: vi.fn(async () => null),
         onRowAsked: vi.fn(() => () => undefined),
       };
@@ -2051,6 +2083,9 @@ describe('App', () => {
         reportProblem: vi.fn(async () => 'opened'),
         takeOpenedTorrent: vi.fn(async () => null),
         onTorrentsOpened: vi.fn(() => () => undefined),
+        onCloseAsked: vi.fn(() => () => undefined),
+        takeCloseQuestion: vi.fn(async () => null),
+        closeWindow: vi.fn(async () => undefined),
         takeRowAsked: vi.fn(async () => null),
         onRowAsked: vi.fn(() => () => undefined),
       };
@@ -4264,6 +4299,9 @@ describe('App, its version and an update', () => {
       reportProblem: vi.fn(async () => 'opened'),
       takeOpenedTorrent: vi.fn(async () => null),
       onTorrentsOpened: vi.fn(() => () => undefined),
+      onCloseAsked: vi.fn(() => () => undefined),
+      takeCloseQuestion: vi.fn(async () => null),
+      closeWindow: vi.fn(async () => undefined),
       takeRowAsked: vi.fn(async () => null),
       onRowAsked: vi.fn(() => () => undefined),
       ...overrides,
@@ -4276,6 +4314,32 @@ describe('App, its version and an update', () => {
       },
     };
   }
+
+  it('asks what closing does over Settings too, which an Escape there leaves open (#740)', async () => {
+    let close: () => void = () => undefined;
+    const { shell } = aShell({
+      onCloseAsked: (listener) => {
+        close = listener;
+        return () => undefined;
+      },
+      takeCloseQuestion: async () => ({ tray: true }),
+    });
+    render(<App />);
+    await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    await screen.findByRole('dialog', { name: 'Settings' });
+
+    await act(async () => {
+      close();
+    });
+    await screen.findByRole('dialog', { name: 'Close Scia?' });
+    await userEvent.keyboard('{Escape}');
+
+    await vi.waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Close Scia?' })).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole('dialog', { name: 'Settings' })).toBeInTheDocument();
+    expect(shell.closeWindow).not.toHaveBeenCalled();
+  });
 
   it('sends the .torrent files opened from the system before it started, and those opened since (#598)', async () => {
     const add = vi.spyOn(api, 'addTorrent').mockResolvedValue(aMagnet);

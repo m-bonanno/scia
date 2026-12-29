@@ -9,6 +9,7 @@ const LISTS = {
   bundles: [],
   groups: [],
   watchClipboard: false,
+  windowClose: 'ask',
   connectedServices: [],
   codeConnectFailed: null,
   paused: false,

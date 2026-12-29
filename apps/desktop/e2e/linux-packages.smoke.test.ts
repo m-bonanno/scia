@@ -17,6 +17,7 @@ import {
 } from './installed.ts';
 import { isRenderer, processesUnder } from './linux-processes.ts';
 import {
+  answerClose,
   downloadsOf,
   endProcess,
   paste,
@@ -128,6 +129,7 @@ async function expectQuitsWhenClosed(scia: InstalledScia, profile: Profile): Pro
   });
 
   await scia.closeWindow();
+  await answerClose(scia.page, 'Quit Scia');
 
   await until(() => ended);
   // Its hosts and the connection to its port, which outlive it.
@@ -328,6 +330,11 @@ describe.skipIf(process.platform !== 'linux')('the Linux packages, run and insta
     });
 
     await scia!.closeWindow();
+    // No tray to stay in: it is not offered (#740).
+    const question = scia!.page.getByRole('dialog', { name: 'Close Scia?' });
+    await question.waitFor();
+    expect(await question.getByRole('button').allTextContents()).not.toContain('Keep in the tray');
+    await answerClose(scia!.page, 'Quit Scia');
 
     await until(() => ended);
     await scia!.close();

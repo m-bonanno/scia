@@ -240,6 +240,7 @@ describe('JsonStateStore against a real folder', () => {
       theme: 'black-tie',
       betaUpdates: false,
       watchClipboard: false,
+      windowClose: 'ask',
     };
   }
 

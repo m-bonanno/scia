@@ -74,6 +74,7 @@ import { removing, useListStatus } from '@/features/downloads/use-list-status.ts
 import { SAY_LATER_MS, useStatus } from '@/features/downloads/use-status.ts';
 import { Notices } from '@/features/notices/notices.tsx';
 import { useNotices } from '@/features/notices/use-notices.ts';
+import { CloseQuestion } from '@/features/close/close-question.tsx';
 import { SettingsDialog, type SettingsLayer } from '@/features/settings/settings-dialog.tsx';
 import { useLearnedSettings } from '@/features/settings/use-learned-settings.ts';
 import { UpdateOffer } from '@/features/update/update-offer.tsx';
@@ -87,6 +88,7 @@ import {
   fieldNotTakenMessage,
   FILE_NOT_OPENED,
   FOLDER_CHANGED,
+  LINK_CUT_AT_SPACE,
   FOLDER_NOT_OPENED,
   FOLDER_OF_ONE_NOT_CHANGED,
   FOLDER_REFUSED,
@@ -296,7 +298,7 @@ export function App(): ReactNode {
   // saying whether some of it was taken: counted from everything of that kind not taken, whatever
   // the cause.
   const add = useCallback(
-    async ({ links, magnets }: Pasted, fromField: boolean): Promise<Added> => {
+    async ({ links, magnets, cut }: Pasted, fromField: boolean): Promise<Added> => {
       const batches = [
         ...inBatches(links).map((batch) => ({ batch, sent: 'links' as const })),
         ...inBatches(magnets).map((batch) => ({ batch, sent: 'magnets' as const })),
@@ -328,7 +330,10 @@ export function App(): ReactNode {
       }
       const all = links.length + magnets.length;
       if (refused.length < all) showAdded();
-      if (refused.length === 0) return { taken: true };
+      if (refused.length === 0) {
+        if (cut) tell(LINK_CUT_AT_SPACE);
+        return { taken: true };
+      }
       return { taken: false, refusal, left: refused.length < all ? refused.join(' ') : null };
     },
     [report, tell, showAdded],
@@ -1134,8 +1139,10 @@ export function App(): ReactNode {
           </Stack>
         </ScrollRoom>
       </main>
+      {!settingsOpen && <CloseQuestion onError={report} tell={tell} />}
       <SettingsDialog
         ref={setSettingsLayer}
+        over={settingsOpen && <CloseQuestion onError={report} tell={tell} />}
         open={settingsOpen}
         onClose={() => {
           setSettingsOpen(false);

@@ -282,4 +282,25 @@ describe('links offered from the clipboard', () => {
     expect((await open()).settings().watchClipboard).toBe(false);
     expect(existsSync(`${statePath()}.unreadable`)).toBe(false);
   });
+
+  it('keeps what closing the window does, says it with every list, and asks again where a state does not say it (#740)', async () => {
+    const first = await open();
+    expect(first.settings().windowClose).toBe('ask');
+    expect(first.snapshot().windowClose).toBe('ask');
+    first.updateSettings({ windowClose: 'tray' });
+    expect(first.snapshot().windowClose).toBe('tray');
+    await first.close();
+
+    const second = await open();
+    expect(second.settings().windowClose).toBe('tray');
+    await second.close();
+    const state = JSON.parse(await readFile(statePath(), 'utf8')) as {
+      settings: Record<string, unknown>;
+    };
+    state.settings.windowClose = 'hide';
+    await writeFile(statePath(), JSON.stringify(state));
+
+    expect((await open()).settings().windowClose).toBe('ask');
+    expect(existsSync(`${statePath()}.unreadable`)).toBe(false);
+  });
 });
