@@ -282,7 +282,7 @@ describe('the installer, installed and started', () => {
     held = await startRangeServer({
       body,
       fileName: 'during-install.bin',
-      holdAfterBytes: 64 * 1024,
+      holdAfterBytes: 256 * 1024,
     });
     await paste(scia!.page, held.url);
     await until(async () =>

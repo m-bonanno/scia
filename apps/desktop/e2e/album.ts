@@ -10,7 +10,8 @@ export const FILES = ['Day 1.mp4', 'Day 2.mp4', 'Day 3.mp4'] as const;
 interface AlbumOptions {
   // Of each file.
   readonly bytes: number;
-  // Files still on their way until `release()`, however slow the computer.
+  // Files still on their way until `release()`, once the engine has counted some of their bytes,
+  // which it does every 256 KiB.
   readonly held?: boolean;
   // Files that go on filling, for a capture.
   readonly chunkDelayMs?: number;
@@ -32,7 +33,7 @@ export async function albumOf(
           accepts: isSigned,
           chunkBytes: 32 * KIB,
           ...(chunkDelayMs === undefined ? {} : { chunkDelayMs }),
-          ...(held ? { holdAfterBytes: 64 * KIB } : {}),
+          ...(held ? { holdAfterBytes: 256 * KIB } : {}),
         }),
       ),
     ),

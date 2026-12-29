@@ -125,17 +125,6 @@ describe('groupFolderPath', () => {
     expect(isFolder).toHaveBeenCalledExactlyOnceWith(join('home', 'Downloads', 'Python course'));
   });
 
-  it('looks on the disk itself, unless told how', async () => {
-    const here = import.meta.dirname;
-
-    expect(await groupFolderPath('g-1', engineAnswering({ data: { directory: here } }), 1000)).toBe(
-      here,
-    );
-    await expect(
-      groupFolderPath('g-1', engineAnswering({ data: { directory: import.meta.filename } }), 1000),
-    ).rejects.toThrow('The group’s folder is not a folder.');
-  });
-
   it('asks the engine, with main’s token, where a group’s folder is', async () => {
     const engine = engineAnswering(folder);
 

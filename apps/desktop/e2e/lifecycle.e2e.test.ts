@@ -350,7 +350,7 @@ describe('the real app, from start to quit', () => {
     async ({ how, hidden }) => {
       const profile = await run.profile();
       const body = randomBytes(8 * 1024 * 1024);
-      const host = run.keep(await startRangeServer({ body, holdAfterBytes: 64 * 1024 }));
+      const host = run.keep(await startRangeServer({ body, holdAfterBytes: 256 * 1024 }));
       const scia = await run.launch(profile);
       await paste(scia.page, host.url);
       await until(async () =>

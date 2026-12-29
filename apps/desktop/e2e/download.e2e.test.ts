@@ -80,7 +80,7 @@ describe('the real app downloads', () => {
       await startRangeServer({
         body: randomBytes(8 * 1024 * 1024),
         fileName: 'slow.bin',
-        holdAfterBytes: 64 * 1024,
+        holdAfterBytes: 256 * 1024,
       }),
     );
     const { page } = await run.launch(profile);
@@ -322,7 +322,7 @@ describe('the real app downloads', () => {
       const profile = await run.profile();
       const body = randomBytes(4 * 1024 * 1024);
       const host = run.keep(
-        await startRangeServer({ body, fileName: 'sample.bin', holdAfterBytes: 64 * 1024 }),
+        await startRangeServer({ body, fileName: 'sample.bin', holdAfterBytes: 256 * 1024 }),
       );
       const scia = await run.launch(profile);
       await paste(scia.page, host.url);

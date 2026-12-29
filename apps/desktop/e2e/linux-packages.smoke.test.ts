@@ -324,7 +324,7 @@ describe.skipIf(process.platform !== 'linux')('the Linux packages, run and insta
     const held = await startRangeServer({
       body,
       fileName: 'during-close.bin',
-      holdAfterBytes: 64 * 1024,
+      holdAfterBytes: 256 * 1024,
     });
     hosts.push(held);
     await paste(scia!.page, held.url);
