@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
 import { signHeld } from '@scia/contracts/pairing';
 import { SiteId } from '@scia/contracts/site-sessions';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import html from '../static/popup.html?raw';
 import type { MediaItem } from './media.ts';
+
+const showPresence = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock('./presence.ts', async (original) => ({ ...(await original<object>()), showPresence }));
 
 const item = (name: string): MediaItem => ({
   url: `https://a.test/${name}`,
@@ -41,6 +44,14 @@ const names = () =>
   [...document.querySelectorAll('#media li')]
     .filter((row) => !(row as HTMLElement).hidden)
     .map((row) => row.querySelector('.name')?.textContent);
+const closed = () => document.getElementById('closed')?.hidden === false;
+// Scia as it is open: it refuses an ask with no token.
+const answersAgain = () => {
+  fetchFn.mockImplementation(async (_url, init) => {
+    const known = new Headers(init?.headers).has('authorization');
+    return new Response(null, { status: known ? 204 : 401 });
+  });
+};
 const status = () => document.getElementById('status')?.textContent;
 
 async function open(
@@ -51,6 +62,7 @@ async function open(
   title = 'A trip to the lake',
 ): Promise<void> {
   fetchFn.mockImplementation(async (_url, init) => {
+    if (status === 0) throw new TypeError('Failed to fetch');
     const added = init?.method === 'POST' && status === 204;
     return new Response(null, { status: added ? 201 : status });
   });
@@ -78,6 +90,11 @@ async function open(
 }
 
 describe('the popup', () => {
+  const timers = vi.spyOn(globalThis, 'setTimeout');
+  // A popup is gone once closed: the one of a spec would go on looking for Scia in the next.
+  afterEach(() => {
+    for (const { value } of timers.mock.results) clearTimeout(value as number);
+  });
   beforeEach(() => {
     vi.clearAllMocks();
     posts = [];
@@ -164,19 +181,81 @@ describe('the popup', () => {
     expect(status()).toBe('0 of 7 files on this page');
   });
 
-  it('offers the files again after a send Scia did not take', async () => {
+  it('turns its buttons off while Scia is closed, and on by itself once it is open (#742)', async () => {
+    const off = () => [...button('Download'), ...button('Download all')].map((one) => one.disabled);
     await open([item('one.mp4'), item('two.mp4')]);
+    expect(closed()).toBe(false);
     fetchFn.mockRejectedValue(new TypeError('Failed to fetch'));
 
-    button('Download all')[0]!.click();
+    button('Download')[0]!.click();
     await vi.waitFor(() => {
-      expect(document.getElementById('status')?.textContent).toMatch(/not running/);
+      expect(closed()).toBe(true);
     });
-    expect([...button('Download'), ...button('Download all')].some((one) => one.disabled)).toBe(
-      false,
-    );
+    expect(off()).toEqual([true, true, true]);
+    expect(status()).toBe('2 files on this page');
+    expect(showPresence).toHaveBeenLastCalledWith('unreachable');
     // Closed, or on another port: the port is in the options.
     expect(button('Open options')).toHaveLength(1);
+
+    answersAgain();
+    await vi.waitFor(
+      () => {
+        expect(closed()).toBe(false);
+      },
+      { timeout: 4000 },
+    );
+    // What it did not take is still to send.
+    expect(off()).toEqual([false, false, false]);
+    expect(button('Open options')).toHaveLength(0);
+    expect(showPresence).toHaveBeenLastCalledWith('sent');
+  });
+
+  it('says nothing of an earlier send when the next finds Scia closed (#742)', async () => {
+    await open([item('one.mp4'), item('two.mp4')]);
+    button('Download')[0]!.click();
+    await vi.waitFor(() => {
+      expect(status()).toBe('Sent to Scia.');
+    });
+    fetchFn.mockRejectedValue(new TypeError('Failed to fetch'));
+    button('Download')
+      .find((one) => !one.disabled)!
+      .click();
+    await vi.waitFor(() => {
+      expect(closed()).toBe(true);
+    });
+
+    expect(status()).toBe('2 files on this page');
+  });
+
+  it('gives a post’s button its focus back once Scia is open (#742)', async () => {
+    await open([], 204, 'https://www.tiktok.com/@a/video/7300000000000000000');
+    const post = document.getElementById('post') as HTMLButtonElement;
+    fetchFn.mockRejectedValue(new TypeError('Failed to fetch'));
+    post.focus();
+    post.click();
+    await vi.waitFor(() => {
+      expect(closed()).toBe(true);
+    });
+    // As a browser does with a button turned off; jsdom leaves it the focus.
+    post.blur();
+    answersAgain();
+    await vi.waitFor(
+      () => {
+        expect(document.activeElement).toBe(post);
+      },
+      { timeout: 4000 },
+    );
+  });
+
+  it('lists what the page plays when it opens with Scia closed (#742)', async () => {
+    fetchFn.mockReset();
+    await open([item('one.mp4')], 0);
+
+    expect(names()).toEqual(['A trip to the lake']);
+    expect(status()).toBe('1 file on this page');
+    expect(button('Download')[0]!.disabled).toBe(true);
+    expect(closed()).toBe(true);
+    expect(document.getElementById('closed')?.textContent).toBe('Scia is closed');
   });
 
   it.each([

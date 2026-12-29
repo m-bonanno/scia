@@ -2,9 +2,9 @@ import { LOCALE } from '@scia/contracts/locale';
 import { SessionIntent, SITE_NAME, type SiteId, siteOfLink } from '@scia/contracts/site-sessions';
 import { matchesWords, searchWords } from '@scia/core';
 import type { MediaItem } from './media.ts';
+import { askScia, sciaAnswers, showPresence } from './presence.ts';
 import { believed, listsFiles, ownOf, POSTS_HERE, readerOf } from './posts.ts';
 import {
-  checkPairing,
   needsPairing,
   OUTCOME_TEXT,
   type Pairing,
@@ -15,6 +15,8 @@ import type { PageOwn, PagePost } from './sites/post-reader.ts';
 import { handOver, heldByScia, sendLinks, SessionOutcome } from './session.ts';
 import { handedSites, loadSettings, mediaOfTab } from './storage.ts';
 
+// How often a closed Scia is looked for while the popup is open.
+const LOOK_AGAIN_MS = 1000;
 // With no more than these, the list is seen whole: nothing to search.
 const FEW = 6;
 const KIND_LABEL: Readonly<Record<MediaItem['kind'], string>> = { video: 'Video', audio: 'Audio' };
@@ -36,6 +38,7 @@ function megabytes(bytes: number): string {
 }
 
 const status = element('status', HTMLParagraphElement);
+const closed = element('closed', HTMLParagraphElement);
 const list = element('media', HTMLUListElement);
 const all = element('all', HTMLButtonElement);
 const thisPost = element('post', HTMLButtonElement);
@@ -50,6 +53,13 @@ const letScia = element('let', HTMLButtonElement);
 function say(text: string, problem = false): void {
   status.textContent = text;
   status.className = problem ? 'problem' : 'muted';
+}
+
+// What the status says while there is nothing to tell of a send.
+let resting = '';
+function rest(text: string): void {
+  resting = text;
+  say(text);
 }
 
 // Nothing answers on the port, or what refuses may not be Scia: the port is in the options too.
@@ -140,19 +150,19 @@ function offerPost(
   site: string,
   { link, thing }: PageOwn,
   deliver: (urls: readonly string[]) => Promise<SendOutcome>,
+  after: (outcome: SendOutcome) => void,
 ): void {
   const several = thing === 'stories';
-  say(several ? `Stories of ${site}` : `A ${thing} of ${site}`);
+  rest(several ? `Stories of ${site}` : `A ${thing} of ${site}`);
   thisPost.textContent = `Download ${several ? 'these' : 'this'} ${thing}`;
   thisPost.hidden = false;
   thisPost.addEventListener('click', () => {
     thisPost.disabled = true;
     void deliver([link]).then((outcome) => {
-      say(OUTCOME_TEXT[outcome], outcome !== SendOutcome.Sent);
       // It can be sent again: disabled, it would lose the focus.
       thisPost.disabled = false;
       thisPost.focus();
-      offerOptions(outcome);
+      after(outcome);
     });
   });
 }
@@ -307,8 +317,58 @@ async function start(): Promise<void> {
   let shown: readonly Row[] = [];
   let kind = '';
   let sending = false;
+  // As Scia last answered: while it is closed the list is seen, and nothing in it can be pressed.
+  let standing: SendOutcome | undefined;
+  let focused: Element | null = null;
   const offerAll = (): void => {
-    all.disabled = sending || !shown.some(({ entry }) => unsent.has(entry));
+    const off = sending || standing !== SendOutcome.Sent;
+    for (const button of unsent.values()) button.disabled = off;
+    all.disabled = off || !shown.some(({ entry }) => unsent.has(entry));
+  };
+
+  const lookAgain = (): void => {
+    setTimeout(() => {
+      void sciaAnswers(settings.port).then(async (answers) => {
+        if (answers) back(await askScia());
+        else lookAgain();
+      });
+    }, LOOK_AGAIN_MS);
+  };
+  const stands = (outcome: SendOutcome): void => {
+    const gone = outcome === SendOutcome.Unreachable;
+    if (gone) lookAgain();
+    if (outcome === standing) return;
+    standing = outcome;
+    if (gone) focused = document.activeElement;
+    closed.hidden = !gone;
+    thisPost.disabled = outcome !== SendOutcome.Sent;
+    letScia.disabled = gone;
+    offerAll();
+    offerOptions(outcome);
+    void showPresence(outcome);
+    // What had the focus lost it as it was turned off.
+    if (!gone && document.activeElement === document.body && focused instanceof HTMLElement)
+      focused.focus();
+  };
+  let accountOffered = false;
+  const back = (outcome: SendOutcome): void => {
+    if (outcome !== SendOutcome.Sent && outcome !== SendOutcome.Unreachable)
+      say(OUTCOME_TEXT[outcome], true);
+    stands(outcome);
+    if (outcome !== SendOutcome.Sent || accountOffered) return;
+    accountOffered = true;
+    void offerAccount(settings, tab);
+  };
+
+  // A Scia found closed is not a sentence to read: what it did not take can be sent once it is open.
+  const after = (outcome: SendOutcome): void => {
+    if (outcome === SendOutcome.Unreachable) {
+      say(resting);
+      stands(outcome);
+      return;
+    }
+    say(OUTCOME_TEXT[outcome], outcome !== SendOutcome.Sent);
+    offerOptions(outcome);
   };
 
   const send = async (entries: readonly Entry[]): Promise<void> => {
@@ -316,31 +376,24 @@ async function start(): Promise<void> {
     // One send at a time: its answer says which files are left.
     for (const button of [all, ...unsent.values()]) button.disabled = true;
     const outcome = await deliver(entries.map(({ link }) => link));
-    say(OUTCOME_TEXT[outcome], outcome !== SendOutcome.Sent);
     if (outcome === SendOutcome.Sent) for (const entry of entries) unsent.delete(entry);
-    for (const button of unsent.values()) button.disabled = false;
     sending = false;
     offerAll();
-    offerOptions(outcome);
+    after(outcome);
   };
 
   pair.addEventListener('click', () => {
     void chrome.runtime.openOptionsPage();
   });
 
-  const pairing = await checkPairing(settings);
-  if (pairing !== SendOutcome.Sent) {
-    say(OUTCOME_TEXT[pairing], true);
-    offerOptions(pairing);
-    return;
-  }
-
-  void offerAccount(settings, tab);
+  const pairing = await askScia();
+  back(pairing);
+  if (pairing !== SendOutcome.Sent && pairing !== SendOutcome.Unreachable) return;
 
   const site = readerOf(tab?.url)?.name;
   const own = ownOf(tab?.url);
   if (site !== undefined && own !== undefined) {
-    offerPost(site, own, deliver);
+    offerPost(site, own, deliver, after);
     return;
   }
 
@@ -375,7 +428,7 @@ async function start(): Promise<void> {
     for (const each of rows) each.row.hidden = !shown.includes(each);
     const narrowed = shown.length < rows.length;
     const count = countText(rows.length, thing);
-    say(narrowed ? `${String(shown.length)} of ${count}` : count);
+    rest(narrowed ? `${String(shown.length)} of ${count}` : count);
     all.textContent = narrowed ? 'Download these' : 'Download all';
     all.hidden = shown.length < 2;
     offerAll();

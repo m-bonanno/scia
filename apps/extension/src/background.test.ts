@@ -2,10 +2,22 @@ import { signHeld } from '@scia/contracts/pairing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import manifest from '../static/manifest.json' with { type: 'json' };
 
+const showPresence = vi.hoisted(() => vi.fn(async () => undefined));
+const lookForScia = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock('./presence.ts', () => ({ showPresence, lookForScia }));
+
 type Click = (info: object, tab: object) => void;
 
 describe('the service worker', () => {
   let badge = '2';
+  const rings: Record<string, (what: never) => void> = {};
+  const heard = (what: string) => ({
+    addListener: (run: (what: never) => void) => {
+      rings[what] = run;
+    },
+  });
+  let alarm: object | undefined;
+  const createAlarm = vi.fn(async (_name: string, _when: object) => undefined);
   let installed: () => void;
   let click: Click;
   let seen: (details: object) => void;
@@ -39,7 +51,10 @@ describe('the service worker', () => {
         onHeadersReceived: { addListener: (run: typeof seen) => (seen = run) },
         onBeforeRequest: { addListener: (run: typeof loads) => (loads = run) },
       },
+      alarms: { get: async () => alarm, create: createAlarm, onAlarm: heard('alarm') },
+      windows: { WINDOW_ID_NONE: -1, onFocusChanged: heard('window') },
       tabs: {
+        onActivated: heard('tab'),
         onRemoved: nothing,
         onUpdated: { addListener: (run: typeof moved) => (moved = run) },
         sendMessage,
@@ -67,6 +82,41 @@ describe('the service worker', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+
+  it('looks for Scia as the person comes to a tab or a window, and every half a minute (#742)', async () => {
+    await vi.waitFor(() => {
+      expect(createAlarm).toHaveBeenLastCalledWith('look-for-scia', { periodInMinutes: 0.5 });
+    });
+    const looks = (what: string, told: unknown) => {
+      lookForScia.mockClear();
+      rings[what]?.(told as never);
+      return lookForScia.mock.calls.length;
+    };
+    expect(looks('tab', { tabId: 1 })).toBe(1);
+    expect(looks('window', 3)).toBe(1);
+    // The person left the browser.
+    expect(looks('window', -1)).toBe(0);
+    expect(looks('alarm', { name: 'look-for-scia' })).toBe(1);
+
+    // Already set: set again at each wake, it would never ring.
+    createAlarm.mockClear();
+    alarm = {};
+    vi.resetModules();
+    await import('./background.ts');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(createAlarm).not.toHaveBeenCalled();
+    alarm = undefined;
+  });
+
+  it('draws the icon as a send found Scia (#742)', async () => {
+    vi.stubGlobal('fetch', async () => {
+      throw new TypeError('Failed to fetch');
+    });
+    click({ menuItemId: 'scia-download', linkUrl: 'https://a.test/x' }, { id: 1 });
+    await vi.waitFor(() => {
+      expect(showPresence).toHaveBeenLastCalledWith('unreachable');
+    });
   });
 
   it('gives the icon its number back after two sends in a row', async () => {
