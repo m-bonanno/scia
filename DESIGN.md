@@ -201,7 +201,8 @@ The bigger the thing, the rounder, and the same in every theme (#606): 6px for a
 
 ### Buttons
 
-- **Primary**: ViraUI's `primary`, filled with the accent, for the one action a question leads to, a key or a code included. The field's "Download" is its larger form, 40px tall. So is a folder's filled, 32px tall.
+- **Primary**: ViraUI's `primary`, filled with the accent, for the one action a question leads to, a key or a code included. So is a folder's filled, 32px tall.
+- **The field's "Download"**: ViraUI's `SplitButton`, 40px tall (#757), its opener beside the word.
 - **Text**: ViraUI's `secondary`, `foreground` thinned over what is under it, a little more of it under the pointer.
 - **Quiet**: a text button without its ground, for the way back and beside the filters: ViraUI's `flat`.
 - **Icon**: 32px with a 14px icon, no ground until the pointer is on it, always with a label and a tooltip.

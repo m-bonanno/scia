@@ -12,6 +12,7 @@ import {
   UpdateRestart,
   type UpdateState,
   WindowClose,
+  type FolderForLinks,
 } from '@scia/contracts/bridge';
 import {
   DEFAULT_API_PORT,
@@ -35,7 +36,12 @@ import {
   NewlyConnected,
 } from './engine/connected-services.ts';
 import { activityOf, downloadActivity, unfinished } from './engine/download-activity.ts';
-import { chooseDownloadFolder, chooseFolderOf, oneAtATime } from './engine/download-folder.ts';
+import {
+  chooseDownloadFolder,
+  chooseFolderForLinks,
+  chooseFolderOf,
+  oneAtATime,
+} from './engine/download-folder.ts';
 import {
   completedDownloadPath,
   fileToOpen,
@@ -752,7 +758,7 @@ async function boot(): Promise<void> {
     if (failure !== '') throw new Error(failure);
   });
 
-  const oneFolderDialog = oneAtATime();
+  const oneFolderDialog = oneAtATime<FolderForLinks>();
   const pickFolder = (current: string) => window.pickFolder(current);
   window.answer(BridgeChannel.ChooseDownloadFolder, () =>
     oneFolderDialog(undefined, () =>
@@ -762,6 +768,11 @@ async function boot(): Promise<void> {
   window.answer(BridgeChannel.ChooseFolderOf, (id) =>
     oneFolderDialog(id, () =>
       chooseFolderOf(id, pickFolder, engine(), ENGINE_ANSWER_LIMIT_MS, isQuitting),
+    ),
+  );
+  window.answer(BridgeChannel.ChooseFolderForLinks, () =>
+    oneFolderDialog(BridgeChannel.ChooseFolderForLinks, () =>
+      chooseFolderForLinks(pickFolder, engine(), ENGINE_ANSWER_LIMIT_MS, isQuitting),
     ),
   );
 

@@ -8,6 +8,7 @@ import {
   addMagnetsSchema,
   API_PREFIX,
   ApiErrorCode,
+  type ChosenFolder,
   connectIntegrationSchema,
   deleteLinksSchema,
   downloadFolderSchema,
@@ -212,6 +213,15 @@ export function createApp(deps: AppDeps): Hono {
     return c.json({ data: manager.add({ urls: [url], referrer, fileName }) }, 201);
   });
 
+  // A folder for what is added next, named by main, which showed the person the system's dialog
+  // (#757): answered with an id, which is all the page sends.
+  app.post(`${API_PREFIX}/folders`, async (c) => {
+    const parsed = downloadFolderSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return fail(400, ApiErrorCode.InvalidRequest, 'Name the folder.');
+    const id = await manager.chooseFolder(parsed.data.directory);
+    return c.json({ data: { id } satisfies ChosenFolder }, 201);
+  });
+
   // The links main read on the clipboard (docs/adr/0012): the app's token only, as every route
   // the extension's does not name.
   app.post(`${API_PREFIX}/downloads/offered`, async (c) => {
@@ -284,7 +294,7 @@ export function createApp(deps: AppDeps): Hono {
   app.post(`${API_PREFIX}/magnets`, async (c) => {
     const parsed = addMagnetsSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return fail(400, ApiErrorCode.InvalidRequest, 'Give one or more magnets.');
-    return c.json({ data: manager.addMagnets(parsed.data.magnets) }, 201);
+    return c.json({ data: manager.addMagnets(parsed.data.magnets, parsed.data.folder) }, 201);
   });
 
   // A .torrent file, its bytes the body, for the connected service to fetch (#597): one a request,

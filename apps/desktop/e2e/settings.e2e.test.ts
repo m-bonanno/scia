@@ -97,6 +97,40 @@ describe('the real app, with what Settings says', () => {
     expect(Buffer.compare(written, body)).toBe(0);
   });
 
+  it('adds a link into a folder chosen for it alone, and another without starting it (#757)', async () => {
+    const profile = await run.profile();
+    const chosen = join(profile.path, 'chosen');
+    await mkdir(chosen);
+    const body = randomBytes(256 * KIB);
+    const host = run.keep(await startRangeServer({ body }));
+    const { app, page } = await run.launch(profile);
+    await app.evaluate(({ dialog }, folder) => {
+      dialog.showOpenDialog = () => Promise.resolve({ canceled: false, filePaths: [folder] });
+    }, chosen);
+    const field = page.getByRole('textbox', { name: 'Links to download' });
+    const add = async (name: string, way: string) => {
+      await field.fill(new URL(name, host.url).href);
+      await page.getByRole('button', { name: 'More ways to download' }).click();
+      await page.getByRole('menuitem', { name: way }).click();
+      await rowOf(page, name).waitFor();
+    };
+
+    await add('one.zip', 'Choose a folder…');
+    await rowOf(page, 'one.zip').getByRole('button', { name: 'Show in folder' }).waitFor();
+    expect(Buffer.compare(await readFile(join(chosen, 'one.zip')), body)).toBe(0);
+    await until(() => field.evaluate((input) => input === document.activeElement));
+
+    await add('two.zip', 'Add without starting');
+    expect((await downloadsOf(page)).find(({ fileName }) => fileName === 'two.zip')?.status).toBe(
+      'ready',
+    );
+    await rowOf(page, 'two.zip')
+      .getByRole('button', { name: /^Start/ })
+      .click();
+    await rowOf(page, 'two.zip').getByRole('button', { name: 'Show in folder' }).waitFor();
+    expect(Buffer.compare(await readFile(join(profile.downloads, 'two.zip')), body)).toBe(0);
+  });
+
   it('holds one download under the limit chosen from its row, while the next runs free (#42)', async () => {
     const profile = await run.profile();
     const body = randomBytes(8 * 1024 * KIB);

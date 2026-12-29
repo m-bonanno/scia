@@ -63,6 +63,12 @@ export const FOLDER_REFUSED =
 // what the page does not know, and the folder read again is the one before (#142).
 export const FOLDER_NOT_CHANGED = 'Scia could not change the download folder. Try again.';
 
+// The same of a folder for links not added yet (#757): the dialog failed, or the engine did not
+// take the folder.
+export const FOLDER_NOT_ASKED = 'Scia could not get a folder for these links. Try again.';
+// The engine keeps the last folder chosen, and none once it starts again.
+export const FOLDER_FORGOTTEN = 'Scia no longer has the folder you chose. Choose it again.';
+
 // Of one download, from its row's menu (#39).
 export const FOLDER_CHANGED = 'The download will be saved in the folder you chose.';
 export const FOLDER_TOO_LATE = 'It is too late to change the folder of the download.';

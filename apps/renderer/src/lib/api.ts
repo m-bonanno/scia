@@ -3,6 +3,7 @@ import {
   type AccountMagnetActed,
   accountMagnetActedSchema,
   accountMagnetSchema,
+  type AddDownloads,
   API_PREFIX,
   ApiErrorCode,
   type Bundle,
@@ -91,17 +92,20 @@ function changeAccount(
   });
 }
 
+// Links added in another way than "Download" adds them (#757).
+export type HowAdded = Pick<AddDownloads, 'folder' | 'start'>;
+
 export const api = {
-  addDownloads: (urls: readonly string[]): Promise<Download[]> =>
+  addDownloads: (urls: readonly string[], how: HowAdded = {}): Promise<Download[]> =>
     request('/downloads', z.array(downloadSchema), {
       method: 'POST',
-      body: JSON.stringify({ urls }),
+      body: JSON.stringify({ urls, ...how }),
     }),
   // Magnets for the connected service to fetch (#137): the page sends them, and never reads one back.
-  addMagnets: (magnets: readonly string[]): Promise<Magnet[]> =>
+  addMagnets: (magnets: readonly string[], folder?: string): Promise<Magnet[]> =>
     request('/magnets', z.array(magnetSchema), {
       method: 'POST',
-      body: JSON.stringify({ magnets }),
+      body: JSON.stringify({ magnets, folder }),
     }),
   // A .torrent file, its bytes alone: what it is called stays on this side (#597).
   addTorrent: (file: Blob): Promise<Magnet> =>

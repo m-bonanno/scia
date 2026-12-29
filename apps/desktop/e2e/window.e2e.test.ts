@@ -89,16 +89,16 @@ describe('the real app, in the colours of the system', () => {
       const { app, page } = await run.launch(await run.profile());
       await systemAsks(app, scheme);
       await until(async () => (await pageWears(page)) === scheme);
-      const primary = await tokenOf(page, '--accent');
+      const accent = await tokenOf(page, '--accent');
       const download = page.getByRole('button', { name: 'Download', exact: true });
       const ground = () => download.evaluate((button) => getComputedStyle(button).backgroundColor);
-      expect(await ground()).not.toBe(primary);
+      expect(await ground()).not.toBe(accent);
 
       await page.getByRole('textbox', { name: 'Links to download' }).fill('https://example.com/a');
 
-      await until(async () => (await ground()) === primary);
+      await until(async () => (await ground()) === accent);
       await download.hover();
-      await until(async () => (await ground()) !== primary);
+      await until(async () => (await ground()) !== accent);
     },
   );
 

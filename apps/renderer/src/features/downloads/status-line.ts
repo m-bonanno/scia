@@ -175,7 +175,7 @@ export function statusLine(download: Download): string {
     ...(service === undefined ? [] : [`via ${service}`]),
   ];
   switch (download.status) {
-    // Taken from the clipboard: nothing is known of the file before its Start. A video's title
+    // Not started yet: nothing is known of the file before its Start. A video's title
     // takes the place of its address, so its site is said here (#701).
     case DownloadStatus.Ready:
       return download.title === null ? 'Ready' : ['Ready', siteOf(download.url)].join(SEPARATOR);

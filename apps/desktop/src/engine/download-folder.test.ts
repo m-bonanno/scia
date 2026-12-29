@@ -1,6 +1,11 @@
 import { FolderChange } from '@scia/contracts/bridge';
 import { describe, expect, it, vi } from 'vitest';
-import { chooseDownloadFolder, chooseFolderOf, oneAtATime } from './download-folder.ts';
+import {
+  chooseDownloadFolder,
+  chooseFolderForLinks,
+  chooseFolderOf,
+  oneAtATime,
+} from './download-folder.ts';
 import type { EngineAccess } from './engine-access.ts';
 
 const settings = {
@@ -209,6 +214,51 @@ describe('chooseFolderOf (#39)', () => {
     await expect(chooseFolderOf('../settings', pick, engine, 1000, going)).rejects.toThrow();
     expect(await chooseFolderOf('a-1', pick, engine, 1000, () => true)).toBe(FolderChange.Kept);
     expect(engine.fetch).not.toHaveBeenCalled();
+    expect(pick).not.toHaveBeenCalled();
+  });
+});
+
+describe('chooseFolderForLinks (#757)', () => {
+  const films = async () => '/home/me/Films';
+  const going = () => false;
+  const engineOf = (status: number, data: unknown = { id: 'f-1' }) =>
+    engineWith(async (_url, init) =>
+      init.method === 'POST'
+        ? Response.json({ data }, { status })
+        : Response.json({ data: settings }),
+    );
+
+  it('opens the dialog on the folder in use, and gives the page the engine’s id, never the path', async () => {
+    const engine = engineOf(201);
+    const pick = vi.fn(films);
+
+    expect(await chooseFolderForLinks(pick, engine, 1000, going)).toEqual({ folder: 'f-1' });
+
+    expect(pick).toHaveBeenCalledExactlyOnceWith('C:\\Users\\me\\Downloads');
+    const [url, init] = engine.fetch.mock.calls[1]!;
+    expect(url).toBe('http://127.0.0.1:47821/api/v1/folders');
+    expect(init.method).toBe('POST');
+    expect(init.body).toBe(JSON.stringify({ directory: '/home/me/Films' }));
+  });
+
+  it('says a folder that cannot be used, a dialog closed, and an engine that fails', async () => {
+    expect(await chooseFolderForLinks(films, engineOf(400), 1000, going)).toBe(
+      FolderChange.Refused,
+    );
+    const engine = engineOf(201);
+    expect(await chooseFolderForLinks(async () => undefined, engine, 1000, going)).toBe(
+      FolderChange.Kept,
+    );
+    expect(engine.fetch).toHaveBeenCalledTimes(1);
+    await expect(chooseFolderForLinks(films, engineOf(500), 1000, going)).rejects.toThrow();
+    await expect(chooseFolderForLinks(films, engineOf(201, {}), 1000, going)).rejects.toThrow();
+  });
+
+  it('opens no dialog once a quit has begun', async () => {
+    const engine = engineOf(201);
+    const pick = vi.fn(films);
+
+    expect(await chooseFolderForLinks(pick, engine, 1000, () => true)).toBe(FolderChange.Kept);
     expect(pick).not.toHaveBeenCalled();
   });
 });

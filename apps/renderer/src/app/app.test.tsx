@@ -140,6 +140,7 @@ describe('App', () => {
       trashDownloads: vi.fn(async () => ({ removed: 0, refused: 0 })),
       chooseDownloadFolder: vi.fn(async () => 'kept'),
       chooseFolderOf: vi.fn(async () => 'kept'),
+      chooseFolderForLinks: vi.fn(async (): Promise<unknown> => 'kept'),
       themeChanged: vi.fn(async () => undefined),
       updateOffered: vi.fn(async () => null),
       onUpdateChanged: vi.fn(() => () => undefined),
@@ -786,6 +787,7 @@ describe('App', () => {
       trashDownloads: vi.fn(async () => ({ removed: 0, refused: 0 })),
       chooseDownloadFolder: vi.fn(async () => 'kept'),
       chooseFolderOf: vi.fn(async () => 'kept'),
+      chooseFolderForLinks: vi.fn(async (): Promise<unknown> => 'kept'),
       themeChanged: vi.fn(async () => undefined),
       updateOffered: vi.fn(async () => null),
       onUpdateChanged: vi.fn(() => () => undefined),
@@ -1610,6 +1612,7 @@ describe('App', () => {
         openGroupFolder,
         chooseDownloadFolder: vi.fn(async () => 'kept'),
         chooseFolderOf: vi.fn(async () => 'kept'),
+        chooseFolderForLinks: vi.fn(async (): Promise<unknown> => 'kept'),
         themeChanged: vi.fn(async () => undefined),
         updateOffered: vi.fn(async () => null),
         onUpdateChanged: vi.fn(() => () => undefined),
@@ -2091,6 +2094,7 @@ describe('App', () => {
         trashDownloads: vi.fn(async () => ({ removed: 0, refused: 0 })),
         chooseDownloadFolder: vi.fn(async () => 'kept'),
         chooseFolderOf: vi.fn(async () => 'kept'),
+        chooseFolderForLinks: vi.fn(async (): Promise<unknown> => 'kept'),
         themeChanged,
         updateOffered: vi.fn(async () => null),
         onUpdateChanged: vi.fn(() => () => undefined),
@@ -4292,6 +4296,158 @@ describe('App, its version and an update', () => {
     expect((await screen.findAllByText(new RegExp(each.said))).length).toBeGreaterThan(0);
   });
 
+  describe('the two other ways beside Download (#757)', () => {
+    const LINK = 'https://example.com/a.zip';
+    const MAGNET = `magnet:?xt=urn:btih:${'a'.repeat(40)}`;
+    const field = () => screen.getByRole('textbox', { name: 'Links to download' });
+    const opener = () => screen.getByRole('button', { name: 'More ways to download' });
+    const choose = async (pasted: string, name: string) => {
+      await userEvent.click(field());
+      await userEvent.paste(pasted);
+      await userEvent.click(opener());
+      await userEvent.click(await screen.findByRole('menuitem', { name }));
+    };
+
+    it('adds what is pasted, magnets too, into the folder chosen, known by its id alone', async () => {
+      const links = vi.spyOn(api, 'addDownloads').mockResolvedValue([]);
+      const magnets = vi.spyOn(api, 'addMagnets').mockResolvedValue([]);
+      aShell({ chooseFolderForLinks: vi.fn(async () => ({ folder: 'f-1' })) });
+      render(<App />);
+
+      await choose(`${LINK} ${MAGNET}`, 'Choose a folder…');
+
+      await vi.waitFor(() => {
+        expect(field()).toHaveValue('');
+      });
+      expect(links).toHaveBeenCalledExactlyOnceWith([LINK], { folder: 'f-1' });
+      expect(magnets).toHaveBeenCalledExactlyOnceWith([MAGNET], 'f-1');
+      expect(field()).toHaveFocus();
+    });
+
+    it.each([
+      { answer: 'kept', said: null },
+      { answer: 'refused', said: 'Scia could not use the folder you chose.' },
+      { answer: undefined, said: 'Scia could not get a folder for these links. Try again.' },
+    ])('adds nothing and keeps the text when main answers "$answer"', async ({ answer, said }) => {
+      const links = vi.spyOn(api, 'addDownloads').mockResolvedValue([]);
+      const { shell } = aShell({ chooseFolderForLinks: vi.fn(async () => answer) });
+      render(<App />);
+
+      await choose(LINK, 'Choose a folder…');
+
+      if (said === null) {
+        await vi.waitFor(() => {
+          expect(shell.chooseFolderForLinks).toHaveBeenCalledTimes(1);
+        });
+        expect(screen.queryByRole('list', { name: 'Notices' })).not.toBeInTheDocument();
+      } else {
+        expect((await screen.findAllByText(new RegExp(said))).length).toBeGreaterThan(0);
+      }
+      expect(field()).toHaveValue(LINK);
+      expect(links).not.toHaveBeenCalled();
+    });
+
+    it('sends once, and what the field holds as the folder is chosen', async () => {
+      const links = vi.spyOn(api, 'addDownloads').mockResolvedValue([]);
+      let answer: (value: unknown) => void = () => undefined;
+      const { shell } = aShell({
+        chooseFolderForLinks: vi.fn(
+          () =>
+            new Promise<unknown>((resolve) => {
+              answer = resolve;
+            }),
+        ),
+      });
+      render(<App />);
+      await choose(LINK, 'Choose a folder…');
+
+      // The dialog is open: neither way of the button sends the same links again.
+      expect(opener()).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Download' })).toBeDisabled();
+      await userEvent.type(field(), '{Enter}');
+      const other = 'https://example.com/other.zip';
+      await userEvent.clear(field());
+      await userEvent.type(field(), other);
+      answer({ folder: 'f-1' });
+
+      await vi.waitFor(() => {
+        expect(field()).toHaveValue('');
+      });
+      expect(links).toHaveBeenCalledExactlyOnceWith([other], { folder: 'f-1' });
+      expect(shell.chooseFolderForLinks).toHaveBeenCalledTimes(1);
+    });
+
+    it('sends nothing when the field was emptied while the folder was chosen, and works again', async () => {
+      const links = vi.spyOn(api, 'addDownloads').mockResolvedValue([]);
+      let answer: (value: unknown) => void = () => undefined;
+      aShell({
+        chooseFolderForLinks: vi.fn(
+          () =>
+            new Promise<unknown>((resolve) => {
+              answer = resolve;
+            }),
+        ),
+      });
+      render(<App />);
+      await choose(LINK, 'Choose a folder…');
+      await userEvent.clear(field());
+      answer({ folder: 'f-1' });
+
+      await userEvent.type(field(), LINK);
+      await vi.waitFor(() => {
+        expect(screen.getByRole('button', { name: 'Download' })).toBeEnabled();
+      });
+      expect(links).not.toHaveBeenCalled();
+    });
+
+    it('says that the folder is gone when the engine no longer has it, and keeps the text', async () => {
+      vi.spyOn(api, 'addDownloads').mockRejectedValue(
+        new ApiError(409, ApiErrorCode.Conflict, 'No such folder was chosen.'),
+      );
+      aShell({ chooseFolderForLinks: vi.fn(async () => ({ folder: 'f-1' })) });
+      render(<App />);
+
+      await choose(LINK, 'Choose a folder…');
+
+      expect(
+        (await screen.findAllByText('Scia no longer has the folder you chose. Choose it again.'))
+          .length,
+      ).toBeGreaterThan(0);
+      expect(field()).toHaveValue(LINK);
+    });
+
+    it('adds the links ready, and never a magnet, which has no such state', async () => {
+      const links = vi.spyOn(api, 'addDownloads').mockResolvedValue([]);
+      aShell();
+      render(<App />);
+
+      await choose(LINK, 'Add without starting');
+      await vi.waitFor(() => {
+        expect(links).toHaveBeenCalledExactlyOnceWith([LINK], { start: false });
+      });
+
+      await userEvent.click(field());
+      await userEvent.paste(`${LINK} ${MAGNET}`);
+      await userEvent.click(opener());
+      expect(await screen.findByRole('menuitem', { name: 'Add without starting' })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
+    });
+
+    it('is out of the way while the field holds nothing, and offers no folder in a browser tab', async () => {
+      render(<App />);
+      expect(opener()).toBeDisabled();
+
+      await userEvent.click(field());
+      await userEvent.paste(LINK);
+      await userEvent.click(opener());
+
+      expect(await screen.findByRole('menuitem', { name: 'Add without starting' })).toBeVisible();
+      expect(screen.queryByRole('menuitem', { name: 'Choose a folder…' })).not.toBeInTheDocument();
+    });
+  });
+
   function aShell(overrides: Partial<NonNullable<typeof window.scia>> = {}) {
     let changed: () => void = () => undefined;
     const shell = {
@@ -4304,6 +4460,7 @@ describe('App, its version and an update', () => {
       trashDownloads: vi.fn(async () => ({ removed: 0, refused: 0 })),
       chooseDownloadFolder: vi.fn(async () => 'kept'),
       chooseFolderOf: vi.fn(async () => 'kept'),
+      chooseFolderForLinks: vi.fn(async (): Promise<unknown> => 'kept'),
       themeChanged: vi.fn(async () => undefined),
       updateOffered: vi.fn(async (): Promise<unknown> => null),
       onUpdateChanged: vi.fn((listener: () => void) => {

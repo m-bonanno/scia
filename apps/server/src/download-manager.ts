@@ -517,6 +517,7 @@ export class DownloadManager {
   // They are opened one after the other: a paste of many is not as many questions at once.
   #openings: Promise<void> = Promise.resolve();
   #settings: Settings;
+  #chosenFolder: { readonly id: string; readonly directory: string } | undefined;
   readonly #running = new Map<string, Running>();
   #version = 0;
   #waiters: (() => void)[] = [];
@@ -705,21 +706,33 @@ export class DownloadManager {
     readonly referrer?: string | undefined;
     // What the browser calls the one link it handed over: it goes before what the host says.
     readonly fileName?: string | undefined;
+    // What `chooseFolder` answered; none for the folder of the settings.
+    readonly folder?: string | undefined;
+    // False for links the person will start.
+    readonly start?: boolean | undefined;
   }): Download[] {
     const given = input.fileName === undefined ? undefined : fileNameFromHost(input.fileName);
-    // A link that opens into several files is not a download: its files are, once chosen (#181).
-    const bundled = input.urls.filter((url) => this.#opensIntoSeveral(url));
+    const directory = this.#folderFor(input.folder);
+    const held = input.start === false;
+    // A link that opens into several files is not a download: its files are, once chosen (#181). One
+    // not started is opened at its start, as one copied is.
+    const bundled = held ? [] : input.urls.filter((url) => this.#opensIntoSeveral(url));
     const added = input.urls
       .filter((url) => !bundled.includes(url))
       .map((url) => ({
-        ...this.#newRecord(url, input.referrer ?? null, this.#statusOfAdded()),
+        ...this.#newRecord(
+          url,
+          input.referrer ?? null,
+          held ? DownloadStatus.Ready : this.#statusOfAdded(),
+        ),
+        directory,
         ...(given !== undefined && { fileName: given, nameKept: true }),
       }));
     this.#records.push(...added);
-    for (const url of bundled)
-      this.#addBundle(url, input.referrer ?? null, this.#settings.downloadDirectory);
+    for (const url of bundled) this.#addBundle(url, input.referrer ?? null, directory);
     if (bundled.length > 0) this.#deps.logger.info('bundles_added', { links: bundled.length });
     this.#changed();
+    if (held) this.#readTitlesOf(added);
     this.#schedule();
     return added.map((record) => this.#view(record));
   }
@@ -819,26 +832,34 @@ export class DownloadManager {
       this.#records.push(...added);
       this.#changed();
     }
-    // A video's page is named by its title, read at once by the reader of pages (the owner, #285).
-    if (this.#deps.pageReader !== undefined) {
-      this.#titlesWanted.push(
-        ...added.filter((record) => offeredAs(record.url) === Offered.VideoPage),
-      );
-      this.#readTitles();
-    }
+    this.#readTitlesOf(added);
     return added.map((record) => this.#view(record));
+  }
+
+  // A video's page that waits to be started is named by its title, read at once by the reader of
+  // pages (the owner, #285).
+  #readTitlesOf(ready: readonly DownloadRecord[]): void {
+    if (this.#deps.pageReader === undefined) return;
+    this.#titlesWanted.push(
+      ...ready.filter((record) => offeredAs(record.url) === Offered.VideoPage),
+    );
+    this.#readTitles();
   }
 
   // Magnets pasted into the page, for the service to fetch (#137): one already in the list —
   // the same torrent, however it was written — is not added again.
-  addMagnets(magnets: readonly string[]): Magnet[] {
+  addMagnets(magnets: readonly string[], folder?: string): Magnet[] {
+    const directory = this.#folderFor(folder);
     const known = new Set(this.#magnets.map(torrentNamedBy));
     const added: MagnetRecord[] = [];
     for (const magnet of magnets) {
       const hash = hashOfMagnet(magnet);
       if (known.has(hash)) continue;
       known.add(hash);
-      added.push(this.#newMagnet({ magnet, torrent: null, name: nameOfMagnet(magnet) }));
+      added.push({
+        ...this.#newMagnet({ magnet, torrent: null, name: nameOfMagnet(magnet) }),
+        directory,
+      });
     }
     // How many, never which: a magnet names a person's torrent.
     this.#deps.logger.info('magnets_added', { magnets: magnets.length, added: added.length });
@@ -1424,6 +1445,23 @@ export class DownloadManager {
     this.#settings = { ...this.#settings, downloadDirectory: folder };
     this.#changed();
     return this.#settings;
+  }
+
+  // A folder for what is added next (#757), known from here by an id. One is kept, the last chosen:
+  // its links are added as soon as it is.
+  async chooseFolder(directory: string): Promise<string> {
+    const folder = await this.#usableFolder(directory);
+    const id = randomUUID();
+    this.#chosenFolder = { id, directory: folder };
+    return id;
+  }
+
+  #folderFor(chosen: string | undefined): string {
+    if (chosen === undefined) return this.#settings.downloadDirectory;
+    if (this.#chosenFolder?.id !== chosen) {
+      throw new ManagerError(ManagerRefusal.Conflict, 'No such folder was chosen.');
+    }
+    return this.#chosenFolder.directory;
   }
 
   // One download held under a limit of its own (#42), at once when it runs, and kept with it.

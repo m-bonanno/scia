@@ -131,12 +131,21 @@ export type Download = z.infer<typeof downloadSchema>;
 
 export const MAX_URLS_PER_REQUEST = 200;
 
+// The folder main chose with the person for what is added next (#757): the page sends its id, and
+// never learns where it is.
+export const chosenFolderSchema = z.object({ id: z.string().min(1) });
+export type ChosenFolder = z.infer<typeof chosenFolderSchema>;
+
 // A link that opens into several files is not added as a download: it is a bundle of the snapshot
 // (#181), and the answer lists the downloads alone.
 export const addDownloadsSchema = z.object({
   urls: z.array(httpUrl).min(1).max(MAX_URLS_PER_REQUEST),
   // The page the links were on: some hosts serve a file only to who comes from their page.
   referrer: httpUrl.optional(),
+  // A `ChosenFolder`'s id; the folder of the settings when there is none.
+  folder: z.string().optional(),
+  // False to add them ready, for the person to start.
+  start: z.boolean().optional(),
 });
 export type AddDownloads = z.infer<typeof addDownloadsSchema>;
 
@@ -188,6 +197,7 @@ export type TrashPlan = z.infer<typeof trashPlanSchema>;
 // Magnets pasted into the page, for the connected service to fetch (#137).
 export const addMagnetsSchema = z.object({
   magnets: z.array(magnetUri).min(1).max(MAX_URLS_PER_REQUEST),
+  folder: z.string().optional(),
 });
 export type AddMagnets = z.infer<typeof addMagnetsSchema>;
 
