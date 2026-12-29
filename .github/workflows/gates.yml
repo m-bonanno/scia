@@ -28,7 +28,7 @@ concurrency:
   group: gates-${{ github.event.pull_request.number || github.run_id }}-${{ inputs.run }}
   cancel-in-progress: true
 
-# Every job's name below but the quarantine's and the changed paths' is a required check of develop
+# Every job's name below but the quarantine's, the changed paths' and the E2E parts' is a required check of develop
 # and main (docs/development/git-flow.md, "Repository settings"): renaming one blocks every PR until
 # the branch protection changes with it. A job skipped by its `if` passes its required check.
 jobs:
@@ -155,11 +155,17 @@ jobs:
         run: npm run test:quarantine
 
   # The built app, started by Electron on the system it ships for, against local hosts only
-  # (docs/development/testing.md, "E2E").
-  e2e:
-    name: E2E (Windows)
+  # (docs/development/testing.md, "E2E"). In three parts, each on a runner of its own (#749): the
+  # specs of one desktop share its focus, its mouse and its clipboard, so they run one at a time.
+  e2e-parts:
+    name: E2E (Windows, ${{ matrix.shard }} of 3)
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.runtime != 'false' }}
+    strategy:
+      # A part that fails says nothing of the others: each is read.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -169,9 +175,15 @@ jobs:
       # Shared with E2E files (e2e-files.yml): the install, the build and the shipped yt-dlp.
       - name: The app
         uses: ./.github/actions/e2e-app
+      # The files on a line of their own: a failure to list them ends the step, where an empty list
+      # would run the whole suite.
       - name: E2E
-        run: npm run test:e2e
+        shell: bash
+        run: |
+          files="$(node scripts/e2e-shards.mjs "$SHARD" 3)"
+          npm run test:e2e -- $files
         env:
+          SHARD: ${{ matrix.shard }}
           SCIA_CAPTURES: ${{ runner.temp }}/captures
       # The captures of docs/design/ some specs take from the real app (#143), for a PR to commit
       # once a person has read them (.claude/gotchas.md, "Docs and runbooks"). On a PR only: a
@@ -180,9 +192,25 @@ jobs:
         if: always() && github.event_name == 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: captures
+          name: captures-${{ matrix.shard }}
           path: ${{ runner.temp }}/captures
           if-no-files-found: ignore
+
+  # The required check: green only when every part is. On a PR's cancelled run too, where a job
+  # skipped by its `if` would pass; a caller's cancelled run stays cancelled, not failed.
+  e2e:
+    name: E2E (Windows)
+    needs: [changes, e2e-parts]
+    if: ${{ (github.event_name == 'pull_request' && always() || !cancelled()) && needs.changes.outputs.runtime != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every part passed
+        env:
+          RESULT: ${{ needs.e2e-parts.result }}
+        run: |
+          echo "The parts of the E2E suite: $RESULT"
+          [ "$RESULT" = success ]
 
   # The installer of the commit, installed silently, started, used, quit and uninstalled
   # (apps/desktop/e2e/installer.smoke.test.ts): on a PR that changes more than docs and in a
