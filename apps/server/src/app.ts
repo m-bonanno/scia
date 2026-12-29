@@ -61,8 +61,8 @@ export interface AppDeps {
   readonly sessions: SiteSessions;
   // The desktop app's own token: every route.
   readonly apiToken: string;
-  // The code that pairs the browser extension. The token made from it may add downloads and nothing
-  // else (docs/adr/0002); the code itself opens nothing (docs/adr/0034).
+  // The code that pairs the browser extension. The token made from it opens EXTENSION_ROUTES and
+  // nothing else (docs/adr/0002); the code itself opens nothing (docs/adr/0034).
   readonly extensionCode: string;
   readonly version: string;
   // The port the engine listens on, known only once it does.
@@ -80,12 +80,13 @@ const STILL_HERE = ': idle\n\n';
 const Caller = { App: 'app', Extension: 'extension' } as const;
 type Caller = (typeof Caller)[keyof typeof Caller];
 
-// Everything the browser extension's token opens: adding downloads, asking whether the token is
-// still the one, and handing over the session of a site, with which sites have one. It reads
-// nothing and changes nothing else.
+// Everything the browser extension's token opens: adding downloads and magnets, asking whether the
+// token is still the one, and handing over the session of a site, with which sites have one. It
+// reads nothing and changes nothing else.
 const EXTENSION_ROUTES: ReadonlySet<string> = new Set([
   `POST ${API_PREFIX}/downloads`,
   `POST ${API_PREFIX}/downloads/take`,
+  `POST ${API_PREFIX}/magnets`,
   `GET ${API_PREFIX}/extension/check`,
   `GET ${API_PREFIX}/extension/theme`,
   `GET ${API_PREFIX}/extension/sessions`,
@@ -290,7 +291,7 @@ export function createApp(deps: AppDeps): Hono {
     return c.json({ data: folder });
   });
 
-  // Magnets pasted into the page, for the connected service to fetch (#137; docs/adr/0014).
+  // Magnets pasted into the page, or right-clicked in the browser, for the connected service to fetch (#137; docs/adr/0014).
   app.post(`${API_PREFIX}/magnets`, async (c) => {
     const parsed = addMagnetsSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return fail(400, ApiErrorCode.InvalidRequest, 'Give one or more magnets.');

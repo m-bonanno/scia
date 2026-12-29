@@ -846,8 +846,8 @@ export class DownloadManager {
     this.#readTitles();
   }
 
-  // Magnets pasted into the page, for the service to fetch (#137): one already in the list —
-  // the same torrent, however it was written — is not added again.
+  // Magnets for the service to fetch (#137): one already in the list — the same torrent, however
+  // it was written — is not added again.
   addMagnets(magnets: readonly string[], folder?: string): Magnet[] {
     const directory = this.#folderFor(folder);
     const known = new Set(this.#magnets.map(torrentNamedBy));

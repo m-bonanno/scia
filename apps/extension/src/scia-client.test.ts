@@ -4,6 +4,7 @@ import {
   checkPairing,
   needsPairing,
   OUTCOME_TEXT,
+  sendMagnet,
   SendOutcome,
   sendToScia,
 } from './scia-client.ts';
@@ -74,6 +75,22 @@ describe('sendToScia', () => {
     expect(await send(answering(401))).toBe('wrong-code');
     expect(await send(answering(400))).toBe('refused');
     expect(await send(aWebPage)).toBe('unreachable');
+  });
+});
+
+describe('magnets', () => {
+  const MAGNET = `magnet:?xt=urn:btih:${'a'.repeat(40)}&dn=films`;
+
+  it('go to Scia as magnets, never as links', async () => {
+    const fetchFn = answering(201);
+
+    expect(await sendMagnet(pairing, MAGNET, fetchFn)).toBe('sent');
+    expect(fetchFn).toHaveBeenCalledExactlyOnceWith(
+      'http://127.0.0.1:47821/api/v1/magnets',
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ magnets: [MAGNET] }) }),
+    );
+    expect(await sendMagnet({ ...pairing, token: '' }, MAGNET, fetchFn)).toBe('not-paired');
+    expect(await sendMagnet(pairing, MAGNET, answering(400))).toBe('refused');
   });
 });
 

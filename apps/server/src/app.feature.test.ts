@@ -168,7 +168,7 @@ describe('the engine API', () => {
     expect(manager.snapshot().downloads).toHaveLength(MAX_URLS_PER_REQUEST);
   });
 
-  it('lets the extension add downloads and nothing else', async () => {
+  it('lets the extension add downloads and magnets, and nothing else', async () => {
     const added = await call('/downloads', {
       method: 'POST',
       token: EXTENSION_TOKEN,
@@ -183,6 +183,12 @@ describe('the engine API', () => {
     expect(await worn.json()).toEqual({
       data: { theme: manager.settings().theme, font: manager.settings().font },
     });
+    const magnet = await call('/magnets', {
+      method: 'POST',
+      token: EXTENSION_TOKEN,
+      body: JSON.stringify({ magnets: [`magnet:?xt=urn:btih:${'a'.repeat(40)}`] }),
+    });
+    expect(magnet.status).toBe(201);
     // The code the token is made from stays home (docs/adr/0034): on its own it opens nothing.
     expect((await call('/extension/check', { token: EXTENSION_CODE })).status).toBe(401);
     expect((await call('/extension/check', { token: 'an-old-code' })).status).toBe(401);
@@ -953,9 +959,7 @@ describe('the engine API', () => {
       expect(manager.snapshot().magnets).toEqual([]);
     });
 
-    it('takes magnets from the app alone, and says what it has of each, never the magnet', async () => {
-      expect((await add([MAGNET], EXTENSION_TOKEN)).status).toBe(403);
-
+    it('takes magnets, and says what it has of each, never the magnet', async () => {
       const response = await add([MAGNET]);
 
       expect(response.status).toBe(201);

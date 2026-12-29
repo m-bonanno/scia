@@ -37,7 +37,7 @@ The owner's decisions: the session comes from the extension only, never pasted, 
 ## Consequences
 
 - A program that runs as the person can still read the code in Scia's profile, as it can a browser's own store. What is protected is the port.
-- The token made from the code is the same at every request. Whoever listened once in Scia's place can add downloads to Scia with it, until the extension is paired again, as with the code before. It reads no session, brings none back and cannot find the code: that is what the other derived keys are for.
+- The token made from the code is the same at every request. Whoever listened once in Scia's place can add downloads, and since #769 magnets, to Scia with it, until the extension is paired again, as with the code before. It reads no session, brings none back and cannot find the code: that is what the other derived keys are for.
 - An extension paired before keeps its code: only what is sent changed. An older extension is refused; none was published.
 - A reader does not always tell a page that is gone, or that holds no video, from one that asks for a sign-in: yt-dlp's reader of Facebook says the same of a public post of text alone, Instagram's of an answer that came empty (read in their source, #673). Such a page is read once with the session too.
 - A site may limit or block an account read by a program. The popup says it before the first hand-over.

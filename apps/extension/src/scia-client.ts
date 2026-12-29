@@ -1,4 +1,4 @@
-import type { TakeDownload } from '@scia/contracts';
+import type { AddMagnets, TakeDownload } from '@scia/contracts';
 import { API_PREFIX } from '@scia/contracts/endpoint';
 import { extensionTokenOf } from '@scia/contracts/pairing';
 
@@ -33,6 +33,11 @@ export function isHttp(url: string | undefined): url is string {
   return url !== undefined && /^https?:\/\//i.test(url);
 }
 
+// Scia says whether it is one it can hand to a service.
+export function isMagnet(url: string | undefined): url is `magnet:${string}` {
+  return url !== undefined && /^magnet:\?/i.test(url);
+}
+
 export async function authorized(pairing: Pairing): Promise<Record<string, string>> {
   const token = await extensionTokenOf(pairing.token);
   return { 'content-type': 'application/json', authorization: `Bearer ${token}` };
@@ -46,6 +51,25 @@ export function answered(response: Response, done: 201 | 204): SendOutcome {
   return response.status === 401 ? SendOutcome.WrongCode : SendOutcome.Refused;
 }
 
+async function post(
+  pairing: Pairing,
+  route: string,
+  body: object,
+  fetchFn: Fetch,
+): Promise<SendOutcome> {
+  if (pairing.token === '') return SendOutcome.NotPaired;
+  try {
+    const response = await fetchFn(`${origin(pairing.port)}${API_PREFIX}${route}`, {
+      method: 'POST',
+      headers: await authorized(pairing),
+      body: JSON.stringify(body),
+    });
+    return answered(response, 201);
+  } catch {
+    return SendOutcome.Unreachable;
+  }
+}
+
 // Hands links to the desktop app. The referrer is the page they were on.
 export async function sendToScia(
   pairing: Pairing,
@@ -56,31 +80,21 @@ export async function sendToScia(
   if (pairing.token === '') return SendOutcome.NotPaired;
   const links = urls.filter(isHttp);
   if (links.length === 0) return SendOutcome.Unsupported;
-  try {
-    const response = await fetchFn(`${origin(pairing.port)}${API_PREFIX}/downloads`, {
-      method: 'POST',
-      headers: await authorized(pairing),
-      body: JSON.stringify({ urls: links, ...(isHttp(referrer) ? { referrer } : {}) }),
-    });
-    return answered(response, 201);
-  } catch {
-    return SendOutcome.Unreachable;
-  }
+  const body = { urls: links, ...(isHttp(referrer) ? { referrer } : {}) };
+  return post(pairing, '/downloads', body, fetchFn);
+}
+
+export async function sendMagnet(
+  pairing: Pairing,
+  magnet: string,
+  fetchFn: Fetch = fetch,
+): Promise<SendOutcome> {
+  return post(pairing, '/magnets', { magnets: [magnet] } satisfies AddMagnets, fetchFn);
 }
 
 // Asks Scia to take the place of a download of the browser: refused when it cannot reach the file.
 export async function takeByScia(pairing: Pairing, download: TakeDownload): Promise<SendOutcome> {
-  if (pairing.token === '') return SendOutcome.NotPaired;
-  try {
-    const response = await fetch(`${origin(pairing.port)}${API_PREFIX}/downloads/take`, {
-      method: 'POST',
-      headers: await authorized(pairing),
-      body: JSON.stringify(download),
-    });
-    return answered(response, 201);
-  } catch {
-    return SendOutcome.Unreachable;
-  }
+  return post(pairing, '/downloads/take', download, fetch);
 }
 
 // Whether Scia runs there and takes this code, without adding anything.

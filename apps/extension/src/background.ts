@@ -3,7 +3,16 @@ import { isOfSites } from './kept-sites.ts';
 import { mediaOf } from './media.ts';
 import { ownOf, readerOf, WHICH_POST } from './posts.ts';
 import { lookForScia, showPresence } from './presence.ts';
-import { isHttp, needsPairing, SendOutcome, sendToScia, takeByScia } from './scia-client.ts';
+import {
+  isHttp,
+  isMagnet,
+  needsPairing,
+  type Pairing,
+  sendMagnet,
+  SendOutcome,
+  sendToScia,
+  takeByScia,
+} from './scia-client.ts';
 import { isScia, sendLinks } from './session.ts';
 import {
   atAddress,
@@ -44,16 +53,13 @@ async function showOutcome(tabId: number | undefined, outcome: SendOutcome): Pro
 }
 
 async function deliver(
-  urls: readonly string[],
-  referrer: string | undefined,
+  send: (pairing: Pairing) => Promise<SendOutcome>,
   tab: chrome.tabs.Tab | undefined,
-): Promise<SendOutcome> {
-  const send = tab?.incognito === true ? sendToScia : sendLinks;
-  const outcome = await send(await loadSettings(), urls, referrer);
+): Promise<void> {
+  const outcome = await send(await loadSettings());
   if (needsPairing(outcome)) await chrome.runtime.openOptionsPage();
   void showPresence(outcome);
   await showOutcome(tab?.id, outcome);
-  return outcome;
 }
 
 chrome.runtime.onInstalled.addListener(() => {
@@ -95,10 +101,18 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   void (async () => {
     // A picture in a link to no file, such as an e-mail address: the picture. What a post shows is
     // the post: its video alone is a piece of it, with a name that says nothing.
-    const link = [info.linkUrl].find(isHttp);
+    const { linkUrl } = info;
+    if (isMagnet(linkUrl)) {
+      await deliver((pairing) => sendMagnet(pairing, linkUrl), tab);
+      return;
+    }
+    const link = [linkUrl].find(isHttp);
     const url = link ?? (await postClicked(info, tab)) ?? [info.srcUrl].find(isHttp);
     if (url === undefined) await showOutcome(tab?.id, SendOutcome.Unsupported);
-    else await deliver([url], info.pageUrl, tab);
+    else {
+      const send = tab?.incognito === true ? sendToScia : sendLinks;
+      await deliver((pairing) => send(pairing, [url], info.pageUrl), tab);
+    }
   })();
 });
 

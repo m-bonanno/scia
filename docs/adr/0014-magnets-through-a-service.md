@@ -66,7 +66,7 @@ AllDebrid's help page on magnet folders (https://faq.alldebrid.com/en/tools/magn
    - A service that cannot be asked for a moment does not fail a magnet: the row says Scia could not ask, and the next turn asks again.
    - A code Scia does not know, said of one magnet — at its upload or of its files — fails that magnet `SERVICE_UNAVAILABLE`, and so does a magnet the service leaves out of its answer, or whose state it writes in a way Scia cannot read: an answer Scia does not understand would be asked again for ever.
    - Retry sends a failed magnet again. Remove stops Scia waiting for it; the service keeps it, as it keeps anything the account added elsewhere.
-6. **The routes are for the app's token alone** (ADR 0002): `POST /magnets` with `{ magnets }`, `POST /magnets/:id/retry` and `DELETE /magnets/:id`.
+6. **The routes are for the app's token alone** (ADR 0002): `POST /magnets` with `{ magnets }`, `POST /magnets/:id/retry` and `DELETE /magnets/:id`. _Amended by #769, 29 December 2026:_ `POST /magnets` is the extension's too, for a magnet right-clicked in the browser.
    - The page finds magnets in what is pasted or typed (`extractMagnets` in `@scia/contracts/links`).
    - What main reads on the clipboard is unchanged: #139 is to change that.
 

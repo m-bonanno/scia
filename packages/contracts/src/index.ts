@@ -194,7 +194,7 @@ export const trashPlanSchema = z.object({
 });
 export type TrashPlan = z.infer<typeof trashPlanSchema>;
 
-// Magnets pasted into the page, for the connected service to fetch (#137).
+// Magnets for the connected service to fetch (#137).
 export const addMagnetsSchema = z.object({
   magnets: z.array(magnetUri).min(1).max(MAX_URLS_PER_REQUEST),
   folder: z.string().optional(),
