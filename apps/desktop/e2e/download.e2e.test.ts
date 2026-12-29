@@ -37,6 +37,20 @@ describe('the real app downloads', () => {
       .waitFor({ timeout: 30_000 });
     const written = await readFile(join(profile.downloads, 'sample.bin'));
     expect(Buffer.compare(written, body)).toBe(0);
+    // A text trimmed to its letters loses their top where what is past its end is hidden (#771).
+    const cutAtTheTop = await scia.page.evaluate(() =>
+      [...document.querySelectorAll('body *')]
+        .filter((element) => {
+          const style = getComputedStyle(element);
+          return (
+            element.textContent !== '' &&
+            style.overflowY !== 'visible' &&
+            style.getPropertyValue('text-box-trim') !== 'none'
+          );
+        })
+        .map((element) => element.textContent),
+    );
+    expect(cutAtTheTop).toEqual([]);
     // Besides the probe of the first byte, the host was asked for more than one range.
     const ranges = host.ranges.filter((range) => range !== undefined && range !== 'bytes=0-0');
     expect(ranges.length).toBeGreaterThan(1);

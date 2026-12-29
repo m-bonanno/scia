@@ -45,10 +45,14 @@ export function TitleBar({
       hPadding={['m', 'xs']}
     >
       <Logo />
-      <Text size="s" weight="semibold" tracking="-0.025em" whiteSpace="nowrap">
-        Scia
-      </Text>
-      {beside}
+      {/* The version is on the name's line of writing (#771). The name's room, more than the version
+          takes above and below, keeps the name in the middle of the bar. */}
+      <Stack direction="row" vAlign="baseline" columnGap="s" minWidth="0">
+        <Text size="s" weight="semibold" tracking="-0.025em" whiteSpace="nowrap" vPadding="s">
+          Scia
+        </Text>
+        {beside}
+      </Stack>
       <Stack className="at-end" direction="row" vAlign="center" columnGap="s">
         {paused && (
           <Text

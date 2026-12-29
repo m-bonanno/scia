@@ -1,5 +1,5 @@
 import { UpdateRestart } from '@scia/contracts/bridge';
-import { Button, ClampText, Elevator, Popover, SROnly, Stack, Surface, Text } from '@viraui/react';
+import { Button, Elevator, Popover, SROnly, Stack, Surface, Text } from '@viraui/react';
 import { CircleArrowUp } from 'lucide-react';
 import {
   type ReactNode,
@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { CutText } from '@/components/cut-text.tsx';
 import { swallowHeldEnter } from '@/components/held-enter.ts';
 import { useSpins } from '@/components/press-spins.ts';
 import { isWindowBlur } from '@/components/window-blur.ts';
@@ -138,13 +139,9 @@ export function UpdateOffer({
 
   if (offered === null) {
     return (
-      <ClampText
-        className="no-drag version"
-        data-tip={`Scia ${version}`}
-        render={<Text size="xs" tone="muted" />}
-      >
+      <CutText size="xs" tone="muted" className="no-drag version" data-tip={`Scia ${version}`}>
         {version}
-      </ClampText>
+      </CutText>
     );
   }
 

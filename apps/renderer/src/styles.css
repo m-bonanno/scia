@@ -70,7 +70,7 @@
   }
   /* Beside the speed the version would be left a digit. */
   @container (13.75rem <= width < 15rem) {
-    .title-bar:has(.total-speed) > .version {
+    .title-bar:has(.total-speed) .version {
       display: none;
     }
   }
