@@ -179,6 +179,23 @@ describe('the service worker', () => {
     });
   });
 
+  describe('on a magnet (#769)', () => {
+    const MAGNET = `magnet:?xt=urn:btih:${'a'.repeat(40)}`;
+
+    it('sends the magnet, also from the picture that stands for it', async () => {
+      const fetchFn = vi.fn(async (_url: string, _init: RequestInit) => new Response(null));
+      vi.stubGlobal('fetch', fetchFn);
+      const srcUrl = 'https://a.test/magnet.png';
+      click({ menuItemId: 'scia-download', linkUrl: MAGNET, srcUrl }, { id: 1 });
+      await vi.waitFor(() => {
+        expect(fetchFn).toHaveBeenCalledExactlyOnceWith(
+          expect.stringMatching(/\/magnets$/),
+          expect.objectContaining({ body: JSON.stringify({ magnets: [MAGNET] }) }),
+        );
+      });
+    });
+  });
+
   it('empties a tab’s list when its address changes with no page loaded', async () => {
     const kept: Record<string, unknown> = {};
     vi.stubGlobal('chrome', {
