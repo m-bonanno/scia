@@ -36,6 +36,6 @@ This supersedes [ADR 0008](./0008-the-delivery-pipeline.md)'s "The E2E suite and
 
 - Where the system refuses unprivileged user namespaces to programs without a profile — Ubuntu 24.04 and later by default — the AppImage does not start; the `.deb` does. Whether a person sees the box on such a desktop is for the hand run of #412.
 - The AppImage's start on a default desktop install without `libfuse2` is held by reading its runtime, and by starting it on the runner, which is no default desktop.
-- A burn-in runs three runs at a time, not four: five jobs each, fifteen of the twenty a free account runs at once.
+- A burn-in runs three runs at a time, not four: five jobs each, fifteen of the twenty a free account runs at once. _Amended by #749, 29 December 2026:_ two, of seven jobs each.
 - The smoke test lifts a kernel restriction on a runner thrown away after it; nothing of it reaches a person's computer.
 - The tray on Linux (a desktop that draws none) and updates on Linux are #412's next PRs.
