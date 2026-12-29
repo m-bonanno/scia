@@ -1,3 +1,4 @@
+import { signHeld } from '@scia/contracts/pairing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import manifest from '../static/manifest.json' with { type: 'json' };
 
@@ -175,10 +176,17 @@ describe('the service worker', () => {
     };
     const suggest = vi.fn();
     const settled = () => suggest.mock.calls.length + erase.mock.calls.length;
-    const starts = async (status: number, more: object = {}) => {
-      sent.mockImplementation(async () => {
+    const takes = () => sent.mock.calls.filter(([url]) => url.endsWith('/downloads/take'));
+    // Which code whoever answers signs with: Scia's own, or one it does not know.
+    const starts = async (status: number, more: object = {}, signedWith = 'code') => {
+      sent.mockImplementation(async (url) => {
         if (status === 0) throw new TypeError('Failed to fetch');
-        return new Response(null, { status });
+        const nonce = new URL(url).searchParams.get('nonce');
+        if (nonce === null) return new Response(null, { status });
+        const said = { sites: [], number: 'n-1' };
+        return Response.json({
+          data: { ...said, signature: await signHeld(signedWith, nonce, said) },
+        });
       });
       const before = settled();
       expect(names?.({ ...item, ...more }, suggest)).toBe(true);
@@ -200,7 +208,7 @@ describe('the service worker', () => {
     it('stops one once Scia has taken it, and the browser asks nobody where to save it', async () => {
       await starts(201);
 
-      expect(JSON.parse(sent.mock.calls[0]![1].body as string)).toEqual({
+      expect(JSON.parse(takes()[0]![1].body as string)).toEqual({
         url: item.finalUrl,
         referrer: item.referrer,
         totalBytes: 5000,
@@ -223,6 +231,30 @@ describe('the service worker', () => {
 
       expect(suggest).toHaveBeenCalledTimes(1);
       expect(cancel).not.toHaveBeenCalled();
+    });
+
+    it('leaves every one to the browser when whoever answers in Scia’s place cannot show it is Scia (#730)', async () => {
+      await starts(201, {}, 'another');
+
+      expect(suggest).toHaveBeenCalledTimes(1);
+      expect(cancel).not.toHaveBeenCalled();
+      expect(takes()).toEqual([]);
+    });
+
+    it('leaves every one to the browser when whoever answers never does', async () => {
+      const late = vi
+        .spyOn(AbortSignal, 'timeout')
+        .mockImplementation(() => AbortSignal.abort(new Error('Too late.')));
+      sent.mockImplementation(async (_url, init) => {
+        init.signal?.throwIfAborted();
+        return new Promise<Response>(() => undefined);
+      });
+      names?.(item, suggest);
+      await vi.waitFor(() => {
+        expect(suggest).toHaveBeenCalledTimes(1);
+      });
+      expect(cancel).not.toHaveBeenCalled();
+      late.mockRestore();
     });
 
     it('leaves every one to the browser with Scia closed', async () => {

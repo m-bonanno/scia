@@ -39,7 +39,10 @@ describe('the session of a site, handed to Scia', () => {
   // Scia, or who listens in its place: it hears all that is sent.
   const fetchFn = vi.fn(async (url: string, init?: RequestInit) => {
     received.push({ url, body: typeof init?.body === 'string' ? init.body : '' });
-    if (init?.method !== undefined) return new Response(null, { status });
+    if (init?.method !== undefined) {
+      const added = init.method === 'POST' && status === 204;
+      return new Response(null, { status: added ? 201 : status });
+    }
     const nonce = new URL(url).searchParams.get('nonce') ?? '';
     const said = { sites: held, number: 'n-1' };
     const signature = await signHeld(signedWith, nonce, said);
