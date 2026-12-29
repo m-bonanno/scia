@@ -43,7 +43,7 @@ const SERVICE = SERVICE_NAME.alldebrid;
 // they are there instead.
 export function BundleRow({ place, bundle, actions }: BundleRowProps): ReactNode {
   const { id } = bundle;
-  const arrival = useArrival(place);
+  const arrives = useArrival(place);
   const nameId = useId();
   const lineId = useId();
   const failed = bundle.status === BundleStatus.Failed;
@@ -55,7 +55,7 @@ export function BundleRow({ place, bundle, actions }: BundleRowProps): ReactNode
     <Surface
       {...rowAttributes(place, `${nameId} ${lineId}`)}
       {...cardLook(place.selected === 'all')}
-      className={arrival}
+      className={arrives ? 'arrives' : undefined}
     >
       <RowBody
         place={place}

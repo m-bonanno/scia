@@ -2,6 +2,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { until, useRun } from './scia.ts';
+import { noticesIn } from './under-notices.ts';
 
 describe('the real app names its version', () => {
   const run = useRun();
@@ -47,9 +48,9 @@ describe('the real app names its version', () => {
     await writeFile(record, JSON.stringify({ version: '1.0.0-beta.70', from: '0.0.0' }));
     const scia = await run.launch(profile);
 
-    const notice = scia.page.getByText(
-      /^Scia could not install 1\.0\.0-.?beta\.70\. Download it from/,
-    );
+    const notice = noticesIn(scia.page).filter({
+      hasText: /^Scia could not install 1\.0\.0-.?beta\.70\. Download it from/,
+    });
     await notice.waitFor();
     const answer = await scia.page.evaluate(() =>
       (window as unknown as { scia: { updateOffered(): Promise<unknown> } }).scia.updateOffered(),

@@ -22,6 +22,7 @@ import {
 import {
   bottomOf,
   captureTo,
+  noticesIn,
   placeUnderNotices,
   roomAround,
   scrollsAround,
@@ -637,7 +638,7 @@ describe('the real app, with a magnet', () => {
       .getByRole('textbox', { name: 'Links to download' })
       .fill('https://example.com/a.zip');
     await page.getByRole('main').getByRole('button', { name: 'Download', exact: true }).click();
-    await page.getByRole('list', { name: 'Notices' }).getByRole('listitem').waitFor();
+    await noticesIn(page).first().waitFor();
     await until(async () => (await roomAround(lastRow)) > 0);
     const download = lastRow.getByRole('button', { name: /^Download / });
 

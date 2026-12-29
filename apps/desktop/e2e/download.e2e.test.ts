@@ -8,7 +8,7 @@ import { sparseFlagOf } from '@scia/server/testing/scratch.ts';
 import type { Locator } from 'playwright-core';
 import { describe, expect, it } from 'vitest';
 import { allCompleted, downloadsOf, drawnCompleted, paste, rowOf, until, useRun } from './scia.ts';
-import { captureTo, viewportOf } from './under-notices.ts';
+import { captureTo, noticesIn, viewportOf } from './under-notices.ts';
 
 describe('the real app downloads', () => {
   const run = useRun();
@@ -300,7 +300,7 @@ describe('the real app downloads', () => {
     );
     expect(described).toBe('Scia’s engine did not take this link.');
     expect(await field.inputValue()).toBe('http://127.0.0.1/a.zip');
-    expect(await page.getByRole('list', { name: 'Notices' }).count()).toBe(0);
+    expect(await noticesIn(page).count()).toBe(0);
   });
 
   it.runIf(process.platform === 'win32')(

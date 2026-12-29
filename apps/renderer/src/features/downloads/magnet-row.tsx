@@ -30,7 +30,7 @@ const SERVICE = SERVICE_NAME.alldebrid;
 // list and they are there instead.
 export function MagnetRow({ place, magnet, actions }: MagnetRowProps): ReactNode {
   const { id } = magnet;
-  const arrival = useArrival(place);
+  const arrives = useArrival(place);
   const nameId = useId();
   const lineId = useId();
   const failed = magnet.status === MagnetStatus.Failed;
@@ -43,7 +43,7 @@ export function MagnetRow({ place, magnet, actions }: MagnetRowProps): ReactNode
     <Surface
       {...rowAttributes(place, `${nameId} ${lineId}`)}
       {...cardLook(place.selected === 'all')}
-      className={arrival}
+      className={arrives ? 'arrives' : undefined}
     >
       <RowBody
         place={place}

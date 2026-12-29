@@ -79,7 +79,7 @@ export function GroupRow({
   rowActions,
 }: GroupRowProps): ReactNode {
   const filesId = useId();
-  const arrival = useArrival(place);
+  const arrives = useArrival(place);
   const nameId = useId();
   const lineId = useId();
   const disclosure = useRef<HTMLButtonElement>(null);
@@ -126,7 +126,7 @@ export function GroupRow({
     // The card holds the group's row and, beside it, its files' rows: a row holds no row.
     <Surface
       {...cardLook(place.selected === 'all')}
-      className={arrival}
+      className={arrives ? 'arrives' : undefined}
       render={<Stack rowGap="s" />}
       onDoubleClick={(event) => {
         // A double press on a button is that button's, and one on a file is that file's.
