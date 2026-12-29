@@ -45,6 +45,23 @@ function expectAnMp4Of(bytes: Buffer, pieces: number): void {
   expect(boxes.slice(2)).toEqual(Array.from({ length: pieces * 2 }, () => ['moof', 'mdat']).flat());
 }
 
+// The timescale and the duration of the movie's header, both after its name, version and dates.
+const TIMESCALE_AT = 16;
+
+// What its header says it lasts, in seconds.
+function lengthOf(bytes: Buffer): number {
+  const at = bytes.indexOf('mvhd') + TIMESCALE_AT;
+  return bytes.readUInt32BE(at + 4) / bytes.readUInt32BE(at);
+}
+
+// The same file, byte for byte, its header saying it lasts so many seconds (#728).
+function lasting(bytes: Buffer, seconds: number): Buffer {
+  const said = Buffer.from(bytes);
+  const at = said.indexOf('mvhd') + TIMESCALE_AT;
+  said.writeUInt32BE(seconds * said.readUInt32BE(at), at + 4);
+  return said;
+}
+
 const CONNECTIONS = 2;
 
 describe('HlsTask against a real HTTP host', () => {
@@ -89,6 +106,8 @@ describe('HlsTask against a real HTTP host', () => {
 
     const mp4 = await output();
     expectAnMp4Of(mp4, 3);
+    // mux.js writes that it does not know, which Windows reads as thirteen hours (#728).
+    expect(lengthOf(mp4)).toBeCloseTo(3, 1);
     expect(counted).toBe(6580 + 6204 + 6204);
     expect(await readdir(folder.path)).toEqual(['video.mp4.scia']);
   });
@@ -104,7 +123,7 @@ describe('HlsTask against a real HTTP host', () => {
     expect(tries()).toBeGreaterThanOrEqual(3);
   });
 
-  it('puts fragmented mp4 pieces behind their init segment as they are', async () => {
+  it('puts fragmented mp4 pieces as they are behind their init segment, which says how long they last (#728)', async () => {
     const host = await serve();
 
     await task(`${host.url}/fmp4/index.m3u8`).run(new AbortController().signal);
@@ -114,7 +133,9 @@ describe('HlsTask against a real HTTP host', () => {
         readFile(join(FIXTURES, 'fmp4', name)),
       ),
     );
-    expect(Buffer.compare(await output(), Buffer.concat(parts))).toBe(0);
+    const given = Buffer.concat(parts);
+    expect(lengthOf(given)).toBe(0);
+    expect(Buffer.compare(await output(), lasting(given, 3))).toBe(0);
   });
 
   it('opens pieces encrypted with AES-128 with the key the playlist names', async () => {
@@ -284,7 +305,7 @@ describe('HlsTask against a real HTTP host', () => {
 
     await task(`${server.url}/ranges.m3u8`).run(new AbortController().signal);
 
-    expect(Buffer.compare(await output(), whole)).toBe(0);
+    expect(Buffer.compare(await output(), lasting(whole, 3))).toBe(0);
   });
 
   it('asks again for a piece that came shorter than its range', async () => {
@@ -293,7 +314,7 @@ describe('HlsTask against a real HTTP host', () => {
 
     await task(`${server.url}/ranges.m3u8`).run(new AbortController().signal);
 
-    expect(Buffer.compare(await output(), whole)).toBe(0);
+    expect(Buffer.compare(await output(), lasting(whole, 3))).toBe(0);
   });
 
   it('waits as long as a busy host asks before it asks for a piece again (#656)', async () => {
@@ -328,7 +349,7 @@ describe('HlsTask against a real HTTP host', () => {
 
     await task(`${server.url}/ranges.m3u8`, { source: refusing }).run(new AbortController().signal);
 
-    expect(Buffer.compare(await output(), whole)).toBe(0);
+    expect(Buffer.compare(await output(), lasting(whole, 3))).toBe(0);
   });
 
   it('keeps of a piece that came longer than its range the bytes of the range, asked once and read no further', async () => {
@@ -343,7 +364,7 @@ describe('HlsTask against a real HTTP host', () => {
       },
     }).run(new AbortController().signal);
 
-    expect(Buffer.compare(await output(), whole)).toBe(0);
+    expect(Buffer.compare(await output(), lasting(whole, 3))).toBe(0);
     // A read or two of each piece, not the file's tail.
     expect(read).toBeLessThan(TAIL / 8);
     // The three pieces and the init segment.
@@ -356,7 +377,7 @@ describe('HlsTask against a real HTTP host', () => {
 
     await task(`${server.url}/ranges.m3u8`).run(new AbortController().signal);
 
-    expect(Buffer.compare(await output(), whole)).toBe(0);
+    expect(Buffer.compare(await output(), lasting(whole, 3))).toBe(0);
   });
 
   it('fails a stream whose host goes on sending less than a range of it', async () => {
@@ -398,7 +419,7 @@ describe('HlsTask against a real HTTP host', () => {
         readFile(join(FIXTURES, 'fmp4', name)),
       ),
     );
-    expect(Buffer.compare(await output(), Buffer.concat(plain))).toBe(0);
+    expect(Buffer.compare(await output(), lasting(Buffer.concat(plain), 3))).toBe(0);
   });
 
   it('says the failure of the piece that failed, not the end of a wait to ask again', async () => {
