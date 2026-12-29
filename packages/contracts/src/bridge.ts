@@ -87,6 +87,17 @@ export type ProblemReport = (typeof ProblemReport)[keyof typeof ProblemReport];
 // downloaded from there by hand when main cannot show its file (#455).
 export const RELEASES_PAGE = 'https://github.com/m-bonanno/scia/releases';
 
+// What main answers to `openDownload`, `revealDownload` and `openGroupFolder`. An engine that
+// fails, or says nothing in time, is a rejection.
+export const OpenAnswer = {
+  Opened: 'opened',
+  // The file, or the folder, is not where it was downloaded.
+  Gone: 'gone',
+  // It is there, and the system did not open it: no program for its kind, among other causes.
+  Refused: 'refused',
+} as const;
+export type OpenAnswer = (typeof OpenAnswer)[keyof typeof OpenAnswer];
+
 // What main answers to `trashDownloads` (#491): the rows taken off the list, and the files the
 // system's trash refused, whose rows stay.
 export interface TrashAnswer {

@@ -8,6 +8,7 @@ import { keepSizeWhenShown } from './engine/kept-size.ts';
 import { hasIntegratedTitleBar, titleBarOverlay, windowFrameOptions } from './engine/title-bar.ts';
 import { windowIconFile } from './engine/window-icon.ts';
 import { isInFront, isPutAway, type WindowState } from './engine/window-state.ts';
+import { answerPage } from './engine/bridge-answer.ts';
 import { windowInUse } from './engine/foreground.ts';
 import { foregroundWindow, handleOf } from './foreground-window.ts';
 
@@ -48,10 +49,12 @@ export class MainWindow {
   #port = 0;
   #shownOnce = false;
   #theme: Theme;
+  readonly #log: WindowLog;
 
   constructor(options: MainWindowOptions) {
     this.#platform = options.platform;
     this.#theme = options.theme;
+    this.#log = options.log;
     this.#window = new BrowserWindow({
       width: 1040,
       height: 720,
@@ -118,9 +121,10 @@ export class MainWindow {
   // A named request of the bridge (apps/desktop/CLAUDE.md: never a generic invoke), answered
   // only for this window's page. The handler checks its arguments: they come from the renderer.
   answer(channel: string, handler: (...args: unknown[]) => unknown): void {
+    const log = this.#log;
     ipcMain.handle(channel, (event, ...args: unknown[]) => {
       this.#refuseOutsiders(event);
-      return handler(...args);
+      return answerPage(channel, () => handler(...args), log);
     });
     this.#answered.push(channel);
   }

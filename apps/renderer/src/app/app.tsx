@@ -88,10 +88,8 @@ import {
   ENGINE_UNREACHABLE,
   errorMessage,
   fieldNotTakenMessage,
-  FILE_NOT_OPENED,
   FOLDER_CHANGED,
   LINK_CUT_AT_SPACE,
-  FOLDER_NOT_OPENED,
   FOLDER_OF_ONE_NOT_CHANGED,
   FOLDER_FORGOTTEN,
   FOLDER_NOT_ASKED,
@@ -101,6 +99,7 @@ import {
   trashRefusedMessage,
   magnetActionMessage,
   OPENED_MAGNET_NOT_TAKEN,
+  openedMessage,
   pastedNotTakenMessage,
   REPORT_PAGE_NOT_OPENED,
   torrentsNotTakenMessage,
@@ -172,6 +171,19 @@ export function App(): ReactNode {
   const report = useCallback(
     (error: unknown) => {
       tell(errorMessage(error));
+    },
+    [tell],
+  );
+
+  const sayOpened = useCallback(
+    (what: 'file' | 'folder', asked: Promise<unknown>) => {
+      const say = (answer?: unknown) => {
+        const message = openedMessage(what, answer);
+        if (message !== null) tell(message);
+      };
+      asked.then(say, () => {
+        say();
+      });
     },
     [tell],
   );
@@ -485,15 +497,13 @@ export function App(): ReactNode {
         shell === undefined
           ? undefined
           : (id) => {
-              shell.revealDownload(id).catch(report);
+              sayOpened('file', shell.revealDownload(id));
             },
       open:
         shell === undefined
           ? undefined
           : (id) => {
-              shell.openDownload(id).catch(() => {
-                tell(FILE_NOT_OPENED);
-              });
+              sayOpened('file', shell.openDownload(id));
             },
       reportProblem:
         shell === undefined
@@ -504,7 +514,7 @@ export function App(): ReactNode {
               });
             },
     };
-  }, [report, tell, trashFiles, removals]);
+  }, [report, tell, sayOpened, trashFiles, removals]);
 
   const bundleActions = useMemo(
     (): BundleActions => ({
@@ -552,12 +562,10 @@ export function App(): ReactNode {
         shell === undefined
           ? undefined
           : (groupId) => {
-              shell.openGroupFolder(groupId).catch(() => {
-                tell(FOLDER_NOT_OPENED);
-              });
+              sayOpened('folder', shell.openGroupFolder(groupId));
             },
     };
-  }, [report, tell, trashFiles, removals]);
+  }, [report, sayOpened, trashFiles, removals]);
 
   // Whether a group is open is kept in memory only: a reload starts with every group closed.
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());

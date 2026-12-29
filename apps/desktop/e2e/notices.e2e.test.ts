@@ -30,7 +30,7 @@ import {
   viewportOf,
 } from './under-notices.ts';
 
-const NOT_OPENED = 'Scia could not open the file. It may have been moved or deleted.';
+const FILE_GONE = 'The file is no longer in its folder. It may have been moved or deleted.';
 
 // What is drawn at the middle of the notice is the notice: nothing covers it, and it covers
 // whatever it lies on — a dialog's backdrop included.
@@ -126,7 +126,7 @@ describe('the real app says what went wrong in a notice', () => {
 
     await row.getByRole('button', { name: 'Open' }).click();
 
-    const notice = notices.filter({ hasText: NOT_OPENED });
+    const notice = notices.filter({ hasText: FILE_GONE });
     await notice.waitFor();
     // Risen to its place: on its way its middle is still below the window.
     await atRest(page);
@@ -136,7 +136,8 @@ describe('the real app says what went wrong in a notice', () => {
     expect((box?.y ?? 0) + (box?.height ?? 0)).toBeGreaterThan(viewport - 48);
     await until(async () => (await notices.count()) === 0, 15_000);
 
-    await row.getByRole('button', { name: 'Open' }).click();
+    // The system's file manager would open nothing, and say nothing (#795).
+    await row.getByRole('button', { name: 'Show in folder' }).click();
     await dismissOf(notice).click();
     await until(async () => (await notices.count()) === 0);
   });
@@ -155,7 +156,7 @@ describe('the real app says what went wrong in a notice', () => {
     ] as const) {
       await wear(scia, variant);
       await rowOf(page, GONE).getByRole('button', { name: 'Open' }).click();
-      const notice = noticesIn(page).filter({ hasText: NOT_OPENED });
+      const notice = noticesIn(page).filter({ hasText: FILE_GONE });
       await notice.waitFor();
       await page.mouse.move(1, 1);
       await atRest(page);

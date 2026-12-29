@@ -9,6 +9,7 @@ import {
   errorMessage,
   fieldNotTakenMessage,
   magnetActionMessage,
+  openedMessage,
   pastedNotTakenMessage,
   settingNotChangedMessage,
 } from './messages.ts';
@@ -30,6 +31,27 @@ describe('the sentence of a code', () => {
     expect(errorMessage(new ApiError(400, ApiErrorCode.InvalidRequest, 'x'))).toBe(
       'Scia could not complete the operation. Try again.',
     );
+  });
+});
+
+describe('what a press of "Open" came to', () => {
+  it('says a cause only when main answered it', () => {
+    expect(openedMessage('file', 'opened')).toBeNull();
+    expect(openedMessage('file', 'gone')).toBe(
+      'The file is no longer in its folder. It may have been moved or deleted.',
+    );
+    expect(openedMessage('folder', 'gone')).toBe(
+      'The folder is no longer where it was. It may have been moved or deleted.',
+    );
+    expect(openedMessage('file', 'refused')).toBe(
+      'The system could not open the file. It may have no program for this kind of file.',
+    );
+    expect(openedMessage('folder', 'refused')).toBe('The system could not open the folder.');
+    for (const answer of [undefined, null, 'else', {}]) {
+      expect(openedMessage('file', answer)).toBe(
+        'Scia could not find out where the file is. Try again.',
+      );
+    }
   });
 });
 

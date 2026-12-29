@@ -18,7 +18,7 @@ import { App } from './app.tsx';
 import { api, ApiError } from '@/lib/api.ts';
 import type * as Live from '@/lib/live.ts';
 import { formatCount } from '@/lib/format.ts';
-import { ENGINE_UNREACHABLE, FOLDER_NOT_OPENED, trashRefusedMessage } from '@/lib/messages.ts';
+import { ENGINE_UNREACHABLE, trashRefusedMessage } from '@/lib/messages.ts';
 import { aDownload } from '@/test/a-download.ts';
 import { choose, chooseKind, kindMenu } from '@/test/choose.ts';
 import { dismissals, noNotices, noticesShown, theDismiss, theNotices } from '@/test/notices.ts';
@@ -123,9 +123,9 @@ function aShell(overrides: Partial<NonNullable<typeof window.scia>> = {}) {
     apiToken: 'token',
     version: '1.0.0-beta.17',
     platform: 'win32',
-    revealDownload: vi.fn(async () => undefined),
-    openDownload: vi.fn(async () => undefined),
-    openGroupFolder: vi.fn(async () => undefined),
+    revealDownload: vi.fn(async (): Promise<unknown> => 'opened'),
+    openDownload: vi.fn(async (): Promise<unknown> => 'opened'),
+    openGroupFolder: vi.fn(async (): Promise<unknown> => 'opened'),
     trashDownloads: vi.fn(async () => ({ removed: 0, refused: 0 })),
     chooseDownloadFolder: vi.fn(async () => 'kept'),
     chooseFolderOf: vi.fn(async () => 'kept'),
@@ -168,18 +168,17 @@ describe('App', () => {
     ).toBeInTheDocument();
   });
 
-  it('says the file did not open, not that the engine is silent, when main cannot open it', async () => {
+  it('says a file that is gone is gone, whether it was to open or to show in its folder', async () => {
     live.downloads = [aDownload({ status: DownloadStatus.Completed })];
-    const openDownload = vi.fn(async () => {
-      throw new Error('Error invoking remote method: the file is not there');
-    });
+    const openDownload = vi.fn(async (): Promise<unknown> => 'gone');
+    const revealDownload = vi.fn(async (): Promise<unknown> => 'gone');
     window.scia = {
       apiToken: 'token',
       version: '1.0.0',
       platform: 'win32',
-      revealDownload: vi.fn(async () => undefined),
+      revealDownload,
       openDownload,
-      openGroupFolder: vi.fn(async () => undefined),
+      openGroupFolder: vi.fn(async (): Promise<unknown> => 'opened'),
       trashDownloads: vi.fn(async () => ({ removed: 0, refused: 0 })),
       chooseDownloadFolder: vi.fn(async () => 'kept'),
       chooseFolderOf: vi.fn(async () => 'kept'),
@@ -202,17 +201,21 @@ describe('App', () => {
     };
     render(<App />);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Open' }));
+    for (const [name, asked] of [
+      ['Open', openDownload],
+      ['Show in folder', revealDownload],
+    ] as const) {
+      await userEvent.click(screen.getByRole('button', { name }));
 
-    const notices = await theNotices();
-    expect(notices).toHaveTextContent(
-      'Scia could not open the file. It may have been moved or deleted.',
-    );
-    expect(notices).not.toHaveTextContent(ENGINE_UNREACHABLE);
-    expect(openDownload).toHaveBeenCalledWith('d1');
+      const notices = await theNotices();
+      expect(notices).toHaveTextContent(
+        'The file is no longer in its folder. It may have been moved or deleted.',
+      );
+      expect(asked).toHaveBeenCalledWith('d1');
 
-    await userEvent.click(theDismiss(notices));
-    await noNotices();
+      await userEvent.click(theDismiss(notices));
+      await noNotices();
+    }
   });
 
   it('keeps what the engine refused of the typed text under the field, not in a notice', async () => {
@@ -822,11 +825,11 @@ describe('App', () => {
       apiToken: 'token',
       version: '1.0.0',
       platform: 'win32',
-      revealDownload: vi.fn(async () => undefined),
+      revealDownload: vi.fn(async (): Promise<unknown> => 'opened'),
       openDownload: vi.fn(async () => {
         throw new Error('not there');
       }),
-      openGroupFolder: vi.fn(async () => undefined),
+      openGroupFolder: vi.fn(async (): Promise<unknown> => 'opened'),
       trashDownloads: vi.fn(async () => ({ removed: 0, refused: 0 })),
       chooseDownloadFolder: vi.fn(async () => 'kept'),
       chooseFolderOf: vi.fn(async () => 'kept'),
@@ -1680,8 +1683,8 @@ describe('App', () => {
         apiToken: 'token',
         version: '1.0.0',
         platform: 'win32',
-        revealDownload: vi.fn(async () => undefined),
-        openDownload: vi.fn(async () => undefined),
+        revealDownload: vi.fn(async (): Promise<unknown> => 'opened'),
+        openDownload: vi.fn(async (): Promise<unknown> => 'opened'),
         openGroupFolder,
         chooseDownloadFolder: vi.fn(async () => 'kept'),
         chooseFolderOf: vi.fn(async () => 'kept'),
@@ -1882,7 +1885,7 @@ describe('App', () => {
     });
 
     it("asks main to open the group's folder by the group's id", async () => {
-      const openGroupFolder = vi.fn(async () => undefined);
+      const openGroupFolder = vi.fn(async (): Promise<unknown> => 'opened');
       shellWith(openGroupFolder);
       live.groups = [course];
       live.downloads = [file('f1', DownloadStatus.Completed)];
@@ -1891,9 +1894,10 @@ describe('App', () => {
       await userEvent.click(within(groupRow()).getByRole('button', { name: 'Open folder' }));
 
       expect(openGroupFolder).toHaveBeenCalledExactlyOnceWith('g1');
+      expect(noticesShown()).toHaveLength(0);
     });
 
-    it('says the folder did not open, not that the engine is silent, when main cannot open it', async () => {
+    it('says the folder was not found, not that the engine is silent, when main could not ask', async () => {
       shellWith(async () => {
         throw new Error('Error invoking remote method: the folder is not there');
       });
@@ -1904,7 +1908,7 @@ describe('App', () => {
       await userEvent.click(within(groupRow()).getByRole('button', { name: 'Open folder' }));
 
       const notices = await theNotices();
-      expect(notices).toHaveTextContent(FOLDER_NOT_OPENED);
+      expect(notices).toHaveTextContent('Scia could not find out where the folder is. Try again.');
       expect(notices).not.toHaveTextContent(ENGINE_UNREACHABLE);
     });
   });
@@ -2161,9 +2165,9 @@ describe('App', () => {
         apiToken: 'token',
         version: '1.0.0',
         platform: 'win32',
-        revealDownload: vi.fn(async () => undefined),
-        openDownload: vi.fn(async () => undefined),
-        openGroupFolder: vi.fn(async () => undefined),
+        revealDownload: vi.fn(async (): Promise<unknown> => 'opened'),
+        openDownload: vi.fn(async (): Promise<unknown> => 'opened'),
+        openGroupFolder: vi.fn(async (): Promise<unknown> => 'opened'),
         trashDownloads: vi.fn(async () => ({ removed: 0, refused: 0 })),
         chooseDownloadFolder: vi.fn(async () => 'kept'),
         chooseFolderOf: vi.fn(async () => 'kept'),

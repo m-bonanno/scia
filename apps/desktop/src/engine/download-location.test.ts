@@ -1,6 +1,7 @@
 import { join } from 'node:path';
+import { OpenAnswer } from '@scia/contracts/bridge';
 import { describe, expect, it, vi } from 'vitest';
-import { completedDownloadPath, fileToOpen, groupFolderPath } from './download-location.ts';
+import { completedDownloadPath, groupFolderPath, openIfThere } from './download-location.ts';
 import type { EngineAccess } from './engine-access.ts';
 
 const download = {
@@ -91,44 +92,43 @@ describe('completedDownloadPath', () => {
   });
 });
 
-describe('fileToOpen', () => {
+describe('openIfThere', () => {
   const path = join('home', 'Downloads', 'film.mkv');
 
-  it('is where the finished download is', async () => {
-    const engine = engineAnswering({ data: download });
+  // A file can take a folder's name before the group's first byte makes it: "Open folder" never
+  // runs it.
+  it('opens nothing that is not on the disk now, and says it is gone', async () => {
+    const isThere = vi.fn(async () => false);
+    const open = vi.fn(async () => '');
 
-    expect(await fileToOpen('a1b2', engine, 1000, async () => true)).toBe(path);
+    expect(await openIfThere(path, isThere, open)).toBe(OpenAnswer.Gone);
+
+    expect(isThere).toHaveBeenCalledExactlyOnceWith(path);
+    expect(open).not.toHaveBeenCalled();
   });
 
-  it('refuses a file that is no longer on the disk', async () => {
-    const isFile = vi.fn(async () => false);
+  it('tells what the system opened from what it refused', async () => {
+    const open = vi.fn(async () => '');
 
-    await expect(
-      fileToOpen('a1b2', engineAnswering({ data: download }), 1000, isFile),
-    ).rejects.toThrow('The file is gone.');
-    expect(isFile).toHaveBeenCalledExactlyOnceWith(path);
+    expect(await openIfThere(path, async () => true, open)).toBe(OpenAnswer.Opened);
+    expect(open).toHaveBeenCalledExactlyOnceWith(path);
+    expect(
+      await openIfThere(
+        path,
+        async () => true,
+        async () => 'No application is associated with it.',
+      ),
+    ).toBe(OpenAnswer.Refused);
   });
 });
 
 describe('groupFolderPath', () => {
   const folder = { data: { directory: join('home', 'Downloads', 'Python course') } };
-  const aFolder = async () => true;
-
-  // A file can take the folder's name before the group's first byte makes it: "Open folder" never
-  // runs it.
-  it('refuses what is not a folder on the disk now', async () => {
-    const isFolder = vi.fn(async () => false);
-
-    await expect(groupFolderPath('g-1', engineAnswering(folder), 1000, isFolder)).rejects.toThrow(
-      'The group’s folder is not a folder.',
-    );
-    expect(isFolder).toHaveBeenCalledExactlyOnceWith(join('home', 'Downloads', 'Python course'));
-  });
 
   it('asks the engine, with main’s token, where a group’s folder is', async () => {
     const engine = engineAnswering(folder);
 
-    expect(await groupFolderPath('g-1', engine, 1000, aFolder)).toBe(
+    expect(await groupFolderPath('g-1', engine, 1000)).toBe(
       join('home', 'Downloads', 'Python course'),
     );
     const [url, init] = engine.fetch.mock.calls[0]!;
@@ -140,17 +140,17 @@ describe('groupFolderPath', () => {
     const engine = engineAnswering(folder);
 
     for (const id of ['../settings', 'a/b', '..', '', 'x'.repeat(65), 42, null, { id: 'g-1' }]) {
-      await expect(groupFolderPath(id, engine, 1000, aFolder)).rejects.toThrow('Not a group id.');
+      await expect(groupFolderPath(id, engine, 1000)).rejects.toThrow('Not a group id.');
     }
     expect(engine.fetch).not.toHaveBeenCalled();
   });
 
   it('refuses a group the engine does not know, and an answer that is not a folder', async () => {
+    await expect(groupFolderPath('g-1', engineAnswering(folder, 404), 1000)).rejects.toThrow(
+      'The engine does not know this group.',
+    );
     await expect(
-      groupFolderPath('g-1', engineAnswering(folder, 404), 1000, aFolder),
-    ).rejects.toThrow('The engine does not know this group.');
-    await expect(
-      groupFolderPath('g-1', engineAnswering({ data: { directory: '' } }), 1000, aFolder),
+      groupFolderPath('g-1', engineAnswering({ data: { directory: '' } }), 1000),
     ).rejects.toThrow();
   });
 
@@ -166,6 +166,6 @@ describe('groupFolderPath', () => {
         }),
     };
 
-    await expect(groupFolderPath('g-1', silent, 20, aFolder)).rejects.toThrow('aborted');
+    await expect(groupFolderPath('g-1', silent, 20)).rejects.toThrow('aborted');
   });
 });

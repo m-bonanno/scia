@@ -1,6 +1,7 @@
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { API_PREFIX, type Download, downloadSchema, groupFolderSchema } from '@scia/contracts';
+import { OpenAnswer } from '@scia/contracts/bridge';
 import { DownloadStatus } from '@scia/core';
 import { z } from 'zod';
 import type { EngineAccess } from './engine-access.ts';
@@ -40,17 +41,16 @@ export async function completedDownloadPath(
   return join(download.directory, download.fileName);
 }
 
-// The file "Open" opens. Asked of the disk first: on Linux the system does not say that a file is
-// gone, and the person would see nothing happen (#581).
-export async function fileToOpen(
-  id: unknown,
-  engine: EngineAccess,
-  limitMs: number,
-  file: (path: string) => Promise<boolean>,
-): Promise<string> {
-  const path = await completedDownloadPath(id, engine, limitMs);
-  if (!(await file(path))) throw new Error('The file is gone.');
-  return path;
+// Asked of the disk first: on Linux the system does not say that a file is gone, nor does a file
+// manager on Windows, and the person would see nothing happen (#581, #795). `open` answers what
+// refused it, or ''.
+export async function openIfThere(
+  path: string,
+  isThere: (path: string) => Promise<boolean>,
+  open: (path: string) => Promise<string>,
+): Promise<OpenAnswer> {
+  if (!(await isThere(path))) return OpenAnswer.Gone;
+  return (await open(path)) === '' ? OpenAnswer.Opened : OpenAnswer.Refused;
 }
 
 export async function isFolder(path: string): Promise<boolean> {
@@ -69,13 +69,11 @@ export async function isFile(path: string): Promise<boolean> {
 }
 
 // Where a group's files are, asked of the engine by the group's id: the page names a group, never
-// a path. Rejects when the engine says nothing within `limitMs`, and for what is not a folder now:
-// a file that took the folder's name is never run by "Open folder".
+// a path. Rejects when the engine says nothing within `limitMs`.
 export async function groupFolderPath(
   id: unknown,
   engine: EngineAccess,
   limitMs: number,
-  folder: (path: string) => Promise<boolean> = isFolder,
 ): Promise<string> {
   if (!isDownloadId(id)) throw new Error('Not a group id.');
   const response = await engine.fetch(`${engine.origin}${API_PREFIX}/groups/${id}/folder`, {
@@ -83,7 +81,5 @@ export async function groupFolderPath(
     signal: AbortSignal.timeout(limitMs),
   });
   if (!response.ok) throw new Error('The engine does not know this group.');
-  const { directory } = z.object({ data: groupFolderSchema }).parse(await response.json()).data;
-  if (!(await folder(directory))) throw new Error('The group’s folder is not a folder.');
-  return directory;
+  return z.object({ data: groupFolderSchema }).parse(await response.json()).data.directory;
 }

@@ -7,7 +7,7 @@ import {
   type SettingsPatch,
   TORRENT_MOST_BYTES,
 } from '@scia/contracts';
-import { RELEASES_PAGE, REPORT_PAGE, SUPPORT_PAGE } from '@scia/contracts/bridge';
+import { OpenAnswer, RELEASES_PAGE, REPORT_PAGE, SUPPORT_PAGE } from '@scia/contracts/bridge';
 import {
   BundleFailure,
   MagnetFailure,
@@ -31,11 +31,22 @@ const BY_CODE: Readonly<Record<string, string>> = {
 
 export const ENGINE_UNREACHABLE = 'Scia’s engine is not responding. Trying again…';
 
-// Main says only that it failed. The engine being silent is the rare cause; a file that is no
-// longer where it was downloaded is the common one.
-export const FILE_NOT_OPENED = 'Scia could not open the file. It may have been moved or deleted.';
-export const FOLDER_NOT_OPENED =
-  'Scia could not open the folder. It may have been moved or deleted.';
+// What a press of "Open", "Show in folder" or "Open folder" came to, or null once it opened. An
+// answer that never came is main not told where it is (#795).
+export function openedMessage(what: 'file' | 'folder', answer: unknown): string | null {
+  if (answer === OpenAnswer.Opened) return null;
+  if (answer === OpenAnswer.Gone) return `${GONE[what]} It may have been moved or deleted.`;
+  if (answer === OpenAnswer.Refused) return REFUSED[what];
+  return `Scia could not find out where the ${what} is. Try again.`;
+}
+const GONE = {
+  file: 'The file is no longer in its folder.',
+  folder: 'The folder is no longer where it was.',
+} as const;
+const REFUSED = {
+  file: 'The system could not open the file. It may have no program for this kind of file.',
+  folder: 'The system could not open the folder.',
+} as const;
 // Main says only that the trash failed, or refused some files: their rows stay in the list (#491).
 // Says both a refusal and a failure after some files went: what stayed is still in the list, and a
 // press again finishes it.
