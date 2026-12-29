@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { signHeld } from '@scia/contracts/pairing';
 import { SiteId } from '@scia/contracts/site-sessions';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import html from '../static/popup.html?raw';
 import type { MediaItem } from './media.ts';
 
@@ -91,6 +91,11 @@ async function open(
 }
 
 describe('the popup', () => {
+  const timers = vi.spyOn(globalThis, 'setTimeout');
+  // A popup is gone once closed: the one of a spec would go on looking for Scia in the next.
+  afterEach(() => {
+    for (const { value } of timers.mock.results) clearTimeout(value as number);
+  });
   beforeEach(() => {
     vi.clearAllMocks();
     posts = [];
