@@ -82,9 +82,12 @@ const UNANSWERED = new Set([
 
 // Nobody answered there, after every attempt: the host or the line is down, and waiting may mend it.
 export function isUnanswered(error: unknown): boolean {
-  if (!(error instanceof RemoteError) || error.failure !== DownloadFailure.Network) return false;
-  const { code } = (error.cause ?? {}) as { readonly code?: unknown };
-  return error.retryable && typeof code === 'string' && UNANSWERED.has(code);
+  if (!(error instanceof RemoteError) || !error.retryable || error.status !== null) return false;
+  // `fetch` wraps what Node said in an error of its own.
+  for (let { cause } = error as Error; cause instanceof Error; { cause } = cause) {
+    if ('code' in cause && typeof cause.code === 'string') return UNANSWERED.has(cause.code);
+  }
+  return false;
 }
 
 // What a host answers a request it would take with fewer of them under way: too many of them (429),

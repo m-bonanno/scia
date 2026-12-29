@@ -148,6 +148,56 @@ describe('a host that does not answer (#724)', () => {
     expect(logger.lines.join('\n')).not.toContain('download_failed');
   });
 
+  it('lets the others of a host go on, whichever of them is the one with the trouble', async () => {
+    const host = await aHost();
+    const dead = await aHost();
+    const nowhere = dead.link('a');
+    await dead.goDown();
+    host.instead = (path, response) => {
+      if (path !== '/a') return false;
+      response.writeHead(302, { location: nowhere }).end();
+      return true;
+    };
+    const downloads = await open();
+    const [first, ...others] = downloads.add({
+      urls: ['a', 'b', 'c'].map((name) => host.link(name)),
+    });
+
+    await until(() =>
+      others.every(({ id }) => downloads.find(id).status === DownloadStatus.Completed),
+    );
+    expect(downloads.find(first!.id).status).not.toBe(DownloadStatus.Completed);
+  });
+
+  it('is waited for once, however many downloads the line drops', async () => {
+    const host = await aHost();
+    host.holdAt = 256 * 1024;
+    const rounds: number[] = [];
+    const downloads = await open({ waitMs: (round) => (rounds.push(round), 60_000) });
+    downloads.updateSettings({ maxConcurrentDownloads: 5 });
+    downloads.add({ urls: ['a', 'b', 'c', 'd', 'e'].map((name) => host.link(name)) });
+    await until(() => all(downloads).every(({ downloadedBytes }) => downloadedBytes > 0));
+
+    await host.goDown();
+    await until(() => isWaiting(downloads));
+    expect(rounds).toEqual([1]);
+    expect(downloads.isBusy()).toBe(false);
+  });
+
+  it('is asked once at each try after the first, to leave the place sooner', async () => {
+    const host = await aHost();
+    host.instead = (_path, response) => {
+      response.destroy();
+      return true;
+    };
+    const downloads = await open({ waitMs: (round) => (round < 3 ? 1 : 60_000) });
+    downloads.add({ urls: [host.link('a')] });
+
+    // Five of the first try, then one of the second and one of the third.
+    await until(() => host.asked.length >= 7 && isWaiting(downloads));
+    expect(host.asked).toHaveLength(7);
+  });
+
   it('is said once in the log, however many times it is asked again', async () => {
     const host = await aHost();
     await host.goDown();
@@ -354,6 +404,30 @@ describe('a service that does not answer (#726)', () => {
 
     await until(() => areDone(downloads));
     expect(asked).toHaveLength(2);
+  });
+
+  it('gives the others their links when it never answers for the first', async () => {
+    const host = await aHost();
+    let down = true;
+    const { resolver } = unlocking(host, () => undefined);
+    const passing = () =>
+      new ServiceError('alldebrid', 'SERVICE_UNAVAILABLE', 'No answer.', { passing: true });
+    const downloads = await open({
+      resolver: {
+        ...resolver,
+        unlock: (service, url, signal) =>
+          down || url === urls[0]
+            ? Promise.reject(passing())
+            : resolver.unlock(service, url, signal),
+      },
+    });
+    const [, ...others] = downloads.add({ urls: urls.slice(0, 6) });
+    await until(() => isWaiting(downloads, WaitCause.Service));
+
+    down = false;
+    await until(() =>
+      others.every(({ id }) => downloads.find(id).status === DownloadStatus.Completed),
+    );
   });
 
   it('is not waited for when it refuses a link', async () => {

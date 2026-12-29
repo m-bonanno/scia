@@ -119,7 +119,16 @@ export function groupLine(files: readonly Download[]): GroupLine {
     return { parts: [count, ...others, ...measured, ...via], wraps: false };
   }
 
-  if (queued > 0) return { parts: [count, ...others, text('Queued')], wraps: false };
+  if (queued > 0) {
+    const waiting = files.filter((file) => file.status === DownloadStatus.Queued);
+    const [first] = waiting;
+    // What their own rows say, when none of them only waits its turn (#724).
+    const why =
+      first !== undefined && waiting.every((file) => file.waiting !== null)
+        ? statusLine(first)
+        : 'Queued';
+    return { parts: [count, ...others, text(why)], wraps: false };
+  }
 
   // The failed files of a paused group are told by its "Retry N failed".
   if (paused > 0) {

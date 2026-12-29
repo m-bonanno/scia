@@ -235,17 +235,29 @@ interface Running {
   readonly smoothed: SpeedMeter;
   // Its own speed limit, under the one for all.
   readonly throttle: Throttle;
-  // When its last byte came, or when it started: on `performance.now()`.
-  heardAt: number;
-  brought: boolean;
+  readonly startedAt: number;
+  // The bytes it had when it started.
+  readonly startedWith: number;
+  // When its last byte came: on `performance.now()`, as `startedAt`.
+  heardAt: number | undefined;
   task: DownloadTask | HlsTask | PairTask | undefined;
   intent: StopIntent | undefined;
   settled: Promise<void>;
 }
 
-// A host that sent another download bytes for this long after this one's last is there: what fails is
-// this one's file.
+// A host that sent another download bytes for this long after this one began to fail is there: what
+// fails is this one's file.
 const HOST_IS_THERE_MS = 5000;
+// As many times in a row that the trouble looks a download's own end its waiting: its service gave
+// another a link meanwhile, or its bytes came and none could be kept.
+const MOST_OF_ITS_OWN = 3;
+
+// A download that waited, and has got no further since.
+interface Waited {
+  readonly times: number;
+  readonly ofItsOwn: number;
+  readonly at: number;
+}
 
 // What was chosen of a page's video, as the record keeps it.
 type VideoSource = NonNullable<NonNullable<DownloadRecord['video']>['source']>;
@@ -526,8 +538,11 @@ export class DownloadManager {
   // The hosts and the services that do not answer, each asked again after a wait (#724).
   readonly #waits: Waits;
   #waitOver: ReturnType<typeof setTimeout> | undefined;
-  // When each host last sent a byte, to any download of this run of the engine.
+  // When each host last sent a byte, and each service gave a link, to any download.
   readonly #heardFrom = new Map<string, number>();
+  readonly #waited = new WeakMap<DownloadRecord, Waited>();
+  // When the attempts that ended in this error began.
+  readonly #failingSince = new WeakMap<object, number>();
   // The starts asked now, one at a time.
   #startingNow: Promise<unknown> = Promise.resolve();
   // Stops listening to the services once closed.
@@ -656,9 +671,12 @@ export class DownloadManager {
 
   // Whether a download of the person's runs or waits its turn: what the engine's own fetches wait
   // for (docs/adr/0011). A paused, failed or ready download waits for the person, not for the engine.
+  // Nor does one whose host does not answer: it may wait for weeks (#724).
   isBusy(): boolean {
     return this.#records.some(
-      ({ status }) => status === DownloadStatus.Downloading || status === DownloadStatus.Queued,
+      (record) =>
+        record.status === DownloadStatus.Downloading ||
+        (record.status === DownloadStatus.Queued && this.#waitingFor(record) === null),
     );
   }
 
@@ -1154,6 +1172,8 @@ export class DownloadManager {
     record.status = DownloadStatus.Queued;
     record.failure = null;
     record.failureStatus = null;
+    // First in line among those that wait for the same.
+    this.#waited.delete(record);
     for (const whom of whomItNeeds(record)) this.#waits.cutShort(whom);
   }
 
@@ -1909,8 +1929,6 @@ export class DownloadManager {
 
   #recordBytes(record: DownloadRecord, running: Running, count: number): void {
     running.heardAt = performance.now();
-    running.brought = true;
-    this.#heardFrom.set(hostOf(record), running.heardAt);
     this.#answered(hostKey(record));
     const now = this.#now();
     running.meter.record(count, now);
@@ -1919,6 +1937,7 @@ export class DownloadManager {
 
   // Whom it waited for is there again: the others that wait for it start too.
   #answered(whom: string): void {
+    this.#heardFrom.set(whom, performance.now());
     if (this.#waits.end(whom)) this.#schedule();
   }
 
@@ -2018,9 +2037,10 @@ export class DownloadManager {
     this.#waits.keepOnly(
       new Set(this.#records.filter(({ status }) => isUnderWay(status)).flatMap(whomItNeeds)),
     );
-    // One of a host that did not answer is tried, and the others once it has brought a byte.
+    // One of a host that did not answer is tried, and the others once it has brought a byte: each in
+    // its turn, for the trouble may be of the first alone.
     const alone = new Set(this.#crowded);
-    const order = queueOrder(this.#records, this.#ahead).flatMap((record) => {
+    const order = this.#inTurn(queueOrder(this.#records, this.#ahead)).flatMap((record) => {
       const { id, status } = record;
       const awaited = this.#awaited(record);
       if (awaited === undefined) return [{ id, status, host: hostOf(record) }];
@@ -2036,6 +2056,26 @@ export class DownloadManager {
     this.#keepCheckpointing();
     // The queue's limit may have grown.
     this.#readTitles();
+  }
+
+  // The queue, where those that wait for the same take each other's places: the one tried the
+  // longest ago comes first.
+  #inTurn(order: readonly DownloadRecord[]): DownloadRecord[] {
+    const places = new Map<string, DownloadRecord[]>();
+    const whomOf = (record: DownloadRecord) =>
+      record.status === DownloadStatus.Queued ? this.#awaited(record) : undefined;
+    for (const record of order) {
+      const whom = whomOf(record);
+      if (whom !== undefined) places.set(whom, [...(places.get(whom) ?? []), record]);
+    }
+    const triedAt = (record: DownloadRecord) => this.#waited.get(record)?.at ?? -Infinity;
+    for (const waiting of places.values()) {
+      waiting.sort((a, b) => (triedAt(a) === triedAt(b) ? 0 : triedAt(a) - triedAt(b)));
+    }
+    return order.map((record) => {
+      const whom = whomOf(record);
+      return (whom === undefined ? undefined : places.get(whom)?.shift()) ?? record;
+    });
   }
 
   #wakeFor(ms: number | undefined): void {
@@ -2185,8 +2225,9 @@ export class DownloadManager {
       meter: new SpeedMeter(),
       smoothed: new SpeedMeter(SMOOTHING_MS),
       throttle: new Throttle(record.speedLimitBytesPerSecond),
-      heardAt: performance.now(),
-      brought: false,
+      startedAt: performance.now(),
+      startedWith: record.downloadedBytes,
+      heardAt: undefined,
       task: undefined,
       intent: undefined,
       settled: Promise.resolve(),
@@ -2422,7 +2463,7 @@ export class DownloadManager {
     headers: RequestHeaders,
     signal: AbortSignal,
   ): Promise<RemoteFile> {
-    const remote = await this.#askHost(url, headers, signal);
+    const remote = await this.#askHost(record, url, headers, signal);
     if (
       record.via !== null &&
       remote.isPage &&
@@ -2647,38 +2688,63 @@ export class DownloadManager {
   // a pause loses, which would fetch them all again at each drop with nobody asking.
   #waitsAfter(record: DownloadRecord, running: Running, error: unknown): boolean {
     const now = performance.now();
-    if (error instanceof ServiceError && error.passing && record.via !== null) {
-      this.#wait(record, serviceKey(record.via), WaitCause.Service, now);
-      return true;
+    const service =
+      error instanceof ServiceError && error.passing && record.via !== null
+        ? record.via
+        : undefined;
+    if (service === undefined && !isUnanswered(error)) return false;
+    const brought = running.heardAt !== undefined;
+    if (brought && !record.resumable) return false;
+    const whom = service === undefined ? hostKey(record) : serviceKey(service);
+    const heard = this.#heardFrom.get(whom) ?? -Infinity;
+    if (service === undefined) {
+      const since = running.heardAt ?? this.#failingSince.get(error as object) ?? now;
+      if (heard - since >= (this.#deps.hostIsThereMs ?? HOST_IS_THERE_MS)) return false;
     }
-    if (!isUnanswered(error) || (running.brought && !record.resumable)) return false;
-    const heard = this.#heardFrom.get(hostOf(record)) ?? -Infinity;
-    if (heard - running.heardAt >= (this.#deps.hostIsThereMs ?? HOST_IS_THERE_MS)) return false;
-    const round = this.#wait(record, hostKey(record), WaitCause.Host, now);
-    if (asksForAnother(round)) {
+    const wentOn = record.downloadedBytes > running.startedWith;
+    const before = wentOn ? undefined : this.#waited.get(record);
+    const own = service === undefined ? brought && !wentOn : heard > running.startedAt;
+    const waited = {
+      times: (before?.times ?? 0) + 1,
+      ofItsOwn: own ? (before?.ofItsOwn ?? 0) + 1 : 0,
+      at: now,
+    };
+    if (waited.ofItsOwn >= MOST_OF_ITS_OWN) return false;
+    this.#waited.set(record, waited);
+    if (service === undefined && asksForAnother(waited.times)) {
       record.unlockedUrl = null;
       this.#forgetSource(record);
     }
-    return true;
-  }
-
-  #wait(record: DownloadRecord, whom: string, cause: WaitCause, now: number): number {
-    const round = this.#waits.begin(whom, cause, now);
+    const cause = service === undefined ? WaitCause.Host : WaitCause.Service;
     // Once, not at every try of a night.
-    if (round === 1) this.#deps.logger.info('waiting_for_an_answer', { id: record.id, cause });
-    return round;
+    if (this.#waits.causeOf(whom) === undefined) {
+      this.#deps.logger.info('waiting_for_an_answer', { id: record.id, cause });
+    }
+    this.#waits.begin(whom, cause, running.startedAt, now);
+    return true;
   }
 
   // What a host says of a file, asked again as a range is: after a dropped connection or an error of
   // its own (#725), or when it is busy, as its place may have been another download's until a moment
-  // ago.
-  async #askHost(url: string, headers: RequestHeaders, signal: AbortSignal): Promise<RemoteFile> {
+  // ago. A host already waited for is asked once: a silent one takes half a minute of a place in the
+  // queue each time.
+  async #askHost(
+    record: DownloadRecord,
+    url: string,
+    headers: RequestHeaders,
+    signal: AbortSignal,
+  ): Promise<RemoteFile> {
+    const since = performance.now();
     for (let attempt = 1; ; attempt += 1) {
       try {
         return await this.#deps.source.probe(url, headers, signal);
       } catch (error) {
         const heals = error instanceof RemoteError && error.retryable;
-        if (signal.aborted || !heals || attempt >= MAX_ATTEMPTS) throw error;
+        const waited = isUnanswered(error) && this.#waits.causeOf(hostKey(record)) !== undefined;
+        if (signal.aborted || !heals || waited || attempt >= MAX_ATTEMPTS) {
+          if (heals) this.#failingSince.set(error, since);
+          throw error;
+        }
         const ownMs = (this.#deps.retryDelayMs ?? defaultRetryDelayMs)(attempt);
         await sleep(retryWaitMs(attempt, error, ownMs), undefined, { signal });
       }
@@ -2707,7 +2773,7 @@ export class DownloadManager {
     const drive = driveAddressOf(record.url);
     // One an earlier Scia began, as a page's video or through a service, finishes that way.
     if (drive !== undefined && record.video === null && record.via === null) {
-      return this.#locateDriveFile(drive, signal);
+      return this.#locateDriveFile(record, drive, signal);
     }
     if (record.video !== null || record.fromPage) return this.#locateVideo(record, signal);
     const { bunkr } = this.#deps;
@@ -2741,15 +2807,18 @@ export class DownloadManager {
     bunkr: Bunkr,
     signal: AbortSignal,
   ): Promise<Located & { readonly remote: RemoteFile }> {
+    if (this.#waits.causeOf(hostKey(record)) !== undefined) await this.#findHost(record, signal);
     const found = await bunkr.locateFile(record.url, signal);
     const named = found.name === undefined ? undefined : fileNameFromHost(found.name);
     if (!record.named && !record.nameKept && named !== undefined) {
       record.fileName = named;
       record.nameKept = true;
     }
-    const remote = await this.#askHost(found.url, found.headers, signal).catch((error: unknown) => {
-      throw ofTheSitesLink(error);
-    });
+    const remote = await this.#askHost(record, found.url, found.headers, signal).catch(
+      (error: unknown) => {
+        throw ofTheSitesLink(error);
+      },
+    );
     if (isMaintenance(remote.fileName)) {
       throw new RemoteError(PageFailure.SiteBusy, false, 'The file server is in maintenance.');
     }
@@ -2761,13 +2830,27 @@ export class DownloadManager {
 
   // A file of Google Drive (docs/adr/0038): what Google answers in its place — its sign-in, for a
   // file that is not shared, or a page that says why not now — is never saved as the file.
-  async #locateDriveFile(url: string, signal: AbortSignal): Promise<Located> {
-    const remote = await this.#askHost(url, {}, signal);
+  async #locateDriveFile(
+    record: DownloadRecord,
+    url: string,
+    signal: AbortSignal,
+  ): Promise<Located> {
+    const remote = await this.#askHost(record, url, {}, signal);
     const refusal = driveRefusalOf(remote);
     if (refusal !== undefined) {
       throw new RemoteError(refusal, false, 'Google answered a page in the place of the file.');
     }
     return { url, headers: {}, remote, kind: 'file', requestBytes: null };
+  }
+
+  // One question to the host of a page about to be read, which fails only for no answer: whatever it
+  // answers, the page's reader is the one to say it.
+  async #findHost(record: DownloadRecord, signal: AbortSignal): Promise<void> {
+    try {
+      await this.#deps.source.probe(record.url, headersOf(record), signal);
+    } catch (error) {
+      if (signal.aborted || isUnanswered(error)) throw error;
+    }
   }
 
   async #locateVideo(record: DownloadRecord, signal: AbortSignal): Promise<Located> {
@@ -2778,13 +2861,7 @@ export class DownloadManager {
       kept?.kind === 'pair' && !joinsOf(record).some((ext) => ext === containerOf(record));
     const usable = isRefused ? undefined : kept;
     // With the line down the reader would say the site is busy, which nobody waits for.
-    if (usable === undefined && this.#waits.causeOf(hostKey(record)) !== undefined) {
-      await this.#deps.source
-        .probe(record.url, headersOf(record), signal)
-        .catch((error: unknown) => {
-          if (signal.aborted || isUnanswered(error)) throw error;
-        });
-    }
+    if (!usable) await this.#findHost(record, signal);
     const chosen = usable ?? (await this.#readPage(record, signal));
     if (chosen === undefined) {
       throw new PageError(PageFailure.Unreadable, 'The page no longer says what video it plays.');
@@ -2799,7 +2876,7 @@ export class DownloadManager {
         requestBytes: null,
       };
     }
-    const remote = await this.#askHost(chosen.url, chosen.headers, signal);
+    const remote = await this.#askHost(record, chosen.url, chosen.headers, signal);
     if (chosen.kind === 'pair' && chosen.sound !== null) {
       const { sound } = chosen;
       return {
@@ -2810,7 +2887,7 @@ export class DownloadManager {
         requestBytes: chosen.requestBytes,
         sound: {
           ...sound,
-          remote: await this.#askHost(sound.url, sound.headers, signal),
+          remote: await this.#askHost(record, sound.url, sound.headers, signal),
         },
       };
     }

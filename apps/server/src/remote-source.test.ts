@@ -32,6 +32,13 @@ describe('isUnanswered', () => {
     }
   });
 
+  it('is read under the error a request wraps it in', () => {
+    const wrapped = new TypeError('fetch failed', { cause: failing('ECONNREFUSED').cause });
+    expect(
+      isUnanswered(new RemoteError(DownloadFailure.Network, true, 'No.', { cause: wrapped })),
+    ).toBe(true);
+  });
+
   it('is not one that answers what will be the same tomorrow, nor a refusal', () => {
     for (const code of ['CERT_HAS_EXPIRED', 'DEPTH_ZERO_SELF_SIGNED_CERT', 'constructor']) {
       expect(isUnanswered(failing(code)), code).toBe(false);

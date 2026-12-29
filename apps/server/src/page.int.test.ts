@@ -770,6 +770,28 @@ describe('DownloadManager and a link that is a page', () => {
     expect(JSON.stringify(downloads.snapshot())).not.toContain('video-secret-0000');
   });
 
+  it('waits for a page to read again after a restart with the line down, and never asks its reader (#725)', async () => {
+    const site = await startRangeServer({ body: page, contentType: 'text/html' });
+    const going = await startRangeServer({ body: video, ...HELD });
+    const { reader, asked } = aReader(async () => ({
+      title: 'Clip',
+      formats: [formatAt(going.url)],
+    }));
+    let tries = 0;
+    const first = await open({ pageReader: reader, waitMs: () => ((tries += 1), 1) });
+    const [added] = first.add({ urls: [site.url] });
+    await until(() => first.find(added!.id).downloadedBytes > 0);
+    const read = asked.length;
+    await Promise.all([site.close(), going.close()]);
+    // The address is given up by then, and the page is to be read for another.
+    await until(() => tries >= 4);
+    await first.close();
+
+    const again = await open({ pageReader: reader });
+    await until(() => again.find(added!.id).waiting === WaitCause.Host);
+    expect(asked).toHaveLength(read);
+  });
+
   it('goes on with the container its name carries when the page is read again, or says it cannot', async () => {
     const site = await host({ body: page, contentType: 'text/html' });
     // The first address stops answering in the middle: the download has a name and bytes.

@@ -11,8 +11,8 @@ export function defaultWaitMs(round: number): number {
 // The times in a row after which the address a service or a page gave is asked for anew, for its
 // server may be gone for good: the 3rd, 6th, 12th, 24th…, a handful in a night, since each may count
 // against what an account is allowed.
-export function asksForAnother(round: number): boolean {
-  const thirds = round / 3;
+export function asksForAnother(times: number): boolean {
+  const thirds = times / 3;
   return Number.isInteger(thirds) && (thirds & (thirds - 1)) === 0;
 }
 
@@ -20,6 +20,7 @@ interface Wait {
   readonly cause: WaitCause;
   // How many times in a row it did not answer.
   readonly round: number;
+  readonly began: number;
   // When it may be asked again.
   readonly until: number;
 }
@@ -35,11 +36,13 @@ export class Waits {
     this.#waitMs = waitMs;
   }
 
-  // It did not answer once more. The answer is which time in a row this is.
-  begin(whom: string, cause: WaitCause, now: number): number {
-    const round = (this.#waits.get(whom)?.round ?? 0) + 1;
-    this.#waits.set(whom, { cause, round, until: now + this.#waitMs(round) });
-    return round;
+  // It did not answer who asked it at `askedAt`. Those that were asking when the wait began are cut by
+  // the same outage: they make it no longer.
+  begin(whom: string, cause: WaitCause, askedAt: number, now: number): void {
+    const wait = this.#waits.get(whom);
+    if (wait !== undefined && askedAt < wait.began) return;
+    const round = (wait?.round ?? 0) + 1;
+    this.#waits.set(whom, { cause, round, began: now, until: now + this.#waitMs(round) });
   }
 
   // It answered: whether it was waited for.
