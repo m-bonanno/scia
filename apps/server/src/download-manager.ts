@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
 import { rename, rm, stat, writeFile } from 'node:fs/promises';
-import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import {
   type AccountMagnet,
@@ -362,10 +362,12 @@ function progressOf(task: DownloadTask | HlsTask | PairTask | undefined): Progre
 }
 
 // What the state keeps of a task: what its newest sync found on the disk (#347). A stream's pieces
-// are each synced before its timeline counts them; its byte count also holds the piece on its way,
-// which a resume never skips, its pieces read again from their folder.
+// are each synced before its timeline counts them.
 function coveredOf(task: DownloadTask | HlsTask | PairTask): Progress | undefined {
-  if (task instanceof HlsTask) return progressOf(task);
+  if (task instanceof HlsTask) {
+    const covered = task.covered();
+    return covered.timeline === null ? undefined : { ...covered, segments: [] };
+  }
   return { ...task.covered(), timeline: null };
 }
 
@@ -1682,9 +1684,7 @@ export class DownloadManager {
     // Its folder, or the first free one beside it when a file of its name stands there: a folder of
     // that name is the magnet's to share, as its files take free names inside it.
     const [own = FALLBACK_FILE_NAME] = magnetFolders(record.name, []);
-    const folder = alone
-      ? null
-      : uniqueFolderName(own, (candidate) => isFileThere(join(record.directory, candidate)));
+    const folder = alone ? null : this.#freeFolder(record.directory, own);
     const root = folder === null ? record.directory : join(record.directory, folder);
     const rooted = isUnderMagnetFolder(
       record.name,
@@ -1816,9 +1816,7 @@ export class DownloadManager {
     this.#bundles = this.#bundles.filter((other) => other !== record);
     // Its folder, or the first free one beside it when a file of its name stands there: a folder
     // of that name is shared, as the files take free names inside it.
-    const folder = inFolder
-      ? uniqueFolderName(record.name, (candidate) => isFileThere(join(record.directory, candidate)))
-      : null;
+    const folder = inFolder ? this.#freeFolder(record.directory, record.name) : null;
     const root = folder === null ? record.directory : join(record.directory, folder);
     const added = files.map((file) => {
       const download = this.#newRecord(file.link, null, this.#statusOfAdded());
@@ -2399,9 +2397,7 @@ export class DownloadManager {
     // had just been read.
     const album = await bunkr.readAlbum(record.url, signal);
     signal.throwIfAborted();
-    const folder = uniqueFolderName(sanitizeFolderName(album.name), (candidate) =>
-      isFileThere(join(record.directory, candidate)),
-    );
+    const folder = this.#freeFolder(record.directory, sanitizeFolderName(album.name));
     const root = join(record.directory, folder);
     const files = album.files.map((file) => {
       const download = this.#newRecord(file.url, null, DownloadStatus.Queued);
@@ -2866,7 +2862,9 @@ export class DownloadManager {
         throw ofTheSitesLink(error);
       },
     );
-    if (isMaintenance(remote.fileName)) {
+    // The name the link lands on, never the file's own.
+    const landed = remote.url === undefined || remote.url === found.url ? '' : remote.url;
+    if (isMaintenance(fileNameFromUrl(landed))) {
       throw new RemoteError(PageFailure.SiteBusy, false, 'The file server is in maintenance.');
     }
     if (remote.isPage) {
@@ -2954,9 +2952,9 @@ export class DownloadManager {
   // item that cannot be taken fails on its own row; the others go on.
   #openPost(record: DownloadRecord, post: PagePost): void {
     const title = post.title?.trim();
-    const folder = uniqueFolderName(
+    const folder = this.#freeFolder(
+      record.directory,
       sanitizeFolderName(title === undefined || title === '' ? UNTITLED : title),
-      (candidate) => isFileThere(join(record.directory, candidate)),
     );
     const root = join(record.directory, folder);
     const count = post.items.length;
@@ -3109,13 +3107,40 @@ export class DownloadManager {
     }
   }
 
-  // Free in the folder and among the downloads still on their way there.
-  #freeName(record: DownloadRecord, wanted: string): string {
-    const reserved = new Set(
+  // A folder of files to come: a folder of that name is shared, a file of it is not, on the disk or
+  // still on its way there (#794).
+  #freeFolder(directory: string, wanted: string): string {
+    const coming = new Set(
       this.#records
-        .filter((other) => other !== record && other.named && other.directory === record.directory)
+        .filter(
+          (other) =>
+            other.named &&
+            other.status !== DownloadStatus.Completed &&
+            other.directory === directory,
+        )
         .map((other) => other.fileName.toLowerCase()),
     );
+    return uniqueFolderName(
+      wanted,
+      (candidate) => coming.has(candidate.toLowerCase()) || isFileThere(join(directory, candidate)),
+    );
+  }
+
+  // The folders under this one that files still on their way go to, made or not.
+  #foldersComing(directory: string): string[] {
+    return this.#records
+      .filter((other) => other.status !== DownloadStatus.Completed)
+      .map((other) => relative(directory, other.directory).split(sep, 1).join('').toLowerCase());
+  }
+
+  // Free in the folder and among the downloads still on their way there.
+  #freeName(record: DownloadRecord, wanted: string): string {
+    const reserved = new Set([
+      ...this.#records
+        .filter((other) => other !== record && other.named && other.directory === record.directory)
+        .map((other) => other.fileName.toLowerCase()),
+      ...this.#foldersComing(record.directory),
+    ]);
     const used = {
       inList: reserved,
       onDisk: (name: string) => existsSync(join(record.directory, name)),
