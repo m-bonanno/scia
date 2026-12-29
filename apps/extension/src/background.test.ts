@@ -183,7 +183,9 @@ describe('the service worker', () => {
     const MAGNET = `magnet:?xt=urn:btih:${'a'.repeat(40)}`;
 
     it('sends the magnet, also from the picture that stands for it', async () => {
-      const fetchFn = vi.fn(async (_url: string, _init: RequestInit) => new Response(null));
+      const fetchFn = vi.fn(async (_url: string, _init: RequestInit) =>
+        Response.json({ data: [] }, { status: 201 }),
+      );
       vi.stubGlobal('fetch', fetchFn);
       const srcUrl = 'https://a.test/magnet.png';
       click({ menuItemId: 'scia-download', linkUrl: MAGNET, srcUrl }, { id: 1 });
@@ -192,6 +194,7 @@ describe('the service worker', () => {
           expect.stringMatching(/\/magnets$/),
           expect.objectContaining({ body: JSON.stringify({ magnets: [MAGNET] }) }),
         );
+        expect(badge).toBe('✓');
       });
     });
   });

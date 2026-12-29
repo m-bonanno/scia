@@ -959,7 +959,7 @@ describe('the engine API', () => {
       expect(manager.snapshot().magnets).toEqual([]);
     });
 
-    it('takes magnets from the app and the extension, and says what it has of each, never the magnet', async () => {
+    it('takes magnets, and says what it has of each, never the magnet', async () => {
       const response = await add([MAGNET]);
 
       expect(response.status).toBe(201);
