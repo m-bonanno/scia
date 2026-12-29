@@ -418,3 +418,7 @@ The roadmap gave these without a date; the issue holds it.
   - until when the folder changes: "Finché non è partito" — over moving the bytes of one that runs.
   - the values of one download's limit: "Gli stessi delle Impostazioni" — over a number typed by hand.
   - a video that a site gives above 1080p in webm alone: "Webm solo se ha più qualità" — over a setting, and over the mp4 always.
+
+## 29 December 2026
+
+- #732, the extension's version, and its zip in the releases: "E magari la versioniamo anche quella?", then "allega anche lo zip dell'estensione alle release" — every release, beta or stable, carries it.
