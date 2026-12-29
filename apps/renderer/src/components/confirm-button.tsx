@@ -24,6 +24,8 @@ interface Shared {
   readonly busy?: boolean;
   // The id of what it acts on, drawn elsewhere, said after its own name.
   readonly of?: string;
+  // The ids of what describes it, drawn elsewhere: why it failed, among them.
+  readonly describedBy?: string | undefined;
   // The second press throws something away: it asks in the colour of what cannot be undone.
   readonly destructive?: boolean;
   // One of a toolbar's buttons: the toolbar's arrows reach it, and Tab stops once for them all. The
@@ -116,6 +118,7 @@ export function ConfirmButton(props: ConfirmButtonProps): ReactNode {
       addon={word ? icon?.drawn : asking ? undefined : children}
       aria-label={asking ? undefined : label}
       {...(props.of !== undefined && { id, 'aria-labelledby': `${id} ${props.of}` })}
+      aria-describedby={props.describedBy}
       {...(props.busy === true && { disabled: true, focusableWhenDisabled: true })}
       loading={spins}
       aria-keyshortcuts={asking ? undefined : shortcut}

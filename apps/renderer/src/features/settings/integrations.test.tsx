@@ -473,6 +473,25 @@ describe('IntegrationsSection', () => {
       expect(service.getByRole('button', { name: 'Connect with a code' })).toHaveFocus();
     });
 
+    it('says on Disconnect why it failed, and not on the ways to connect', async () => {
+      listing([{ ...notConnected, keyNotRead: true }]);
+      vi.spyOn(api, 'disconnectIntegration').mockRejectedValue(
+        new ApiError(500, ApiErrorCode.InternalError, 'no'),
+      );
+      render(<Section open onError={ignore} />);
+      const service = await theService();
+      await userEvent.click(service.getByRole('button', { name: 'Disconnect' }));
+      await userEvent.click(service.getByRole('button', { name: 'Disconnect now' }));
+
+      const why = (await service.findByRole('alert')).textContent;
+      expect(service.getByRole('button', { name: 'Disconnect' })).toHaveAccessibleDescription(
+        `${NOT_READ} ${why}`,
+      );
+      expect(
+        service.getByRole('button', { name: 'Connect with a code' }),
+      ).toHaveAccessibleDescription(NOT_READ);
+    });
+
     it('offers no Disconnect while the key form is open, and keeps saying the key was not read', async () => {
       listing([{ ...notConnected, keyNotRead: true }]);
       render(<Section open onError={ignore} />);
@@ -607,6 +626,9 @@ describe('IntegrationsSection', () => {
     await userEvent.click(service.getByRole('button', { name: 'Disconnect now' }));
 
     expect(await service.findByRole('alert')).toHaveTextContent(
+      'Scia could not complete the operation. Try again.',
+    );
+    expect(service.getByRole('button', { name: 'Disconnect' })).toHaveAccessibleDescription(
       'Scia could not complete the operation. Try again.',
     );
     expect(service.getByRole('status')).toHaveTextContent(/^Connected as ada/);
@@ -1544,6 +1566,9 @@ describe('IntegrationsSection', () => {
           'Scia could not get a code from AllDebrid. Try again in a moment.',
         );
       });
+      expect(service.getByRole('button', { name: 'Get a new code' })).toHaveAccessibleDescription(
+        'Scia could not get a code from AllDebrid. Try again in a moment.',
+      );
     });
 
     for (const [what, reading] of [
@@ -1586,6 +1611,9 @@ describe('IntegrationsSection', () => {
             'This code is no longer valid. Get a new one.',
           );
         });
+        expect(service.getByRole('button', { name: 'Get a new code' })).toHaveAccessibleDescription(
+          'This code is no longer valid. Get a new one.',
+        );
       });
     }
 

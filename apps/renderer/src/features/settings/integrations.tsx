@@ -148,6 +148,10 @@ function IntegrationRow({
   const refusalId = useId();
   const notReadId = useId();
   const whyConnect = integration.keyNotRead ? notReadId : undefined;
+  // Whose the refusal is, while no way to connect is open: the code's button's, or Disconnect's.
+  const [refused, setRefused] = useState<'connect-code' | 'disconnect'>('connect-code');
+  const whyRefused = (control: typeof refused) =>
+    refusal !== null && refused === control ? refusalId : undefined;
   // The live line gets its words only once it was drawn empty: a region that arrives already
   // holding them, as the code left waiting does at Settings' reopening, is not heard (#336). A
   // click opens Settings, and React runs the effects of that render before the browser paints, so
@@ -290,6 +294,7 @@ function IntegrationRow({
       .catch((error: unknown) => {
         if (turn !== askTurn.current) return;
         holdsCode.current = false;
+        setRefused('connect-code');
         setRefusal(codeNotGivenMessage(error, id));
       })
       .finally(() => {
@@ -355,6 +360,7 @@ function IntegrationRow({
         onChange({ id, connected: false, account: null, failure: null, keyNotRead: false });
       })
       .catch((error: unknown) => {
+        setRefused('disconnect');
         setRefusal(errorMessage(error));
       })
       .finally(() => {
@@ -398,6 +404,7 @@ function IntegrationRow({
             shape="word"
             // The key is removed from this computer: it asks once more.
             confirmLabel={DISCONNECT_NOW}
+            describedBy={whyRefused('disconnect')}
             destructive
             busy={disconnecting}
             onConfirm={disconnect}
@@ -427,7 +434,7 @@ function IntegrationRow({
                 ref={takeFocus('connect-code')}
                 size="s"
                 variant="secondary"
-                aria-describedby={idsOf(whyConnect, refusal === null ? undefined : refusalId)}
+                aria-describedby={idsOf(whyConnect, whyRefused('connect-code'))}
                 disabled={asking || disconnecting}
                 loading={askSpins}
                 onClick={startCode}
@@ -453,6 +460,7 @@ function IntegrationRow({
               shape="word"
               // The key Scia cannot read is removed from this computer: it asks once more.
               confirmLabel={DISCONNECT_NOW}
+              describedBy={idsOf(whyConnect, whyRefused('disconnect'))}
               destructive
               busy={disconnecting}
               onConfirm={disconnect}
