@@ -16,4 +16,4 @@ A Manifest V3 extension for Chromium browsers. It hands the desktop app links an
 
 ## Trying it
 
-`npm run build -w @scia/extension`, or the unpacked `Scia-extension-<v>.zip` of a release (#732), then in `chrome://extensions` turn on developer mode and "Load unpacked" → `apps/extension/dist`. A build says `0.0.0` unless `SCIA_VERSION` gives it the version of a release. Settings does not offer the pairing code until the extension is published (the owner, #152): pair it with the file `engine/extension-token` of the profile the app runs on.
+`npm run build -w @scia/extension`, or the unpacked `Scia-extension-<v>.zip` of a release (#732), then in `chrome://extensions` turn on developer mode and "Load unpacked" → `apps/extension/dist`, or the folder the zip was unpacked into: a newer one goes into the same folder, then "Reload", since the browser knows an unpacked extension, and its pairing, by its folder. A build says `0.0.0` unless `SCIA_VERSION` gives it the version of a release. Settings does not offer the pairing code until the extension is published (the owner, #152): pair it with the file `engine/extension-token` of the profile the app runs on.

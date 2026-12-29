@@ -19,7 +19,7 @@ on:
         type: boolean
         default: false
       installer_tag:
-        description: 'Build + attach the installers for an EXISTING tag (e.g. v1.2.0 or v1.3.0-beta.2). Blank = normal release run.'
+        description: 'Build + attach the installers and the extension for an EXISTING tag (e.g. v1.2.0 or v1.3.0-beta.2). Blank = normal release run.'
         required: false
         default: ''
 
@@ -137,19 +137,27 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci --ignore-scripts
+      # A tag older than #732 has no version to give its extension: nothing is attached, green.
+      - name: Read whether this tag's extension has a version
+        id: versioned
+        run: |
+          if [ -f apps/extension/src/version.ts ]; then echo "yes=yes" >> "$GITHUB_OUTPUT"; else echo "::notice::$TAG is older than #732: no zip"; fi
+      - if: steps.versioned.outputs.yes
+        run: npm ci --ignore-scripts
       - name: Build
+        if: steps.versioned.outputs.yes
         env:
           SCIA_VERSION: ${{ env.V }}
         run: npm run build -w @scia/extension
-      # A tag older than #732 builds an extension that says 0.0.0, and stops here.
       - name: Zip
+        if: steps.versioned.outputs.yes
         working-directory: apps/extension/dist
         run: |
           [ "$(jq -r .version_name manifest.json)" = "$V" ] || { echo "::error::the manifest does not say $V"; exit 1; }
           zip -r "$RUNNER_TEMP/Scia-extension-$V.zip" . -x '*.map'
           unzip -tq "$RUNNER_TEMP/Scia-extension-$V.zip"
       - name: Attach to the release
+        if: steps.versioned.outputs.yes
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release upload "$TAG" "$RUNNER_TEMP/Scia-extension-$V.zip" --clobber --repo "$GITHUB_REPOSITORY"
