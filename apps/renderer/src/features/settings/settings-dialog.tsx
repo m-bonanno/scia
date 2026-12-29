@@ -95,6 +95,7 @@ export function SettingsDialog({
     >
       <Dialog.Sheet
         title="Settings"
+        description="Changes are saved as you make them."
         showCloseButton
         showHandle={false}
         fitContent
@@ -211,9 +212,9 @@ function SettingsContent({
       <div ref={body} tabIndex={-1} style={{ outline: 'none' }}>
         <Stack
           // More between its sections than between the rows of one.
-          rowGap="l"
+          rowGap="xl"
           hPadding="m"
-          vPadding="s"
+          vPadding="m"
         >
           {engineAway && <EngineAway heard={!awayBefore} />}
           {settings !== null && (

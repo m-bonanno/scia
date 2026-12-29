@@ -37,11 +37,10 @@ export function SiteAccountsSection({
 
   if (sites.length === 0) return null;
   return (
-    <SettingsSection title="Your accounts">
-      <Text size="s" tone="muted" render={<p />}>
-        Through the browser extension, Scia can use your account on these sites. Forgetting one here
-        does not sign you out in the browser.
-      </Text>
+    <SettingsSection
+      title="Your accounts"
+      about="Through the browser extension, Scia can use your account on these sites. Forgetting one here does not sign you out in the browser."
+    >
       <Stack rowGap="m" hPadding={[0, 0]} expandChildren render={<ul />}>
         {sites.map((kept) => (
           <SiteRow
