@@ -19,12 +19,13 @@ The extension must hand links to the desktop app. The app listens on `127.0.0.1`
 
 ## Permissions of the extension
 
-| Permission                  | For                                                           | Lets it see                       |
-| --------------------------- | ------------------------------------------------------------- | --------------------------------- |
-| `webRequest` + `<all_urls>` | Noticing the video and audio files a page loads               | Response headers of every request |
-| `contextMenus`              | "Download with Scia" on a link, a video, an audio, an image   | The link that was clicked         |
-| `downloads`                 | Passing the browser's downloads to Scia, when the person asks | The browser's download list       |
-| `storage`                   | The pairing token, the port, the per-tab list of media        | —                                 |
+| Permission                  | For                                                                         | Lets it see                       |
+| --------------------------- | --------------------------------------------------------------------------- | --------------------------------- |
+| `webRequest` + `<all_urls>` | Noticing the video and audio files a page loads                             | Response headers of every request |
+| `alarms`                    | Asking Scia every 30 seconds whether it runs, for the icon to say it (#742) | —                                 |
+| `contextMenus`              | "Download with Scia" on a link, a video, an audio, an image                 | The link that was clicked         |
+| `downloads`                 | Passing the browser's downloads to Scia, when the person asks               | The browser's download list       |
+| `storage`                   | The pairing token, the port, the per-tab list of media                      | —                                 |
 
 ## Alternatives considered
 

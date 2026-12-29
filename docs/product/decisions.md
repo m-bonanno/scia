@@ -418,3 +418,8 @@ The roadmap gave these without a date; the issue holds it.
   - until when the folder changes: "Finché non è partito" — over moving the bytes of one that runs.
   - the values of one download's limit: "Gli stessi delle Impostazioni" — over a number typed by hand.
   - a video that a site gives above 1080p in webm alone: "Webm solo se ha più qualità" — over a setting, and over the mp4 always.
+
+## 29 December 2026
+
+- #724, how long a download waits for a host, or a line, that went away: "Finché non torna (Recommended)" — it tries again by itself, at most a minute apart, its row says so, and it leaves its place to the other downloads — over an hour, and over ten minutes, after which it would fail.
+- #742, the extension while Scia is closed: "mostrare l'icona dell'estensione tipo disabilitata, grigia, quando scia non è acceso, piuttosto che scrivere scia is not running". The popup keeps its list, its buttons off until Scia answers, as proposed and accepted: "Sì, parti".

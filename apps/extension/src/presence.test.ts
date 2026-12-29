@@ -99,9 +99,20 @@ describe('the icon, while Scia is closed (#742)', () => {
     expect(setTitle).toHaveBeenCalledExactlyOnceWith({ title: 'Scia' });
   });
 
-  it('is drawn from the outcome of a send too', async () => {
-    await showPresence('unreachable');
+  it('is drawn from the outcome of a send, but of one nothing was asked for', async () => {
+    await showPresence('unsupported');
+    expect(setIcon).not.toHaveBeenCalled();
 
+    await showPresence('unreachable');
     expect(setTitle).toHaveBeenCalledExactlyOnceWith({ title: 'Scia is closed' });
+  });
+
+  it('never turns grey after Scia answered, however long the grey one takes to draw', async () => {
+    const grey = showPresence('unreachable');
+    await showPresence('sent');
+    await grey;
+
+    expect(setTitle).toHaveBeenCalledExactlyOnceWith({ title: 'Scia' });
+    expect(setIcon).toHaveBeenCalledOnce();
   });
 });

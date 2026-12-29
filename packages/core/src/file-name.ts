@@ -8,6 +8,10 @@ const MAX_LENGTH = 200;
 // Windows refuses these in a name; Linux refuses only the slash, and one name must do for both.
 // eslint-disable-next-line no-control-regex -- control characters are exactly what is refused
 const FORBIDDEN = /[<>:"/\\|?*\u0000-\u001f]/g;
+// What turns the reading of a text around — "gpj.exe" drawn "exe.jpg" — and what nobody sees. Not
+// U+200C and U+200D, which Persian and the emoji are written with.
+const UNSEEN =
+  /[\u007f-\u009f\u00ad\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\u2800\u3164\ufeff\uffa0\ufff9-\ufffb]/g;
 const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 const LONGEST_EXTENSION = 10;
 
@@ -35,7 +39,7 @@ function lastPathSegment(path: string): string {
 
 export function sanitizeFileName(raw: string): string {
   const cleaned = withoutTrailing(
-    raw.replace(FORBIDDEN, '_').replace(/\s+/g, ' ').trim(),
+    raw.replace(UNSEEN, '').replace(FORBIDDEN, '_').replace(/\s+/g, ' ').trim(),
     WINDOWS_DROPS_AT_THE_END,
   );
   if (cleaned === '') return FALLBACK_FILE_NAME;
@@ -47,7 +51,7 @@ export function sanitizeFileName(raw: string): string {
 // What a host or a service calls a file, without any path it came with, made safe for the
 // disk. Undefined when it gives no name.
 export function fileNameFromHost(raw: string): string | undefined {
-  const name = lastPathSegment(raw.trim());
+  const name = lastPathSegment(raw.replace(UNSEEN, '').trim());
   // A path's own steps are no name.
   return name === '' || name === '.' || name === '..' ? undefined : sanitizeFileName(name);
 }

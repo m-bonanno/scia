@@ -17,9 +17,15 @@ async function greyed(size: number): Promise<ImageData> {
   return drawing.getImageData(0, 0, size, size);
 }
 
+let drawings = 0;
+
 // The icon is grey while Scia is closed (#742). One not paired, or refused, is not told so: its
 // popup says what to do.
 export async function showPresence(outcome: SendOutcome): Promise<void> {
+  // Nothing was asked of Scia.
+  if (outcome === SendOutcome.Unsupported) return;
+  drawings += 1;
+  const mine = drawings;
   if (outcome !== SendOutcome.Unreachable) {
     await chrome.action.setIcon({
       path: Object.fromEntries(SIZES.map((size) => [size, icon(size)])),
@@ -28,6 +34,8 @@ export async function showPresence(outcome: SendOutcome): Promise<void> {
     return;
   }
   const drawn = await Promise.all(SIZES.map(async (size) => [size, await greyed(size)] as const));
+  // Scia answered while the grey one was being drawn.
+  if (mine !== drawings) return;
   await chrome.action.setIcon({ imageData: Object.fromEntries(drawn) });
   await chrome.action.setTitle({ title: 'Scia is closed' });
 }

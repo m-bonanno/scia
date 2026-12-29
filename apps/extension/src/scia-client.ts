@@ -38,8 +38,11 @@ export async function authorized(pairing: Pairing): Promise<Record<string, strin
   return { 'content-type': 'application/json', authorization: `Bearer ${token}` };
 }
 
-export function answered(response: Response): SendOutcome {
-  if (response.ok) return SendOutcome.Sent;
+// `done` is what Scia answers when it did it. Another program on its port may answer any request with
+// a page and a 200 (#730): that is Scia not running.
+export function answered(response: Response, done: 201 | 204): SendOutcome {
+  if (response.status === done) return SendOutcome.Sent;
+  if (response.ok) return SendOutcome.Unreachable;
   return response.status === 401 ? SendOutcome.WrongCode : SendOutcome.Refused;
 }
 
@@ -59,7 +62,7 @@ export async function sendToScia(
       headers: await authorized(pairing),
       body: JSON.stringify({ urls: links, ...(isHttp(referrer) ? { referrer } : {}) }),
     });
-    return answered(response);
+    return answered(response, 201);
   } catch {
     return SendOutcome.Unreachable;
   }
@@ -74,7 +77,7 @@ export async function takeByScia(pairing: Pairing, download: TakeDownload): Prom
       headers: await authorized(pairing),
       body: JSON.stringify(download),
     });
-    return answered(response);
+    return answered(response, 201);
   } catch {
     return SendOutcome.Unreachable;
   }
@@ -87,7 +90,7 @@ export async function checkPairing(pairing: Pairing, fetchFn: Fetch = fetch): Pr
     const response = await fetchFn(`${origin(pairing.port)}${API_PREFIX}/extension/check`, {
       headers: await authorized(pairing),
     });
-    return answered(response);
+    return answered(response, 204);
   } catch {
     return SendOutcome.Unreachable;
   }

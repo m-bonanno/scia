@@ -5,7 +5,6 @@ import type { MediaItem } from './media.ts';
 import { askScia, showPresence } from './presence.ts';
 import { believed, listsFiles, ownOf, POSTS_HERE, readerOf } from './posts.ts';
 import {
-  checkPairing,
   needsPairing,
   OUTCOME_TEXT,
   type Pairing,
@@ -364,7 +363,7 @@ async function start(): Promise<void> {
     void chrome.runtime.openOptionsPage();
   });
 
-  const pairing = await checkPairing(settings);
+  const pairing = await askScia();
   back(pairing);
   if (pairing !== SendOutcome.Sent && pairing !== SendOutcome.Unreachable) return;
 
