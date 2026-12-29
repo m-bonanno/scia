@@ -1201,6 +1201,18 @@ describe('DownloadManager', () => {
     expect(saved.at(-1)!.groups).toEqual([]);
   });
 
+  it('names again a file a list saved with a name too long for a disk of Linux (#780)', async () => {
+    const { url } = await host();
+    const long = `${'\u6620'.repeat(190)}.bin`;
+    const downloads = await openWithGroup([{ id: 'long', url, fileName: long, nameKept: true }]);
+
+    await until(() => statusOf(downloads, 'long') === DownloadStatus.Completed);
+
+    const [name] = await readdir(join(folder.path, 'downloads'));
+    expect(Buffer.byteLength(name ?? '')).toBeLessThanOrEqual(225);
+    expect(name).toMatch(/\.bin$/);
+  });
+
   it('loads a state written before the speed limit existed, with no limit', async () => {
     const statePath = join(folder.path, 'data', 'state.json');
     await mkdir(join(folder.path, 'data'), { recursive: true });

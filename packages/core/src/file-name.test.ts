@@ -88,12 +88,22 @@ describe('sanitizeFileName', () => {
     expect(utf8Length(`${name} (999).scia.picture`)).toBeLessThanOrEqual(255);
     // As long as it can be, and whole characters alone.
     expect(utf8Length(name)).toBeGreaterThan(200);
-    expect(stem.replaceAll(character, '')).toBe('');
+    expect(stem.replaceAll(character, '')).toBe('\u2026');
   });
 
-  it('drops the dot or the space it is cut at, with no extension after it', () => {
-    expect(sanitizeFileName(`${'x'.repeat(199)} ${'y'.repeat(50)}`)).toBe('x'.repeat(199));
-    expect(sanitizeFileName(`${'.'.repeat(300)}${'y'.repeat(50)}`)).toBe(FALLBACK_FILE_NAME);
+  it('keeps the end of a long name, which tells an episode from the next', () => {
+    const episode = (number: string) =>
+      sanitizeFileName(`${'\u0436'.repeat(150)} \u0421\u0435\u0440\u0438\u044f ${number}.mkv`);
+
+    expect(episode('01').endsWith('\u0421\u0435\u0440\u0438\u044f 01.mkv')).toBe(true);
+    expect(episode('02')).not.toBe(episode('01'));
+  });
+
+  it('leaves no device name behind a character too long to keep', () => {
+    const endless = `${'\ud83d\udc68\u200d'.repeat(100)}\ud83d\udc68`;
+
+    expect(sanitizeFileName(`nul${endless}`)).toBe('nul\u2026');
+    expect(sanitizeFileName(`con${endless}.txt`)).toBe('con\u2026.txt');
   });
 
   it('falls back when nothing is left', () => {
@@ -102,16 +112,13 @@ describe('sanitizeFileName', () => {
 
   it('reads a long run of dots inside a name once, not again from each of them', () => {
     const started = Date.now();
-    expect(sanitizeFileName(`a${'.'.repeat(LONG_RUN)}x`)).toBe(`a${'.'.repeat(197)}.x`);
+    expect(sanitizeFileName(`a${'.'.repeat(LONG_RUN)}x`)).toMatch(/^a\.+\u2026\.+x$/);
     expect(Date.now() - started).toBeLessThan(BOUND_MS);
   });
 });
 
 describe('sanitizeFolderName', () => {
-  it('reads no extension in a title: cut, it loses its end alone', () => {
-    const title = `${'x'.repeat(250)}. Day 3`;
-
-    expect(sanitizeFolderName(title)).toBe('x'.repeat(200));
+  it('reads no extension in a title', () => {
     expect(sanitizeFolderName('Golden hour. Day 3')).toBe('Golden hour. Day 3');
   });
 

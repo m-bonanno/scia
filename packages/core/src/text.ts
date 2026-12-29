@@ -29,19 +29,30 @@ function* drawnCharactersOf(text: string): Generator<string> {
   for (const { segment } of characters.segment(text)) yield segment;
 }
 
-function startOf(parts: Iterable<string>, room: TextRoom): string {
-  let start = '';
+function thoseThatFit(parts: Iterable<string>, room: TextRoom): string[] {
+  const kept: string[] = [];
+  let length = 0;
   let bytes = 0;
   for (const part of parts) {
+    length += part.length;
     bytes += utf8Length(part);
-    if (start.length + part.length > room.length || bytes > room.bytes) break;
-    start += part;
+    if (length > room.length || bytes > room.bytes) break;
+    kept.push(part);
   }
-  return start;
+  return kept;
 }
 
-// The start of a text that fits, never ending inside a character as it is drawn: an emoji can be
-// several joined. One that alone does not fit is cut between those it is made of.
-export function cutToFit(text: string, room: TextRoom): string {
-  return startOf(drawnCharactersOf(text), room) || startOf(text, room);
+const CUT = '\u2026';
+
+// A text that fits, cut before its end when it does not: "Holiday films\u2026 Day 2". Never cut inside a
+// character as it is drawn: an emoji can be several joined.
+export function cutBeforeItsEnd(text: string, room: TextRoom, endRoom: TextRoom): string {
+  if (text.length <= room.length && utf8Length(text) <= room.bytes) return text;
+  const drawn = [...drawnCharactersOf(text)];
+  const end = thoseThatFit(drawn.toReversed(), endRoom).reverse().join('').trimStart();
+  const start = thoseThatFit(drawn, {
+    length: room.length - CUT.length - end.length,
+    bytes: room.bytes - utf8Length(CUT) - utf8Length(end),
+  });
+  return `${start.join('').trimEnd()}${CUT}${end}`;
 }

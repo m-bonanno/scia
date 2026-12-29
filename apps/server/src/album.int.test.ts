@@ -187,6 +187,24 @@ describe('a Bunkr album', () => {
     expect(list.every(({ via }) => via === null)).toBe(true);
   });
 
+  // A title's dot begins no extension (#780).
+  it('puts an album in the first free folder beside a file of its title, whatever dot it has', async () => {
+    const on = await bunkr({
+      albums: { AbCd12: { title: 'Golden hour. Day 3', files: await holiday() } },
+    });
+    await mkdir(inDownloads(), { recursive: true });
+    await writeFile(inDownloads('Golden hour. Day 3'), 'a file of that name');
+    const downloads = await open(on);
+
+    downloads.add({ urls: [`${on.url}/a/AbCd12`] });
+    await until(() => allDone(downloads, 3));
+
+    expect((await readdir(inDownloads())).sort()).toEqual([
+      'Golden hour. Day 3',
+      'Golden hour. Day 3 (1)',
+    ]);
+  });
+
   it('goes on with every file of an album resumed by hand while everything is paused (#648)', async () => {
     const on = await bunkr();
     const downloads = await open(on);

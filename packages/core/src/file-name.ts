@@ -1,4 +1,4 @@
-import { cutToFit, utf8Length, withoutTrailing } from './text.ts';
+import { cutBeforeItsEnd, utf8Length, withoutTrailing } from './text.ts';
 
 export const FALLBACK_FILE_NAME = 'download';
 // Windows drops these at the end of a name, silently: "setup.exe. " is "setup.exe" to it.
@@ -8,6 +8,8 @@ export const WINDOWS_DROPS_AT_THE_END = '. ';
 // three: under them, for what is added to it — a copy's number, and what stands beside a download
 // while it runs.
 const MOST = { length: 200, bytes: 225 } as const;
+// What a longer name keeps of its end, which tells an episode or a part from the next.
+const MOST_OF_ITS_END = { length: 32, bytes: 64 } as const;
 // Windows refuses these in a name; Linux refuses only the slash, and one name must do for both.
 // eslint-disable-next-line no-control-regex -- control characters are exactly what is refused
 const FORBIDDEN = /[<>:"/\\|?*\u0000-\u001f]/g;
@@ -40,20 +42,22 @@ function lastPathSegment(path: string): string {
   return path.split(/[/\\]/).at(-1) ?? '';
 }
 
+// A device's name is one whatever follows its first dot.
+const isDevice = (stem: string) => RESERVED.test((stem.split('.')[0] ?? '').trim());
+
 function safeName(raw: string, partsOf: (name: string) => NameParts): string {
   const cleaned = withoutTrailing(
     raw.replace(UNSEEN, '').replace(FORBIDDEN, '_').replace(/\s+/g, ' ').trim(),
     WINDOWS_DROPS_AT_THE_END,
   );
+  if (cleaned === '') return FALLBACK_FILE_NAME;
   const { stem, extension } = partsOf(cleaned);
-  // A device's name is one whatever follows its first dot.
-  const device = RESERVED.test((stem.split('.')[0] ?? '').trim());
-  const cut = cutToFit(device ? `_${stem}` : stem, {
+  const safeStem = isDevice(stem) ? `_${stem}` : stem;
+  const room = {
     length: MOST.length - extension.length,
     bytes: MOST.bytes - utf8Length(extension),
-  });
-  const name = withoutTrailing(`${cut}${extension}`, WINDOWS_DROPS_AT_THE_END);
-  return name === '' ? FALLBACK_FILE_NAME : name;
+  };
+  return `${cutBeforeItsEnd(safeStem, room, MOST_OF_ITS_END)}${extension}`;
 }
 
 export function sanitizeFileName(raw: string): string {

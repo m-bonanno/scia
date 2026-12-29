@@ -1,22 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import { cutToFit, utf8Length, withoutTrailing } from './text.ts';
+import { cutBeforeItsEnd, utf8Length, withoutTrailing } from './text.ts';
 
-describe('cutToFit', () => {
+describe('cutBeforeItsEnd', () => {
   const FAMILY = '\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67';
+  const END = { length: 5, bytes: 10 };
 
   it('keeps a text that fits, by both measures', () => {
-    expect(cutToFit('citt\u00e0', { length: 5, bytes: 6 })).toBe('citt\u00e0');
-    expect(cutToFit('', { length: 5, bytes: 6 })).toBe('');
+    expect(cutBeforeItsEnd('citt\u00e0', { length: 5, bytes: 6 }, END)).toBe('citt\u00e0');
+    expect(cutBeforeItsEnd('', { length: 5, bytes: 6 }, END)).toBe('');
   });
 
-  it('ends before the character that goes past either', () => {
-    expect(cutToFit('citt\u00e0', { length: 4, bytes: 99 })).toBe('citt');
-    expect(cutToFit('citt\u00e0', { length: 99, bytes: 5 })).toBe('citt');
-    expect(cutToFit(`a${FAMILY}`, { length: FAMILY.length, bytes: 99 })).toBe('a');
+  it('cuts one too long by either before its end, no space left beside the cut', () => {
+    expect(cutBeforeItsEnd('Holiday films Day 2', { length: 14, bytes: 99 }, END)).toBe(
+      'Holiday\u2026Day 2',
+    );
+    // Two bytes a letter, three the cut.
+    expect(cutBeforeItsEnd('\u0436'.repeat(20), { length: 99, bytes: 23 }, END)).toBe(
+      `${'\u0436'.repeat(5)}\u2026${'\u0436'.repeat(5)}`,
+    );
   });
 
-  it('cuts a character too long by itself between those it is made of', () => {
-    expect(cutToFit(FAMILY, { length: 4, bytes: 99 })).toBe('\ud83d\udc68\u200d');
+  it('never cuts inside a character, on either side', () => {
+    const text = `ab${FAMILY}cdefgh${FAMILY}ij`;
+
+    expect(cutBeforeItsEnd(text, { length: 9, bytes: 99 }, END)).toBe('ab\u2026ij');
   });
 });
 

@@ -896,17 +896,24 @@ describe('a link that opens into several files', () => {
       expect(groupOfEach(scia)).toEqual([group?.id]);
     });
 
-    it('names the group after the free folder its files were given', async () => {
-      await mkdir(downloads(), { recursive: true });
-      await writeFile(join(downloads(), 'Holiday films'), 'a file of the same name');
-      const scia = await open(await connected(await serviceWith()));
-      scia.add({ urls: [FOLDER] });
-      await choosing(scia);
+    // A title's dot begins no extension (#780).
+    it.each(['Holiday films', 'Golden hour. Day 3'])(
+      'names the group after the free folder its files were given, beside a file named "%s"',
+      async (name) => {
+        const link = `https://1fichier.com/dir/${encodeURIComponent(name)}`;
+        await mkdir(downloads(), { recursive: true });
+        await writeFile(join(downloads(), name), 'a file of the same name');
+        const scia = await open(
+          await connected(await serviceWith({ redirects: { [link]: [ONE, TWO] } })),
+        );
+        scia.add({ urls: [link] });
+        await choosing(scia);
 
-      scia.startBundle(bundleOf(scia)?.id ?? '', [0, 1]);
+        scia.startBundle(bundleOf(scia)?.id ?? '', [0, 1]);
 
-      expect(groupsOf(scia).map((group) => group.name)).toEqual(['Holiday films (1)']);
-    });
+        expect(groupsOf(scia).map((group) => group.name)).toEqual([`${name} (1)`]);
+      },
+    );
 
     it('makes no group of a link that opens into one file', async () => {
       const scia = await open(await connected(await serviceWith()));

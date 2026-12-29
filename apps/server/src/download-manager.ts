@@ -3117,7 +3117,10 @@ export class DownloadManager {
       inList: reserved,
       onDisk: (name: string) => existsSync(join(record.directory, name)),
     };
-    return uniqueFileName(wanted, (candidate) => isNameTaken(candidate, used, WORKING_SUFFIXES));
+    // Made safe again: a list saved by an earlier Scia holds names too long for the disk (#780).
+    return uniqueFileName(sanitizeFileName(wanted), (candidate) =>
+      isNameTaken(candidate, used, WORKING_SUFFIXES),
+    );
   }
 
   async #finish(record: DownloadRecord): Promise<void> {
