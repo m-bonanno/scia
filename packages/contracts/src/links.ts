@@ -1,20 +1,37 @@
-import { FileKind, fileKindOfName } from '@scia/core';
 import { z } from 'zod';
 
 // An address the engine takes: http or https, nothing else.
 export const httpUrl = z.url({ protocol: /^https?$/ });
 
-// The marks that end a sentence in Japanese, Chinese and Arabic end a link too, with no space after
-// them; an address copied from a browser has them encoded.
-const LINK = /https?:\/\/[^\s<>"'`\u3001\u3002\uff0c\u300d\u300f\u3011\u060c\u061b\u061f]+/gi;
-// Punctuation that ends a sentence around a link, not the link.
-const TRAILING = '.,;:!?)]}';
-const OPENED_BY: Readonly<Record<string, string>> = { ')': '(', ']': '[', '}': '{' };
+const LINK = /https?:\/\/[^\s<>"'`]+/gi;
+// Punctuation that ends a sentence around a link, not the link: the Latin, then the Chinese, the
+// Japanese and the Arabic.
+const TRAILING =
+  '.,;:!?)]}\u3001\u3002\uff0c\uff01\uff1a\uff1b\uff1f\uff09\u300d\u300f\u3011\u060c\u061b\u061f';
+const OPENED_BY: Readonly<Record<string, string>> = {
+  ')': '(',
+  ']': '[',
+  '}': '{',
+  '\uff09': '\uff08',
+  '\u300d': '\u300c',
+  '\u300f': '\u300e',
+  '\u3011': '\u3010',
+};
+const BRACKETS = Object.entries(OPENED_BY).flat().join('');
+// In Chinese, Japanese and Arabic no space follows such a mark: in an address of plain characters
+// it is the text around it, and in one written in those letters it may be a title's own.
+const FOREIGN = /[^\x21-\x7e]/;
+
+function withoutText(link: string): string {
+  const at = link.search(FOREIGN);
+  return at >= 0 && TRAILING.includes(link.charAt(at)) ? link.slice(0, at) : link;
+}
 
 // A bracket opened inside the link closes there: ".../Mercury_(planet)". Read once, from its end.
-function withoutSentence(link: string): string {
+function withoutSentence(found: string): string {
+  const link = withoutText(found);
   const count = new Map<string, number>();
-  for (const mark of link) if ('()[]{}'.includes(mark)) count.set(mark, (count.get(mark) ?? 0) + 1);
+  for (const mark of link) if (BRACKETS.includes(mark)) count.set(mark, (count.get(mark) ?? 0) + 1);
   let end = link.length;
   while (end > 0) {
     const mark = link.charAt(end - 1);
@@ -42,12 +59,18 @@ export function extractLinks(text: string): string[] {
   return [...links];
 }
 
-// Whether the one link of a text may go on after its first space: its last step names no file, and
-// what follows it does. It may as well be a link and a title beside it, so this is only told.
+// Three digits are a part of an archive (".001"); a number alone is a version or a price.
+const EXTENSION = /\.(?:\d{3}|(?=\d*[a-z])[a-z\d]{1,8})$/i;
+
+// Whether a link that begins a line of a text may go on after its first space: its last step names
+// no file, and the end of the line does. It may as well be a link and a title beside it, so this is
+// only told.
 export function isCutAtSpace(text: string): boolean {
-  const [, link, rest] = /^(https?:\/\/[^\s/]+\/\S*[^\s/]) ([^\r\n]+)$/i.exec(text.trim()) ?? [];
-  if (link === undefined || rest === undefined || rest.includes('://')) return false;
-  return fileKindOfName(link) === FileKind.Other && fileKindOfName(rest) !== FileKind.Other;
+  return text.split(/[\r\n]+/).some((line) => {
+    const [, link, rest] = /^(https?:\/\/[^\s/]+\/\S*[^\s/])\s+(\S.*)$/i.exec(line.trim()) ?? [];
+    if (link === undefined || rest === undefined || /:\/\/|magnet:/i.test(rest)) return false;
+    return !EXTENSION.test(link) && EXTENSION.test(rest);
+  });
 }
 
 // A magnet Scia can hand to a service (#137): the hash of its torrent — 40 hexadecimal digits, or

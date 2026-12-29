@@ -4,7 +4,7 @@ import { extractLinks, extractMagnets, isCutAtSpace } from '@scia/contracts/link
 export interface Pasted {
   readonly links: string[];
   readonly magnets: string[];
-  // Its one link may go on after a space: there only when so.
+  // A link of it may go on after a space: there only when so.
   readonly cut?: true;
 }
 

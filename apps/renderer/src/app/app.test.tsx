@@ -224,7 +224,7 @@ describe('App', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Download' }));
 
     expect(await screen.findByRole('list', { name: 'Notices' })).toHaveTextContent(
-      'The link was read up to its first space. If it goes on, write %20 for each space.',
+      'A link was read up to its first space. If it goes on, write %20 for each space.',
     );
     expect(add).toHaveBeenLastCalledWith(['https://example.com/a/annual']);
   });

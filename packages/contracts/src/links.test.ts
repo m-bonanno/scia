@@ -54,11 +54,25 @@ describe('extractLinks', () => {
       '\u060c',
       '\u061b',
       '\u061f',
+      '\uff09',
+      '\uff01',
+      '\uff1f',
     ]) {
       expect(extractLinks(`https://example.com/a.zip${mark}\u4e0b`), mark).toEqual([
         'https://example.com/a.zip',
       ]);
     }
+  });
+
+  it('keeps those marks in an address written in those letters, but at its end', () => {
+    const title = 'https://zh.wikipedia.org/wiki/\u4f60\u597d\uff0c\u674e\u7115\u82f1';
+    const film = 'https://example.com/film\uff08\u4e0a\uff09';
+    expect(extractLinks(title)).toEqual([title]);
+    expect(extractLinks(title + '\u3002')).toEqual([title]);
+    expect(extractLinks(film)).toEqual([film]);
+    expect(extractLinks('\uff08https://example.com/a.zip\uff09')).toEqual([
+      'https://example.com/a.zip',
+    ]);
   });
 
   it('finds nothing in what is not a link', () => {
@@ -83,6 +97,30 @@ describe('isCutAtSpace', () => {
     expect(isCutAtSpace('  https://example.com/My film.mkv\n')).toBe(true);
   });
 
+  it('knows a file by any extension, and a space by any of its kinds', () => {
+    for (const rest of [
+      ' film.srt',
+      ' 2026.csv',
+      ' set.7z.001',
+      '\tb.pdf',
+      '\u00a0b.pdf',
+      '  b.pdf',
+    ]) {
+      expect(isCutAtSpace('https://example.com/a' + rest), rest).toBe(true);
+    }
+  });
+
+  it('reads each line by itself', () => {
+    expect(isCutAtSpace('https://example.com/a.zip\nhttps://example.com/one two.pdf')).toBe(true);
+    expect(isCutAtSpace('https://example.com/a\nb.pdf')).toBe(false);
+  });
+
+  it('reads a long line once', () => {
+    const started = Date.now();
+    isCutAtSpace('https://example.com/a' + ' '.repeat(LONG_RUN) + '.'.repeat(LONG_RUN) + '!');
+    expect(Date.now() - started).toBeLessThan(BOUND_MS);
+  });
+
   it.each([
     ['a link alone', 'https://example.com/report.pdf'],
     ['two links on a line', 'https://example.com/a https://example.com/b.pdf'],
@@ -90,7 +128,8 @@ describe('isCutAtSpace', () => {
     ['a link that ends in a slash', 'https://example.com/a/ see report.pdf'],
     ['a site alone', 'https://example.com see report.pdf'],
     ['words that name no file', 'https://example.com/page is worth a read'],
-    ['several lines', 'https://example.com/one two.pdf\nhttps://example.com/b.pdf'],
+    ['a link and a magnet', 'https://example.com/page magnet:?xt=urn:btih:x&dn=film.mkv'],
+    ['a number after the link', 'https://example.com/tool version 2.5'],
     ['a text before the link', 'see https://example.com/one two.pdf'],
   ])('says nothing of %s', (_what, text) => {
     expect(isCutAtSpace(text)).toBe(false);
