@@ -93,7 +93,8 @@ export const recordSchema = z.object({
   // How far a stream's pieces are, kept for the row while it does not run. The pieces on disk are
   // the truth: what is there is not asked for again.
   timeline: timelineSchema.nullable().catch(null),
-  // A file of a magnet (#137): its name is the magnet's, not the one its link's host gives.
+  // Its name came with it — a file of a magnet (#137), one the browser named (#756) — and goes
+  // before the one its link's host gives.
   nameKept: z.boolean().catch(false),
   // The group of files its link opened into (#214). A state written before groups has none.
   group: z.string().nullable().catch(null),

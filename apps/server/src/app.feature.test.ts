@@ -339,6 +339,25 @@ describe('the engine API', () => {
     expect(manager.snapshot().downloads).toHaveLength(1);
   });
 
+  it('gives a download taken from the browser the name the browser had for it (#756)', async () => {
+    vi.spyOn(manager, 'reaches').mockResolvedValue(true);
+    const nameOf = async (fileName?: string) => {
+      const answer = await call('/downloads/take', {
+        method: 'POST',
+        token: EXTENSION_TOKEN,
+        body: JSON.stringify({ url: 'https://a.test/2024-6f25.pdf', totalBytes: 5000, fileName }),
+      });
+      const { data } = (await answer.json()) as { data: { fileName: string }[] };
+      return data[0]?.fileName;
+    };
+
+    expect(await nameOf('Hacker Journal_293.pdf')).toBe('Hacker Journal_293.pdf');
+    expect(await nameOf('C:\\Windows\\..\\a:b?.pdf')).toBe('a_b_.pdf');
+    // One that names nothing, and an extension of before, which says none.
+    expect(await nameOf('..')).toBe('2024-6f25.pdf');
+    expect(await nameOf()).toBe('2024-6f25.pdf');
+  });
+
   it('refuses what is not an http address', async () => {
     for (const urls of [[], ['file:///etc/passwd'], ['javascript:alert(1)'], 'https://a.test']) {
       const response = await call('/downloads', {
