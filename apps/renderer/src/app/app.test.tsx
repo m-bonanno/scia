@@ -207,6 +207,28 @@ describe('App', () => {
     expect(screen.queryByRole('list', { name: 'Notices' })).not.toBeInTheDocument();
   });
 
+  it('says that a link was read up to its first space when a file name goes on after it (#727)', async () => {
+    const add = vi.spyOn(api, 'addDownloads').mockResolvedValue([]);
+    render(<App />);
+    const field = screen.getByRole('textbox', { name: 'Links to download' });
+
+    await userEvent.click(field);
+    await userEvent.paste('https://example.com/a/report.pdf and more.pdf');
+    await userEvent.click(screen.getByRole('button', { name: 'Download' }));
+    await vi.waitFor(() => {
+      expect(field).toHaveValue('');
+    });
+    expect(screen.queryByRole('list', { name: 'Notices' })).not.toBeInTheDocument();
+
+    await userEvent.paste('https://example.com/a/annual report 2026.pdf');
+    await userEvent.click(screen.getByRole('button', { name: 'Download' }));
+
+    expect(await screen.findByRole('list', { name: 'Notices' })).toHaveTextContent(
+      'A link was read up to its first space. If it goes on, write %20 for each space.',
+    );
+    expect(add).toHaveBeenLastCalledWith(['https://example.com/a/annual']);
+  });
+
   it('keeps in the field only the batch the engine refused, and says it there', async () => {
     const links = manyLinks(MAX_URLS_PER_REQUEST + 1);
     vi.spyOn(api, 'addDownloads')

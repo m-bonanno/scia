@@ -87,6 +87,7 @@ import {
   fieldNotTakenMessage,
   FILE_NOT_OPENED,
   FOLDER_CHANGED,
+  LINK_CUT_AT_SPACE,
   FOLDER_NOT_OPENED,
   FOLDER_OF_ONE_NOT_CHANGED,
   FOLDER_REFUSED,
@@ -296,7 +297,7 @@ export function App(): ReactNode {
   // saying whether some of it was taken: counted from everything of that kind not taken, whatever
   // the cause.
   const add = useCallback(
-    async ({ links, magnets }: Pasted, fromField: boolean): Promise<Added> => {
+    async ({ links, magnets, cut }: Pasted, fromField: boolean): Promise<Added> => {
       const batches = [
         ...inBatches(links).map((batch) => ({ batch, sent: 'links' as const })),
         ...inBatches(magnets).map((batch) => ({ batch, sent: 'magnets' as const })),
@@ -328,7 +329,10 @@ export function App(): ReactNode {
       }
       const all = links.length + magnets.length;
       if (refused.length < all) showAdded();
-      if (refused.length === 0) return { taken: true };
+      if (refused.length === 0) {
+        if (cut) tell(LINK_CUT_AT_SPACE);
+        return { taken: true };
+      }
       return { taken: false, refusal, left: refused.length < all ? refused.join(' ') : null };
     },
     [report, tell, showAdded],

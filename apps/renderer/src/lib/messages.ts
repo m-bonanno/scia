@@ -94,6 +94,10 @@ export function pastedNotTakenMessage(
   return `Scia’s engine did not take the ${sent} you pasted.`;
 }
 
+// Said once the link was added: it may be whole, with a title beside it.
+export const LINK_CUT_AT_SPACE =
+  'A link was read up to its first space. If it goes on, write %20 for each space.';
+
 // Said of files dropped or chosen that Scia took nothing of (#597): how many, never which, as a
 // name can be longer than the notice.
 export function torrentsNotTakenMessage(
