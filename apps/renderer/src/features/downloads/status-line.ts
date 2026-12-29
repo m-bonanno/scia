@@ -172,9 +172,9 @@ export const statusLineWraps = (download: Download): boolean =>
 // goes through a service comes last, and stays when the file is there.
 export function statusLine(download: Download): string {
   const service = download.via === null ? undefined : SERVICE_NAME[download.via];
-  // Which video of a page, then the service: both say where the bytes come from.
+  // Which video of a page and the site, then the service: all say where the bytes come from.
   const origin = [
-    ...(download.media === null ? [] : [mediaText(download.media)]),
+    ...(download.media === null ? [] : [mediaText(download.media), siteOf(download.url)]),
     ...(service === undefined ? [] : [`via ${service}`]),
   ];
   switch (download.status) {

@@ -220,16 +220,22 @@ describe('statusLine', () => {
 
   it('says which video of a page it fetches, while it runs, when paused and when it is there', () => {
     const video = (overrides: Partial<Download>) =>
-      statusLine(aDownload({ media: { ext: 'mp4', height: 1080 }, ...overrides }));
+      statusLine(
+        aDownload({
+          url: 'https://www.youtube.com/watch?v=1',
+          media: { ext: 'mp4', height: 1080 },
+          ...overrides,
+        }),
+      );
 
     expect(video({})).toBe(
-      '42% · 420\u00a0MB of 1,000\u00a0MB · 10.0\u00a0MB/s · 58\u00a0s left · MP4\u00a01080p',
+      '42% · 420\u00a0MB of 1,000\u00a0MB · 10.0\u00a0MB/s · 58\u00a0s left · MP4\u00a01080p · youtube.com',
     );
     expect(video({ status: DownloadStatus.Paused })).toBe(
-      'Paused · 42% · 420\u00a0MB of 1,000\u00a0MB · MP4\u00a01080p',
+      'Paused · 42% · 420\u00a0MB of 1,000\u00a0MB · MP4\u00a01080p · youtube.com',
     );
     expect(video({ status: DownloadStatus.Completed, downloadedBytes: 1000 * MIB })).toBe(
-      '1,000\u00a0MB · Completed · MP4\u00a01080p',
+      '1,000\u00a0MB · Completed · MP4\u00a01080p · youtube.com',
     );
     expect(
       statusLine(
@@ -239,7 +245,7 @@ describe('statusLine', () => {
           media: { ext: 'webm', height: null },
         }),
       ),
-    ).toBe('1,000\u00a0MB · Completed · WEBM');
+    ).toBe('1,000\u00a0MB · Completed · WEBM · example.com');
     // The picture of a post (#451): its container, with no lines.
     expect(
       statusLine(
@@ -249,7 +255,7 @@ describe('statusLine', () => {
           media: { ext: 'jpg', height: null },
         }),
       ),
-    ).toMatch(/ · Completed · JPG$/);
+    ).toMatch(/ · Completed · JPG · example\.com$/);
   });
 
   it('says how far a stream is by its pieces, its size so far and how long is left', () => {
@@ -272,13 +278,15 @@ describe('statusLine', () => {
         }),
       );
 
-    expect(stream({})).toBe('66% · 6.0\u00a0MB · 10.0\u00a0MB/s · 5\u00a0s left · MP4\u00a0720p');
+    expect(stream({})).toBe(
+      '66% · 6.0\u00a0MB · 10.0\u00a0MB/s · 5\u00a0s left · MP4\u00a0720p · example.com',
+    );
     expect(stream({ status: DownloadStatus.Paused })).toBe(
-      'Paused · 66% · 6.0\u00a0MB · MP4\u00a0720p',
+      'Paused · 66% · 6.0\u00a0MB · MP4\u00a0720p · example.com',
     );
     // Once made, its size is the mp4’s, which the engine read from the file.
     expect(stream({ status: DownloadStatus.Completed, totalBytes: 5 * MIB })).toBe(
-      '5.0\u00a0MB · Completed · MP4\u00a0720p',
+      '5.0\u00a0MB · Completed · MP4\u00a0720p · example.com',
     );
   });
 
