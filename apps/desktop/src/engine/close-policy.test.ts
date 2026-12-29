@@ -351,14 +351,15 @@ describe('WindowCloser', () => {
           outcome: CloseOutcome.Hidden,
           activity: { downloading: 0, queued: 0, awaitsResume: false },
         });
-        expect(calls).toEqual(['hide', 'tray', 'ask']);
+        expect(calls).toEqual(['tray', 'hide', 'tray', 'ask']);
       }
     });
 
-    it('quits where the tray chosen is not shown: nothing would bring the window back', async () => {
-      const { closer } = closing({ chosen: WindowClose.Tray, tray: async () => false });
+    it('asks where the tray chosen is not shown, rather than quit with no word', async () => {
+      const { calls, closer } = closing({ chosen: WindowClose.Tray, tray: async () => false });
 
-      expect(await closer.close()).toEqual({ outcome: CloseOutcome.Quit });
+      expect(await closer.close()).toEqual({ outcome: CloseOutcome.Asked });
+      expect(calls).toEqual(['tray', 'question']);
     });
 
     it('does as the answer says, but once a quit has begun', async () => {

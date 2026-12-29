@@ -3,14 +3,17 @@ import { Button, Dialog, Stack, Text } from '@viraui/react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { CheckBox } from '@/components/check-box.tsx';
 import { bridge } from '@/lib/bridge.ts';
+import { settingNotChangedMessage } from '@/lib/messages.ts';
 
 interface CloseQuestionProps {
   readonly onError: (error: unknown) => void;
+  // Told a sentence of its own: a choice that was not remembered.
+  readonly tell: (sentence: string) => void;
 }
 
 // What the X does, asked of the person until they have an answer remembered (#740). Main says that
 // the window was asked to close, and does what is answered; left with no answer, nothing closes.
-export function CloseQuestion({ onError }: CloseQuestionProps): ReactNode {
+export function CloseQuestion({ onError, tell }: CloseQuestionProps): ReactNode {
   const [open, setOpen] = useState(false);
   // Kept while the sheet leaves, so that it leaves as it was.
   const [tray, setTray] = useState(true);
@@ -22,7 +25,6 @@ export function CloseQuestion({ onError }: CloseQuestionProps): ReactNode {
       shell.takeCloseQuestion().then((question) => {
         if (!isCloseQuestion(question)) return;
         setTray(question.tray);
-        setRemember(false);
         setOpen(true);
       }, onError);
     });
@@ -30,11 +32,23 @@ export function CloseQuestion({ onError }: CloseQuestionProps): ReactNode {
 
   const answer = (choice: CloseChoice) => () => {
     setOpen(false);
-    bridge()?.closeWindow(choice, remember).catch(onError);
+    bridge()
+      ?.closeWindow(choice, remember)
+      .catch((error: unknown) => {
+        if (remember) tell(settingNotChangedMessage('windowClose', error));
+        else onError(error);
+      });
   };
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog
+      open={open}
+      onOpenChange={setOpen}
+      // Not when it is asked: an X pressed again would take the tick away.
+      onOpenChangeComplete={(opened) => {
+        if (!opened) setRemember(false);
+      }}
+    >
       <Dialog.Sheet
         title="Close Scia?"
         description={

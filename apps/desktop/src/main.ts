@@ -230,7 +230,7 @@ async function boot(): Promise<void> {
   const notInstalled = await readNotInstalled(updateRecord, app.getVersion(), log);
 
   let port = 0;
-  // A quit the person asked for — the tray's Quit, or a close with nothing left to download —
+  // A quit the person asked for — the tray's Quit, or a close that quits —
   // is the only one that installs an update (docs/adr/0007-automatic-updates.md).
   let quitAskedByPerson = false;
   const quitAsAsked = () => {
@@ -488,19 +488,29 @@ async function boot(): Promise<void> {
     await sayWhereItWent(await closer.close());
   }
 
-  // The person's answer to the question. What is remembered is written before a quit stops the engine.
+  // The person's answer to the question. What is remembered is written before a quit stops the engine;
+  // what could not be is said to the page, which tells the person, once the window did as asked.
   async function closeAnswered(choice: CloseChoice, remember: boolean): Promise<void> {
     log.info('close_answered', { choice, remember });
     const kept = remember
-      ? keepWindowClose(choice, engine(), ENGINE_ANSWER_LIMIT_MS).catch((error: unknown) => {
-          log.warn('close_choice_not_kept', { error: String(error) });
-        })
-      : undefined;
+      ? keepWindowClose(choice, engine(), ENGINE_ANSWER_LIMIT_MS).then(
+          () => {
+            // Before the engine's next event, which says it too.
+            windowClose = choice;
+            return true;
+          },
+          (error: unknown) => {
+            log.warn('close_choice_not_kept', { error: String(error) });
+            return false;
+          },
+        )
+      : Promise.resolve(true);
     if (choice === WindowClose.Quit) {
       window.hide();
       await kept;
     }
     await sayWhereItWent(await closer.closeAs(choice));
+    if (!(await kept)) throw new Error('The choice was not remembered.');
   }
 
   async function sayWhereItWent(result: CloseResult): Promise<void> {

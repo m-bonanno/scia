@@ -21,13 +21,14 @@ describe('CloseQuestion (#740)', () => {
       closeWindow,
     } as unknown as SciaBridge;
     const onError = vi.fn();
-    render(<CloseQuestion onError={onError} />);
+    const tell = vi.fn();
+    render(<CloseQuestion onError={onError} tell={tell} />);
     const press = async () => {
       await act(async () => {
         asked();
       });
     };
-    return { closeWindow, onError, press };
+    return { closeWindow, onError, tell, press };
   }
   const question = () => screen.findByRole('dialog', { name: 'Close Scia?' });
   const gone = () =>
@@ -57,6 +58,9 @@ describe('CloseQuestion (#740)', () => {
     await press();
     await question();
     await userEvent.click(box());
+    // An X pressed again leaves the question as it is.
+    await press();
+    expect(box()).toBeChecked();
     await userEvent.click(screen.getByRole('button', { name: 'Minimize' }));
     expect(closeWindow).toHaveBeenCalledExactlyOnceWith('minimize', true);
     await gone();
@@ -92,6 +96,23 @@ describe('CloseQuestion (#740)', () => {
     await press();
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('says that the choice was not remembered', async () => {
+    const { closeWindow, onError, tell, press } = aShell();
+    closeWindow.mockRejectedValue(new Error('not kept'));
+    await press();
+    await question();
+    await userEvent.click(screen.getByRole('checkbox'));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Minimize' }));
+
+    await waitFor(() => {
+      expect(tell).toHaveBeenCalledExactlyOnceWith(
+        'Scia could not change what closing the window does. Try again.',
+      );
+    });
+    expect(onError).not.toHaveBeenCalled();
   });
 
   it('says that main failed', async () => {

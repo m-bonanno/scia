@@ -24,7 +24,7 @@ export interface MainWindowOptions {
   readonly log: WindowLog;
   // The theme it starts in, before the engine can say which the person chose.
   readonly theme: Theme;
-  // The person closed the window: main decides whether Scia hides or quits.
+  // The person closed the window: main decides what that does (engine/close-policy.ts).
   readonly onCloseRequested: () => void;
   // Windows ends the session — a shutdown, a sign-out, an installer that needs Scia's files. It
   // says so to every top-level window, a hidden one too.

@@ -1135,10 +1135,10 @@ export function App(): ReactNode {
           </Stack>
         </ScrollRoom>
       </main>
-      {!settingsOpen && <CloseQuestion onError={report} />}
+      {!settingsOpen && <CloseQuestion onError={report} tell={tell} />}
       <SettingsDialog
         ref={setSettingsLayer}
-        over={<CloseQuestion onError={report} />}
+        over={settingsOpen && <CloseQuestion onError={report} tell={tell} />}
         open={settingsOpen}
         onClose={() => {
           setSettingsOpen(false);

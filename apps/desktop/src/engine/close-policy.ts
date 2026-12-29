@@ -52,14 +52,23 @@ export class WindowCloser {
   async close(): Promise<CloseResult> {
     if (this.#request.quitting() || this.#asking) return { outcome: CloseOutcome.Ignored };
     const chosen = this.#request.chosen();
-    if (chosen !== WindowClose.Ask) return this.closeAs(chosen);
+    if (chosen !== WindowClose.Ask && chosen !== WindowClose.Tray) return this.closeAs(chosen);
     this.#asking = true;
+    // Where the question cannot be asked, main decides.
+    let choice: CloseChoice | undefined;
     try {
-      if (await this.#request.ask()) return { outcome: CloseOutcome.Asked };
+      // The tray chosen where none is shown now would quit with no word: it is asked again.
+      if (chosen === WindowClose.Tray && (await this.#trayShown())) choice = chosen;
+      else if (await this.#request.ask()) return { outcome: CloseOutcome.Asked };
     } finally {
       this.#asking = false;
     }
-    return this.closeAs(undefined);
+    return this.closeAs(choice);
+  }
+
+  // A tray that cannot be told is no tray.
+  #trayShown(): Promise<boolean> {
+    return this.#request.trayAvailable().catch(() => false);
   }
 
   // Closes as the person chose, or, with no choice, as main decides. The window hides at every
@@ -87,8 +96,7 @@ export class WindowCloser {
 
   async #decide(stays: boolean): Promise<CloseResult> {
     const request = this.#request;
-    // A tray that cannot be told is no tray.
-    const tray = await request.trayAvailable().catch(() => false);
+    const tray = await this.#trayShown();
     // What happened meanwhile has the last word, after each wait: a quit asked from the tray or by
     // the system, or the person opening the window again — nobody quits, or is told Scia went to
     // the tray, in front of an open window.
