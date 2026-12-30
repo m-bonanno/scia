@@ -3000,25 +3000,28 @@ export class DownloadManager {
     if (!record.named && (await this.#readPage(record, signal)) !== undefined) {
       return this.#locateVideo(record, signal);
     }
-    return (await this.#fileForPrograms(url, headers, signal)) ?? asItStands;
+    return (await this.#fileForPrograms(record, url, headers, signal)) ?? asItStands;
   }
 
   // SourceForge and VideoLAN answer a page to a name that begins with "Mozilla/", as Scia's does,
   // and the file to a program's. The bare name is not the first one said: what the hosts nobody
   // tried make of it is not known.
   async #fileForPrograms(
+    record: DownloadRecord,
     url: string,
     asked: RequestHeaders,
     signal: AbortSignal,
   ): Promise<Located | undefined> {
-    const { programName, source } = this.#deps;
+    const { programName } = this.#deps;
     if (programName === undefined) return undefined;
     const headers = { ...asked, 'user-agent': programName };
     try {
-      const remote = await source.probe(url, headers, signal);
+      const remote = await this.#askHost(record, url, headers, signal);
       return remote.isPage ? undefined : { url, headers, remote, kind: 'file', requestBytes: null };
     } catch (error) {
-      if (signal.aborted || !(error instanceof RemoteError)) throw error;
+      const isRefusal = error instanceof RemoteError && !error.retryable;
+      // With bytes of the file on disk, the page would take their place.
+      if (signal.aborted || !isRefusal || record.downloadedBytes > 0) throw error;
       return undefined;
     }
   }

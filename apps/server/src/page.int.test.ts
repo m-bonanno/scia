@@ -704,6 +704,42 @@ describe('DownloadManager and a link that is a page', () => {
       expect(site.sentOn(site.asked[0]!.link!)).toBeLessThan(video.length + kept);
     });
 
+    it('asks again a host that is busy for a moment, and never saves the page in its place', async () => {
+      const site = await host({
+        body: video,
+        fileName: 'busy.zip',
+        pageForBrowsers: true,
+        busyForMs: 10,
+      });
+      const downloads = await open({
+        source: asBrowser,
+        programName: 'scia-test',
+        retryDelayMs: () => 20,
+      });
+      const [added] = downloads.add({ urls: [site.url] });
+      await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
+
+      expect((await readFile(inDownloads('busy.zip'))).equals(video)).toBe(true);
+    });
+
+    it('fails, and keeps the bytes it has, when the host refuses the program later on', async () => {
+      const site = await host({ ...HELD, body: video, fileName: 'b.zip', pageForBrowsers: true });
+      const downloads = await open({ source: asBrowser, programName: 'scia-test' });
+      const [added] = downloads.add({ urls: [site.url] });
+      await until(() => downloads.find(added!.id).downloadedBytes > 0);
+      await downloads.pause(added!.id);
+      await until(() => statusOf(downloads, added!.id) === DownloadStatus.Paused);
+      const kept = downloads.find(added!.id).downloadedBytes;
+      site.expireLinks(403);
+      downloads.resume(added!.id);
+      await until(() => statusOf(downloads, added!.id) === DownloadStatus.Failed);
+
+      expect(downloads.find(added!.id)).toMatchObject({
+        failure: DownloadFailure.HttpStatus,
+        downloadedBytes: kept,
+      });
+    });
+
     it('saves the page when it refuses a program', async () => {
       const site = await host({ body: video, pageForBrowsers: true, status: 403 });
       const downloads = await open({ source: asBrowser, programName: 'scia-test' });
