@@ -3,7 +3,7 @@ import { startAllDebridServer } from '@scia/server/testing/alldebrid-server.ts';
 import { startRangeServer } from '@scia/server/testing/range-server.ts';
 import { API_PREFIX } from '@scia/contracts';
 import { DownloadStatus } from '@scia/core';
-import type { Page } from 'playwright-core';
+import type { Locator, Page } from 'playwright-core';
 import { describe, expect, it } from 'vitest';
 import { type KeptRow, keptRows } from './kept-rows.ts';
 import {
@@ -491,6 +491,56 @@ describe('the real app, its list narrowed to a site (#900)', () => {
       await clear.waitFor();
       await chipOf(page, 'Google Drive').click();
     }
+  });
+
+  it('says what "Clear" does beside its icon where there is room, and asks over the line', async () => {
+    const profile = await run.profile();
+    await keptRows(
+      profile,
+      ['drive.google.com', 'www.instagram.com'].flatMap((host) => [
+        ...rowsFrom(host, 1, Completed),
+        ...rowsFrom(host, 1, Paused),
+      ]),
+    );
+    const { page } = await run.launch(profile);
+    const boxOf = async (what: Locator) => {
+      const box = await what.boundingBox();
+      if (box === null) throw new Error('Not drawn');
+      return box;
+    };
+    await viewportOf(page, 1040, 720);
+    for (const [name, resumes] of [
+      ['Instagram', 'its word'],
+      ['Google Drive', 'its icon'],
+    ] as const) {
+      await chipOf(page, name).click();
+      const clear = button(page, `Clear ${name}`);
+      const resume = button(page, `Resume ${name}`);
+      await clear.waitFor();
+      expect((await boxOf(clear)).width, `Clear ${name}`).toBeGreaterThan(90);
+      const atRestBox = await boxOf(resume);
+      expect(atRestBox.width > 48 ? 'its word' : 'its icon', name).toBe(resumes);
+      const line = await boxOf(page.locator('.filters-line'));
+      expect(line.height, name).toBe(32);
+
+      await clear.click();
+      const question = button(page, `Clear 1 completed from ${name}`);
+      await question.waitFor();
+      await atRest(page);
+      expect((await boxOf(page.locator('.filters-line'))).height, `Asking, ${name}`).toBe(32);
+      expect(await boxOf(resume), 'Nothing beside it moves').toEqual(atRestBox);
+      const asked = await boxOf(question);
+      expect(asked.x + asked.width).toBeLessThanOrEqual(line.x + line.width + 0.5);
+      await page.keyboard.press('Escape');
+      await clear.waitFor();
+      await chipOf(page, name).click();
+    }
+
+    await viewportOf(page, 640, 720);
+    await chipOf(page, 'Instagram').click();
+    await expect
+      .poll(async () => (await boxOf(button(page, 'Clear Instagram'))).width)
+      .toBeLessThan(48);
   });
 
   it('shows the whole list for a link pasted and a notification clicked, not for a link offered', async () => {

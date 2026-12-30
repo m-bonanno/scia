@@ -173,3 +173,5 @@ From #907 the hint of "Take links from the clipboard" says where a copied magnet
 From #924 the buttons beside the filters act on what a search or a kind keeps, and one with nothing to act on is not drawn: `find-a-download-none.png` and its light twin, where "Clear completed" was an icon, were retaken from CI's run 52744726709 on the change's commit bdc622b, and read before they were committed.
 
 From #900 a list with links of two sites or more has their chips under the filters: `ready-links.png`, its light twin and `via-a-service.png` were retaken, and `sites.png` and its light twin taken, from CI's run 52755368049 on the change's commit 12f045f, and read before they were committed.
+
+From #930 "Clear" says its words with a site's chip on: `sites.png` and its light twin were retaken from CI's run 52773728168 on the change's commit 51407a3, and read before they were committed.

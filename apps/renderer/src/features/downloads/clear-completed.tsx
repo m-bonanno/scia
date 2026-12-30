@@ -12,13 +12,22 @@ interface ClearCompletedProps {
   readonly onLeaveFocused: () => void;
 }
 
-// Where the button is an icon its question lies over what is beside it, and a long one would go past
-// the end of the line: it is moved back by as much, before it is painted.
+// Where its question lies over what is beside it, the button keeps the room it had before it asked,
+// and a long question, which would go past the end of the line, is moved back by as much: both
+// before it is painted.
 function keptInLine(asking: HTMLElement | null): (() => void) | undefined {
   const line = asking?.closest('.filters-line');
   if (!asking || !line) return undefined;
+  const room = asking.parentElement;
   let back = 0;
+  let atRest = 0;
   const observer = new ResizeObserver(() => {
+    if (asking.querySelector('[data-tip]')) {
+      room?.style.removeProperty('--at-rest');
+      atRest = asking.getBoundingClientRect().width;
+    } else {
+      room?.style.setProperty('--at-rest', `${String(atRest)}px`);
+    }
     const end = asking.getBoundingClientRect().right + back;
     back = Math.max(0, end - line.getBoundingClientRect().right);
     asking.style.marginInlineStart = back === 0 ? '' : `-${String(back)}px`;
