@@ -38,12 +38,12 @@ export const MagnetFailure = {
 } as const;
 export type MagnetFailure = (typeof MagnetFailure)[keyof typeof MagnetFailure];
 
-// What the same magnet meets again however often it is sent (#913).
+// What the same magnet meets again however often it is sent (#913). Not a .torrent file that could
+// not be read: another program may have held it for a moment.
 const FOR_GOOD: ReadonlySet<MagnetFailure> = new Set([
   MagnetFailure.Invalid,
   MagnetFailure.TooLarge,
   MagnetFailure.Unreadable,
-  MagnetFailure.TorrentLost,
 ]);
 
 export function canRetryMagnet(failure: MagnetFailure | null): boolean {

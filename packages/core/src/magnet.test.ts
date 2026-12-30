@@ -8,19 +8,18 @@ import {
 } from './magnet.ts';
 
 describe('canRetryMagnet', () => {
-  it.each([
-    MagnetFailure.Invalid,
-    MagnetFailure.TooLarge,
-    MagnetFailure.Unreadable,
-    MagnetFailure.TorrentLost,
-  ])('is false for %s, which the same magnet meets again', (failure) => {
-    expect(canRetryMagnet(failure)).toBe(false);
-  });
+  it.each([MagnetFailure.Invalid, MagnetFailure.TooLarge, MagnetFailure.Unreadable])(
+    'is false for %s, which the same magnet meets again',
+    (failure) => {
+      expect(canRetryMagnet(failure)).toBe(false);
+    },
+  );
 
   it('is true for what time or the person can heal, and for a cause that was not kept', () => {
     expect(canRetryMagnet(MagnetFailure.Failed)).toBe(true);
     expect(canRetryMagnet(MagnetFailure.Limit)).toBe(true);
     expect(canRetryMagnet(MagnetFailure.NeedsService)).toBe(true);
+    expect(canRetryMagnet(MagnetFailure.TorrentLost)).toBe(true);
     expect(canRetryMagnet(null)).toBe(true);
   });
 });
