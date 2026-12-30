@@ -30,6 +30,7 @@ import {
   DownloadStatus,
   DownloadWork,
   FALLBACK_FILE_NAME,
+  FileKind,
   fileKindOfName,
   fileNameFromHost,
   fileNameFromUrl,
@@ -88,7 +89,7 @@ import {
 import { joinIntoMp4 } from './mp4-join.ts';
 import { joinIntoWebm } from './webm-join.ts';
 import { PairTask, pictureOf, soundOf } from './pair-task.ts';
-import { Offered, offeredAs } from './offered-links.ts';
+import { isPageOfVideoAlone, Offered, offeredAs } from './offered-links.ts';
 import { type MarkDownloaded, markerFor } from './origin-mark.ts';
 import { type MarkSparse, sparseMarkerFor } from './sparse-file.ts';
 import { isPagePost, type PageMedia, type PagePost, type PageReader } from './page-reader.ts';
@@ -375,6 +376,13 @@ interface OfferedMedia {
 function nameOfKind(record: DownloadRecord): string {
   const isOfPage = record.fromPage || offeredAs(record.url) === Offered.VideoPage;
   return record.title === null || record.named || isOfPage ? record.fileName : record.title;
+}
+
+// Until a file is named, a name with no kind in it is a guess, and its address may say more (#885).
+function kindOf(record: DownloadRecord): FileKind {
+  const kind = fileKindOfName(nameOfKind(record));
+  const isUnknown = kind === FileKind.Other && !record.named;
+  return isUnknown && isPageOfVideoAlone(record.url) ? FileKind.Video : kind;
 }
 
 const REFUSAL_OF = {
@@ -2107,7 +2115,7 @@ export class DownloadManager {
       // Once the file is named, its name says what the video is.
       title: record.named ? null : record.title,
       directory: record.directory,
-      kind: fileKindOfName(nameOfKind(record)),
+      kind: kindOf(record),
       status: record.status,
       totalBytes: record.totalBytes,
       downloadedBytes: progress.downloadedBytes,

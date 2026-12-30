@@ -1,11 +1,13 @@
 import { execFile } from 'node:child_process';
-import { rename, writeFile } from 'node:fs/promises';
+import { readFile, rename, writeFile } from 'node:fs/promises';
 import { type AddressInfo, createServer } from 'node:net';
 import { join, posix, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PORT_TAKEN_EXIT_CODE } from '@scia/contracts';
+import { PageFailure } from '@scia/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { describeFailure } from './logger.ts';
+import { PageError } from './media-choice.ts';
 import { runProgram } from './sparse-file.ts';
 import { scratchFolder } from './testing/scratch.ts';
 
@@ -81,6 +83,33 @@ describe('describeFailure', () => {
 
     expect(JSON.stringify(described)).not.toContain(ACCOUNT);
     expect(described).toEqual({ name: 'Error', code: 'ENOENT', syscall: 'spawn' });
+  });
+
+  it("says an error of Scia's that copies a system's message by its cause alone (#361)", async () => {
+    const missing = join(folder.path, ACCOUNT, 'state.json');
+    const cause = (await failureOf(() => readFile(missing))) as Error;
+
+    const described = describeFailure(
+      new PageError(PageFailure.Unreadable, cause.message, { cause }),
+    );
+
+    expect(JSON.stringify(described)).not.toContain(ACCOUNT);
+    expect(described).toEqual({
+      name: 'PageError',
+      cause: { name: 'Error', code: 'ENOENT', syscall: 'open' },
+    });
+  });
+
+  it("keeps the words of an error of Scia's that copies another of its own", () => {
+    const cause = new PageError(PageFailure.Unreadable, 'The sound has no frames.');
+
+    expect(describeFailure(new PageError(PageFailure.NotJoined, cause.message, { cause }))).toEqual(
+      {
+        name: 'PageError',
+        message: 'The sound has no frames.',
+        cause: { name: 'PageError', message: 'The sound has no frames.' },
+      },
+    );
   });
 
   it.each([
