@@ -331,8 +331,8 @@ function headersOf(record: DownloadRecord): RequestHeaders {
   return record.referrer === null || record.via !== null ? {} : { referer: record.referrer };
 }
 
-// A pair whose join was refused, all that was fetched of it gone: its page is read again in the same
-// run (the owner, #323).
+// A pair whose join was refused, all that was fetched of it gone: the same run goes on to another
+// version of the page (the owner, #323).
 class JoinRefused extends PageError {
   constructor(cause: PageError) {
     super(PageFailure.NotJoined, cause.message, { cause });
@@ -2457,12 +2457,7 @@ export class DownloadManager {
     // A stream of its own — named, with pieces kept — that a new reading made a file or a pair:
     // its pieces are of nothing now. Never another download's: a name not yet final is no one's.
     if (kind !== 'hls' && record.named && record.timeline !== null) {
-      await rm(piecesOf(partPathOf(record)), { recursive: true, force: true }).catch(
-        (error: unknown) => {
-          throw new DiskError('The pieces of the stream could not be removed.', { cause: error });
-        },
-      );
-      record.timeline = null;
+      await this.#removePieces(record);
     }
     // So are the picture and the sound of a pair that a new reading made something else: a
     // page's video only, the one kind of download that is ever a pair.
@@ -2774,13 +2769,24 @@ export class DownloadManager {
     await this.#letGoOfPair(record);
   }
 
-  // What a refused pair left on the disk, its picture and its sound first; then the name is free.
+  // What a download that holds no byte left on the disk after a refused join — the pair's, or of the
+  // stream taken next, its folder of pieces — and then the name is free.
   async #letGoOfPair(record: DownloadRecord): Promise<void> {
     await this.#removePair(record);
     await rm(partPathOf(record), { force: true }).catch((error: unknown) => {
       throw new DiskError('The part file could not be removed.', { cause: error });
     });
+    await this.#removePieces(record);
     record.named = false;
+  }
+
+  async #removePieces(record: DownloadRecord): Promise<void> {
+    await rm(piecesOf(partPathOf(record)), { recursive: true, force: true }).catch(
+      (error: unknown) => {
+        throw new DiskError('The pieces of the stream could not be removed.', { cause: error });
+      },
+    );
+    record.timeline = null;
   }
 
   // The picture and the sound of a pair, kept beside its part file.
@@ -3010,7 +3016,7 @@ export class DownloadManager {
     const kept = record.video?.source;
     const isRefused = !joinsOf(record).some((ext) => ext === containerOf(record));
     const usable = kept?.kind === 'pair' && isRefused ? undefined : kept;
-    // What of the pair would not go at the refusal: its name holds no byte.
+    // What would not go at the refusal, or what a stream taken after it left: the name holds no byte.
     if (!usable && isRefused && record.named && record.downloadedBytes === 0) {
       await this.#letGoOfPair(record);
     }

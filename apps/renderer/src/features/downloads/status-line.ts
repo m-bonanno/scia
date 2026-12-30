@@ -40,7 +40,7 @@ const PAGE_NOT_DOWNLOADED: Readonly<Record<PageFailure, string>> = {
   // changes partway — the page may offer another form beside it: the sentence is true of all.
   [PageFailure.FormatUnsupported]: 'The site offers this in a form Scia cannot download yet.',
   // Any refusal of the join — a layout Scia does not join, boxes that do not hold together — of a
-  // page read again for another version, and that has none (#241, #806).
+  // page with no other version (#241, #806).
   [PageFailure.NotJoined]:
     'Scia could not join the picture and sound of this video, and found no other version it can download.',
   // A list of videos, of tracks, of episodes, or a list of a site's pages that is no post (#208):
