@@ -113,6 +113,10 @@ describe("a row's arrival (#537)", () => {
     expect(arriving()).toEqual([]);
     rerender(listOf([two], [], { narrowed: { text: '', kind: FileKind.Archive, otherTab: null } }));
     expect(arriving()).toEqual([]);
+    rerender(listOf([three], [], { site: 'reddit' }));
+    expect(arriving()).toEqual([]);
+    rerender(listOf([one, two], []));
+    expect(arriving()).toEqual([]);
   });
 
   it('is played by a link pasted under a filter or a search, drawn as both are cleared', () => {

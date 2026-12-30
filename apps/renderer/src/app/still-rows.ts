@@ -17,7 +17,8 @@ const contentOf = (area: HTMLElement | null) =>
 // person's gesture (#525): a selection never makes it shorter, and what the bar or the open search
 // takes from the list, the list scrolls by, until it is given back. A line that grows at rest
 // moves the list, or it would cover the newest row for good.
-// A view opens on its first row; the one it narrowed is shown again where it was left (#544).
+// A view opens on its first row; the one it narrowed is shown again where it was left (#544), or, when
+// it came back by itself over the same rows, where they are (#900).
 export function useStillRows(
   selecting: boolean,
   // By identity: what the list shows, once it changes, leaves no row to hold still.
@@ -25,6 +26,8 @@ export function useStillRows(
   trailRef: RefObject<Trail>,
   // The area the list scrolls in, whose one child holds the rows.
   scrollerRef: RefObject<HTMLElement | null>,
+  // How many times the view widened by itself with no other row to show.
+  sameRows = 0,
 ): RefObject<HTMLDivElement | null> {
   // The filters, or the selection's bar: what grows and shrinks above the list.
   const line = useRef<HTMLDivElement>(null);
@@ -33,6 +36,7 @@ export function useStillRows(
   const taken = useRef(0);
   // The scroll at the height last told.
   const last = useRef(0);
+  const sameRowsBefore = useRef(sameRows);
   const selectingNow = useRef(selecting);
   // The search takes the focus as it is drawn, in the frame whose end tells the line's height.
   const opening = useRef(false);
@@ -70,6 +74,8 @@ export function useStillRows(
   });
 
   useLayoutEffect(() => {
+    const stay = sameRowsBefore.current !== sameRows;
+    sameRowsBefore.current = sameRows;
     const area = scrollerRef.current;
     if (area === null) return;
     // As last scrolled to: what is shown now may be shorter, and the browser has cut the scroll.
@@ -78,13 +84,14 @@ export function useStillRows(
     trailRef.current = trailRef.current.filter((each) => holds(each.view, view));
     const back = trailRef.current.find((each) => holds(view, each.view));
     if (back === undefined) trailRef.current = [...trailRef.current, { view, top: 0 }];
+    if (stay && left !== undefined && holds(view, left.view)) return;
     scrollBy.current(-taken.current);
     area.scrollTop = back?.top ?? 0;
     last.current = area.scrollTop;
     // What the line grew by in the same moment is not taken from what was found: the observer,
     // told after this, would scroll the first match under the line.
     height.current = line.current?.getBoundingClientRect().height ?? height.current;
-  }, [view, trailRef, scrollerRef]);
+  }, [view, trailRef, scrollerRef, sameRows]);
 
   useLayoutEffect(() => {
     const watched = line.current;

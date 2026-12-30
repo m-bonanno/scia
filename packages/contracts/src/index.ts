@@ -23,6 +23,7 @@ export { API_PREFIX, DEFAULT_API_PORT } from './endpoint.ts';
 export * from './bundles.ts';
 export * from './groups.ts';
 export * from './integrations.ts';
+export * from './link-sites.ts';
 export * from './magnets.ts';
 export * from './sessions.ts';
 export * from './site-sessions.ts';

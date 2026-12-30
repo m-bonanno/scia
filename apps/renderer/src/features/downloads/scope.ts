@@ -1,9 +1,9 @@
-import type { Download } from '@scia/contracts';
+import { type Download, LINK_PLACE_NAME, LinkPlace } from '@scia/contracts';
 import { AllCommand, canPause, DownloadStatus } from '@scia/core';
 import { formatCount } from '@/lib/format.ts';
 import { entryCompleted, type ListEntry } from './list-entries.ts';
 
-// What "Start", "Pause", "Resume" and "Clear" act on while a search or a kind narrows the list
+// What "Start", "Pause", "Resume" and "Clear" act on while a search, a kind or a site narrows the list
 // (#924): what it keeps, whatever the tab shows of it.
 export interface ScopeActions {
   readonly start: readonly string[];
@@ -35,6 +35,26 @@ export const MATCHING_WORDS: ScopeWords = {
   clear: 'Clear matching',
   question,
 };
+
+// A site is named only where it says all that the buttons act on.
+export function wordsOf({
+  site,
+  narrowed,
+}: {
+  readonly site: LinkPlace | null;
+  // By a kind or a search.
+  readonly narrowed: boolean;
+}): ScopeWords {
+  if (narrowed || site === LinkPlace.Other) return MATCHING_WORDS;
+  if (site === null) return ALL_WORDS;
+  const name = LINK_PLACE_NAME[site];
+  return {
+    start: `Start ${name}`,
+    commands: { pause: `Pause ${name}`, resume: `Resume ${name}` },
+    clear: `Clear ${name}`,
+    question: (count) => `${question(count)} from ${name}`,
+  };
+}
 
 const shownOf = (entry: ListEntry): readonly Download[] =>
   entry.kind === 'download' ? [entry.download] : entry.shown;

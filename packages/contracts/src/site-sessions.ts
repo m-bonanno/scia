@@ -33,7 +33,7 @@ const SITE_HOSTS: Readonly<Record<SiteId, SiteHosts>> = {
   x: { own: ['x.com', 'twitter.com'], short: [] },
 };
 
-function isUnder(host: string, hosts: readonly string[]): boolean {
+export function isUnder(host: string, hosts: readonly string[]): boolean {
   return hosts.some((each) => host === each || host.endsWith(`.${each}`));
 }
 

@@ -1,6 +1,6 @@
+import { BUNKR_DOMAINS } from '@scia/contracts';
 import { describe, expect, it } from 'vitest';
 import {
-  BUNKR_DOMAINS,
   bunkrLinkOf,
   isMaintenance,
   linkOfAnswer,

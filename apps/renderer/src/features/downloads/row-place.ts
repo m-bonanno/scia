@@ -10,7 +10,7 @@ export interface RowPlace {
   // A group is selected when all its files are; some of them draw its minus, and say no.
   readonly selected: SelectedState;
   readonly anySelected: boolean;
-  // New to the list, not shown again by another filter, search or kind (#537).
+  // New to the list, not shown again by another filter, search, kind or site (#537).
   readonly arrives: boolean;
   readonly rowRef: (node: HTMLElement | null) => (() => void) | undefined;
 }

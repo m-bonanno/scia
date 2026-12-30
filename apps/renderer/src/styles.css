@@ -122,6 +122,11 @@
     /* A row's height clear of the notices, whatever the window: the page scrolls for the rest. */
     min-height: calc(6rem + var(--notices-height, 0px));
   }
+  /* The first chip of the sites (#900) begins where the filters do, and the room above the chips is
+     the line's own. */
+  .site-chips {
+    margin: calc(-1 * var(--space-s)) calc(-1 * var(--space-s)) 0;
+  }
   /* What an area holds that scrolls beneath the notices (#143): while they are shown it ends as far
      above them as they are tall, so its last row scrolls clear of them. The page says how tall they
      are (`--notices-height`, on the app's root); Settings says its own. What stands around the area
@@ -201,11 +206,18 @@
   }
   /* Between "Start all" and "Clear completed" with their words and the end of the line there is no
      room for the word of "Pause all": it alone gives it up, and nothing else moves (#648). */
-  .filters-line:has(.folds + .folds, .folds + .clear-completed) .at-end {
+  .filters-line:has(.folds + .folds, .folds + .clears) .at-end {
     --tight: yes;
   }
   /* "Select N failed" and "Clear completed" have no room for their words together (#682). */
-  .filters-line:has(.select-failed + .clear-completed) {
+  .filters-line:has(.select-failed + .clears) {
+    --tight: yes;
+  }
+  /* A site's name is longer than "all" and "completed" (#900): "Clear" is then its icon, "Pause" gives
+     up its word to one of the two before it, and both of those are icons with everything else. */
+  .filters-line[data-site] .clears,
+  .filters-line[data-site]:has(> :not(.at-end) > .folds) .at-end,
+  .filters-line[data-site]:has(> :not(.at-end) > .folds + .folds) {
     --tight: yes;
   }
   @container style(--tight: yes) {
