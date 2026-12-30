@@ -30,13 +30,18 @@ export class ShownNotices {
     this.#log = log;
   }
 
-  // True the first time it is asked about a notice, on any launch. Never after the write: a write
+  // True the first time it is asked about a notice, on any launch. One no longer `wanted` once the
+  // file is read is not recorded, and is new at the next ask. Never after the write: a write
   // waits a while for a file another program holds (#307), and a notice is decided when it is asked.
-  async firstTime(id: string): Promise<boolean> {
+  async firstTime(id: string, wanted: () => boolean = () => true): Promise<boolean> {
     if (this.#asked.has(id)) return false;
     this.#asked.add(id);
     const shown = await this.#store.read().then(idsIn, (): string[] => []);
     if (shown.includes(id)) return false;
+    if (!wanted()) {
+      this.#asked.delete(id);
+      return false;
+    }
     this.#keep(id);
     return true;
   }

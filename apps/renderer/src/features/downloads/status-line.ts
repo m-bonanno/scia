@@ -1,4 +1,5 @@
 import { type Download, SERVICE_NAME } from '@scia/contracts';
+import { SEPARATOR } from '@scia/contracts/locale';
 import {
   AlbumFailure,
   DownloadFailure,
@@ -14,7 +15,6 @@ import {
   formatPercent,
   formatSpeed,
   NBSP,
-  SEPARATOR,
 } from '@/lib/format.ts';
 import {
   CAUSE_NOT_KNOWN,

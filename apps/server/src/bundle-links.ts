@@ -51,13 +51,19 @@ export const BUNDLE_SITES: readonly BundleSite[] = [
   { domain: 'tinyurl.com' },
 ];
 
+const hostOf = (url: URL) => url.hostname.replace(/^www\./, '');
+
+function siteOf(url: URL): BundleSite | undefined {
+  const host = hostOf(url);
+  return BUNDLE_SITES.find((each) => each.domain === host);
+}
+
 // What the link is, when it opens into several files; undefined for any other link. By its host
 // name and the beginning of its path — never by a name somewhere else in the address.
 export function bundleKindOf(url: string): BundleKind | undefined {
   const parsed = URL.parse(url);
   if (parsed === null || !/^https?:$/.test(parsed.protocol)) return undefined;
-  const host = parsed.hostname.replace(/^www\./, '');
-  const site = BUNDLE_SITES.find((each) => each.domain === host);
+  const site = siteOf(parsed);
   if (site === undefined) return undefined;
   if (site.folders === undefined) return BundleKind.Opener;
   const path = parsed.pathname.toLowerCase();
@@ -70,7 +76,10 @@ export function bundleKindOf(url: string): BundleKind | undefined {
 export function bundleName(url: string): string {
   const parsed = URL.parse(url);
   if (parsed === null) return sanitizeFolderName(url);
-  const last = parsed.pathname.split('/').findLast((part) => part !== '') ?? '';
+  const parts = parsed.pathname.split('/').filter((part) => part !== '');
+  // The part every folder of the site is under names none.
+  const under = `/${parts.join('/').toLowerCase()}/`;
+  const last = siteOf(parsed)?.folders?.includes(under) === true ? '' : (parts.at(-1) ?? '');
   let name = last;
   try {
     name = decodeURIComponent(last);
@@ -78,5 +87,5 @@ export function bundleName(url: string): string {
     // Not encoded as the web encodes: kept as written.
   }
   name = name.replace(/\.html?$/i, '');
-  return sanitizeFolderName(name === '' ? parsed.hostname.replace(/^www\./, '') : name);
+  return sanitizeFolderName(name === '' ? hostOf(parsed) : name);
 }

@@ -1,5 +1,5 @@
 import type { RowAsked } from '@scia/contracts/bridge';
-import { LOCALE } from '@scia/contracts/locale';
+import { LOCALE, SEPARATOR } from '@scia/contracts/locale';
 import { splitExtension } from '@scia/core';
 import { type Ended, Ending } from './ended-downloads.ts';
 
@@ -48,8 +48,6 @@ function titleOf(completed: number, failed: number): string {
   if (completed === 0) return counted(failed, 'failed');
   return `${counted(completed, 'completed')}, ${grouped(failed)} failed`;
 }
-
-const SEPARATOR = ' · ';
 
 // A group's count is whole on its line: its name is cut to leave room for it (#214).
 function countOf(files: NonNullable<Ended['files']>): string {

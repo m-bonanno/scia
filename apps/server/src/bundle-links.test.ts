@@ -71,6 +71,9 @@ describe('bundleName', () => {
     expect(bundleName('https://bit.ly/')).toBe('bit.ly');
     expect(bundleName('https://www.bit.ly/')).toBe('bit.ly');
     expect(bundleName('https://www.mediafire.com/folder/abc/')).toBe('abc');
+    // The folders' own part of an address names no folder.
+    expect(bundleName('https://1fichier.com/dir/')).toBe('1fichier.com');
+    expect(bundleName('https://turbobit.net/Download/folder')).toBe('turbobit.net');
   });
 
   it('makes a name of the path that no path can climb out of', () => {
