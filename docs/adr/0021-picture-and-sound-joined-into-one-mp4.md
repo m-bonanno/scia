@@ -1,6 +1,6 @@
 # ADR 0021 — A page's picture and sound, offered apart, are joined into one mp4 inside Scia
 
-- **Status**: accepted; what follows a join Scia refuses amended below, "Amendment — a join refused falls back to one file or a stream" (#241); a webm pair is joined too, for more lines, since [ADR 0040](./0040-a-webm-of-more-lines.md) (#239)
+- **Status**: accepted; what follows a join Scia refuses amended below, "Amendment — a join refused falls back to one file or a stream" (#241), and when, "Amendment — the fall back in the same run" (#806); a webm pair is joined too, for more lines, since [ADR 0040](./0040-a-webm-of-more-lines.md) (#239)
 - **Date**: 2026-11-23
 
 ## Context
@@ -65,3 +65,15 @@ A join Scia refuses (point 4: a fragmented file beside one that is not, a fragme
 4. **The row says it** (`status-line.ts`): "Scia could not join the picture and sound of the best version of this video. Try again: Scia looks for another version on the page." "Version", not "quality", in both sentences: best by Scia's rank, which puts an mp4 above more lines in another container (ADR 0009, point 4), so what Retry takes can have more lines than the pair it replaces. The sentence holds for every cause the code covers, and whether or not the page offers another version: a page that offers nothing but the pair refused fails its retry with `PAGE_FORMAT_UNSUPPORTED`, as a page with no format Scia fetches does.
 
 The consequence "Above that … it takes the best mp4 pair, or the best one file" now reads also below it: a pair Scia does not join gives the best one file or stream at the retry, in whatever container, never the same pair again.
+
+## Amendment — the fall back in the same run (2026-12-30, #806)
+
+The amendment of #241 failed the download at a refused join and fell back at its Retry. The owner decided on 24 November 2026, on #323 ([decisions.md](../product/decisions.md)), that it falls back by itself, in the same run.
+
+1. **The run goes on**: once what the pair fetched is gone (point 3 there), Scia chooses again among what the page said in this run, and downloads that, with no failure said and no press. A join is refused once for each container, so a run fetches two pairs at most before one file or a stream: the webm one, then the mp4 one ([ADR 0040](./0040-a-webm-of-more-lines.md), point 4, whose "retry" this replaces).
+2. **The page is not read again for it**: what it offers is kept in memory from the reading to the end of the run. So the items of a post too fall back without reading the post each ([ADR 0009](./0009-the-video-of-a-page.md)). An address refused meanwhile is asked of the page once a run, as ever, but for a post's item (#577). Where the run did not read the page — a pair kept over a pause — the page is read.
+3. **The marks stay**, for a retry, a restart and any later failure, as they were.
+4. **`PAGE_NOT_JOINED` is now said only when nothing else is left**: a page with no other version Scia downloads fails with it, at the retry too, where it failed with `PAGE_FORMAT_UNSUPPORTED`. The row says: "Scia could not join the picture and sound of this video, and found no other version it can download." A row that failed so before this change says it too, and its Retry falls back.
+5. **A file that will not go** still fails the download with `DISK`: nothing is fetched beside what could not be removed. Its retry removes what is left, and then the name is free, where a refused webm was held to webm for good.
+
+Consequence: the bar goes back to its start in front of the person, once or twice, as the bytes of the pair are thrown away; the log says `join_refused`.
