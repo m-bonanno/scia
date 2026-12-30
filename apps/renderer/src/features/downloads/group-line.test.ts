@@ -1,7 +1,7 @@
 import type { Download } from '@scia/contracts';
+import { SEPARATOR } from '@scia/contracts/locale';
 import { DownloadFailure, DownloadStatus, DownloadWork, WaitCause } from '@scia/core';
 import { describe, expect, it } from 'vitest';
-import { SEPARATOR } from '@/lib/format.ts';
 import { aDownload } from '@/test/a-download.ts';
 import { groupLine, partText } from './group-line.ts';
 

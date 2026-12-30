@@ -125,9 +125,10 @@ export interface SimulatedMagnet {
   // Its files are answered, this many times, with a code of the service's that Scia does not know.
   readonly unknownFilesAnswers?: number;
   // The answer about files leaves it out, as if it had not been asked about.
-  readonly leftOutOfFiles?: boolean;
+  // Asked at each answer, by its number from 1.
+  readonly leftOutOfFiles?: (answer: number) => boolean;
   // Where it is, as the service lists it, is written in a way Scia cannot read — but for its id.
-  readonly unreadableState?: boolean;
+  readonly unreadableState?: (answer: number) => boolean;
   // When it was added, in seconds since 1970, as the service writes it: 0 for no date.
   readonly uploadDate?: number;
 }
@@ -671,6 +672,18 @@ export async function startAllDebridServer(
     succeed(response, { message: `Link was successfully ${change}d` });
   }
 
+  // How many answers told each magnet's state, and its files.
+  const answers = new Map<string, number>();
+  function isOdd(
+    of: 'state' | 'files',
+    hash: string,
+    odd: ((answer: number) => boolean) | undefined,
+  ): boolean {
+    const answer = (answers.get(`${of} ${hash}`) ?? 0) + 1;
+    answers.set(`${of} ${hash}`, answer);
+    return odd?.(answer) === true;
+  }
+
   function magnetStatuses(response: ServerResponse): void {
     const stranger = options.unreadableStranger === true ? [{ id: 'x', statusCode: 'ready' }] : [];
     succeed(response, {
@@ -683,7 +696,8 @@ export async function startAllDebridServer(
           const statusCode =
             fetching || each.restarted === true ? 1 : known.fails === true ? 15 : 4;
           const size = known?.size ?? 0;
-          if (known?.unreadableState === true) return { id, filename: known.name, statusCode: 'x' };
+          if (known !== undefined && isOdd('state', each.hash, known.unreadableState))
+            return { id, filename: known.name, statusCode: 'x' };
           return {
             id: written(id),
             filename: known?.name ?? 'noname',
@@ -713,7 +727,7 @@ export async function startAllDebridServer(
   function magnetFiles(response: ServerResponse, ids: readonly string[]): void {
     const leftOut = (id: string) => {
       const hash = sent.get(Number(id))?.hash;
-      return hash !== undefined && options.magnets?.[hash]?.leftOutOfFiles === true;
+      return hash !== undefined && isOdd('files', hash, options.magnets?.[hash]?.leftOutOfFiles);
     };
     succeed(response, {
       magnets: ids

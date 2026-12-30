@@ -1,4 +1,5 @@
 import type { Download, Group } from '@scia/contracts';
+import { SEPARATOR } from '@scia/contracts/locale';
 import { DownloadStatus, isUnfinished } from '@scia/core';
 import { Bleed, SROnly, Stack, Surface, Text } from '@viraui/react';
 import { ChevronRight, Folder, FolderOpen, Pause, Play, RotateCw, Trash2, X } from 'lucide-react';
@@ -6,7 +7,7 @@ import { type ReactNode, useCallback, useId, useRef } from 'react';
 import { ConfirmButton, type ConfirmButtonHandle } from '@/components/confirm-button.tsx';
 import { IconButton } from '@/components/icon-button.tsx';
 import { useOnePress } from '@/components/one-press.ts';
-import { formatCount, SEPARATOR } from '@/lib/format.ts';
+import { formatCount } from '@/lib/format.ts';
 import { onWaitingButton } from '@/components/waiting-button.ts';
 import { useArrival } from './arrival.ts';
 import { DownloadRow, type Main, MainAction, type RowActions } from './download-row.tsx';

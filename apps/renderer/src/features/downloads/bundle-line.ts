@@ -1,6 +1,7 @@
 import { type Bundle, SERVICE_NAME } from '@scia/contracts';
+import { SEPARATOR } from '@scia/contracts/locale';
 import { BundleStatus } from '@scia/core';
-import { formatBytes, formatCount, SEPARATOR } from '@/lib/format.ts';
+import { formatBytes, formatCount } from '@/lib/format.ts';
 import { bundleFailureMessage } from '@/lib/messages.ts';
 import { countOf } from './selection-status.ts';
 

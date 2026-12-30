@@ -1,4 +1,4 @@
-import { LOCALE } from '@scia/contracts/locale';
+import { LOCALE, SEPARATOR } from '@scia/contracts/locale';
 import { AllCommand } from '@scia/core';
 import { type AskedActivity, type DownloadActivity, unfinished } from './download-activity.ts';
 
@@ -27,8 +27,6 @@ export function trayMenu(all: AllCommand | undefined): readonly (TrayMenuEntry |
 }
 
 const APP_NAME = 'Scia';
-// The separator of a download's status line in the list: one way to string facts together.
-const SEPARATOR = ' · ';
 
 // The app's name, and what it is doing when that is known. Undefined, or nothing going on, is
 // the plain name: a count that may be stale is worse than none.

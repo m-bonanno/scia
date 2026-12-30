@@ -1,6 +1,7 @@
+import { SEPARATOR } from '@scia/contracts/locale';
 import type { SavedLink } from '@scia/contracts';
 import { addressOf, siteOf } from '@/features/downloads/shown-name.ts';
-import { formatBytes, formatDate, SEPARATOR } from '@/lib/format.ts';
+import { formatBytes, formatDate } from '@/lib/format.ts';
 
 export const nameOf = ({ name, link }: SavedLink): string => name ?? addressOf(link);
 
