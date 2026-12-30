@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { API_PREFIX, ApiErrorCode, MAX_URLS_PER_REQUEST } from '@scia/contracts';
 import { DownloadStatus } from '@scia/core';
@@ -54,6 +54,30 @@ describe('the real app downloads', () => {
     // Besides the probe of the first byte, the host was asked for more than one range.
     const ranges = host.ranges.filter((range) => range !== undefined && range !== 'bytes=0-0');
     expect(ranges.length).toBeGreaterThan(1);
+  });
+
+  it('says that a link opened a web page, and saves nothing under the name of the file (#851)', async () => {
+    const profile = await run.profile();
+    const host = run.keep(
+      await startRangeServer({
+        body: Buffer.from('<!doctype html><title>Too many downloads</title>'),
+        contentType: 'text/html',
+        fileName: 'film.mkv',
+      }),
+    );
+    const { page } = await run.launch(profile);
+
+    await paste(page, new URL('film.mkv', host.url).href);
+
+    const row = rowOf(page, 'film.mkv');
+    // yt-dlp reads the page before it is given up on.
+    await row
+      .getByText(
+        'This link opened a web page, not the file. Open the link in your browser to see why.',
+      )
+      .waitFor({ timeout: 60_000 });
+    expect(await row.getByRole('button', { name: 'Retry' }).count()).toBe(1);
+    expect(await readdir(profile.downloads).catch(() => [])).toEqual([]);
   });
 
   it('gives the focus back to the field at Enter on its "Download", which that press disables', async () => {

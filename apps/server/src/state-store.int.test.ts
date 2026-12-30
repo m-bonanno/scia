@@ -326,6 +326,25 @@ describe('JsonStateStore against a real folder', () => {
     expect(existsSync(`${path}.unreadable`)).toBe(false);
   });
 
+  it('keeps a small film that completed, a page or not, as it was (#851)', async () => {
+    const path = join(folder.path, 'state.json');
+    const film = {
+      ...downloadBefore214('a'),
+      url: 'https://files.example/film.mkv',
+      fileName: 'film.mkv',
+      totalBytes: 3072,
+      downloadedBytes: 3072,
+    };
+    await writeFile(
+      path,
+      JSON.stringify({ version: 1, settings: settingsOf(), downloads: [film] }),
+    );
+
+    const state = await new JsonStateStore(path).load();
+
+    expect(state?.downloads[0]).toMatchObject(film);
+  });
+
   it('reads a setting past the bounds of today with its default, and keeps the others and the list (#642)', async () => {
     const path = join(folder.path, 'state.json');
     const kept = settingsOf();

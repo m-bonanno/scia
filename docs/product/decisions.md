@@ -288,7 +288,7 @@ The roadmap gave these without a date; the issue holds it.
 - The Linux job of the Release workflow is off until Linux is tried (#28).
 - The shipped yt-dlp is brought up to date by Scia from yt-dlp's signed releases on GitHub, at most once a day, only while no download runs or waits (#100, [ADR 0011](../adr/0011-yt-dlp-kept-up-to-date.md)).
 - The E2E spec of a copied magnet runs in CI only, with the clipboard answered in main, and no run that opens Electron's windows is made on the owner's machine for it (#139).
-- A page of a known site that plays no video is saved as it stands. Decided on #89 while the owner was away; the owner's to reverse.
+- A page of a known site that plays no video is saved as it stands. Decided on #89 while the owner was away; the owner's to reverse. Reversed in part on 30 December 2026 (#851, below).
 
 ## 14 December 2026
 
@@ -445,6 +445,10 @@ The roadmap gave these without a date; the issue holds it.
   - The four rules that limit them: a cookie seen to pass a legal age verification is not sent, #328 deciding for the age cookies of every site; nor is one seen to pass any other access control, a geographic restriction included; a cookie with no leading dot goes to its exact host alone, at the cost of a site whose video needs it on a host under its own; the cookies are removed when the download fails too. Asked "Va bene limitare i cookie della 882 con le quattro regole consigliate?", the owner answered "Sì, tutte e quattro".
   - The cookies yt-dlp's readers add. Shown spankbang's `country=US`, the proof of a solved check against robots on VK and Facebook, and YouPorn's `age_verified`, it being unverified whether any reaches a video's host, and asked "Mando anche i cookie aggiunti da yt-dlp, finché non si vede che superano un blocco?": "Sì, mandali".
   - Steam, iprima, Reddit and TikTok have cookies like those, sent under the same rule. It was put to the owner with the plan's other recommended options: asked "Parto dalla 882 con le scelte consigliate, una issue alla volta?", they answered "Sì, parti". TikTok's is in fact never sent: yt-dlp's reader clears that cookie as soon as it has read the page, so `cookies` never names it.
+- #851, a web page answered in the place of a file ([ADR 0009](../adr/0009-the-video-of-a-page.md) and [ADR 0022](../adr/0022-a-direct-link-that-expires.md), amended). It settles for these links what #89 had left to the owner.
+  - The owner's: the download fails and says why, instead of saving the page; pictures count too, beside the kinds the issue listed; the name the browser gave counts; a real file its host declares a web page still downloads; the bytes of a paused file are kept; the sentence is "This link opened a web page, not the file. Open the link in your browser to see why."; the same rule holds for the first link a service gives.
+  - Settled by the recommended option, on the owner's word ("Le risposte dai tu quelle recommended per tutti"): the names the host gives and the one the file has count too; an address that ends in `.com`, `.js`, `.lnk` or `.url` names no file; a service's kept link with no bytes is asked for again once.
+  - Put to the owner with the plan: the page of a picture, such as `File:foto.jpg` of Wikipedia, now fails, and so do the few real files made of HTML that their host declares a page. Asked "Parto dalla 882 con le scelte consigliate, una issue alla volta?", they answered "Sì, parti".
 - #916, a button in Settings to look for a new version, asked for by the owner. What it says and does was chosen among proposed options, whose words these are ([ADR 0007](../adr/0007-automatic-updates.md), amended):
 
   | Question                                                                           | The owner's answer         |
