@@ -83,6 +83,21 @@ describe('extractLinks', () => {
     expect(extractLinks(`${first}HTTPS://c.example/`)).toEqual([first, 'HTTPS://c.example/']);
   });
 
+  it('finds each of the links of a list written with quotes, or with Chinese marks', () => {
+    const [first, second] = ['https://a.example/x.zip', 'https://b.example/y.zip'];
+    for (const text of [
+      `\u201c${first}\u201d,\u201c${second}\u201d`,
+      `\u201c${first}\u201d\u201c${second}\u201d`,
+      `\u00ab${first}\u00bb,\u00ab${second}\u00bb`,
+      `${first}\uff0c${second}`,
+      `${first}\u3001${second}`,
+      `${first}\uff1b${second}`,
+    ]) {
+      expect(extractLinks(text), text).toEqual([first, second]);
+    }
+    expect(extractLinks(`\u201c${first}\u201d\uff0c\u7136\u540e`)).toEqual([first]);
+  });
+
   it('keeps whole an address that holds another', () => {
     for (const link of [
       'https://web.example/save/2026/https://a.example/x.zip',
@@ -91,6 +106,8 @@ describe('extractLinks', () => {
       'https://a.example/go?https://b.example/y.zip',
       'https://a.example/go?url%3Dhttps://b.example/y.zip',
       'https://a.example/go#https://b.example/y.zip',
+      'https://a.example/go?urls=https://a.example/x.zip,https://b.example/y.zip',
+      'https://a.example/go?urls=https://a.example/x.zip|https://b.example/y.zip',
     ]) {
       expect(extractLinks(link), link).toEqual([link]);
     }
@@ -106,15 +123,23 @@ describe('extractLinks', () => {
       `\u2039${link}\u203a`,
       `**${link}**`,
       `||${link}||`,
-      `${link}\u2026`,
       `${link}\u200b`,
       `\ufeff${link}\u200e`,
+      `\u2068${link}\u2069`,
+      `\u202b${link}\u202c`,
       'https://a.exam\u200bple/x\u200b.zip',
     ]) {
       expect(extractLinks(text), JSON.stringify(text)).toEqual([link]);
     }
-    const title = 'https://fr.example/wiki/L\u2019\u00e9t\u00e9*2';
-    expect(extractLinks(title)).toEqual([title]);
+    // What an address opens inside it closes there.
+    for (const title of [
+      'https://fr.example/wiki/L\u2019\u00e9t\u00e9*2',
+      'https://ru.example/wiki/\u041a\u0440\u0435\u0439\u0441\u0435\u0440_\u00ab\u0410\u0432\u0440\u043e\u0440\u0430\u00bb',
+      'https://de.example/wiki/\u201eHeute\u201c',
+      'https://zh.example/wiki/\u201c\u4e5d\u4e00\u516b\u201d',
+    ]) {
+      expect(extractLinks(title), title).toEqual([title]);
+    }
   });
 
   it('finds nothing in what is not a link', () => {

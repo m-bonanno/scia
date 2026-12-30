@@ -6,17 +6,38 @@ export const httpUrl = z.url({ protocol: /^https?$/ });
 const LINK = /https?:\/\/[^\s<>"'`]+/gi;
 // Characters that draw nothing: a page puts them in a long address so that it wraps, a chat around
 // one. The two that join letters are left, as some languages write with them.
-const DRAWS_NOTHING = /[\u00ad\u200b\u200e\u200f\u2060\ufeff]/g;
-// Where a second address begins right after a first one: after a letter, a digit or a mark that ends
-// it. After "/", "=", "?", "#" or an escape it is a part of the first: an archive's, a redirect's.
-const NEXT_LINK = /(?<=[\p{L}\p{N},;|.)\]*])(?<!%[\da-f]{2})(?=https?:\/\/)/iu;
+const DRAWS_NOTHING = /[\u00ad\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g;
+// Where a second address begins right after a first one. After one of these marks, or an escape, it is a
+// part of the first: an archive's, a redirect's.
+const NEXT_LINK = /(?<![/?#=:&@!\\_~+$%([{-]|%[\da-f]{2})(?=https?:\/\/)/i;
+const LETTER_AT_END = /[\p{L}\p{N}]$/u;
+
+// Each address of a run with nothing between them. In a query a mark may join two, as in "?urls=a,b":
+// there only a letter or a digit ends one.
+function apart(run: string): string[] {
+  const links: string[][] = [];
+  let isInQuery = false;
+  let before = '';
+  for (const part of run.split(NEXT_LINK)) {
+    if (isInQuery && !LETTER_AT_END.test(before.slice(-2))) links.at(-1)?.push(part);
+    else {
+      links.push([part]);
+      isInQuery = false;
+    }
+    isInQuery ||= part.includes('?');
+    before = part;
+  }
+  return links.map((parts) => parts.join(''));
+}
+
 // Punctuation that ends a sentence around a link, not the link: the Latin, then the Chinese, the
 // Japanese and the Arabic.
 const TRAILING =
   '.,;:!?)]}\u3001\u3002\uff0c\uff01\uff1a\uff1b\uff1f\uff09\u300d\u300f\u3011\u060c\u061b\u061f';
-// Those a chat or a document puts around a link, which an address holds inside it but never ends with:
-// Markdown's, the curly quotes, the ellipsis.
-const AROUND = '*|\u2018\u2019\u201c\u201d\u201e\u00ab\u00bb\u2039\u203a\u2026';
+// What a chat or a document puts around a link: Markdown's marks, the curly quotes.
+const AROUND = '*|\u2018\u2019\u201c\u201d\u201e\u00ab\u00bb\u2039\u203a';
+// A curly apostrophe is not among them: a title holds it.
+const CLOSING_QUOTES = '\u201d\u00bb\u203a';
 const OPENED_BY: Readonly<Record<string, string>> = {
   ')': '(',
   ']': '[',
@@ -25,6 +46,11 @@ const OPENED_BY: Readonly<Record<string, string>> = {
   '\u300d': '\u300c',
   '\u300f': '\u300e',
   '\u3011': '\u3010',
+  '\u2019': '\u2018',
+  '\u201c': '\u201e',
+  '\u201d': '\u201c',
+  '\u00bb': '\u00ab',
+  '\u203a': '\u2039',
 };
 const BRACKETS = Object.entries(OPENED_BY).flat().join('');
 // In Chinese, Japanese and Arabic no space follows such a mark: in an address of plain characters
@@ -33,7 +59,9 @@ const FOREIGN = /[^\x21-\x7e]/;
 
 function withoutText(link: string): string {
   const at = link.search(FOREIGN);
-  return at >= 0 && TRAILING.includes(link.charAt(at)) ? link.slice(0, at) : link;
+  return at >= 0 && (TRAILING + CLOSING_QUOTES).includes(link.charAt(at))
+    ? link.slice(0, at)
+    : link;
 }
 
 // A bracket opened inside the link closes there: ".../Mercury_(planet)". Read once, from its end.
@@ -46,11 +74,9 @@ function withoutSentence(found: string): string {
     const mark = link.charAt(end - 1);
     if (!TRAILING.includes(mark) && !AROUND.includes(mark)) break;
     const opening = OPENED_BY[mark];
-    if (opening !== undefined) {
-      const closed = count.get(mark) ?? 0;
-      if (closed <= (count.get(opening) ?? 0)) break;
-      count.set(mark, closed - 1);
-    }
+    const left = count.get(mark) ?? 0;
+    if (opening !== undefined && left <= (count.get(opening) ?? 0)) break;
+    count.set(mark, left - 1);
     end -= 1;
   }
   return link.slice(0, end);
@@ -63,7 +89,7 @@ export function extractLinks(text: string): string[] {
   // A magnet's trackers are its own, never links of their own.
   const read = text.replace(DRAWS_NOTHING, '').replace(MAGNET_IN_TEXT, ' ');
   for (const [found] of read.matchAll(LINK)) {
-    for (const each of found.split(NEXT_LINK)) {
+    for (const each of apart(found)) {
       const link = withoutSentence(each);
       if (httpUrl.safeParse(link).success) links.add(link);
     }
