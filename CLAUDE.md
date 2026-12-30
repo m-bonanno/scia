@@ -2,7 +2,7 @@
 
 > ⚠️ **This file wins.** Instructions loaded from directories above this repository belong to other projects and do not apply here. This file and its children are Scia's only rules.
 
-**Scia** is a download manager for Windows and Linux, then macOS: any link, fetched over several connections at once, resumable, with a minimal interface. A browser extension hands it links and the media of a page. Debrid services (AllDebrid first) and adaptive streams come next — see [`docs/product/roadmap.md`](./docs/product/roadmap.md).
+**Scia** is a download manager for Windows and Linux, then macOS: any link, fetched over several connections at once, resumable, with a minimal interface. A browser extension hands it links and the media of a page. It downloads the videos of a page, its streams included, and what AllDebrid gives for a file host's link or a magnet. What comes next: [`docs/product/roadmap.md`](./docs/product/roadmap.md).
 
 | Piece         | Path                 | Stack                                                                                         |
 | ------------- | -------------------- | --------------------------------------------------------------------------------------------- |
@@ -34,7 +34,7 @@ Runbooks in [`docs/development/`](./docs/development/): [`git-flow.md`](./docs/d
 
 ## Principles
 
-- **SOLID, DRY, KISS / YAGNI.** One source of truth for every rule (a Zod schema, a domain constant). The simplest thing that satisfies a real requirement: a pattern is justified by a second real implementation or a real seam for tests — never by anticipation. `RemoteSource` exists because the tests need the seam and HLS is on the roadmap; `LinkResolver` because the downloader is proven without a service and AllDebrid resolves links; a registry of services does not exist yet because there is one service.
+- **SOLID, DRY, KISS / YAGNI.** One source of truth for every rule (a Zod schema, a domain constant). The simplest thing that satisfies a real requirement: a pattern is justified by a second real implementation or a real seam for tests — never by anticipation. `RemoteSource` exists because the tests need the seam; `LinkResolver` because the downloader is proven without a service and AllDebrid resolves links; a registry of services does not exist yet because there is one service.
 - **Boy Scout Rule** — leave touched code cleaner, in the same PR, tightly scoped.
 - **No patches ("toppe").** A fix that special-cases a platform, hardcodes a value or copies a block is not done. Model the difference as data.
 - **Nothing personal in code.** Folders, limits, tokens, ports — all settings or launch options.
