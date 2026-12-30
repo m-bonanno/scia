@@ -42,7 +42,7 @@ export function useSavedLinks(
   read: AccountRead,
   say: (text: string) => void,
 ): SavedLinks {
-  const { answer, failed, askAgain } = useAsked(askForTheLinks, again, read);
+  const { answer, asking, failed, askAgain } = useAsked(askForTheLinks, again, read);
   const [busy, setBusy] = useState(NONE);
   const [taken, setTaken] = useState(NONE);
   // Deleted since the last answer: the next, asked for at once, says it.
@@ -57,6 +57,13 @@ export function useSavedLinks(
       setArrived(justSaved);
       setJustSaved(NONE);
     }
+  }
+  // Not listed by the answer that followed: a later one would move the page under a person who has
+  // gone on.
+  const [wasAsking, setWasAsking] = useState(asking);
+  if (wasAsking !== asking) {
+    setWasAsking(asking);
+    if (!asking) setJustSaved(NONE);
   }
 
   // Without an answer about some, the rest are not asked for.

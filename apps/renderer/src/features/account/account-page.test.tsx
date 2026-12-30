@@ -1397,6 +1397,28 @@ describe('AccountPage', () => {
       expect(shown[1]).toContain(newer.link);
     });
 
+    it('are not shown by an answer that comes long after they were saved', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
+      const read = saved(archive);
+      vi.spyOn(api, 'saveLink').mockResolvedValue();
+      const { region } = page();
+      await rows(region());
+      const field = await openField(region());
+      read.mockRejectedValueOnce(unavailable());
+      read.mockResolvedValue([archive, video]);
+
+      await userEvent.type(field, `${video.link}{Enter}`);
+      await vi.waitFor(() => {
+        expect(read).toHaveBeenCalledTimes(2);
+      });
+      scrolled.mockClear();
+      await act(() => vi.advanceTimersByTimeAsync(RETRY_MS + ACCOUNT_POLL_MS));
+
+      expect(await rows(region())).toHaveLength(2);
+      expect(scrolled).not.toHaveBeenCalled();
+    });
+
     it('become downloads as if pasted, stay on the page and stay saved', async () => {
       saved(archive);
       const add = vi.spyOn(api, 'addDownloads').mockResolvedValue([]);
