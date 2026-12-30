@@ -578,6 +578,9 @@ export class DownloadManager {
   #lastSaveBegun = false;
   // The pages being read for downloads: they and the titles share the queue's limit.
   #pageReads = 0;
+  // The downloads begun that may still read theirs: each holds a turn no title takes, for the page
+  // would stop it (#902).
+  readonly #pagesToRead = new Set<DownloadRecord>();
   // Set at the first moment of `close()`: no title is read from then on.
   #stopping = false;
   // They are opened one after the other: a paste of many is not as many questions at once.
@@ -2242,13 +2245,15 @@ export class DownloadManager {
     this.#waitOver.unref();
   }
 
-  // The titles wanted are read as the queue's limit makes room for them, the pages being read for
-  // downloads counted with them (#285): a title takes a turn only while yt-dlp reads fewer pages
-  // than the queue starts downloads. A download never waits for a title (`#yieldToPage`).
+  // The titles wanted are read as the queue's limit makes room for them (#285): a title takes a turn
+  // only while yt-dlp reads fewer pages than the queue starts downloads, those being read for
+  // downloads, or about to be (#902), counted with the titles. A download never waits for a title
+  // (`#yieldToPage`).
   #readTitles(): void {
     const reader = this.#deps.pageReader;
     if (reader === undefined || this.#stopping) return;
-    while (this.#pageReads + this.#titles.size < this.#settings.maxConcurrentDownloads) {
+    const taken = () => this.#pageReads + this.#pagesToRead.size + this.#titles.size;
+    while (taken() < this.#settings.maxConcurrentDownloads) {
       const record = this.#titlesWanted.shift();
       if (record === undefined) return;
       const stop = new AbortController();
@@ -2439,6 +2444,9 @@ export class DownloadManager {
       settled: Promise.resolve(),
     };
     this.#running.set(record.id, running);
+    if (offeredAs(record.url) === Offered.VideoPage && !record.video?.source) {
+      this.#pagesToRead.add(record);
+    }
     running.settled = this.#run(record, running);
     this.#changed();
   }
@@ -2548,6 +2556,9 @@ export class DownloadManager {
       signal.throwIfAborted();
       this.#openPost(record, error.post);
       return;
+    } finally {
+      this.#pagesToRead.delete(record);
+      this.#readTitles();
     }
     const { url, headers, remote, kind, requestBytes } = located;
     // A stream of its own — named, with pieces kept — that a new reading made a file or a pair:
@@ -3302,6 +3313,7 @@ export class DownloadManager {
   async #readPage(record: DownloadRecord, signal: AbortSignal): Promise<VideoSource | undefined> {
     const reader = this.#deps.pageReader;
     if (reader === undefined) return undefined;
+    this.#pagesToRead.delete(record);
     this.#pageReads += 1;
     this.#reading.add(record);
     this.#yieldToPage();

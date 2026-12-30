@@ -497,9 +497,74 @@ describe('the title of a video’s page added ready (#285)', () => {
 
     downloads.start(waiting!.id);
     titles[0]?.answer('First');
+    // Ended before it read its page, the download gives its turn back.
+    await downloads.pause(waiting!.id);
     await until(() => titles.length === 2);
 
     expect(titles.map((ask) => ask.url)).toEqual([pageOf('m1'), pageOf('m3')]);
+  });
+
+  describe('beside a row started whose host has not answered yet (#902)', () => {
+    // The host's answer to the started row, given by hand.
+    async function started() {
+      const answer = Promise.withResolvers<{ isPage: boolean }>();
+      const asked: string[] = [];
+      const source: RemoteSource = {
+        probe: async (url, headers, signal) => {
+          asked.push(url);
+          const silence = silentSource.probe(url, headers, signal);
+          const { isPage } = await Promise.race([answer.promise, silence]);
+          return {
+            totalBytes: 1024,
+            acceptsRanges: false,
+            fileName: 'answered.bin',
+            validator: null,
+            isPage,
+          };
+        },
+        // It downloads until it is stopped.
+        open: async (url, headers, _range, signal) => {
+          await silentSource.probe(url, headers, signal);
+          throw new Error('Only a stop ends it.');
+        },
+      };
+      const page = Promise.withResolvers<undefined>();
+      const { reader, titles, reads } = aReader(() => page.promise, { hearsStop: true });
+      const downloads = await open({ pageReader: reader, source });
+      downloads.updateSettings({ maxConcurrentDownloads: 1 });
+      const [first] = await downloads.offer([pageOf('w1'), pageOf('w2')]);
+      downloads.start(first!.id);
+      await until(() => asked.length === 1);
+      // What the title stopped by the Start leaves behind has ended.
+      await new Promise((settle) => setImmediate(settle));
+      const status = () => downloads.find(first!.id).status;
+      return { answer, page, titles, reads, status };
+    }
+
+    it('begins no other title, which its page would stop, until that page is read', async () => {
+      const { answer, page, titles, reads } = await started();
+      expect(titles.map((ask) => ask.url)).toEqual([pageOf('w1')]);
+
+      answer.resolve({ isPage: true });
+      await until(() => reads.length === 1);
+      expect(titles).toHaveLength(1);
+
+      page.resolve(undefined);
+      await until(() => titles.length === 2);
+      expect(titles[1]?.url).toBe(pageOf('w2'));
+      expect(titles[1]?.signal.aborted).toBe(false);
+    });
+
+    it('begins the next title once the link is a file, with no page to read', async () => {
+      const { answer, titles, reads, status } = await started();
+
+      answer.resolve({ isPage: false });
+      await until(() => titles.length === 2);
+
+      expect(titles[1]?.url).toBe(pageOf('w2'));
+      expect(reads).toEqual([]);
+      expect(status()).toBe(DownloadStatus.Downloading);
+    });
   });
 
   it('stops the title of a row removed, and keeps nothing of a late answer', async () => {
@@ -844,13 +909,13 @@ describe('the title of a video’s page added ready (#285)', () => {
     titles[2]?.answer('Two');
   });
 
-  it('hands a started row’s turn to the next title at once, before its yt-dlp has ended', async () => {
+  it('hands a removed row’s turn to the next title at once, before its yt-dlp has ended', async () => {
     const { reader, titles } = aReader();
     const downloads = await open({ pageReader: reader });
     downloads.updateSettings({ maxConcurrentDownloads: 1 });
     const [first] = await downloads.offer([pageOf('w1'), pageOf('w2')]);
 
-    downloads.start(first!.id);
+    await downloads.remove(first!.id);
 
     expect(titles.map((ask) => ask.url)).toEqual([pageOf('w1'), pageOf('w2')]);
     // What the engine waits for as it stops: every read, the stopped one too.
