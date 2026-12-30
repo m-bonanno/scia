@@ -1,7 +1,16 @@
 import type { HostLimit } from '@scia/contracts';
 import { MagnetStage } from '@scia/core';
 import { Button, SROnly, Stack, Text, Title } from '@viraui/react';
-import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { flushSync } from 'react-dom';
 import { type Trail, useStillRows, type View } from '@/app/still-rows.ts';
 import { useFocusHandedOn } from '@/components/focus-handed-on.ts';
@@ -199,6 +208,24 @@ export function AccountPage({
     },
     scroller,
   });
+
+  // What was just saved is in the last group, often out of sight (#854). The newest is shown last: it
+  // is in sight also when they do not all fit.
+  const { arrived } = saved;
+  const showArrived = useEffectEvent(() => {
+    const keys = groups
+      .flatMap(({ items }) => items)
+      .filter(({ saved: link }) => link !== undefined && arrived.has(link.link))
+      .map(({ key }) => key);
+    for (const key of keys.reverse()) {
+      grid.current
+        ?.querySelector(`[data-row="${CSS.escape(key)}"]`)
+        ?.scrollIntoView({ block: 'nearest' });
+    }
+  });
+  useEffect(() => {
+    showArrived();
+  }, [arrived]);
 
   const ask = useCallback(
     async (action: AccountAction, { magnets, links }: OnAccount) => {

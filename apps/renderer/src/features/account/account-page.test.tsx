@@ -1371,6 +1371,32 @@ describe('AccountPage', () => {
       expect(within(region()).queryByText(/did not say which links/)).not.toBeInTheDocument();
     });
 
+    it('are shown once saved, the newest last so that it is sure to be in sight (#854)', async () => {
+      const shown: (string | null)[] = [];
+      vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+        shown.push(this.getAttribute('data-row'));
+      });
+      const read = saved(archive);
+      vi.spyOn(api, 'saveLink').mockResolvedValue();
+      const { region } = page();
+      await rows(region());
+      const field = await openField(region());
+      const at = (link: string, savedAt: string) => ({ link, name: null, size: null, savedAt });
+      const older = at('https://www.onefile.example/older', '2026-12-30T10:00:00.000Z');
+      const newer = at('https://www.onefile.example/newer', '2026-12-30T10:00:01.000Z');
+      read.mockResolvedValue([archive, older, newer]);
+      shown.length = 0;
+
+      await userEvent.type(field, `${older.link} ${newer.link}{Enter}`);
+
+      expect(await rows(region())).toHaveLength(3);
+      await vi.waitFor(() => {
+        expect(shown).toHaveLength(2);
+      });
+      expect(shown[0]).toContain(older.link);
+      expect(shown[1]).toContain(newer.link);
+    });
+
     it('become downloads as if pasted, stay on the page and stay saved', async () => {
       saved(archive);
       const add = vi.spyOn(api, 'addDownloads').mockResolvedValue([]);
