@@ -213,12 +213,34 @@
   .filters-line:has(.select-failed + .clears) {
     --tight: yes;
   }
-  /* A site's name is longer than "all" and "completed" (#900): "Clear" is then its icon, "Pause" gives
-     up its word to one of the two before it, and both of those are icons with everything else. */
-  .filters-line[data-site] .clears,
+  /* A site's name is longer than "all" and "completed" (#900): beside "Start" both "Clear" and "Pause"
+     are their icons, and with two before "Clear" everything is. A name longer still leaves "Pause" no
+     room for its word beside "Clear" alone (#930). */
+  .filters-line[data-site] .folds + .clears,
   .filters-line[data-site]:has(> :not(.at-end) > .folds) .at-end,
-  .filters-line[data-site]:has(> :not(.at-end) > .folds + .folds) {
+  .filters-line[data-site]:has(> :not(.at-end) > .folds + .folds),
+  .filters-line[data-long]:has(.clears) .at-end {
     --tight: yes;
+  }
+  /* The question of "Clear" is twice as long as its words with a site on (#930): it takes no room at
+     rest, and lies over what is beside it as it asks. How wide it was then is `--at-rest`, of
+     `clear-completed.tsx`; as an icon it has an icon's. */
+  :where(.filters-line[data-site]) {
+    .clear-completed {
+      position: relative;
+      z-index: 10;
+      display: flex;
+      width: var(--at-rest, auto);
+      white-space: nowrap;
+    }
+    .asks-over {
+      display: block;
+      flex-shrink: 0;
+      background: var(--background);
+    }
+    .clears .word[aria-hidden='true'] {
+      position: absolute;
+    }
   }
   @container style(--tight: yes) {
     .folds .word {

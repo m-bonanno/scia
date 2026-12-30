@@ -123,6 +123,40 @@ describe('ClearCompleted (#215)', () => {
       measure();
       expect(box?.style.marginInlineStart).toBe('');
     });
+
+    it('keeps the room it had at rest while it asks, and no longer', async () => {
+      const line = (word: string) => (
+        <div className="filters-line">
+          <ClearCompleted {...words} word={word} onClear={vi.fn()} onLeaveFocused={vi.fn()} />
+        </div>
+      );
+      const { rerender } = render(line('Clear Reddit'));
+      const button = screen.getByRole('button', { name: 'Clear Reddit' });
+      const kept = () =>
+        button.closest<HTMLElement>('.clear-completed')?.style.getPropertyValue('--at-rest');
+
+      questionWidth = 114;
+      measure();
+      expect(kept()).toBe('');
+
+      await userEvent.click(button);
+      questionWidth = 232;
+      measure();
+      expect(kept()).toBe('114px');
+
+      await userEvent.keyboard('{Escape}');
+      questionWidth = 114;
+      measure();
+      expect(kept()).toBe('');
+
+      rerender(line('Clear Instagram'));
+      questionWidth = 137;
+      measure();
+      await userEvent.click(button);
+      questionWidth = 255;
+      measure();
+      expect(kept()).toBe('137px');
+    });
   });
 
   it('moves no focus when it is drawn again with another way to hand it on', () => {

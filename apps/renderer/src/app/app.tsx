@@ -1108,6 +1108,7 @@ export function App(): ReactNode {
                       rowGap="s"
                       data-kind={kind ?? undefined}
                       data-site={site ?? undefined}
+                      data-long={buttonWords.clear.length > ALL_WORDS.clear.length || undefined}
                       onBlur={(event) => searchField.current?.lineBlurred(event)}
                     >
                       {selecting ? (
