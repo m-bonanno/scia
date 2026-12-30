@@ -13,6 +13,7 @@ A service is connected once, in Settings: with a code confirmed on the service's
 What it adds:
 
 - A file host's link unlocked into a direct link, and downloaded like one.
+- That link named by its file while it is only ready, copied to the clipboard or added without starting: AllDebrid is asked what the link is the moment it is taken, one request for each link, also for one the person never starts; nothing is unlocked and no traffic is used (#296, #805).
 - That link unlocked again when it expires on the way.
 - A file host's folder, or a protector's or a shortener's link, opened into its files through AllDebrid's redirector: a row with every file ticked, and the files left ticked downloaded into a folder named after the link (#181).
 - A pasted magnet fetched by the service, its files downloaded in their folders — a magnet of one file straight into the download folder (#150). The field names magnets while the service is connected.
@@ -23,7 +24,7 @@ What it adds:
 - A magnet copied to the clipboard sent at once, and one right-clicked in the browser on the picture that stands for it (#769), or clicked there where Scia is the program of magnets (#777).
 - With no service connected, its public list of file hosts says which links need one.
 
-ADRs: [0005](../adr/0005-a-service-resolves-a-link.md), [0006](../adr/0006-a-file-host-without-a-service.md), [0013](../adr/0013-a-key-that-arrives-by-a-code.md), [0014](../adr/0014-magnets-through-a-service.md), [0016](../adr/0016-the-magnets-of-the-account.md), [0017](../adr/0017-a-magnet-taken-from-the-clipboard.md), [0022](../adr/0022-a-direct-link-that-expires.md), [0025](../adr/0025-a-link-that-opens-into-several-files.md), [0032](../adr/0032-the-alldebrid-page.md), [0033](../adr/0033-torrent-files-opened-from-the-system.md), [0041](../adr/0041-magnets-opened-from-the-system.md).
+ADRs: [0005](../adr/0005-a-service-resolves-a-link.md), [0006](../adr/0006-a-file-host-without-a-service.md), [0012](../adr/0012-links-taken-from-the-clipboard.md), [0013](../adr/0013-a-key-that-arrives-by-a-code.md), [0014](../adr/0014-magnets-through-a-service.md), [0016](../adr/0016-the-magnets-of-the-account.md), [0017](../adr/0017-a-magnet-taken-from-the-clipboard.md), [0022](../adr/0022-a-direct-link-that-expires.md), [0025](../adr/0025-a-link-that-opens-into-several-files.md), [0032](../adr/0032-the-alldebrid-page.md), [0033](../adr/0033-torrent-files-opened-from-the-system.md), [0041](../adr/0041-magnets-opened-from-the-system.md).
 
 **State:** written and held by specs. The owner's account was tried on Linux (below); a file host's folder, a protector's link and a shortener's were not (#334). How each piece was seen, by piece ([evidence.md](./evidence.md), M3):
 

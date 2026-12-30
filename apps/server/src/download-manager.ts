@@ -345,6 +345,13 @@ interface OfferedMedia {
   readonly nameOf: (ext: string) => string;
 }
 
+// The name a row's kind is read from: its file's, or, until that is known, what the service calls
+// it (#805). What a site calls a video is a title, whatever it ends with.
+function nameOfKind(record: DownloadRecord): string {
+  const isOfPage = record.fromPage || offeredAs(record.url) === Offered.VideoPage;
+  return record.title === null || record.named || isOfPage ? record.fileName : record.title;
+}
+
 const REFUSAL_OF = { mp4: 'joinRefused', webm: 'webmJoinRefused' } as const;
 
 // The container a named page's video already holds bytes of: what its stored video says, or —
@@ -518,6 +525,10 @@ export class DownloadManager {
   readonly #titles = new Map<DownloadRecord, AbortController>();
   // What the page read in a download's run offers, for a choice made again in that run (#806).
   readonly #offeredBy = new WeakMap<DownloadRecord, OfferedMedia>();
+  // The ready rows of file hosts' links whose name the service is asked for (#805), one question
+  // after the other, each with what stops it.
+  readonly #namings = new Map<DownloadRecord, AbortController>();
+  #named: Promise<void> = Promise.resolve();
   // How many times each has failed in this run, for who hears of it (#55).
   readonly #failures = new WeakMap<DownloadRecord, number>();
   // The rows whose title's first try failed with what waiting can mend: the next is their last.
@@ -753,7 +764,7 @@ export class DownloadManager {
     for (const url of bundled) this.#addBundle(url, input.referrer ?? null, directory);
     if (bundled.length > 0) this.#deps.logger.info('bundles_added', { links: bundled.length });
     this.#changed();
-    if (held) this.#readTitlesOf(added);
+    if (held) this.#nameReady(added);
     this.#schedule();
     return added.map((record) => this.#view(record));
   }
@@ -853,12 +864,18 @@ export class DownloadManager {
       this.#records.push(...added);
       this.#changed();
     }
-    this.#readTitlesOf(added);
+    this.#nameReady(added);
     return added.map((record) => this.#view(record));
   }
 
-  // A video's page that waits to be started is named by its title, read at once by the reader of
-  // pages (the owner, #285).
+  // What waits to be started is named at once: a video's page by its title, a file host's link by
+  // its file.
+  #nameReady(ready: readonly DownloadRecord[]): void {
+    this.#readTitlesOf(ready);
+    this.#nameThroughService(ready);
+  }
+
+  // By the reader of pages (the owner, #285).
   #readTitlesOf(ready: readonly DownloadRecord[]): void {
     if (this.#deps.pageReader === undefined) return;
     this.#titlesWanted.push(
@@ -1879,7 +1896,7 @@ export class DownloadManager {
     // that a copy that lands while the engine stops starts no reader.
     this.#stopping = true;
     this.#titlesWanted = [];
-    for (const stop of this.#titles.values()) stop.abort();
+    for (const stop of [...this.#titles.values(), ...this.#namings.values()]) stop.abort();
     await this.#magnetWatch.close();
     this.#unheard();
     this.#closed = true;
@@ -2028,7 +2045,7 @@ export class DownloadManager {
       // Once the file is named, its name says what the video is.
       title: record.named ? null : record.title,
       directory: record.directory,
-      kind: fileKindOfName(record.fileName),
+      kind: fileKindOfName(nameOfKind(record)),
       status: record.status,
       totalBytes: record.totalBytes,
       downloadedBytes: progress.downloadedBytes,
@@ -2208,8 +2225,59 @@ export class DownloadManager {
     }
   }
 
+  // By the connected service, which says what a link is without unlocking it (the owner, #296). A
+  // folder is opened at its Start, and what Scia reads itself goes to no service.
+  #nameThroughService(ready: readonly DownloadRecord[]): void {
+    const { resolver, bunkr } = this.#deps;
+    if (resolver?.hasService() !== true || this.#stopping) return;
+    for (const record of ready) {
+      const { url } = record;
+      const readHere =
+        offeredAs(url) === Offered.VideoPage ||
+        driveAddressOf(url) !== undefined ||
+        bunkr?.isFile(url) === true ||
+        bunkr?.isAlbum(url) === true;
+      if (readHere || bundleKindOf(url) !== undefined) continue;
+      const stop = new AbortController();
+      this.#namings.set(record, stop);
+      this.#named = this.#named.then(() =>
+        stop.signal.aborted ? undefined : this.#nameOf(resolver, record, stop.signal),
+      );
+    }
+  }
+
+  async #nameOf(
+    resolver: LinkResolver,
+    record: DownloadRecord,
+    signal: AbortSignal,
+  ): Promise<void> {
+    try {
+      const service = await resolver.serviceFor(record.url, signal);
+      if (service === undefined) return;
+      const said = await resolver.nameOf(service, record.url, signal);
+      // Started, removed or stopped meanwhile: what is answered all the same is not kept.
+      if (signal.aborted) return;
+      const name = said === undefined ? undefined : fileNameFromHost(said);
+      this.#deps.logger.info('ready_link_named', { id: record.id, named: name !== undefined });
+      if (name === undefined) return;
+      // Never the file's name, which the start gives: started without the service, the link may
+      // answer a page, which is not the film the service named.
+      record.title = name;
+      this.#changed();
+    } catch (error) {
+      if (signal.aborted) return;
+      // The row keeps its address, and nothing is asked again: its Start asks the service anew.
+      const failure = error instanceof ServiceError ? error.failure : 'unknown';
+      this.#deps.logger.info('ready_link_not_named', { id: record.id, failure });
+    } finally {
+      this.#namings.delete(record);
+    }
+  }
+
   // A row that starts or leaves wants its title no longer.
   #forgetTitle(record: DownloadRecord): void {
+    this.#namings.get(record)?.abort();
+    this.#namings.delete(record);
     this.#titlesWanted = this.#titlesWanted.filter((wanted) => wanted !== record);
     this.#titles.get(record)?.abort();
     this.#titles.delete(record);

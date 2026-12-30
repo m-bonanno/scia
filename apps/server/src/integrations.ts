@@ -534,11 +534,22 @@ export class Integrations implements LinkResolver, MagnetService {
   }
 
   async unlock(service: IntegrationId, url: string, signal: AbortSignal): Promise<UnlockedLink> {
-    const key = this.#key;
-    if (key === undefined) {
+    return this.#deps.alldebrid.unlock(this.#keyOf(service), url, signal);
+  }
+
+  #keyOf(service: IntegrationId): string {
+    if (this.#key === undefined) {
       throw new ServiceError(service, UnlockFailure.NotConnected, 'The service is not connected.');
     }
-    return this.#deps.alldebrid.unlock(key, url, signal);
+    return this.#key;
+  }
+
+  async nameOf(
+    service: IntegrationId,
+    url: string,
+    signal: AbortSignal,
+  ): Promise<string | undefined> {
+    return this.#deps.alldebrid.nameOf(this.#keyOf(service), url, signal);
   }
 
   async open(

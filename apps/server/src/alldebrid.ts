@@ -820,25 +820,42 @@ export class AllDebrid {
     const files: LinkFile[] = [];
     for (let start = 0; start < listed.length; start += INFOS_AT_ONCE) {
       const asked = listed.slice(start, start + INFOS_AT_ONCE);
-      const { infos } = await this.#insist(
-        () => this.#ask('/v4/link/infos', apiKey, infosSchema, { 'link[]': asked }, signal),
-        signal,
+      const known = (await this.#filesOf(apiKey, asked, signal)).filter(
+        (file) => file !== undefined,
       );
-      asked.forEach((each, index) => {
-        // By the link it names — written in https for one asked in http, as the documentation's
-        // example answers — else by its place, the order asked.
-        const said =
-          infos.find((info) => sameLink(linkOfSchema.safeParse(info).data?.link, each)) ??
-          infos[index];
-        const info = infoSchema.safeParse(said);
-        if (info.success)
-          files.push({ link: each, name: info.data.filename, size: info.data.size });
-        else unavailable += 1;
-      });
+      files.push(...known);
+      unavailable += asked.length - known.length;
     }
     return files.length === 0
       ? BundleFailure.Empty
       : { files, unavailable, leftOut: usable.length - listed.length };
+  }
+
+  // What the service calls the file of a hoster's link, asked without unlocking it (#805).
+  async nameOf(apiKey: string, link: string, signal?: AbortSignal): Promise<string | undefined> {
+    const [file] = await this.#filesOf(apiKey, [link], signal);
+    return file?.name;
+  }
+
+  // What each link is, in the order asked: undefined for one the service says nothing of.
+  async #filesOf(
+    apiKey: string,
+    links: readonly string[],
+    signal: AbortSignal | undefined,
+  ): Promise<(LinkFile | undefined)[]> {
+    const { infos } = await this.#insist(
+      () => this.#ask('/v4/link/infos', apiKey, infosSchema, { 'link[]': links }, signal),
+      signal,
+    );
+    return links.map((link, index) => {
+      // By the link it names — written in https for one asked in http, as the documentation's
+      // example answers — else by its place, the order asked.
+      const said =
+        infos.find((info) => sameLink(linkOfSchema.safeParse(info).data?.link, link)) ??
+        infos[index];
+      const info = infoSchema.safeParse(said);
+      return info.success ? { link, name: info.data.filename, size: info.data.size } : undefined;
+    });
   }
 
   // The direct link for a hoster's. A link the service needs time to prepare is waited for,
