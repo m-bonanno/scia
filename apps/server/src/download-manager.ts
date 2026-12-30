@@ -879,32 +879,45 @@ export class DownloadManager {
   }
 
   // Magnets for the service to fetch (#137): one already in the list — the same torrent, however
-  // it was written — is not added again.
+  // it was written — is not added again; if it had failed, it is tried again (#842).
   addMagnets(magnets: readonly string[], folder?: string): Magnet[] {
     const directory = this.#folderFor(folder);
-    const known = new Set(this.#magnets.map(torrentNamedBy));
+    const listed = new Map(this.#magnets.map((record) => [torrentNamedBy(record), record]));
     const added: MagnetRecord[] = [];
+    const again: MagnetRecord[] = [];
     for (const magnet of magnets) {
       const hash = hashOfMagnet(magnet);
-      if (known.has(hash)) continue;
-      known.add(hash);
-      added.push({
-        ...this.#newMagnet({ magnet, torrent: null, name: nameOfMagnet(magnet) }),
-        directory,
-      });
+      const there = listed.get(hash);
+      if (there === undefined) {
+        const record = {
+          ...this.#newMagnet({ magnet, torrent: null, name: nameOfMagnet(magnet) }),
+          directory,
+        };
+        listed.set(hash, record);
+        added.push(record);
+      } else if (there.status === MagnetStatus.Failed) {
+        this.#retryMagnetRecord(there);
+        if (folder !== undefined) there.directory = directory;
+        again.push(there);
+      }
     }
     // How many, never which: a magnet names a person's torrent.
-    this.#deps.logger.info('magnets_added', { magnets: magnets.length, added: added.length });
-    if (added.length > 0) {
+    this.#deps.logger.info('magnets_added', {
+      magnets: magnets.length,
+      added: added.length,
+      again: again.length,
+    });
+    if (added.length + again.length > 0) {
       this.#magnets.push(...added);
       this.#changed();
       this.#magnetWatch.wake();
     }
-    return added.map((record) => this.#magnetView(record));
+    return [...again, ...added].map((record) => this.#magnetView(record));
   }
 
   // A .torrent file, for the service to fetch (#597): from here it is what a pasted magnet is. One
-  // of a torrent already in the list, however it came there, is the row that is there.
+  // of a torrent already in the list, however it came there, is the row that is there, tried again
+  // if it had failed (#842).
   async addTorrent(
     bytes: Uint8Array,
   ): Promise<{ readonly magnet: Magnet; readonly added: boolean }> {
@@ -914,10 +927,16 @@ export class DownloadManager {
     }
     const { hash, name } = torrent;
     const listed = () => this.#magnets.find((record) => torrentNamedBy(record) === hash);
-    // Asked again once the file is kept: two of one torrent at once are one row.
-    if (listed() === undefined) await this.#torrents().keep(hash, bytes);
+    // Asked again once the file is kept: two of one torrent at once are one row. A row that failed
+    // may have lost its file.
+    const before = listed();
+    if (before === undefined || (before.status === MagnetStatus.Failed && before.torrent !== null))
+      await this.#torrents().keep(hash, bytes);
     const there = listed();
-    if (there !== undefined) return { magnet: this.#magnetView(there), added: false };
+    if (there !== undefined) {
+      if (there.status === MagnetStatus.Failed) this.retryMagnet(there.id);
+      return { magnet: this.#magnetView(there), added: false };
+    }
     const record = this.#newMagnet({ magnet: null, torrent: hash, name: name ?? hash });
     this.#magnets.push(record);
     // Never its name nor its hash: they say what the person's torrent is.

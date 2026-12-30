@@ -211,6 +211,31 @@ describe('a magnet that goes through a service', () => {
     })();
   });
 
+  it('tries again a failed magnet given again, on its row and in the folder chosen with it (#842)', async () => {
+    const alldebrid = await serviceWith();
+    const integrations = await Integrations.open({
+      vault: new MemoryVault(),
+      alldebrid: new AllDebrid({ api: alldebrid.api, userAgent: 'Scia/spec' }),
+      logger,
+    });
+    const scia = await open(integrations);
+    const [added] = scia.addMagnets([MAGNET]);
+    await until(() => scia.snapshot().magnets[0]?.status === MagnetStatus.Failed);
+    await integrations.connect(IntegrationId.AllDebrid, KEY);
+    const chosen = join(folder.path, 'chosen');
+    await mkdir(chosen);
+    const id = await scia.chooseFolder(chosen);
+
+    const again = scia.addMagnets([MAGNET], id);
+
+    expect(again).toMatchObject([{ id: added?.id, status: MagnetStatus.Sending, failure: null }]);
+    await until(() => allDone(scia));
+    expect(await readdir(chosen)).toEqual(['Holiday 2026']);
+    expect(
+      alldebrid.requests.filter((request) => request.url === '/v4/magnet/upload'),
+    ).toHaveLength(1);
+  });
+
   it('says that magnets need a service when none is connected, and sends it once one is, at Retry', async () => {
     const alldebrid = await serviceWith();
     const integrations = await Integrations.open({
@@ -504,6 +529,23 @@ describe('a magnet that goes through a service', () => {
       expect(again.snapshot().magnets).toMatchObject([{ failure: MagnetFailure.TorrentLost }]);
       expect(sentFiles(alldebrid)).toEqual([]);
       expect(logged.join('\n')).not.toContain(TORRENT_HASH);
+    });
+
+    it('is sent on its row when it failed and is added again, with the file given (#842)', async () => {
+      const scia = await open(undefined);
+      const { magnet } = await scia.addTorrent(TORRENT);
+      await until(() => only(scia)?.status === MagnetStatus.Failed);
+      await scia.close();
+      await rm(join(torrents(), `${TORRENT_HASH}.torrent`));
+      const alldebrid = await serviceWith({ magnets: { [TORRENT_HASH]: holiday() } });
+      const again = await open(await connected(alldebrid));
+
+      const { magnet: given, added } = await again.addTorrent(TORRENT);
+
+      expect(given).toMatchObject({ id: magnet.id, status: MagnetStatus.Sending, failure: null });
+      expect(added).toBe(false);
+      await until(() => allDone(again));
+      expect(sentFiles(alldebrid)).toHaveLength(1);
     });
 
     // A state an older Scia wrote back without what it does not know (#597).
