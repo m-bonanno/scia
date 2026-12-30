@@ -98,9 +98,9 @@ Full detail: [`docs/development/git-flow.md`](./docs/development/git-flow.md).
 
 ## Review and merge
 
-The team's review of every PR is retired (the owner, 21 December 2026, #502). The flow runs on the skills of `.claude/skills/`. In short:
+The team's review of every PR is retired (the owner, 21 December 2026, #502). The flow runs on the skills of agent-toolkit, installed on each computer as they are ([how](./.claude/skills/README.md); the owner, #889). In short:
 
-- **Before the code, a plan phase** (the owner, 27 November 2026, #413): an issue whose PR will be standard or heavy gets requirements and a plan, each hardened by a fresh reader, then small tasks grouped by PR — [`review-flow.md`](./docs/development/review-flow.md), "Before the code: the plan phase". Requirements and plans stay in `.claude/plans/`, ignored by git.
+- **Before the code, a plan phase** (the owner, 27 November 2026, #413): an issue whose PR will be standard or heavy gets requirements and a plan, each hardened by a fresh reader, then small tasks grouped by PR — [`review-flow.md`](./docs/development/review-flow.md), "Before the code: the plan phase". The planning directory is `.claude/plans/` of the main checkout, ignored by git.
 - **The author reviews the diff with `fresh-eyes-review`** before opening the PR, and fixes what it finds. A fresh reader, not the author's reasoning, is what this step asks for.
 - **The author runs the gates before opening the PR**, CI runs them on every head, and the author reads CI's run on the head it opens. On a PR from a fork, CI alone: nothing of it runs here (below).
 - **A work branch is squash-merged into `develop` when CI is green and the owner approves it.** `main` and `develop` are protected on GitHub — only a PR's merge with its checks green — and a PR needs the owner's approval; **a session never approves a PR** (#76). The two merges that are never squashed (a release into `main`, and `main` back into `develop`) are in the runbook.
