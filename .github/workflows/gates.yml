@@ -108,7 +108,7 @@ jobs:
       - name: Install
         run: npm ci
       # The spec of the installer's include compiles it with the makensis electron-builder packs
-      # with (apps/desktop/build/installer.int.test.ts), fetched once into this cache. A key of its
+      # with (apps/desktop/build/makensis.ts), fetched once into this cache. A key of its
       # own: this job fetches makensis alone, and must not save a cache the packing job then reads
       # as complete.
       - name: electron-builder version

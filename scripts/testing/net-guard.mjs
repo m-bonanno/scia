@@ -1,9 +1,9 @@
 import net from 'node:net';
 
-// The network guard of a mutation run (.claude/gotchas.md, "Specs"): a mutant that points a run at
-// a real host meets this instead (#228). Every connection to a host that is not this computer is
+// The network guard of the specs and of a mutation run (.claude/gotchas.md, "Specs"): a spec that
+// forgot its local host (#847), or a mutant that points a run at a real one, meets this (#228). Every connection to a host that is not this computer is
 // refused before a name is looked up, in each Node process that loads it — the workers of
-// vitest.stryker.config.ts and what a spec starts, through `NODE_OPTIONS`. Two roads, each refused
+// Vitest and what a spec starts, through `NODE_OPTIONS`. Two roads, each refused
 // on its own (#259): Node's own `fetch`, before it opens anything, and the socket, under `http`,
 // `https`, `tls` and `net` alike. A program that is not Node is refused by that config's
 // environment.

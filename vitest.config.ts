@@ -47,6 +47,7 @@ export default defineConfig({
             'apps/desktop/build/**/*.int.test.ts',
             'scripts/**/*.int.test.mjs',
           ],
+          globalSetup: ['apps/desktop/build/makensis.ts'],
           // Real hosts, real processes and real disks wait on a busy machine: what a spec asserts of
           // time it bounds itself, so this room hides no slowness it tests for (#165, #184).
           testTimeout: 15_000,

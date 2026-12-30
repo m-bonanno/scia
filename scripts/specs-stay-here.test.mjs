@@ -18,8 +18,12 @@ it('refuses a spec any host but this computer, and a Node process it starts too'
   expect(child.stdout).toBe('NET_GUARD');
 });
 
-it('leaves no project of `npm test` a Node of its own options, which would lose the guard', () => {
-  const inline = (config.test?.projects ?? []).filter((project) => typeof project === 'object');
-  expect(inline.length).toBeGreaterThan(0);
-  for (const { test } of inline) expect(test.env ?? {}).not.toHaveProperty('NODE_OPTIONS');
+it('leaves no project a Node of its own options, which would lose the guard', async () => {
+  const projects = await Promise.all(
+    (config.test?.projects ?? []).map(async (project) =>
+      typeof project === 'string' ? (await import(`../${project}`)).default : project,
+    ),
+  );
+  expect(projects.map(({ test }) => test.name)).toContain('unit-renderer');
+  for (const { test } of projects) expect(test.env ?? {}).not.toHaveProperty('NODE_OPTIONS');
 });
