@@ -39,6 +39,7 @@ export interface PairTaskOptions {
   readonly retryDelayMs?: (attempt: number) => number;
   // Asked of each of the two files when it is made (sparse-file.ts).
   readonly markSparse?: MarkSparse;
+  readonly freeBytes?: TaskOptions['freeBytes'];
 }
 
 const shifted = (segments: readonly Segment[], by: number): Segment[] =>
@@ -72,7 +73,15 @@ export class PairTask {
   constructor(options: PairTaskOptions) {
     this.#options = options;
     const split = options.picture.totalBytes;
-    const fileOf = (file: PairFile, partPath: string, segments: Segment[]): TaskOptions => ({
+    const soundBytes = options.sound.totalBytes;
+    // The two files stay until the joined one, as big as both, is made (docs/adr/0026).
+    const joinedBytes = split === null || soundBytes === null ? null : split + soundBytes;
+    const fileOf = (
+      file: PairFile,
+      partPath: string,
+      segments: Segment[],
+      roomBytes: number | null,
+    ): TaskOptions => ({
       source: options.source,
       url: file.url,
       headers: file.headers,
@@ -86,20 +95,23 @@ export class PairTask {
       ...(options.allowance === undefined ? {} : { allowance: options.allowance }),
       ...(options.retryDelayMs === undefined ? {} : { retryDelayMs: options.retryDelayMs }),
       ...(options.markSparse === undefined ? {} : { markSparse: options.markSparse }),
+      ...(roomBytes === null ? {} : { roomBytes }),
+      ...(options.freeBytes === undefined ? {} : { freeBytes: options.freeBytes }),
     });
-    const ranged = split !== null && options.sound.totalBytes !== null;
     this.#picture = new DownloadTask(
       fileOf(
         options.picture,
         pictureOf(options.partPath),
-        ranged ? partOf(options.segments, 0, split) : [],
+        split === null || joinedBytes === null ? [] : partOf(options.segments, 0, split),
+        joinedBytes === null ? null : joinedBytes + joinedBytes,
       ),
     );
     this.#sound = new DownloadTask(
       fileOf(
         options.sound,
         soundOf(options.partPath),
-        ranged ? partOf(options.segments, split, split + options.sound.totalBytes) : [],
+        split === null || joinedBytes === null ? [] : partOf(options.segments, split, joinedBytes),
+        soundBytes === null || joinedBytes === null ? null : soundBytes + joinedBytes,
       ),
     );
   }
