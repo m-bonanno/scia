@@ -67,7 +67,7 @@ import { isMaintenance } from './bunkr-pages.ts';
 import { defaultRetryDelayMs, DownloadTask, MAX_ATTEMPTS } from './download-task.ts';
 import { HlsTask, piecesOf, type Timeline } from './hls-task.ts';
 import { driveAddressOf, driveRefusalOf } from './google-drive.ts';
-import type { LinkResolver } from './link-resolver.ts';
+import type { LinkResolver, UnlockedLink } from './link-resolver.ts';
 import { describeFailure, type Logger } from './logger.ts';
 import type { MagnetFile, MagnetService } from './magnet-service.ts';
 import { MagnetWatch, nameOfMagnet, torrentNamedBy } from './magnet-watch.ts';
@@ -523,6 +523,8 @@ export class DownloadManager {
   #named: Promise<void> = Promise.resolve();
   // The downloads whose page is being read, for their rows to say so (#817).
   readonly #reading = new Set<DownloadRecord>();
+  // The downloads a service is asked a direct link for, for the same reason (#852).
+  readonly #unlocking = new Set<DownloadRecord>();
   // How many times each has failed in this run, for who hears of it (#55).
   readonly #failures = new WeakMap<DownloadRecord, number>();
   // The rows whose title's first try failed with what waiting can mend: the next is their last.
@@ -2101,6 +2103,7 @@ export class DownloadManager {
   }
 
   #workOf(record: DownloadRecord): DownloadWork | null {
+    if (this.#unlocking.has(record)) return DownloadWork.Unlocking;
     if (this.#reading.has(record)) return DownloadWork.ReadingPage;
     const task = this.#running.get(record.id)?.task;
     const isMaking = task !== undefined && !(task instanceof DownloadTask) && task.isMaking;
@@ -3275,13 +3278,18 @@ export class DownloadManager {
     const service =
       record.via ?? (isOpener ? undefined : await resolver.serviceFor(record.url, signal));
     if (service === undefined) return record.url;
-    if (record.via === null) {
-      record.via = service;
+    record.via = service;
+    this.#unlocking.add(record);
+    this.#changed();
+    let unlocked: UnlockedLink;
+    try {
+      unlocked = await resolver.unlock(service, record.url, signal);
+      record.unlockedUrl = unlocked.url;
+    } finally {
+      this.#unlocking.delete(record);
       this.#changed();
     }
-    const unlocked = await resolver.unlock(service, record.url, signal);
     this.#answered(serviceKey(service));
-    record.unlockedUrl = unlocked.url;
     // The host of the direct link names the file when it does (#adopt); the service's name
     // is the one to fall back on, and is a name from a host like any other.
     const named = unlocked.fileName === undefined ? undefined : fileNameFromHost(unlocked.fileName);

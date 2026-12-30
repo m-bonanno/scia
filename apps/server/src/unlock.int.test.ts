@@ -2,12 +2,15 @@ import { randomBytes } from 'node:crypto';
 import type * as FsPromises from 'node:fs/promises';
 import { open as openFile, readdir, readFile, writeFile } from 'node:fs/promises';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { type IntegrationAccount, IntegrationId } from '@scia/contracts';
 import {
   DownloadFailure,
   DownloadStatus,
+  DownloadWork,
   ServiceFailure,
   UnlockFailure,
   WaitCause,
@@ -152,6 +155,42 @@ describe('a link that goes through a service', () => {
     expect(unlocks(alldebrid).map((request) => request.form)).toEqual([{ link: LINK }]);
     // Over several connections, like any file whose host serves ranges.
     expect(new Set(host.ranges).size).toBeGreaterThan(2);
+  });
+
+  it('says it is being unlocked while the service is asked, and not while its host is (#852)', async () => {
+    let asked = 0;
+    const silent = createServer(() => {
+      asked += 1;
+    });
+    await new Promise<void>((resolve) => silent.listen(0, '127.0.0.1', resolve));
+    onTestFinished(() => {
+      silent.closeAllConnections();
+      silent.close();
+    });
+    const direct = `http://127.0.0.1:${String((silent.address() as AddressInfo).port)}/film.mkv`;
+    const alldebrid = await serviceWith({ links: { [LINK]: { direct } } });
+    const integrations = await connected(alldebrid);
+    const unlock = integrations.unlock.bind(integrations);
+    let letGo = (): void => undefined;
+    const held = new Promise<void>((resolve) => {
+      letGo = resolve;
+    });
+    vi.spyOn(integrations, 'unlock').mockImplementation(async (...asking) => {
+      await held;
+      return unlock(...asking);
+    });
+    const downloads = await open(integrations);
+
+    const [added] = downloads.add({ urls: [LINK] });
+    await until(() => downloads.find(added!.id).work === DownloadWork.Unlocking);
+    expect(downloads.find(added!.id).via).toBe('alldebrid');
+
+    letGo();
+    await until(() => asked > 0);
+    expect(downloads.find(added!.id)).toMatchObject({
+      status: DownloadStatus.Downloading,
+      work: null,
+    });
   });
 
   it('fetches a link that is no hoster’s as it stands, and tells the service nothing of it', async () => {

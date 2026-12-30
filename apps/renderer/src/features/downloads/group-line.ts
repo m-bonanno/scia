@@ -9,7 +9,7 @@ import {
 } from '@/lib/format.ts';
 import { SERVICE_NAME } from '@/lib/messages.ts';
 import { countOf } from './selection-status.ts';
-import { statusLine, WORK } from './status-line.ts';
+import { statusLine, workText } from './status-line.ts';
 
 export type LinePart =
   | { kind: 'count'; done: number; of: number }
@@ -104,11 +104,10 @@ export function groupLine(files: readonly Download[]): GroupLine {
   const [work, ...more] = new Set(
     files.filter((file) => file.status === DownloadStatus.Downloading).map((file) => file.work),
   );
-  const isAt = work !== undefined && work !== null && more.length === 0 ? WORK[work] : undefined;
+  const isAt =
+    work !== undefined && work !== null && more.length === 0 ? workText(work, service) : undefined;
   if (downloading > 0 && files.every((file) => file.downloadedBytes === 0)) {
-    const connecting = isAt ?? 'Connecting…';
-    const waiting = service === undefined ? connecting : `Unlocking through ${service}…`;
-    return { parts: [count, ...others, text(waiting)], wraps: false };
+    return { parts: [count, ...others, text(isAt ?? 'Connecting…')], wraps: false };
   }
 
   if (downloading > 0) {

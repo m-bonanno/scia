@@ -192,6 +192,37 @@ describe('Integrations', () => {
     expect(await vault.read(IntegrationId.AllDebrid)).toBe(REVOKED);
   });
 
+  it('asks the service again whose account it is once it refused the key for a link (#852)', async () => {
+    const integrations = await open();
+    await integrations.connect(IntegrationId.AllDebrid, KEY);
+    service.misbehave({ error: 'AUTH_BAD_APIKEY' });
+
+    await expect(
+      integrations.unlock(
+        IntegrationId.AllDebrid,
+        'https://hoster.example/film.mkv',
+        new AbortController().signal,
+      ),
+    ).rejects.toMatchObject({ failure: ServiceFailure.KeyRefused });
+
+    expect(await integrations.list()).toMatchObject([
+      { connected: true, account: null, failure: ServiceFailure.KeyRefused },
+    ]);
+  });
+
+  it('believes what it knows of the account when the service only did not answer', async () => {
+    const integrations = await open();
+    await integrations.connect(IntegrationId.AllDebrid, KEY);
+    service.misbehave({ status: 503 });
+    await expect(integrations.savedLinks()).rejects.toMatchObject({
+      failure: ServiceFailure.Unavailable,
+    });
+    const asked = service.requests.length;
+
+    expect(await integrations.list()).toMatchObject([{ account: ada, failure: null }]);
+    expect(service.requests).toHaveLength(asked);
+  });
+
   it('forgets what the service said of a key when another is connected, and when it is disconnected', async () => {
     const vault = new MemoryVault();
     await vault.write(IntegrationId.AllDebrid, REVOKED);

@@ -175,10 +175,16 @@ export const statusLineWraps = (download: Download): boolean =>
   download.status === DownloadStatus.Failed || restartsOnResume(download);
 
 // What Scia is at while no byte comes, in place of a speed that would read as stuck (#817).
-export const WORK: Record<DownloadWork, string> = {
-  [DownloadWork.ReadingPage]: 'Reading the page…',
-  [DownloadWork.MakingFile]: 'Putting the file together…',
-};
+export function workText(work: DownloadWork, service: string | undefined): string {
+  switch (work) {
+    case DownloadWork.Unlocking:
+      return `Unlocking through ${service ?? 'the connected service'}…`;
+    case DownloadWork.ReadingPage:
+      return 'Reading the page…';
+    case DownloadWork.MakingFile:
+      return 'Putting the file together…';
+  }
+}
 
 // The one line under a file's name: where it is, how fast, how long. Facts first; that it
 // goes through a service comes last, and stays when the file is there.
@@ -228,13 +234,13 @@ export function statusLine(download: Download): string {
         return [
           ...percentText(download),
           ...(download.downloadedBytes === 0 ? [] : [progressText(download)]),
-          WORK[download.work],
-          ...origin,
+          workText(download.work, service),
+          // The line has just named the service.
+          ...(download.work === DownloadWork.Unlocking ? [] : origin),
         ].join(SEPARATOR);
       }
       if (download.totalBytes === null && download.downloadedBytes === 0) {
-        // Before a byte, a link that goes through a service is waiting for that service.
-        return service === undefined ? 'Connecting…' : `Unlocking through ${service}…`;
+        return 'Connecting…';
       }
       return [
         ...percentText(download),

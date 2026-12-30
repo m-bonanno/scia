@@ -156,10 +156,23 @@ describe('statusLine', () => {
     );
   });
 
-  it('says a link is being unlocked while its service has not given a byte yet', () => {
-    expect(statusLine(aDownload({ via: 'alldebrid', totalBytes: null, downloadedBytes: 0 }))).toBe(
+  it('says a link is being unlocked while its service is asked, and only then (#852)', () => {
+    const nothingYet = { via: 'alldebrid', totalBytes: null, downloadedBytes: 0 } as const;
+    expect(statusLine(aDownload({ ...nothingYet, work: DownloadWork.Unlocking }))).toBe(
       'Unlocking through AllDebrid…',
     );
+    expect(statusLine(aDownload(nothingYet))).toBe('Connecting…');
+    // Its link had expired partway: asked for again, the bytes kept.
+    expect(
+      statusLine(
+        aDownload({
+          via: 'alldebrid',
+          totalBytes: 1000 * MIB,
+          downloadedBytes: 420 * MIB,
+          work: DownloadWork.Unlocking,
+        }),
+      ),
+    ).toBe('42% · 420\u00a0MB of 1,000\u00a0MB · Unlocking through AllDebrid…');
   });
 
   it.each([
