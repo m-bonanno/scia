@@ -537,12 +537,13 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
 
   it.each([
     // A list shorter than its area, one longer than it, and the smallest window.
-    [1040, 720],
-    [1040, 420],
-    [640, 420],
+    [1040, 720, 1],
+    [1040, 420, 1],
+    [640, 720, 2],
+    [640, 420, 2],
   ])(
-    'moves no row as the bar takes one line or two, comes and goes, at %i × %i (#525)',
-    async (width, height) => {
+    'moves no row as the bar comes and goes, at %i × %i, where every action takes %i of its lines (#525, #888)',
+    async (width, height, lines) => {
       const profile = await run.profile();
       const done = run.keep(await startRangeServer({ body: randomBytes(256 * KIB) }));
       const gone = run.keep(await startRangeServer({ body: Buffer.alloc(0), status: 404 }));
@@ -576,7 +577,7 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
 
       await page.keyboard.press('Control+A');
       await barOf(page).getByText('4 selected', { exact: true }).waitFor();
-      expect(await barHeight(), 'The bar takes a second line').toBeGreaterThan(oneLine);
+      expect((await barHeight()) > oneLine, 'The bar takes a second line').toBe(lines === 2);
       expect(await topOf(), 'Every row selected').toBe(atRest);
       await toTheEnd();
       expect(await topOf(), 'Every row selected, from the end of the list').toBe(atRest);

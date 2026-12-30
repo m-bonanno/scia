@@ -487,6 +487,7 @@ describe('the real app, with a magnet', () => {
     // By the keyboard, all of them, those the page draws at its button too. The bar takes a line
     // more than the heading did, and the rows stay where they were.
     await windowOf(scia, 640, 420);
+    await enlarged(scia, 1.25);
     await account.getByRole('button', { name: 'Show all 24' }).click();
     const before = await topOf(rowNamed('Album 21'));
     await page.keyboard.press('Control+A');

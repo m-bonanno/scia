@@ -559,6 +559,7 @@ function LeftToday({ limits }: { readonly limits: readonly HostLimit[] }): React
         wrap
         columnGap="l"
         rowGap="xs"
+        hPadding={[0, 0]}
         render={<ul aria-labelledby={titleId} />}
       >
         {(all ? sorted : sorted.slice(0, LIMITS_DRAWN)).map((limit) => (
