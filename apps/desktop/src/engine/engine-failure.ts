@@ -1,4 +1,5 @@
 import { PORT_TAKEN_EXIT_CODE } from '@scia/contracts';
+import { REPORT_PAGE } from '@scia/contracts/bridge';
 
 export const EngineFailure = {
   // Another program has the engine's port: at the first start, or at the last of the restarts.
@@ -48,21 +49,22 @@ export function engineFailureNotice(
   failure: EngineFailure,
   details: EngineFailureDetails,
 ): EngineFailureNotice {
-  const log = `Technical details: ${details.logPath}`;
+  const issues = new URL('.', REPORT_PAGE);
+  const report = `If it happens again, report it at ${issues.host}${issues.pathname.replace(/\/$/, '')}, with this file: ${details.logPath}`;
   if (failure === EngineFailure.PortTaken) {
     return {
       title: 'Scia cannot run',
-      body: `Another program is using port ${String(details.port)}, which Scia needs. Close that program and open Scia again.\n\n${log}`,
+      body: `Another program is using port ${String(details.port)}, which Scia needs. Close that program and open Scia again.\n\nTechnical details: ${details.logPath}`,
     };
   }
   if (failure === EngineFailure.NeverStarted) {
     return {
       title: 'Scia cannot start',
-      body: `The download engine did not start. Open Scia again.\n\n${log}`,
+      body: `Scia’s engine did not start. Open Scia again.\n\n${report}`,
     };
   }
   return {
     title: 'Scia has to close',
-    body: `The download engine keeps stopping, and Scia gave up starting it again. Open Scia again.\n\n${log}`,
+    body: `Scia’s engine keeps stopping. Open Scia again: your downloads go on.\n\n${report}`,
   };
 }
