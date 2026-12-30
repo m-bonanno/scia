@@ -975,9 +975,48 @@ describe('a magnet that goes through a service', () => {
     });
   });
 
-  it('fails a magnet the service leaves out of its answer about files, as its upload would', async () => {
+  // One answer in passing would have cost the person a Retry (#911).
+  it.each([
+    ['leaves its files out of its answer', { leftOutOfFiles: (answer: number) => answer <= 3 }],
+    [
+      'writes its state in a way Scia cannot read',
+      { unreadableState: (answer: number) => answer <= 3 },
+    ],
+  ])('waits on when the service %s for a while, and says so meanwhile', async (_, odd) => {
+    const alldebrid = await serviceWith({ magnets: { [HASH]: holiday(odd) } });
+    const scia = await open(await connected(alldebrid));
+
+    scia.addMagnets([MAGNET]);
+
+    await until(() => scia.snapshot().magnets[0]?.failure === MagnetFailure.Unavailable);
+    expect(scia.snapshot().magnets[0]?.status).toBe(MagnetStatus.Fetching);
+    await until(() => allDone(scia));
+  });
+
+  it('counts only the odd answers that come one after the other', async () => {
+    const asked = { times: 0 };
     const alldebrid = await serviceWith({
-      magnets: { [HASH]: holiday({ leftOutOfFiles: true }) },
+      magnets: {
+        [HASH]: holiday({
+          fetchingPolls: 1000,
+          unreadableState: (answer) => {
+            asked.times = answer;
+            return answer % 10 !== 0;
+          },
+        }),
+      },
+    });
+    const scia = await open(await connected(alldebrid));
+
+    scia.addMagnets([MAGNET]);
+
+    await until(() => asked.times > 40);
+    expect(scia.snapshot().magnets[0]?.status).toBe(MagnetStatus.Fetching);
+  });
+
+  it('fails a magnet the service goes on leaving out of its answer about files, as its upload would', async () => {
+    const alldebrid = await serviceWith({
+      magnets: { [HASH]: holiday({ leftOutOfFiles: () => true }) },
     });
     const scia = await open(await connected(alldebrid));
 
@@ -988,9 +1027,9 @@ describe('a magnet that goes through a service', () => {
     expect(scia.snapshot().downloads).toEqual([]);
   });
 
-  it('fails a magnet of its own whose state the service writes in a way Scia cannot read, as one it could not ask about', async () => {
+  it('fails a magnet of its own whose state the service goes on writing in a way Scia cannot read, as one it could not ask about', async () => {
     const alldebrid = await serviceWith({
-      magnets: { [HASH]: holiday({ unreadableState: true }) },
+      magnets: { [HASH]: holiday({ unreadableState: () => true }) },
     });
     const scia = await open(await connected(alldebrid));
 
@@ -1310,19 +1349,21 @@ describe('a magnet that goes through a service', () => {
 
     it('asks again about a magnet of the account that failed, at Retry, and never sends it', async () => {
       const alldebrid = await serviceWith({
-        magnets: { [HASH]: holiday({ fetchingPolls: 0, leftOutOfFiles: true }) },
+        magnets: { [HASH]: holiday({ fetchingPolls: 0, leftOutOfFiles: () => true }) },
         onTheAccount: [HASH],
       });
       const scia = await open(await connected(alldebrid));
       const [listed] = await scia.accountMagnets();
       await scia.takeAccountMagnets([listed?.id ?? 0]);
       await until(() => scia.snapshot().magnets[0]?.status === MagnetStatus.Failed);
+      const filesAsked = () =>
+        alldebrid.requests.filter((request) => request.url === '/v4/magnet/files').length;
+      const before = filesAsked();
 
       scia.retryMagnet(scia.snapshot().magnets[0]?.id ?? '');
 
-      const filesAsked = () =>
-        alldebrid.requests.filter((request) => request.url === '/v4/magnet/files').length;
-      await until(() => filesAsked() === 2);
+      // As many times again: its odd answers are counted anew.
+      await until(() => filesAsked() === 2 * before);
       await until(() => scia.snapshot().magnets[0]?.status === MagnetStatus.Failed);
       expect(uploads(alldebrid)).toEqual([]);
     });
@@ -1392,7 +1433,7 @@ describe('a magnet that goes through a service', () => {
     it('leaves out of the list a magnet the service writes in a way Scia cannot read, and takes it as unknown', async () => {
       const alldebrid = await serviceWith({
         magnets: {
-          [HASH]: holiday({ fetchingPolls: 0, unreadableState: true }),
+          [HASH]: holiday({ fetchingPolls: 0, unreadableState: () => true }),
           [CONCERT]: holiday({ name: 'Concert', fetchingPolls: 0 }),
         },
         onTheAccount: [HASH, CONCERT],

@@ -19,6 +19,10 @@ export const MAGNET_POLL_MS = 5000;
 // larger than its front takes, a line too slow for one this large.
 const TORRENT_ATTEMPTS = 3;
 
+// How many turns in a row the service may answer oddly about a magnet, its files left out or its
+// state unreadable: a minute at the pace above (#911). Past them, it would be asked for ever.
+const ODD_ANSWERS_LIMIT = 12;
+
 export interface MagnetWatchDeps {
   // Undefined: no service can fetch a magnet, and every one says so.
   readonly service: MagnetService | undefined;
@@ -59,6 +63,8 @@ export class MagnetWatch {
   readonly #speeds = new Map<string, number>();
   // How many times each .torrent file was sent for nothing, by Scia's id.
   readonly #attempts = new Map<string, number>();
+  // How many turns in a row the service answered oddly about each, by Scia's id.
+  readonly #odd = new Map<string, number>();
   readonly #stop = new AbortController();
   #timer: ReturnType<typeof setTimeout> | undefined;
   #turn: Promise<void> | undefined;
@@ -77,6 +83,7 @@ export class MagnetWatch {
   forget(id: string): void {
     this.#speeds.delete(id);
     this.#attempts.delete(id);
+    this.#odd.delete(id);
   }
 
   // A magnet waits: the next turn comes now, unless one is under way or coming.
@@ -131,6 +138,19 @@ export class MagnetWatch {
     record.status = MagnetStatus.Failed;
     record.failure = failure;
     this.forget(record.id);
+  }
+
+  // An answer Scia cannot use says nothing of the magnet: it waits on, as for a service that cannot
+  // be asked, and fails once such answers go on.
+  #answeredOddly(record: MagnetRecord): void {
+    const odd = (this.#odd.get(record.id) ?? 0) + 1;
+    if (odd >= ODD_ANSWERS_LIMIT) {
+      this.#fail(record, MagnetFailure.Unavailable);
+      return;
+    }
+    this.#odd.set(record.id, odd);
+    this.#speeds.delete(record.id);
+    record.failure = MagnetFailure.Unavailable;
   }
 
   async #once(): Promise<void> {
@@ -299,11 +319,12 @@ export class MagnetWatch {
         this.#fail(record, MagnetFailure.Failed);
         continue;
       }
-      // An answer about it Scia cannot read would be the same at every turn.
       if (state.stage === 'unreadable') {
-        this.#fail(record, MagnetFailure.Unavailable);
+        if (this.#mine(record)) this.#answeredOddly(record);
         continue;
       }
+      // One that is ready has its files still to be answered.
+      if (state.stage === 'fetching') this.#odd.delete(record.id);
       if (state.name !== '' && state.name !== 'noname') record.name = state.name;
       record.totalBytes = state.size > 0 ? state.size : null;
       record.downloadedBytes = state.downloaded;
@@ -334,9 +355,11 @@ export class MagnetWatch {
     }
     for (const record of ready) {
       if (!this.#mine(record)) continue;
-      // One the service left out of its answer is failed as its upload would be: asking again
-      // would be asked again for ever.
-      const files = answered.get(record.serviceId ?? 0) ?? MagnetFailure.Unavailable;
+      const files = answered.get(record.serviceId ?? 0);
+      if (files === undefined) {
+        this.#answeredOddly(record);
+        continue;
+      }
       if (typeof files === 'string') {
         this.#fail(record, files);
         continue;

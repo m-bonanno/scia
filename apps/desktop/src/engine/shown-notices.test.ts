@@ -92,6 +92,17 @@ describe('ShownNotices', () => {
     }
   });
 
+  // The window brought back while the file was read: a notice nobody was shown is still to show (#13).
+  it('keeps for the next time a notice no longer wanted once the file is read', async () => {
+    const store = memoryStore();
+    const notices = new ShownNotices(store, silent);
+
+    expect(await notices.firstTime('hidden-to-tray', () => false)).toBe(false);
+    await settle();
+    expect(store.saved).toEqual([]);
+    expect(await notices.firstTime('hidden-to-tray', () => true)).toBe(true);
+  });
+
   it('shows the notice rather than fail, when it cannot read or write', async () => {
     const broken: NoticeStore = {
       read: async () => {

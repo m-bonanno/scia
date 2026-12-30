@@ -561,7 +561,8 @@ async function boot(): Promise<void> {
     log.info('window_hidden_to_tray', { ...result.activity });
     // Asked in this order: a notice is recorded as shown only where it can be shown.
     const { id, title, body } = hiddenNotice(result.activity);
-    if (Notification.isSupported() && (await notices.firstTime(id))) {
+    const stillHidden = () => !window.isVisible();
+    if (Notification.isSupported() && (await notices.firstTime(id, stillHidden))) {
       const notice = new Notification({ title, body });
       heldNotices.keep(notice);
       notice.on('click', openWindow);

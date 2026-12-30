@@ -1,4 +1,10 @@
-import { API_PREFIX, downloadSchema, magnetSchema } from '@scia/contracts';
+import {
+  API_PREFIX,
+  downloadSchema,
+  IntegrationId,
+  magnetSchema,
+  SERVICE_NAME,
+} from '@scia/contracts';
 import { LOCALE } from '@scia/contracts/locale';
 import { z } from 'zod';
 import type { EngineAccess } from './engine-access.ts';
@@ -57,7 +63,7 @@ export function offeredNotice(added: number): OfferedNotice {
 export function sentNotice(sent: number): OfferedNotice {
   const magnets = sent === 1 ? 'magnet' : 'magnets';
   return {
-    title: `Added ${sent.toLocaleString(LOCALE)} ${magnets}, sending to AllDebrid`,
+    title: `Added ${sent.toLocaleString(LOCALE)} ${magnets}, sending to ${SERVICE_NAME[IntegrationId.AllDebrid]}`,
     body: '',
   };
 }

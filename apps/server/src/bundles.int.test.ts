@@ -598,6 +598,32 @@ describe('a link that opens into several files', () => {
     expect(scia.snapshot().downloads).toEqual([]);
   });
 
+  it('saves nothing of an answer that lands after the engine closed, and asks again at the next start', async () => {
+    const { resolver, asked } = byHand();
+    const saved: PersistedState[] = [];
+    const store = new JsonStateStore(statePath());
+    const scia = await openWith(resolver, silentSource, {
+      load: () => store.load(),
+      save: async (state) => {
+        saved.push(structuredClone(state));
+        await store.save(state);
+      },
+    });
+    scia.add({ urls: [FOLDER] });
+    await until(() => asked.length === 1);
+    await scia.close();
+    const before = saved.length;
+
+    asked[0]?.answer(twoFiles);
+    // The answer is taken in the turns of the loop that follow it.
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(saved).toHaveLength(before);
+    expect(bundleOf(scia)?.status).toBe(BundleStatus.Opening);
+    expect(saved.at(-1)?.bundles).toMatchObject([{ status: BundleStatus.Opening, files: [] }]);
+    expect(scia.snapshot().downloads).toEqual([]);
+  });
+
   it('never asks about a link removed while it waited its turn', async () => {
     const { resolver, asked } = byHand();
     const scia = await openWith(resolver);

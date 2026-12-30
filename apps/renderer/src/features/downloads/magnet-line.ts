@@ -1,6 +1,7 @@
 import { type Magnet, SERVICE_NAME } from '@scia/contracts';
+import { SEPARATOR } from '@scia/contracts/locale';
 import { MagnetFailure, MagnetStatus } from '@scia/core';
-import { formatBytes, formatPercent, formatSpeed, SEPARATOR } from '@/lib/format.ts';
+import { formatBytes, formatPercent, formatSpeed } from '@/lib/format.ts';
 import { magnetFailureMessage } from '@/lib/messages.ts';
 
 // The service magnets go through: there is one (#137).
