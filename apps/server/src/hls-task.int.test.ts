@@ -170,6 +170,22 @@ describe('HlsTask against a real HTTP host', () => {
     expectAnMp4Of(await output(), 3);
   });
 
+  it('takes a stream that lasts less than half of its video for a notice, before a piece is asked (#876)', async () => {
+    const host = await serve();
+    const lasting = (videoSeconds: number | null) =>
+      task(`${host.url}/ts/index.m3u8`, { videoSeconds }).run(new AbortController().signal);
+
+    for (const videoSeconds of [6.5, 895, 5000]) {
+      await expect(lasting(videoSeconds)).rejects.toMatchObject({
+        failure: PageFailure.VideoUnavailable,
+      });
+    }
+    expect(host.asked).toEqual(Array(3).fill('/ts/index.m3u8'));
+    // Some of yt-dlp's readers give the milliseconds: 3000 is this stream's own length.
+    for (const videoSeconds of [6, 3, 1, null, 3000, 3200]) await lasting(videoSeconds);
+    expectAnMp4Of(await output(), 3);
+  });
+
   it('opens pieces encrypted with AES-128 with the key the playlist names', async () => {
     const host = await serve();
 

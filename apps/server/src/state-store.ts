@@ -75,6 +75,7 @@ export const recordSchema = z.object({
             .nullable()
             .catch(null)
             .default(null),
+          videoSeconds: z.number().nullable().catch(null).default(null),
           // The sound of a pair; none for the others. A state written before pairs has none.
           sound: z
             .object({ url: z.string(), headers: z.record(z.string(), z.string()), requestBytes })

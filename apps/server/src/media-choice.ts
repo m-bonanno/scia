@@ -45,6 +45,8 @@ export interface PageFormat {
   readonly requestBytes: number | null;
   // Of a stream alone.
   readonly streamQueries?: StreamQueries | null;
+  // How long the page says its video lasts, whatever the format gives; null when it does not say.
+  readonly videoSeconds?: number | null;
 }
 
 // Below this, a request size is no size: a request per few kilobytes would cost the host more
@@ -77,6 +79,7 @@ export interface ChosenMedia extends MediaSource {
   readonly sound?: MediaSource;
   // Of a stream alone.
   readonly streamQueries?: StreamQueries | null;
+  readonly videoSeconds?: number | null;
 }
 
 export class PageError extends Error {
@@ -211,7 +214,10 @@ function asChosen(format: PageFormat): ChosenMedia {
     headers: format.headers,
     // A stream's pieces are each a request of their own.
     requestBytes: kind === 'file' ? format.requestBytes : null,
-    ...(kind === 'hls' && { streamQueries: format.streamQueries ?? null }),
+    ...(kind === 'hls' && {
+      streamQueries: format.streamQueries ?? null,
+      videoSeconds: format.videoSeconds ?? null,
+    }),
     kind,
     // A container of a video: isOneVideo took no other.
     info: { ext: containerOf(format) as VideoContainer, height: format.height },

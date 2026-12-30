@@ -279,6 +279,7 @@ function videoSourceOf(chosen: ChosenMedia): VideoSource {
     kind: chosen.kind,
     requestBytes: chosen.requestBytes,
     streamQueries: chosen.streamQueries ?? null,
+    videoSeconds: chosen.videoSeconds ?? null,
     sound:
       chosen.sound === undefined
         ? null
@@ -328,6 +329,7 @@ interface Located {
   readonly requestBytes: number | null;
   // Of a stream alone.
   readonly streamQueries?: StreamQueries | null;
+  readonly videoSeconds?: number | null;
   // Of a pair (docs/adr/0021): where its sound is, and what its host said of it. The rest is the
   // picture's.
   readonly sound?: MediaSource & { readonly remote: RemoteFile };
@@ -2685,7 +2687,7 @@ export class DownloadManager {
   async #runStream(
     record: DownloadRecord,
     running: Running,
-    { url, headers, streamQueries }: Located,
+    { url, headers, streamQueries, videoSeconds }: Located,
     signal: AbortSignal,
   ): Promise<void> {
     if (!record.named) {
@@ -2700,6 +2702,7 @@ export class DownloadManager {
       source: this.#deps.source,
       playlistUrl: url,
       streamQueries: streamQueries ?? null,
+      videoSeconds: videoSeconds ?? null,
       headers,
       partPath: partPathOf(record),
       // Pieces of another quality are not pieces of this one.
@@ -3109,6 +3112,7 @@ export class DownloadManager {
         kind: 'hls',
         requestBytes: null,
         streamQueries: chosen.streamQueries,
+        videoSeconds: chosen.videoSeconds,
       };
     }
     const remote = await this.#askHost(record, chosen.url, chosen.headers, signal);

@@ -34,6 +34,8 @@ export interface HlsTaskOptions {
   readonly source: RemoteSource;
   readonly playlistUrl: string;
   readonly streamQueries?: StreamQueries | null;
+  // How long the page says the video lasts, when it does.
+  readonly videoSeconds?: number | null;
   readonly headers: RequestHeaders;
   // Where the mp4 is made; its pieces wait beside it, in a folder of their own, until then.
   readonly partPath: string;
@@ -84,6 +86,15 @@ const heldIn = async (url: string): Promise<Buffer> =>
 // after a pause or a restart — opened when AES-128 with a key the playlist names, then made into
 // one mp4 in the part file: fragmented mp4 pieces put as they are behind their init segment, MPEG-TS
 // pieces transmuxed, nothing re-encoded. The header says how long the stream lasts: neither does.
+// A site that plays a video in some countries only gives the others a notice of a few seconds in its
+// place (#876). A playlist that does not say how long its pieces last says nothing of it, and some of
+// yt-dlp's readers give the length of a video in milliseconds, as servus.com's.
+function isNotice(lasts: number, videoSeconds: number): boolean {
+  const fromMilliseconds = videoSeconds / 1000;
+  const isTheVideo = Math.abs(lasts - fromMilliseconds) <= fromMilliseconds / 10;
+  return lasts > 0 && lasts < videoSeconds / 2 && !isTheVideo;
+}
+
 export class HlsTask {
   readonly #options: HlsTaskOptions;
   #pieces: Piece[] = [];
@@ -220,6 +231,10 @@ export class HlsTask {
       segment.discontinuity || !sameMap(segment.map) || segment.map?.keyed === true;
     if (playlist.segments.some(changes)) {
       throw new PageError(PageFailure.FormatUnsupported, 'The stream changes partway.');
+    }
+    const lasts = playlist.segments.reduce((total, { duration }) => total + duration, 0);
+    if (isNotice(lasts, this.#options.videoSeconds ?? 0)) {
+      throw new PageError(PageFailure.VideoUnavailable, 'The stream is not as long as the video.');
     }
     let at = 0;
     return playlist.segments.map((segment, index) => {
