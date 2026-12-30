@@ -18,7 +18,7 @@ export type DownloadStatus = (typeof DownloadStatus)[keyof typeof DownloadStatus
 export const DownloadFailure = {
   // The connection dropped or the host never answered, after every retry.
   Network: 'NETWORK',
-  // The host did not prove who it is: its certificate has expired, or nobody known signed it.
+  // The host did not prove who it is: its certificate has expired, or nobody Scia knows signed it.
   Certificate: 'CERTIFICATE',
   // The host answered with a refusal (403, 404, 5xx).
   HttpStatus: 'HTTP_STATUS',

@@ -131,7 +131,7 @@ function failureText(download: Download): string {
     case DownloadFailure.Incomplete:
       return 'The server closed the transfer before the end. Try again.';
     case DownloadFailure.Certificate:
-      return 'The server’s security certificate is not valid. Check the date of your computer, or try again later.';
+      return 'Scia could not verify the server’s security certificate. Check the date of your computer, or try again later.';
     case DownloadFailure.Network:
       return 'Connection interrupted. Try again.';
     case null:

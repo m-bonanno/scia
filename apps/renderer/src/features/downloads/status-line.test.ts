@@ -137,7 +137,7 @@ describe('statusLine', () => {
       'The server that has this file is busy (503). Try again later.',
     );
     expect(failed({ failure: DownloadFailure.Certificate })).toBe(
-      'The server’s security certificate is not valid. Check the date of your computer, or try again later.',
+      'Scia could not verify the server’s security certificate. Check the date of your computer, or try again later.',
     );
     expect(failed({ failure: DownloadFailure.Network })).toBe('Connection interrupted. Try again.');
     expect(failed({ failure: DownloadFailure.Disk })).toContain('free space');
