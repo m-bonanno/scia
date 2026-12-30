@@ -84,6 +84,14 @@ ADR: [0038](../adr/0038-a-file-shared-on-google-drive.md). Issue: #691.
 
 **State:** held by specs against a local host. A public file was seen downloaded whole from Google by the built engine under Node, on Linux; a file that is not shared was seen refused. The page Google answers when too many people downloaded a file was not seen.
 
+### Images shown by Reddit (Scia's own)
+
+What it adds: a link `reddit.com/media?url=…`, the page Reddit sends a browser to when it opens one of its images, is added as the image itself, whose address is in the link. Only an address of Reddit's own image hosts is taken (`i.redd.it`, `preview.redd.it`, `external-preview.redd.it`). The page is not asked: it answers a check for browsers, which Scia does not solve. No account is used and no service is asked for the image's address.
+
+Issue: #895.
+
+**State:** held by specs. On 30 December 2026 Reddit's image hosts were seen sending `Accept: text/html` to that page, and answering `Accept: */*`, which Scia sends, themselves. A real image was not seen downloaded from such a link.
+
 ## What Scia asks of GitHub
 
 | What                                                              | Why                                                               | ADRs                                                                                                                                                 |
