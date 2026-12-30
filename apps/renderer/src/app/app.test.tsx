@@ -5327,7 +5327,7 @@ describe('a search and a kind over the list (#489)', () => {
       expect(area().scrollTop, 'Every row').toBe(500);
     });
 
-    it('stays where it is at an add with nothing narrowed, also for a later search', async () => {
+    it('shows the new row, the first, at an add with nothing narrowed, also after a later search (#841)', async () => {
       const add = vi.spyOn(api, 'addDownloads').mockResolvedValue([]);
       render(<App />);
       scrolledTo(500);
@@ -5338,11 +5338,31 @@ describe('a search and a kind over the list (#489)', () => {
         expect(add).toHaveBeenCalledOnce();
         expect(field).toHaveValue('');
       });
-      expect(area().scrollTop, 'The add').toBe(500);
+      expect(area().scrollTop, 'The add').toBe(0);
+      fireEvent.scroll(area());
       await search('song');
       await userEvent.clear(searchbox());
 
-      expect(area().scrollTop, 'The search emptied').toBe(500);
+      expect(area().scrollTop, 'The search emptied').toBe(0);
+    });
+
+    it('stays where it is at an add the engine refused whole', async () => {
+      const add = vi
+        .spyOn(api, 'addDownloads')
+        .mockRejectedValue(new ApiError(401, ApiErrorCode.Unauthorized, 'who are you'));
+      render(<App />);
+      scrolledTo(500);
+
+      await userEvent.type(
+        screen.getByRole('textbox', { name: 'Links to download' }),
+        'https://example.com/a.zip{Enter}',
+      );
+      await vi.waitFor(() => {
+        expect(add).toHaveBeenCalledOnce();
+      });
+      await theNotices();
+
+      expect(area().scrollTop).toBe(500);
     });
 
     it('shows the new row, the first, once an add empties the search', async () => {
