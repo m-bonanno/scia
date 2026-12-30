@@ -1,4 +1,4 @@
-import type { Bundle, Magnet } from '@scia/contracts';
+import type { Bundle, LinkPlace, Magnet } from '@scia/contracts';
 import { Button, Stack, Surface, Text } from '@viraui/react';
 import {
   type ReactNode,
@@ -31,6 +31,8 @@ interface DownloadListProps {
   readonly magnets: readonly Magnet[];
   readonly bundles: readonly Bundle[];
   readonly filter: Filter;
+  // The site that is on (#900), whose rows alone are given.
+  readonly site?: LinkPlace | null;
   readonly actions: RowActions;
   readonly groupActions: GroupActions;
   // The groups open now, by id.
@@ -64,6 +66,7 @@ export function DownloadList({
   magnets,
   bundles,
   filter,
+  site = null,
   actions,
   groupActions,
   expanded,
@@ -90,7 +93,7 @@ export function DownloadList({
   const rowsByKey = new Map(drawn.map((row) => [row.key, row]));
   // The rows never drawn before play their arrival. A link pasted under another filter or a search is
   // one of them too: the row is first drawn as both are cleared.
-  const showing = `${filter} ${narrowed.kind ?? ''} ${narrowed.text}`;
+  const showing = `${filter} ${site ?? ''} ${narrowed.kind ?? ''} ${narrowed.text}`;
   const [seen, setSeen] = useState(() => {
     const keys = new Set(rowsByKey.keys());
     return { showing, known: keys, arrived: new Set([...keys].slice(0, FIRST_DRAWN)) };

@@ -21,6 +21,9 @@ export function matchSentence(n: number): string {
   return `${countOf(n, 'download')} ${n === 1 ? 'matches' : 'match'}.`;
 }
 
+// The chip of a site that turned itself off, its last row gone from what the list shows (#900).
+export const SITE_OFF = 'Site filter turned off.';
+
 export function selectedSentence(n: number): string {
   return n === 0 ? 'None selected' : `${formatCount(n)} selected`;
 }

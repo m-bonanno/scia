@@ -60,7 +60,7 @@ describe('useJustWidened (#924)', () => {
   });
 
   it('says so once the scope went by itself, whatever is left to act on', () => {
-    const { result, rerender } = widening('video song', false);
+    const { result, rerender } = widening('video reddit', false);
 
     rerender({ scopeKey: 'video', whole: false, byItself: 1 });
     expect(result.current()).toBe(true);

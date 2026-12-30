@@ -134,7 +134,7 @@ One field, one list, and one other page, of the AllDebrid account, for who conne
 **Key Characteristics:**
 
 - Two levels told apart by tone, with no shadow and no decorative line.
-- One accent, for progress and the primary action.
+- One accent, for progress, the primary action and the site's chip that is on.
 - The segment bar: each connection drawn where it is in the file.
 
 ## Colors
@@ -143,7 +143,7 @@ The default theme is Corallo, the owner's own: coral on near-black, or on light 
 
 ### Primary
 
-- **Accent** (`accent`, text on it `accent-foreground`): progress, the primary action, a switch that is on, a ticked box, selected text.
+- **Accent** (`accent`, text on it `accent-foreground`): progress, the primary action, a switch that is on, a ticked box, the site's chip that is on, selected text.
 - **Primary** (`primary`, text on it `primary-foreground`): the main button of the browser extension. It is the accent in every theme but light Corallo, whose coral is seen as a button and not as a bar. In the app ViraUI fills the primary action with the accent (#759).
 
 ### Neutral
@@ -192,7 +192,7 @@ No shadows, but for ViraUI's own under what opens above the page. Depth is tone:
 
 ## Shapes
 
-The bigger the thing, the rounder, and the same in every theme (#606): 6px for a check box, 12px for a button, a switch and a tile, 18px for a card, a number, a menu and a field, 36px for Settings and the update's question. They are arcs of a circle, larger than ViraUI's own, which are superellipses of 4, 8, 12 and 24px. Bars are fully round. The icons are lucide's.
+The bigger the thing, the rounder, and the same in every theme (#606): 6px for a check box, 12px for a button, a switch and a tile, 18px for a card, a number, a menu and a field, 36px for Settings and the update's question. They are arcs of a circle, larger than ViraUI's own, which are superellipses of 4, 8, 12 and 24px. Bars and the chips of the sites are fully round. The icons are lucide's, but the chips', which Scia draws on lucide's grid and with its stroke.
 
 ## Components
 
@@ -213,7 +213,11 @@ ViraUI's `Textfield`, 40px tall: a link icon, the text, the primary action insid
 
 ### Filters
 
-Three text buttons with their counts, 4px apart, the one in use on ViraUI's `secondary`. A count is in `muted-foreground`, and in the text's colour on the one in use. While rows are selected the selection's bar takes their place. Beside them "Start all", "Select N failed" and "Clear completed", when there is what they act on, have an icon and no ground, and are their icons alone where the column is narrower than its full width, and while the search is open or a kind is chosen. At the end of the line "Pause all", or "Resume all" in its place, has their look, is its icon alone also while two of them are there, as all of them are while "Select N failed" and "Clear completed" are, and leaves while rows are selected. Under a search or a kind they act on what it keeps, and say "Start matching", "Pause matching", "Resume matching" and "Clear matching". After it, whatever is selected, stand a menu of kinds, an icon at rest and a text button with its word once a kind is chosen, and the search: an icon that opens into ViraUI's `Textfield`. The filters wrap when their counts do not fit, as in the smallest window with the page enlarged.
+Three text buttons with their counts, 4px apart, the one in use on ViraUI's `secondary`. A count is in `muted-foreground`, and in the text's colour on the one in use. While rows are selected the selection's bar takes their place. Beside them "Start all", "Select N failed" and "Clear completed", when there is what they act on, have an icon and no ground, and are their icons alone where the column is narrower than its full width, and while the search is open or a kind is chosen. At the end of the line "Pause all", or "Resume all" in its place, has their look, is its icon alone also while two of them are there, as all of them are while "Select N failed" and "Clear completed" are, and leaves while rows are selected. Under a search or a kind they act on what it keeps, and say "Start matching", "Pause matching", "Resume matching" and "Clear matching"; under a site alone they name it, "Pause Reddit", and "Clear" is its icon at every width. After it, whatever is selected, stand a menu of kinds, an icon at rest and a text button with its word once a kind is chosen, and the search: an icon that opens into ViraUI's `Textfield`. The filters wrap when their counts do not fit, as in the smallest window with the page enlarged.
+
+### The chips of the sites
+
+Under the filters, with two sites or more in the list: a pill for each, 32px tall, with its icon, its name and its count, the most rows first and "Other" last. One that is off has no ground, and its count is in `muted-foreground`; the one that is on wears the accent. They stay on one line, which scrolls to its sides, fades where there is more and has a thin bar under it. They come and go with the list's sites, and the list moves with them.
 
 ### A row
 
@@ -249,4 +253,4 @@ Every time is one of ViraUI's `--duration-*`. A row arrives in 200ms (`--duratio
 - **Don't** add a shadow, but for what opens above the page, a gradient, a decorative line or a second accent.
 - **Don't** replace a focus outline with a shadow, or remove it.
 - **Don't** add motion that says nothing.
-- **Don't** use an icon that is not lucide's, or an emoji.
+- **Don't** use an icon that is not lucide's, but the sites' own drawn by Scia, never a site's logo, or an emoji.

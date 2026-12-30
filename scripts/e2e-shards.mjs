@@ -17,6 +17,8 @@ export const SECONDS = {
   groups: 53,
   clipboard: 31,
   window: 29,
+  // One run's, until ten have measured it (#900).
+  sites: 43,
   search: 27,
   paused: 26,
   bundles: 24,
