@@ -427,9 +427,9 @@ Each of twenty-five holds was seen failing with one line of the app taken away, 
 
 **Written, covered by specs** — what each button acts on and its words (`scope.test.ts`); the question that closes (`confirm-button.test.tsx`) and is moved back inside the line, with the boxes given by the spec (`clear-completed.test.tsx`); the ignored press (`just-widened.test.tsx`); the page, for a kind and for a search (`app.test.tsx`). In the engine (integration), with no change of its code: the completed files of a group leaving in one save while its others are paused or run, the files left on the disk; a pause by name that leaves Scia running, for a link and for a magnet that becomes ready; a resume by name that leaves Scia paused.
 
-**Written for CI's E2E suite, not run yet** (`search.e2e.test.ts`, `lifecycle.e2e.test.ts`, `ready-title.e2e.test.ts`): a pause of the videos alone and a link added after it, the videos of a folder cleared with every file still on the disk, a second press after the kind changed, the tray's "Pause all" with a kind chosen in the window, and the filters' line as high as without a scope, the question inside it, at 1040 and 640 px.
+**Seen on Windows by CI's E2E suite**, in the built app, run [52744726709](https://github.com/m-bonanno/scia/actions/runs/52744726709) (`search.e2e.test.ts`, `lifecycle.e2e.test.ts`, `ready-title.e2e.test.ts`): a pause of the videos alone and a link added after it, the videos of a folder cleared with every file still on the disk, a second press after the kind changed, the tray's "Pause all" with a kind chosen in the window, and the filters' line as high as without a scope, the question inside it, at 1040 and 640 px.
 
-**Not seen**: the built app; a hand; Windows; Linux; a screen reader.
+**Not seen**: a hand; Windows outside CI's E2E; Linux; a screen reader.
 
 ### Every download paused at once
 
