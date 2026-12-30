@@ -67,6 +67,7 @@ export class PairTask {
   readonly #options: PairTaskOptions;
   readonly #picture: DownloadTask;
   readonly #sound: DownloadTask;
+  #isMaking = false;
 
   constructor(options: PairTaskOptions) {
     this.#options = options;
@@ -101,6 +102,11 @@ export class PairTask {
         ranged ? partOf(options.segments, split, split + options.sound.totalBytes) : [],
       ),
     );
+  }
+
+  // Both are here, and the file is being made of them.
+  get isMaking(): boolean {
+    return this.#isMaking;
   }
 
   // Whether a host, busy, refused any of the connections of either.
@@ -145,6 +151,7 @@ export class PairTask {
   async run(signal: AbortSignal): Promise<void> {
     await this.#picture.run(signal);
     await this.#sound.run(signal);
+    this.#isMaking = true;
     const { partPath } = this.#options;
     // A refusal of what the two files hold, whichever: fetched again, they would hold the same.
     await this.#options

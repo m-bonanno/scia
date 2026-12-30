@@ -7,6 +7,7 @@ import {
   childrenOf,
   DownloadFailure,
   DownloadStatus,
+  DownloadWork,
   PageFailure,
 } from '@scia/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -594,6 +595,30 @@ describe('DownloadManager and a picture and a sound offered apart (docs/adr/0021
     } finally {
       await stream.close();
     }
+  });
+
+  it('says that the file is being made, until it is (#817)', async () => {
+    const { site, picture, sound } = await pairOf('picture.mp4', 'sound.m4a');
+    const downloads = await open({
+      pageReader: reader(() => ({
+        title: 'Made',
+        formats: [pictureAt(picture.url), soundAt(sound.url)],
+      })),
+    });
+    const held = Promise.withResolvers<boolean>();
+    const asked = holdFile(
+      join(downloadsFolder(), 'Made.mp4.scia.picture'),
+      () => held.promise,
+      'rm',
+    );
+
+    const [added] = downloads.add({ urls: [site.url] });
+    await until(() => asked() > 0);
+    expect(downloads.find(added!.id).work).toBe(DownloadWork.MakingFile);
+
+    held.resolve(false);
+    await until(() => !isUnderWay(downloads, added!.id));
+    expect(downloads.find(added!.id)).toMatchObject({ failure: null, work: null });
   });
 
   it('reads a post once, though the joins of its items are refused (#806)', async () => {
