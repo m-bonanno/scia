@@ -34,6 +34,8 @@ export interface HlsTaskOptions {
   readonly source: RemoteSource;
   readonly playlistUrl: string;
   readonly streamQueries?: StreamQueries | null;
+  // How long the page says the video lasts, when it does.
+  readonly videoSeconds?: number | null;
   readonly headers: RequestHeaders;
   // Where the mp4 is made; its pieces wait beside it, in a folder of their own, until then.
   readonly partPath: string;
@@ -220,6 +222,12 @@ export class HlsTask {
       segment.discontinuity || !sameMap(segment.map) || segment.map?.keyed === true;
     if (playlist.segments.some(changes)) {
       throw new PageError(PageFailure.FormatUnsupported, 'The stream changes partway.');
+    }
+    const lasts = playlist.segments.reduce((total, { duration }) => total + duration, 0);
+    // A site that plays a video in some countries only gives the others a notice of a few seconds in
+    // its place (#876).
+    if (lasts < (this.#options.videoSeconds ?? 0) / 2) {
+      throw new PageError(PageFailure.VideoUnavailable, 'The stream is not as long as the video.');
     }
     let at = 0;
     return playlist.segments.map((segment, index) => {

@@ -129,6 +129,7 @@ const infoSchema = formatSchema.partial({ url: true }).extend({
   // Of an item of a post of several (#208): its own id, and its place in the post.
   id: text,
   playlist_index: z.unknown().optional(),
+  duration: z.number().positive().optional().catch(undefined),
   entries: z.array(z.unknown()).optional().catch(undefined),
   // An entry that is not an address is none, never a reason to refuse the post.
   thumbnails: z
@@ -290,6 +291,7 @@ function toFormat(format: Format, info: Info): PageFormat | undefined {
     languagePreference: format.language_preference ?? null,
     requestBytes: format.downloader_options?.http_chunk_size ?? null,
     streamQueries: streamQueriesOf(format, info),
+    videoSeconds: info.duration ?? null,
   };
 }
 

@@ -149,6 +149,10 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
       { pieces: 'page=1', key: 'page=1' },
       { pieces: 'page=1', key: 'page=1' },
     ]);
+    // How long the page says its video lasts (#876); one that does not say has none.
+    expect(media?.formats[0]?.videoSeconds).toBe(895);
+    const unsaid = one(await reader().read('https://site.example/video/1', never));
+    expect(unsaid?.formats[0]?.videoSeconds).toBeNull();
   });
 
   it('takes a page whose one video has no list of formats as that one format', async () => {

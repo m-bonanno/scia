@@ -1335,6 +1335,24 @@ describe('DownloadManager and a link that is a page', () => {
       expect(asked).toHaveLength(1);
     });
 
+    it('says the site does not show a video in whose place it plays a notice, and keeps no file (#876)', async () => {
+      const site = await host({ body: page, contentType: 'text/html' });
+      streams = await startFolderServer({ root: FIXTURES });
+      const { reader } = aReader(async () => ({
+        title: 'A film',
+        formats: [
+          formatAt(`${streams!.url}/ts/index.m3u8`, { protocol: 'm3u8_native', videoSeconds: 895 }),
+        ],
+      }));
+      const downloads = await open({ pageReader: reader });
+
+      const [added] = downloads.add({ urls: [site.url] });
+      await until(() => statusOf(downloads, added!.id) === DownloadStatus.Failed);
+
+      expect(downloads.find(added!.id).failure).toBe(PageFailure.VideoUnavailable);
+      expect(await readdir(join(folder.path, 'downloads'))).toEqual([]);
+    });
+
     it('goes on with the pieces it has after a pause and a restart', async () => {
       const site = await host({ body: page, contentType: 'text/html' });
       streams = await startFolderServer({ root: FIXTURES, delayMs: 150 });

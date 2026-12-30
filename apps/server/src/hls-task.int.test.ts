@@ -170,6 +170,17 @@ describe('HlsTask against a real HTTP host', () => {
     expectAnMp4Of(await output(), 3);
   });
 
+  it('takes a stream that lasts less than half of its video for a notice, before a piece is asked (#876)', async () => {
+    const host = await serve();
+    const lasting = (videoSeconds: number | null) =>
+      task(`${host.url}/ts/index.m3u8`, { videoSeconds }).run(new AbortController().signal);
+
+    await expect(lasting(6.5)).rejects.toMatchObject({ failure: PageFailure.VideoUnavailable });
+    expect(host.asked).toEqual(['/ts/index.m3u8']);
+    for (const videoSeconds of [6, 3, 1, null]) await lasting(videoSeconds);
+    expectAnMp4Of(await output(), 3);
+  });
+
   it('opens pieces encrypted with AES-128 with the key the playlist names', async () => {
     const host = await serve();
 

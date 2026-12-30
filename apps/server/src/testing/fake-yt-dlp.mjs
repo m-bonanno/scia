@@ -326,6 +326,7 @@ else if (url.includes('/signed')) {
     JSON.stringify({
       ...video,
       extra_param_to_segment_url: 'page=1',
+      duration: 895,
       formats: [
         format({ url: 'https://cdn.example/a.m3u8', extra_param_to_segment_url: 'a=1' }),
         format({
