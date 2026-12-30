@@ -18,6 +18,7 @@ ViraUI is not free software. npm says `UNLICENSED`, and the `LICENSE` of each pa
 4. **Scia's themes give ViraUI its colours** (the owner: "Forme Vira, colori Scia"). ViraUI's own `vira` theme lies underneath, unchanged, and `src/vira-theme.css` reads Scia's tokens into its variables once, so every theme and both variants follow. A spec holds the pairs.
    - _Amended by #606, 26 December 2026:_ and one set of corners, Corallo's, in every theme, from the same sheet.
 5. **The charts packages come from the start** (the owner, "Sì"), though no screen draws a chart. Nothing imports them, so nothing of them is in the page.
+   - _Amended by #909, 30 December 2026:_ the segment bar and a folder's bar are drawn with `Bar` of `@viraui/charts`, and are no longer on the list of point 1. The page's script gains 58 kB, 14 kB compressed: with `Bar` come parts of `@visx/shape`, `@visx/gradient`, `@visx/group` and d3 that it does not use.
 6. **Tailwind leaves in two moments** (the owner, "Via del tutto alla fine"): its reset now, in ViraUI's favour; its theme and utilities once no control is left that is made by hand.
 7. **Scia stays MIT, and says what is not** (the team's, #549, told to the owner). ViraUI's licence travels in the packages, in `resources/third-party/viraui/`, as yt-dlp's and mux.js's do, and the README names it. The Linux packages' `project_license` stays `MIT`: it means Scia's own code there, as it did with the two others.
 

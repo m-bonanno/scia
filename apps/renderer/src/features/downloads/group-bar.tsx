@@ -3,6 +3,7 @@ import { DownloadStatus } from '@scia/core';
 import type { ReactNode } from 'react';
 import { UnmeasuredBar } from '@/components/unmeasured-bar.tsx';
 import { FILL } from './bar-fill.ts';
+import { Stretches } from './stretches.tsx';
 
 // How much of a file is there: a stream by its pieces of time, a file of unknown size by nothing.
 function fractionOf(file: Download): number {
@@ -50,30 +51,18 @@ export function GroupBar({ files }: { readonly files: readonly Download[] }): Re
   const done = sizes.reduce((sum, size, index) => sum + size * (fractions[index] ?? 0), 0);
   const lefts = startsOf(sizes);
   return (
-    <div
+    <Stretches
       // A size that arrives or a file that leaves moves every stretch: the bar is drawn anew at
       // once, and a stretch moves to its new width only while the layout stays, so that it never
       // goes back while its bytes stay (#316).
       key={files.map((file) => `${file.id}:${String(file.totalBytes)}`).join('|')}
-      className="stretches"
-      role="progressbar"
-      aria-label="Progress"
-      {...(allKnown && {
-        'aria-valuemin': 0,
-        'aria-valuemax': 100,
-        'aria-valuenow': Math.floor((done / total) * 100),
-      })}
-    >
-      {files.map((file, index) => (
-        <div
-          key={file.id}
-          style={{
-            backgroundColor: FILL[file.status],
-            left: `${String(((lefts[index] ?? 0) / total) * 100)}%`,
-            width: `${String((((sizes[index] ?? 0) * (fractions[index] ?? 0)) / total) * 100)}%`,
-          }}
-        />
-      ))}
-    </div>
+      {...(allKnown && { done: done / total })}
+      stretches={files.map((file, index) => ({
+        id: file.id,
+        start: (lefts[index] ?? 0) / total,
+        width: ((sizes[index] ?? 0) * (fractions[index] ?? 0)) / total,
+        fill: FILL[file.status],
+      }))}
+    />
   );
 }

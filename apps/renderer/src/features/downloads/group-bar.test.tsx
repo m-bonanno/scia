@@ -15,9 +15,9 @@ const completed = (totalBytes: number) =>
   aFile({ status: DownloadStatus.Completed, totalBytes, downloadedBytes: totalBytes });
 
 function stretchesOf(container: HTMLElement) {
-  return [...container.querySelectorAll<HTMLElement>('[role="progressbar"] > div')].map((node) => ({
-    left: Number.parseFloat(node.style.left),
-    width: Number.parseFloat(node.style.width),
+  return [...container.querySelectorAll('[role="progressbar"] rect + rect')].map((node) => ({
+    left: Number.parseFloat(node.getAttribute('x') ?? ''),
+    width: Number.parseFloat(node.getAttribute('width') ?? ''),
   }));
 }
 
@@ -36,6 +36,13 @@ describe('GroupBar', () => {
       'aria-valuenow',
       '100',
     );
+  });
+
+  // Seen in a browser: blurred edges let the track show as a line where two finished files meet.
+  it('draws the edges of its stretches sharp', () => {
+    render(<GroupBar files={[completed(100), completed(200)]} />);
+
+    expect(screen.getByRole('progressbar')).toHaveAttribute('shape-rendering', 'crispEdges');
   });
 
   it('fills each file from its start as far as its bytes', () => {
@@ -104,8 +111,8 @@ describe('GroupBar', () => {
       />,
     );
 
-    const [, stretch] = container.querySelectorAll('[role="progressbar"] > div');
-    expect(stretch).toHaveStyle({ backgroundColor: tone });
+    const [, stretch] = container.querySelectorAll('[role="progressbar"] rect + rect');
+    expect(stretch).toHaveAttribute('fill', tone);
   });
 
   it('moves without a measure while a file of a group of no known size runs', () => {

@@ -297,25 +297,23 @@
   }
   /* The segment bar and a folder's: each connection, or each file, fills its own stretch of it. */
   .stretches {
-    position: relative;
+    display: block;
+    width: 100%;
     height: 4px;
     overflow: hidden;
     border-radius: var(--radius-full);
     corner-shape: round;
-    background: var(--tonal);
   }
-  .stretches > * {
-    position: absolute;
-    inset-block: 0;
-    transition: width var(--duration-normal) linear;
-  }
-  /* A stretch is a ground, which the system drops. */
+  /* A drawing keeps its colours where the system chooses them: the tokens it is filled with are the
+     system's there. */
   @media (forced-colors: active) {
     .stretches {
+      --tonal: Canvas;
+      --accent: CanvasText;
+      --paused: CanvasText;
+      --muted-foreground: CanvasText;
+      --destructive: CanvasText;
       outline: 1px solid;
-    }
-    .stretches > * {
-      background: CanvasText !important;
     }
   }
   /* A folder's files are under it. */

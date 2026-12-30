@@ -19,12 +19,15 @@ const aFile = (totalBytes: number, segments: Download['segments']) =>
     downloadedBytes: segments.reduce((sum, segment) => sum + segment.downloaded, 0),
   });
 
-// Each stretch the bar draws, by its node: where it starts and how wide it is, in percent.
-function stretchesOf(container: HTMLElement): Map<HTMLElement, Stretch> {
+// Each stretch the bar draws over its track, by its node: where it starts and how wide it is, in percent.
+function stretchesOf(container: HTMLElement): Map<Element, Stretch> {
   return new Map(
-    [...container.querySelectorAll<HTMLElement>('[role="progressbar"] > div')].map((node) => [
+    [...container.querySelectorAll('[role="progressbar"] rect + rect')].map((node) => [
       node,
-      { left: Number.parseFloat(node.style.left), width: Number.parseFloat(node.style.width) },
+      {
+        left: Number.parseFloat(node.getAttribute('x') ?? ''),
+        width: Number.parseFloat(node.getAttribute('width') ?? ''),
+      },
     ]),
   );
 }
@@ -92,6 +95,7 @@ describe('SegmentBar', () => {
   ])('never goes back when %s', (_, totalBytes, before, after) => {
     const { container, rerender } = render(<SegmentBar download={aFile(totalBytes, before)} />);
     const drawn = stretchesOf(container);
+    expect(drawn.size).toBe(before.length);
 
     rerender(<SegmentBar download={aFile(totalBytes, after)} />);
 
@@ -130,6 +134,7 @@ describe('SegmentBar', () => {
       [first, { left: 0, width: 30 }],
       [second, { left: 50, width: 15 }],
     ]);
+    expect(first).toHaveStyle({ transition: 'width var(--duration-normal) linear' });
   });
 
   // A piece of a stream can last no time, and two such pieces start at the same moment.
@@ -179,8 +184,10 @@ describe('SegmentBar', () => {
       />,
     );
 
-    const [stretch] = container.querySelectorAll('[role="progressbar"] > div');
-    expect(stretch).toHaveStyle({ backgroundColor: tone });
+    expect(container.querySelector('[role="progressbar"] rect + rect')).toHaveAttribute(
+      'fill',
+      tone,
+    );
   });
 
   it('draws a stream as its pieces on a line of time, how far it is said by them', () => {
@@ -204,11 +211,10 @@ describe('SegmentBar', () => {
       'aria-valuenow',
       '75',
     );
-    const pieces = [...container.querySelectorAll<HTMLElement>('[role="progressbar"] > div')];
-    expect(pieces.map((piece) => [piece.style.left, piece.style.width])).toEqual([
-      ['0%', '25%'],
-      ['25%', '50%'],
-      ['75%', '0%'],
+    expect([...stretchesOf(container).values()]).toEqual([
+      { left: 0, width: 25 },
+      { left: 25, width: 50 },
+      { left: 75, width: 0 },
     ]);
   });
 });

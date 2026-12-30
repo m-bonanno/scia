@@ -176,7 +176,7 @@ describe('a paused bar', () => {
       await pause(page, 'paused.bin');
 
       const drawn = await rowOf(page, 'paused.bin').evaluate((row) => {
-        const stretches = [...row.querySelectorAll<HTMLElement>('[role="progressbar"] > div')];
+        const stretches = [...row.querySelectorAll('[role="progressbar"] rect + rect')];
         const stretch = stretches.find((element) => element.getBoundingClientRect().width > 0);
         // The token as the page resolves it: the built stylesheet writes it in its shortest form
         // (`gray` for #808080), so it is read through an element that wears it.
@@ -186,7 +186,7 @@ describe('a paused bar', () => {
         const token = getComputedStyle(probe).backgroundColor;
         probe.remove();
         return {
-          fill: stretch === undefined ? null : getComputedStyle(stretch).backgroundColor,
+          fill: stretch === undefined ? null : getComputedStyle(stretch).fill,
           token,
         };
       });
