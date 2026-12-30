@@ -1,6 +1,6 @@
-import { BundleStatus, DownloadStatus, MagnetStatus } from '@scia/core';
+import { BundleStatus, DownloadStatus, MagnetFailure, MagnetStatus } from '@scia/core';
 import { describe, expect, it } from 'vitest';
-import { actionLabel, barActions, type LiveRows, nowLabel } from './bar-actions.ts';
+import { actionLabel, barActions, failedKeys, type LiveRows, nowLabel } from './bar-actions.ts';
 
 const live: LiveRows = {
   downloads: new Map([
@@ -12,8 +12,9 @@ const live: LiveRows = {
     ['done', { status: DownloadStatus.Completed }],
   ]),
   magnets: new Map([
-    ['m-failed', { status: MagnetStatus.Failed }],
-    ['m-fetching', { status: MagnetStatus.Fetching }],
+    ['m-failed', { status: MagnetStatus.Failed, failure: MagnetFailure.Failed }],
+    ['m-refused', { status: MagnetStatus.Failed, failure: MagnetFailure.TooLarge }],
+    ['m-fetching', { status: MagnetStatus.Fetching, failure: null }],
   ]),
   bundles: new Map([
     ['b-failed', { status: BundleStatus.Failed }],
@@ -68,6 +69,21 @@ describe('barActions', () => {
       unfinished: 0,
       trash: ['done'],
     });
+  });
+});
+
+describe('a magnet that would be refused again the same way (#913)', () => {
+  const both = new Set(['magnet:m-failed', 'magnet:m-refused', 'magnet:m-fetching']);
+
+  it('is left out of the retry, and is removed as any other', () => {
+    const { retry, remove } = barActions(both, live, 3);
+
+    expect(retry.magnets).toEqual(['m-failed']);
+    expect(remove.magnets).toEqual(['m-failed', 'm-refused', 'm-fetching']);
+  });
+
+  it('is still among what failed', () => {
+    expect(failedKeys(both, live)).toEqual(['magnet:m-failed', 'magnet:m-refused']);
   });
 });
 

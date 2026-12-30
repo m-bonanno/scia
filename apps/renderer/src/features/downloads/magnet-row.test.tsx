@@ -90,6 +90,13 @@ describe('MagnetRow', () => {
     expect(item.queryByRole('progressbar')).not.toBeInTheDocument();
   });
 
+  it('offers only Remove for a magnet that would be refused again the same way (#913)', () => {
+    const { item } = row({ ...fetching, status: 'failed', failure: 'MAGNET_TOO_LARGE' });
+
+    expect(item.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+    expect(item.getByRole('button', { name: 'Remove' })).toBeInTheDocument();
+  });
+
   it('says the whole of a line that can be cut in its tooltip', () => {
     const { item } = row(fetching);
 
