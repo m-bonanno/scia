@@ -542,8 +542,11 @@ describe('App', () => {
     await userEvent.type(field, ' and');
     take([]);
 
-    await screen.findByText('Scia’s engine did not take some of the links you sent.');
-    expect(screen.getByText('Scia’s engine did not take the magnet you sent.')).toBeVisible();
+    const notices = await theNotices();
+    await vi.waitFor(() => {
+      expect(notices).toHaveTextContent('Scia’s engine did not take some of the links you sent.');
+      expect(notices).toHaveTextContent('Scia’s engine did not take the magnet you sent.');
+    });
     expect(field).not.toHaveAttribute('aria-invalid', 'true');
   });
 
