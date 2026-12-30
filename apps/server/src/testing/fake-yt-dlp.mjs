@@ -124,6 +124,8 @@ const video = {
       url: 'https://cdn.example/low.mp4',
       height: 360,
       http_headers: { 'User-Agent': 'Agent/1' },
+      // The query of each piece of a stream, as the shipped build gives Loom's (#872).
+      extra_param_to_segment_url: 'Policy=p&Signature=s',
     }),
     format({
       format_id: 'high',

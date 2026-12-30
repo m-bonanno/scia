@@ -1309,6 +1309,33 @@ describe('DownloadManager and a link that is a page', () => {
       expect(await readdir(join(folder.path, 'downloads'))).toEqual(['A stream.mp4']);
     });
 
+    it('asks for its pieces with the signature the page gave, in no answer of the API, also after a restart (#872)', async () => {
+      const site = await host({ body: page, contentType: 'text/html' });
+      const signature = { Signature: 'signed-by-the-site' };
+      streams = await startFolderServer({ root: FIXTURES, signature, delayMs: 50 });
+      const pieceQuery = new URLSearchParams(signature).toString();
+      const { reader, asked } = aReader(async () => ({
+        title: 'A stream',
+        formats: [
+          formatAt(`${streams!.url}/ts/index.m3u8?${pieceQuery}`, {
+            protocol: 'm3u8_native',
+            pieceQuery,
+          }),
+        ],
+      }));
+      const first = await open({ pageReader: reader });
+      const [added] = first.add({ urls: [site.url] });
+      await until(() => streams!.asked.some((path) => path.endsWith('.mpegts')));
+      expect(JSON.stringify(first.find(added!.id))).not.toContain('signed-by-the-site');
+      await first.close();
+      manager = undefined;
+
+      const again = await open({ pageReader: reader });
+      await until(() => statusOf(again, added!.id) === DownloadStatus.Completed);
+
+      expect(asked).toHaveLength(1);
+    });
+
     it('goes on with the pieces it has after a pause and a restart', async () => {
       const site = await host({ body: page, contentType: 'text/html' });
       streams = await startFolderServer({ root: FIXTURES, delayMs: 150 });

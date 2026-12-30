@@ -277,6 +277,7 @@ function videoSourceOf(chosen: ChosenMedia): VideoSource {
     headers: { ...chosen.headers },
     kind: chosen.kind,
     requestBytes: chosen.requestBytes,
+    pieceQuery: chosen.pieceQuery ?? null,
     sound:
       chosen.sound === undefined
         ? null
@@ -324,6 +325,8 @@ interface Located {
   readonly kind: MediaKind;
   // The most bytes one request asks, as a page's reader names it; null for every other file.
   readonly requestBytes: number | null;
+  // Of a stream: the query its pieces are asked with, when its site signs them.
+  readonly pieceQuery?: string | null;
   // Of a pair (docs/adr/0021): where its sound is, and what its host said of it. The rest is the
   // picture's.
   readonly sound?: MediaSource & { readonly remote: RemoteFile };
@@ -2509,7 +2512,7 @@ export class DownloadManager {
       throw new DiskError('The folder could not be made.', { cause: error });
     });
     if (kind === 'hls' || remote === null) {
-      await this.#runStream(record, running, url, headers, signal);
+      await this.#runStream(record, running, located, signal);
       return;
     }
     if (located.sound !== undefined) {
@@ -2681,8 +2684,7 @@ export class DownloadManager {
   async #runStream(
     record: DownloadRecord,
     running: Running,
-    url: string,
-    headers: RequestHeaders,
+    { url, headers, pieceQuery }: Located,
     signal: AbortSignal,
   ): Promise<void> {
     if (!record.named) {
@@ -2696,6 +2698,7 @@ export class DownloadManager {
     const task = new HlsTask({
       source: this.#deps.source,
       playlistUrl: url,
+      pieceQuery: pieceQuery ?? null,
       headers,
       partPath: partPathOf(record),
       // Pieces of another quality are not pieces of this one.
@@ -3104,6 +3107,7 @@ export class DownloadManager {
         remote: null,
         kind: 'hls',
         requestBytes: null,
+        pieceQuery: chosen.pieceQuery,
       };
     }
     const remote = await this.#askHost(record, chosen.url, chosen.headers, signal);

@@ -34,6 +34,9 @@ export interface PageFormat {
   // whole range at once. googlevideo holds a longer range to about twice the video's bitrate
   // (#421, docs/adr/0030).
   readonly requestBytes: number | null;
+  // The query each piece of a stream is asked with, beside its own: a site that signs its playlist
+  // may name the pieces with no signature (#872).
+  readonly pieceQuery?: string | null;
 }
 
 // Below this, a request size is no size: a request per few kilobytes would cost the host more
@@ -64,6 +67,8 @@ export interface ChosenMedia extends MediaSource {
   readonly kind: MediaKind;
   readonly info: MediaInfo;
   readonly sound?: MediaSource;
+  // Of a stream alone.
+  readonly pieceQuery?: string | null;
 }
 
 export class PageError extends Error {
@@ -197,6 +202,7 @@ function asChosen(format: PageFormat): ChosenMedia {
     headers: format.headers,
     // A stream's pieces are each a request of their own.
     requestBytes: kind === 'file' ? format.requestBytes : null,
+    ...(kind === 'hls' && { pieceQuery: format.pieceQuery ?? null }),
     kind,
     // A container of a video: isOneVideoWithSound took no other.
     info: { ext: containerOf(format) as VideoContainer, height: format.height },

@@ -137,6 +137,11 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
     expect(media?.formats[1]?.hasDrm).toBe(false);
     // The size it asks each request of a format in, when it names one (#421).
     expect(media?.formats.map((format) => format.requestBytes)).toEqual([null, 10485760]);
+    // The query its stream's pieces are asked with, when it names one (#872).
+    expect(media?.formats.map((format) => format.pieceQuery)).toEqual([
+      'Policy=p&Signature=s',
+      null,
+    ]);
   });
 
   it('takes a page whose one video has no list of formats as that one format', async () => {

@@ -105,6 +105,7 @@ const formatSchema = z.object({
     .partial()
     .optional()
     .catch(undefined),
+  extra_param_to_segment_url: z.string().optional().catch(undefined),
 });
 // What else a post says (#451): the reader that read it, its caption, its user, and its picture in
 // every size as thumbnails, smallest first. What is no text is none.
@@ -271,6 +272,7 @@ function toFormat(format: Format): PageFormat | undefined {
     bitrate: format.abr ?? format.tbr ?? null,
     languagePreference: format.language_preference ?? null,
     requestBytes: format.downloader_options?.http_chunk_size ?? null,
+    pieceQuery: format.extra_param_to_segment_url ?? null,
   };
 }
 

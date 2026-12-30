@@ -175,7 +175,12 @@ describe('chooseMedia', () => {
   it('takes an HLS stream, which it makes into an mp4, when it has more lines than any file', () => {
     const chosen = chooseMedia([
       file({ url: 'https://cdn.example/480.mp4', height: 480 }),
-      file({ url: 'https://cdn.example/1080/index.m3u8', protocol: 'm3u8_native', height: 1080 }),
+      file({
+        url: 'https://cdn.example/1080/index.m3u8',
+        protocol: 'm3u8_native',
+        height: 1080,
+        pieceQuery: 'Signature=s',
+      }),
       file({ url: 'https://cdn.example/dash', protocol: 'http_dash_segments', height: 2160 }),
     ]);
 
@@ -183,6 +188,7 @@ describe('chooseMedia', () => {
       url: 'https://cdn.example/1080/index.m3u8',
       headers: {},
       requestBytes: null,
+      pieceQuery: 'Signature=s',
       kind: 'hls',
       info: { ext: 'mp4', height: 1080 },
     });
@@ -312,7 +318,12 @@ describe('chooseMedia', () => {
 
   it('takes a picture and sound over a stream of as many lines: two files over several connections', () => {
     const chosen = chooseMedia([
-      file({ url: 'https://cdn.example/1080/index.m3u8', protocol: 'm3u8_native', height: 1080 }),
+      file({
+        url: 'https://cdn.example/1080/index.m3u8',
+        protocol: 'm3u8_native',
+        height: 1080,
+        pieceQuery: 'Signature=s',
+      }),
       picture({ height: 1080 }),
       sound(),
     ]);

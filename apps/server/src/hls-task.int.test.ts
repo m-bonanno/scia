@@ -131,6 +131,24 @@ describe('HlsTask against a real HTTP host', () => {
     expect(Buffer.compare(await output(), lasting(given, 3))).toBe(0);
   });
 
+  // As Loom's are: the playlist signed in its address, and its pieces named with no signature.
+  it.each([
+    ['its pieces', 'ts'],
+    ['its init segment', 'fmp4'],
+    ['its key', 'aes'],
+  ])('asks for %s with the query its reader gave (#872)', async (_part, stream) => {
+    const signature = { Policy: 'a+b/c=~_', Signature: 's&1' };
+    const host = await serve({ signature });
+    const pieceQuery = new URLSearchParams(signature).toString();
+
+    await task(`${host.url}/${stream}/index.m3u8?${pieceQuery}`, { pieceQuery }).run(
+      new AbortController().signal,
+    );
+
+    expect((await output()).length).toBeGreaterThan(0);
+    expect(await readdir(folder.path)).toEqual(['video.mp4.scia']);
+  });
+
   it('opens pieces encrypted with AES-128 with the key the playlist names', async () => {
     const host = await serve();
 
