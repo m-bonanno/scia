@@ -12,6 +12,7 @@ import {
 } from '@scia/core';
 import { mediaSchema, type SessionCookie } from '@scia/contracts';
 import { z } from 'zod';
+import { visitorCookiesOf } from './cookies.ts';
 import { describeFailure, type Logger } from './logger.ts';
 import {
   oneFileOf,
@@ -97,6 +98,8 @@ const formatSchema = z.object({
   height: height.optional(),
   has_drm: z.unknown().optional(),
   http_headers: z.record(z.string(), z.string()).optional(),
+  // What is no cookie is none, and never a reason to refuse the format.
+  cookies: z.unknown().transform(visitorCookiesOf).optional(),
   // Of a sound offered apart (docs/adr/0021): its bitrate in kbit/s, and how much the site
   // prefers its language.
   abr: bitrate.optional(),
@@ -145,8 +148,9 @@ type Format = z.infer<typeof formatSchema>;
 
 // What a client chooses for itself, or what concerns the connection and not the site: never
 // taken from what a site asks for. A site's `Range` would turn the answer of a download without
-// ranges into a part of it, and its `Accept-Encoding` into compressed bytes; and Scia sends no
-// cookie a person has not handed over.
+// ranges into a part of it, and its `Accept-Encoding` into compressed bytes. The cookies a site's
+// video is asked with are the format's own `cookies`, sent only to the addresses they are for
+// (`cookies.ts`), never one written in its headers.
 const NOT_THE_SITES = new Set([
   'accept-encoding',
   'connection',
@@ -190,7 +194,12 @@ const SAYS_SILENCE = new Set(['Instagram']);
 
 // The video of one page, or one item of a post, as yt-dlp described it, named `title`. Undefined
 // for a page that plays no video, fetched as it stands; a PageError says why it cannot be taken.
-function mediaOf(info: Info, url: string, title: string | undefined): PageMedia | undefined {
+function mediaOf(
+  info: Info,
+  url: string,
+  title: string | undefined,
+  asVisitor: boolean,
+): PageMedia | undefined {
   const given = info.formats ?? (info.url === undefined ? [] : [{ ...info, url: info.url }]);
   // A post with no format, of a site whose post may be a picture: its picture (#451). Never the
   // thumbnail of a page with formats, nor of another site's.
@@ -206,7 +215,7 @@ function mediaOf(info: Info, url: string, title: string | undefined): PageMedia 
   // container it does not list is not a page with no video.
   if (given.every(isSoundAlone)) return undefined;
   const formats = given
-    .map((format) => toFormat(format, info))
+    .map((format) => toFormat(format, info, asVisitor))
     .filter((format) => format !== undefined);
   if (formats.length === 0) {
     throw new PageError(PageFailure.FormatUnsupported, 'No format is in a container Scia knows.');
@@ -218,7 +227,7 @@ function mediaOf(info: Info, url: string, title: string | undefined): PageMedia 
 
 // A post of several items (#208), named after the post. Each item is known by its id and its
 // place, and read as a post of one is; one that cannot be taken says why, and fails alone.
-function postOf(info: Info, url: string): PagePost {
+function postOf(info: Info, url: string, asVisitor: boolean): PagePost {
   const title = nameOf(info);
   const items = (info.entries ?? []).map((entry, at): PostItem => {
     const read = infoSchema.safeParse(entry);
@@ -229,7 +238,7 @@ function postOf(info: Info, url: string): PagePost {
     };
     if (!read.success) return { ...known, failure: PageFailure.Unreadable };
     try {
-      const media = mediaOf(read.data, url, title);
+      const media = mediaOf(read.data, url, title, asVisitor);
       return media === undefined
         ? { ...known, failure: PageFailure.Unreadable }
         : { ...known, media };
@@ -283,7 +292,7 @@ function streamQueriesOf(format: Format, info: Info): StreamQueries | null {
   return pieces === '' && key === '' ? null : { pieces, key: key === '' ? pieces : key };
 }
 
-function toFormat(format: Format, info: Info): PageFormat | undefined {
+function toFormat(format: Format, info: Info, asVisitor: boolean): PageFormat | undefined {
   const ext = videoContainer.safeParse(format.ext ?? 'mp4').data ?? soundContainerOf(format);
   // Not a container of a video, nor of a sound alone — a document, a program — or none at all.
   if (ext === undefined) return undefined;
@@ -297,6 +306,8 @@ function toFormat(format: Format, info: Info): PageFormat | undefined {
     // yt-dlp says `true`, or "maybe" when it cannot tell: either is not taken.
     hasDrm: format.has_drm !== undefined && format.has_drm !== false && format.has_drm !== null,
     headers: headersOf(format.http_headers),
+    // After a read with a session they are the session's own, which name an account.
+    cookies: asVisitor ? (format.cookies ?? []) : [],
     bitrate: format.abr ?? format.tbr ?? null,
     languagePreference: format.language_preference ?? null,
     requestBytes: format.downloader_options?.http_chunk_size ?? null,
@@ -608,6 +619,7 @@ export class YtDlp implements PageReader {
     session: readonly SessionCookie[] | undefined,
     asPost: boolean,
   ): Promise<PageMedia | PagePost | undefined> {
+    const asVisitor = session === undefined;
     const run = await this.#inFolderOfItsOwn(url, signal, {
       told: [...READ, ...(asPost ? [NO_FORMAT_GIVEN] : START_OF_A_LIST)],
       timeoutMs: this.#options.timeoutMs,
@@ -618,7 +630,7 @@ export class YtDlp implements PageReader {
       const refusal = refusalOf(run.stderr);
       if (refusal === undefined) return undefined;
       // Never of a read with a session (docs/adr/0034).
-      if (session === undefined) refusal.cause = saidIn(run.stderr);
+      if (asVisitor) refusal.cause = saidIn(run.stderr);
       throw refusal;
     }
     let info: z.infer<typeof infoSchema>;
@@ -637,7 +649,7 @@ export class YtDlp implements PageReader {
       // post of one is. Any other list is not one video.
       if (info._type === 'playlist' && isPostReader(info.extractor_key)) {
         // One that another site's page handed over was read for its first item alone.
-        return asPost ? postOf(info, url) : await this.#read(url, signal, session, true);
+        return asPost ? postOf(info, url, asVisitor) : await this.#read(url, signal, session, true);
       }
       if (info._type !== undefined && info._type !== 'video') {
         throw new PageError(
@@ -645,7 +657,7 @@ export class YtDlp implements PageReader {
           'The page is not one video.',
         );
       }
-      return mediaOf(info, url, nameOf(info));
+      return mediaOf(info, url, nameOf(info), asVisitor);
     } catch (error) {
       if (error instanceof PageError) error.title = nameOf(info);
       throw error;

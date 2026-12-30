@@ -66,6 +66,8 @@ export class HlsTask {
       ? new HlsStream({
           ...options,
           ...sound,
+          // Its own, or none: never the picture's.
+          cookies: sound.cookies,
           folder: join(folder, 'sound'),
           // Read again, a page may offer another sound, in pieces that last as long.
           label: sound.formatId ?? '',

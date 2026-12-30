@@ -44,7 +44,8 @@ What it adds: the video a page plays, on the sites yt-dlp has a reader of its ow
 
 - one file;
 - an HLS stream, made into an mp4, also when its sound is in a stream of its own, as on SVT Play (#877);
-- a picture and its sound offered apart, joined into one mp4 — and, when Scia refuses to join the two files it fetched, its best other version, in the same run (#241, #806).
+- a picture and its sound offered apart, joined into one mp4 — and, when Scia refuses to join the two files it fetched, its best other version, in the same run (#241, #806);
+- any of these from a site that signs its files with a visitor's cookie, when yt-dlp names that cookie for the video's address, as niconico's (#882).
 
 And the title of a video's page taken from the clipboard, or added without starting (#757), read the moment it is taken, for that title alone, so that its "Ready" row names the video instead of its address: the same request a Start would make, before any Start and also for a video the person never starts, and once more when the site was busy or did not answer in time ([ADR 0012](../adr/0012-links-taken-from-the-clipboard.md), amended by #285 and #399).
 
@@ -54,12 +55,13 @@ A page that lists videos — a playlist, a channel — is not downloaded yet (#8
 
 No ffmpeg. yt-dlp is kept up to date by Scia from its signed releases.
 
-ADRs: [0009](../adr/0009-the-video-of-a-page.md), [0010](../adr/0010-a-stream-made-into-an-mp4-inside-scia.md), [0011](../adr/0011-yt-dlp-kept-up-to-date.md), [0021](../adr/0021-picture-and-sound-joined-into-one-mp4.md), [0012](../adr/0012-links-taken-from-the-clipboard.md), [0030](../adr/0030-a-video-asked-in-the-ranges-its-reader-names.md). Issues: #89, #97, #98, #99, #100, #241, #208, #285, #399, #421, #877.
+ADRs: [0009](../adr/0009-the-video-of-a-page.md), [0010](../adr/0010-a-stream-made-into-an-mp4-inside-scia.md), [0011](../adr/0011-yt-dlp-kept-up-to-date.md), [0021](../adr/0021-picture-and-sound-joined-into-one-mp4.md), [0012](../adr/0012-links-taken-from-the-clipboard.md), [0030](../adr/0030-a-video-asked-in-the-ranges-its-reader-names.md). Issues: #89, #97, #98, #99, #100, #241, #208, #285, #399, #421, #877, #882.
 
 **State:**
 
 - **One file** (#97): seen in the real app with a video of archive.org. Other sites were not tried.
 - **Streams** (#98), **picture and sound** (#99) and **a join refused falling back** (#241): held by specs against local hosts. A stream of Dailymotion, and YouTube's picture and sound joined, were seen on Windows, in [the trial machine](./evidence.md#seen-on-windows-in-a-trial-machine), and on Linux ([evidence](./evidence.md#the-video-of-one-page)); a join refused is held by specs alone, which are enough (the owner, 25 December 2026).
+- **Files signed with a visitor's cookie** (#882): held by specs against local hosts — one file, a picture and a sound, an encrypted stream, a redirect, a restart, cookies that expire — and seen on a public video of niconico, with no account, in the built app, not packaged, on Windows ([evidence](./evidence.md#the-video-of-one-page)). No other site was tried, nor Linux.
 - **The update of yt-dlp** (#100): seen in the real app against a local host that publishes a release again under a newer name. A real release was taken by the installed app on Windows, in [the trial machine](./evidence.md#seen-on-windows-in-a-trial-machine).
 - **A video asked in the ranges its reader names** (#421, [ADR 0030](../adr/0030-a-video-asked-in-the-ranges-its-reader-names.md)): held by specs against local hosts, and seen on a real YouTube video on Linux, by the engine run under Node: 55–68 MiB/s on a line of 50–58 MiB/s, where it got 17.1 MiB/s before. In the packaged app it was seen on Windows, in [the trial machine](./evidence.md#seen-on-windows-in-a-trial-machine), and on Linux by a script, on `v1.0.0-beta.101` ([evidence](./evidence.md#the-video-of-one-page)).
 - **The title of a ready row** (#285): held by specs against a stand-in for yt-dlp, and the row by CI's E2E suite on the built app, from a state that holds a title. How the shipped build prints a title was seen in a run of it on a page's description saved as a file, with nothing asked of the network. A real YouTube title was seen on Linux, read by the engine under Node 2 s after it was offered (#399). On Windows the owner saw the address until Start; the title now has a read's time and a second try (#399), and on Windows it was seen in [the trial machine](./evidence.md#seen-on-windows-in-a-trial-machine).

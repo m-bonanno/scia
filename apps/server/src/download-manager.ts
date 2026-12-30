@@ -66,6 +66,7 @@ import {
 import { BundleKind, bundleKindOf, bundleName } from './bundle-links.ts';
 import type { Bunkr } from './bunkr.ts';
 import { isMaintenance } from './bunkr-pages.ts';
+import type { VisitorCookie } from './cookies.ts';
 import { defaultRetryDelayMs, DownloadTask, MAX_ATTEMPTS } from './download-task.ts';
 import { HlsTask, piecesOf, type Timeline } from './hls-task.ts';
 import { driveAddressOf, driveRefusalOf } from './google-drive.ts';
@@ -279,6 +280,7 @@ function videoSourceOf(chosen: ChosenMedia): VideoSource {
   return {
     url: chosen.url,
     headers: { ...chosen.headers },
+    cookies: [...(chosen.cookies ?? [])],
     kind: chosen.kind,
     requestBytes: chosen.requestBytes,
     streamQueries: chosen.streamQueries ?? null,
@@ -290,6 +292,7 @@ function videoSourceOf(chosen: ChosenMedia): VideoSource {
         : {
             url: chosen.sound.url,
             headers: { ...chosen.sound.headers },
+            cookies: [...(chosen.sound.cookies ?? [])],
             requestBytes: chosen.sound.requestBytes,
             streamQueries: chosen.sound.streamQueries ?? null,
             formatId: chosen.sound.formatId ?? null,
@@ -328,6 +331,8 @@ class PostRead extends Error {
 interface Located {
   readonly url: string;
   readonly headers: RequestHeaders;
+  // Of a page's video alone.
+  readonly cookies?: readonly VisitorCookie[] | undefined;
   // What the host said of the file; nothing for a stream, whose playlist the task reads.
   readonly remote: RemoteFile | null;
   readonly kind: MediaKind;
@@ -344,8 +349,8 @@ interface Located {
 }
 
 // The page a link was on is said to the host of that link, never to the host a service sent
-// Scia to instead. The video of a page is asked for with the headers its site gave, and those
-// only.
+// Scia to instead. The video of a page is asked for with the headers its site gave, and the
+// visitor's cookies its reader named, each sent to the addresses it is for.
 function headersOf(record: DownloadRecord): RequestHeaders {
   return record.referrer === null || record.via !== null ? {} : { referer: record.referrer };
 }
@@ -2548,7 +2553,7 @@ export class DownloadManager {
     return isApart && error instanceof PageError && UNFIT.has(error.failure);
   }
 
-  // The address of a page's video, forgotten: what the video is stays, for the row.
+  // The address of a page's video, forgotten with its cookies: what the video is stays, for the row.
   #forgetSource(record: DownloadRecord): void {
     if (record.video !== null) record.video = { ...record.video, source: null };
   }
@@ -2576,7 +2581,7 @@ export class DownloadManager {
       this.#pagesToRead.delete(record);
       this.#readTitles();
     }
-    const { url, headers, remote, kind, requestBytes } = located;
+    const { url, headers, cookies, remote, kind, requestBytes } = located;
     // A stream of its own — named, with pieces kept — that a new reading made a file or a pair:
     // its pieces are of nothing now. Never another download's: a name not yet final is no one's.
     if (kind !== 'hls' && record.named && record.timeline !== null) {
@@ -2596,7 +2601,7 @@ export class DownloadManager {
       await this.#runPair(
         record,
         running,
-        { url, headers, remote, requestBytes },
+        { url, headers, cookies, remote, requestBytes },
         located.sound,
         signal,
       );
@@ -2604,7 +2609,8 @@ export class DownloadManager {
     }
     this.#adopt(record, remote);
     const givenAgain = kept !== null && record.unlockedUrl !== kept;
-    await this.#runFile(record, running, { url, headers, requestBytes }, givenAgain, signal);
+    const given = { url, headers, cookies, requestBytes };
+    await this.#runFile(record, running, given, givenAgain, signal);
     await this.#finish(record);
   }
 
@@ -2659,6 +2665,7 @@ export class DownloadManager {
         source: this.#deps.source,
         url: link.url,
         headers: link.headers,
+        cookies: link.cookies,
         partPath: partPathOf(record),
         totalBytes: record.totalBytes,
         resumable: record.resumable,
@@ -2761,7 +2768,7 @@ export class DownloadManager {
   async #runStream(
     record: DownloadRecord,
     running: Running,
-    { url, headers, streamQueries, videoSeconds, formatId, soundApart }: Located,
+    { url, headers, cookies, streamQueries, videoSeconds, formatId, soundApart }: Located,
     signal: AbortSignal,
   ): Promise<void> {
     if (!record.named) {
@@ -2778,6 +2785,7 @@ export class DownloadManager {
       streamQueries: streamQueries ?? null,
       videoSeconds: videoSeconds ?? null,
       headers,
+      cookies,
       sound: soundApart ? { ...soundApart, playlistUrl: soundApart.url } : null,
       partPath: partPathOf(record),
       // Pieces of another quality, or of another version of as many lines, are not pieces of this one.
@@ -2832,6 +2840,7 @@ export class DownloadManager {
     const fileOf = (part: MediaSource & { readonly remote: RemoteFile }) => ({
       url: part.url,
       headers: part.headers,
+      cookies: part.cookies,
       totalBytes: part.remote.totalBytes,
       resumable: record.resumable,
       requestBytes: part.requestBytes,
@@ -2976,6 +2985,7 @@ export class DownloadManager {
     } else if (this.#waitsAfter(record, running, error)) {
       record.status = DownloadStatus.Queued;
     } else {
+      this.#forgetSource(record);
       record.status = DownloadStatus.Failed;
       this.#failures.set(record, this.#failuresOf(record) + 1);
       record.failure =
@@ -3043,11 +3053,12 @@ export class DownloadManager {
     url: string,
     headers: RequestHeaders,
     signal: AbortSignal,
+    cookies?: readonly VisitorCookie[],
   ): Promise<RemoteFile> {
     let since: number | undefined;
     for (let attempt = 1; ; attempt += 1) {
       try {
-        return await this.#deps.source.probe(url, headers, signal);
+        return await this.#deps.source.probe(url, headers, signal, cookies);
       } catch (error) {
         since ??= performance.now();
         const heals = error instanceof RemoteError && error.retryable;
@@ -3214,6 +3225,7 @@ export class DownloadManager {
       return {
         url: chosen.url,
         headers: chosen.headers,
+        cookies: chosen.cookies,
         remote: null,
         kind: 'hls',
         requestBytes: null,
@@ -3223,28 +3235,24 @@ export class DownloadManager {
         soundApart: chosen.sound,
       };
     }
-    const remote = await this.#askHost(record, chosen.url, chosen.headers, signal);
+    const { url, headers, cookies, requestBytes } = chosen;
+    const remote = await this.#askHost(record, url, headers, signal, cookies);
     if (chosen.kind === 'pair' && chosen.sound !== null) {
       const { sound } = chosen;
       return {
-        url: chosen.url,
-        headers: chosen.headers,
+        url,
+        headers,
+        cookies,
         remote,
         kind: 'pair',
-        requestBytes: chosen.requestBytes,
+        requestBytes,
         sound: {
           ...sound,
-          remote: await this.#askHost(record, sound.url, sound.headers, signal),
+          remote: await this.#askHost(record, sound.url, sound.headers, signal, sound.cookies),
         },
       };
     }
-    return {
-      url: chosen.url,
-      headers: chosen.headers,
-      remote,
-      kind: 'file',
-      requestBytes: chosen.requestBytes,
-    };
+    return { url, headers, cookies, remote, kind: 'file', requestBytes };
   }
 
   // From what the page said in this run, when a join was refused in it (#806); else from the page,
@@ -3556,6 +3564,7 @@ export class DownloadManager {
     }
     // A checkpoint in the wait counted the pieces of a stream or a pair, not the file made of them.
     if (record.totalBytes !== null) record.downloadedBytes = record.totalBytes;
+    this.#forgetSource(record);
     record.status = DownloadStatus.Completed;
     record.completedAt = new Date(this.#now()).toISOString();
   }

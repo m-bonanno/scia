@@ -456,6 +456,37 @@ describe('JsonStateStore against a real folder', () => {
       expect(before?.video?.source?.formatId).toBeNull();
     });
 
+    it("keeps a visitor's cookies of a picture and of its sound, none in a state before (#882)", async () => {
+      const cookie = (name: string) => ({
+        name,
+        value: 'spec-0000',
+        domain: '.cdn.example',
+        path: '/',
+        secure: true,
+        hostOnly: false,
+        expires: 4102444800.5,
+      });
+      const sound = { url: 'https://cdn.example/sound.m4a', headers: {} };
+      const kept = await loaded(
+        videoWith({ cookies: [cookie('a')], sound: { ...sound, cookies: [cookie('b')] } }),
+      );
+      const before = await loaded(videoWith({}));
+
+      expect(kept?.video?.source?.cookies).toEqual([cookie('a')]);
+      expect(kept?.video?.source?.sound?.cookies).toEqual([cookie('b')]);
+      expect(before?.video?.source?.cookies).toEqual([]);
+      expect(before?.video?.source?.sound?.cookies).toEqual([]);
+
+      for (const cookies of ['x', [{ ...cookie('a'), value: 'spec\r\nx-spec: 0000' }]]) {
+        const record = await loaded(videoWith({ cookies, sound: { ...sound, cookies } }));
+        expect(record?.video?.source).toMatchObject({
+          url: 'https://cdn.example/picture.mp4',
+          cookies: [],
+          sound: { url: sound.url, cookies: [] },
+        });
+      }
+    });
+
     it('loads a request size it cannot take as none, and keeps the video and its download', async () => {
       const record = await loaded(
         videoWith({

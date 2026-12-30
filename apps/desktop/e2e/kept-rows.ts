@@ -12,10 +12,13 @@ export interface KeptRow {
   // Ready if absent. One that runs would ask its address as Scia starts.
   readonly status?:
     typeof DownloadStatus.Ready | typeof DownloadStatus.Paused | typeof DownloadStatus.Completed;
+  // Of a row whose link is a page: the video it plays, as `state.json` holds it.
+  readonly video?: object;
 }
 
 // A list the engine kept before the start, the oldest row first, without the keys that versions
-// after it added. Nothing here is started, so no address here is asked: they may be real sites'.
+// after it added. Nothing here is started by itself, so no address here is asked: they may be real
+// sites', unless the spec resumes the row.
 export async function keptRows(profile: Profile, rows: readonly KeptRow[]): Promise<void> {
   await mkdir(join(profile.path, 'engine'), { recursive: true });
   await writeFile(
@@ -28,7 +31,7 @@ export async function keptRows(profile: Profile, rows: readonly KeptRow[]): Prom
         downloadDirectory: profile.downloads,
       },
       downloads: rows.map(
-        ({ url, fileName, title = null, status = DownloadStatus.Ready }, index) => {
+        ({ url, fileName, title = null, status = DownloadStatus.Ready, video }, index) => {
           const createdAt = new Date(Date.UTC(2026, 10, 23, 10, 0, index)).toISOString();
           const completed = status === DownloadStatus.Completed;
           return {
@@ -49,8 +52,8 @@ export async function keptRows(profile: Profile, rows: readonly KeptRow[]): Prom
             failureStatus: null,
             via: null,
             unlockedUrl: null,
-            video: null,
-            fromPage: false,
+            video: video ?? null,
+            fromPage: video !== undefined,
             timeline: null,
             nameKept: false,
             group: null,

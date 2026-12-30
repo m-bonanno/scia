@@ -700,6 +700,82 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
     }
   });
 
+  // What yt-dlp answers for `/answers`, and with a session for `/answers-signed-in`.
+  const answers = (answer: unknown) =>
+    writeFile(`${givenFile}.answer`, typeof answer === 'string' ? answer : JSON.stringify(answer));
+  const formatNamed = (name: string, overrides: Record<string, unknown> = {}) => ({
+    url: `https://cdn.example/${name}.mp4`,
+    ext: 'mp4',
+    protocol: 'https',
+    vcodec: 'avc1',
+    acodec: 'mp4a',
+    ...overrides,
+  });
+
+  describe("a visitor's cookies (#882)", () => {
+    const PAGE = 'https://site.example/answers';
+    const COOKIES =
+      'domand_bid=spec-bid-0000; Domain=.nicovideo.jp; Path=/; Secure; Expires=4102444800; ' +
+      'nicosid=spec-sid.0000; Domain=.nicovideo.jp; Path=/; Expires=4102444800';
+    const namesOf = (media: PageMedia | undefined) =>
+      media?.formats.map(({ cookies }) => cookies?.map(({ name }) => name));
+
+    it('reads those a format names, each with where it goes', async () => {
+      await answers({ title: 'Signed', formats: [formatNamed('one', { cookies: COOKIES })] });
+
+      const [format] = one(await reader().read(PAGE, never))?.formats ?? [];
+
+      expect(format?.cookies).toEqual([
+        {
+          name: 'domand_bid',
+          value: 'spec-bid-0000',
+          domain: '.nicovideo.jp',
+          path: '/',
+          secure: true,
+          hostOnly: false,
+          expires: 4102444800,
+        },
+        expect.objectContaining({ name: 'nicosid', value: 'spec-sid.0000', secure: false }),
+      ]);
+    });
+
+    it('keeps a format whose cookies cannot be read, with none', async () => {
+      const odd = [7, '', 'a=spec-0000; Path=/', 'a=spec\r\n0000; Domain=.cdn.example; Path=/'];
+      await answers({
+        title: 'Odd',
+        formats: [
+          ...odd.map((cookies, at) => formatNamed(String(at), { cookies })),
+          formatNamed('unsaid'),
+        ],
+      });
+
+      expect(namesOf(one(await reader().read(PAGE, never)))).toEqual([[], [], [], [], []]);
+    });
+
+    it('reads those of a page with no list of formats', async () => {
+      await answers({ title: 'One', ...formatNamed('one', { cookies: COOKIES }) });
+
+      expect(namesOf(one(await reader().read(PAGE, never)))).toEqual([['domand_bid', 'nicosid']]);
+    });
+
+    it('says none of them of a page it cannot read, in an error or in the log', async () => {
+      const logger = recordingLogger();
+      await answers(
+        '{"cookies": "spec-visitor-name=spec-visitor-value; Domain=.cdn.example; Path=/',
+      );
+
+      const error: unknown = await reader({ logger })
+        .read(PAGE, never)
+        .catch((reason: unknown) => reason);
+
+      expect(error).toMatchObject({ failure: PageFailure.Unreadable, cause: 'SyntaxError' });
+      const { message, stack } = error as Error;
+      expect(JSON.stringify([message, stack, logger.lines])).not.toMatch(
+        /spec-visitor-(name|value)/,
+      );
+    });
+  });
+
   describe('a read with the session of its site (docs/adr/0034)', () => {
     // Made up: no account anywhere has it.
     const SECRET = 'spec-session-value';
@@ -764,6 +840,27 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
       await expect(reading).rejects.toThrow('paused');
       expect(await readdir(tempDir)).toEqual([]);
     }, 20_000);
+
+    it("takes no cookie of a format, which are the session's own (#882)", async () => {
+      const cookies = `sessionid=${SECRET}; Domain=.cdn.example; Path=/; Secure`;
+      const signedIn = 'https://site.example/answers-signed-in';
+      const item = { title: 'Theirs', formats: [formatNamed('one', { cookies })] };
+
+      await answers(item);
+      const media = one(await reader().read(signedIn, never, session));
+      expect(media?.formats.map((format) => format.cookies)).toEqual([[]]);
+
+      await answers({
+        _type: 'playlist',
+        extractor_key: 'Instagram',
+        entries: [item, { ...item, ...formatNamed('two', { cookies }), formats: undefined }],
+      });
+      const post = await reader().read(signedIn, never, session);
+      const items = post !== undefined && isPagePost(post) ? post.items : [];
+      expect(
+        items.map((each) => 'media' in each && each.media.formats.map((format) => format.cookies)),
+      ).toEqual([[[]], [[]]]);
+    });
 
     it('says nothing of what yt-dlp printed, which may hold it', async () => {
       const error: unknown = await reader()

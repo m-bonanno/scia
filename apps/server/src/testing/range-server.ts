@@ -35,8 +35,9 @@ export interface RangeServerOptions {
   // The `Retry-After` of every 503.
   readonly retryAfter?: string;
   // Answers 403 and no body to a link — a path and query — this does not accept: as Bunkr's file
-  // servers answer one their signing service did not sign (#398).
-  readonly accepts?: (link: string) => boolean;
+  // servers answer one their signing service did not sign (#398), or as a host that signs with a
+  // cookie answers a request without it (#882).
+  readonly accepts?: (link: string, cookie: string | undefined) => boolean;
   // Answers every request but the first byte's with this status and no body: a link that says
   // what the file is, and gives none of it.
   readonly refusesRanges?: number;
@@ -72,7 +73,7 @@ export interface RangeServer {
   readonly url: string;
   // The Range header of every request received, in order.
   readonly ranges: (string | undefined)[];
-  // The User-Agent, Referer and Accept-Encoding of every request received, in order, with the
+  // The User-Agent, Referer, Accept-Encoding and Cookie of every request received, in order, with the
   // path and query it asked for.
   readonly asked: {
     readonly link: string | undefined;
@@ -80,6 +81,7 @@ export interface RangeServer {
     readonly userAgent: string | undefined;
     readonly referer: string | undefined;
     readonly acceptEncoding: string | undefined;
+    readonly cookie: string | undefined;
   }[];
   // Every link asked for so far — a path and query — expires, as a direct link a service gives
   // does after a while: what it is sending is cut, and it answers from now on with `answer` — a
@@ -174,9 +176,11 @@ export async function startRangeServer(options: RangeServerOptions): Promise<Ran
       userAgent: request.headers['user-agent'],
       referer: request.headers.referer,
       acceptEncoding: request.headers['accept-encoding'],
+      cookie: request.headers.cookie,
     });
     const firstByte = request.headers.range === 'bytes=0-0';
-    const refused = options.accepts === undefined || options.accepts(link) ? undefined : 403;
+    const { cookie } = request.headers;
+    const refused = options.accepts?.(link, cookie) === false ? 403 : undefined;
     const isBrowser = request.headers['user-agent']?.startsWith('Mozilla/') === true;
     const status =
       (options.pageForBrowsers === true && isBrowser ? 'page' : undefined) ??

@@ -16,6 +16,8 @@ export interface FolderServerOptions {
   // The query each path is asked with, letter for letter: any other is answered 403, as a host
   // that signs its addresses does.
   readonly signature?: (path: string) => string;
+  // The `Cookie` a path must be asked with, any other answered 403; undefined asks for none.
+  readonly cookie?: (path: string) => string | undefined;
   // A wait before every answer.
   readonly delayMs?: number;
   // Requests past this many are counted and not answered until `release()`: a spec acts in the
@@ -27,6 +29,8 @@ export interface FolderServer {
   readonly url: string;
   // Every path asked, in order.
   readonly asked: string[];
+  // The `Cookie` each came with.
+  readonly cookies: { readonly path: string; readonly cookie: string | undefined }[];
   release(): void;
   close(): Promise<void>;
 }
@@ -36,6 +40,7 @@ export interface FolderServer {
 export async function startFolderServer(options: FolderServerOptions): Promise<FolderServer> {
   const root = resolve(options.root);
   const asked: string[] = [];
+  const cookies: FolderServer['cookies'][number][] = [];
   const failing = new Set(options.failOnce ?? []);
   const cutting = new Set(options.cutOnce ?? []);
   let missing = options.missesRange?.times ?? 0;
@@ -50,11 +55,18 @@ export async function startFolderServer(options: FolderServerOptions): Promise<F
         return;
       }
       asked.push(path);
+      const { cookie } = request.headers;
+      cookies.push({ path, cookie });
       if (options.holdAfter !== undefined && asked.length > options.holdAfter) {
         await holding.promise;
       }
       const query = (request.url ?? '').split('?')[1] ?? '';
       if (options.signature !== undefined && query !== options.signature(path)) {
+        response.writeHead(403).end();
+        return;
+      }
+      const wanted = options.cookie?.(path);
+      if (wanted !== undefined && cookie !== wanted) {
         response.writeHead(403).end();
         return;
       }
@@ -106,6 +118,7 @@ export async function startFolderServer(options: FolderServerOptions): Promise<F
   return {
     url: `http://127.0.0.1:${String(port)}`,
     asked,
+    cookies,
     release: () => {
       holding.resolve(undefined);
     },

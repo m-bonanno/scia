@@ -1,5 +1,6 @@
 import { rm } from 'node:fs/promises';
 import { downloadedBytes, PageFailure, type Segment } from '@scia/core';
+import type { VisitorCookie } from './cookies.ts';
 import { DownloadTask, type TaskOptions } from './download-task.ts';
 import { PageError } from './media-choice.ts';
 import { DiskError, type RemoteSource, type RequestHeaders } from './remote-source.ts';
@@ -13,6 +14,7 @@ export const soundOf = (partPath: string) => `${partPath}.sound`;
 export interface PairFile {
   readonly url: string;
   readonly headers: RequestHeaders;
+  readonly cookies?: readonly VisitorCookie[] | undefined;
   readonly totalBytes: number | null;
   readonly resumable: boolean;
   // The most bytes one request of it asks, as its reader names it (#421).
@@ -85,6 +87,7 @@ export class PairTask {
       source: options.source,
       url: file.url,
       headers: file.headers,
+      cookies: file.cookies,
       partPath,
       totalBytes: file.totalBytes,
       resumable: file.resumable,

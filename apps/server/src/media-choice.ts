@@ -7,6 +7,7 @@ import {
   VIDEO_CONTAINERS,
   type VideoContainer,
 } from '@scia/core';
+import type { VisitorCookie } from './cookies.ts';
 import type { RequestHeaders } from './remote-source.ts';
 
 // What the addresses a stream's playlist names are asked with, beside their own query: a site that
@@ -34,6 +35,8 @@ export interface PageFormat {
   readonly hasDrm: boolean;
   // What the site asks a client to send with the request: kept with the format.
   readonly headers: RequestHeaders;
+  // What its site gave a visitor, sent only to the addresses each is for.
+  readonly cookies?: readonly VisitorCookie[] | undefined;
   // Of a sound: its bitrate, in kbit/s, when the site says.
   readonly bitrate: number | null;
   // How much the site prefers its language: the video's own above a dubbed one; null when it
@@ -74,6 +77,7 @@ export type MediaKind = 'file' | 'hls' | 'pair';
 export interface MediaSource {
   readonly url: string;
   readonly headers: RequestHeaders;
+  readonly cookies?: readonly VisitorCookie[] | undefined;
   readonly requestBytes: number | null;
   // Of a stream alone.
   readonly streamQueries?: StreamQueries | null;
@@ -167,7 +171,7 @@ const PAIRS = {
   mp4: {
     pictures: [/^(avc1|avc3|h264)\b/i, /^av01\b/i],
     sounds: ['m4a', 'mp4'],
-    sound: /^mp4a\b/i,
+    sound: /^(mp4a|aac)\b/i,
   },
   webm: {
     pictures: [/^(vp9$|vp9\.0|vp09\.00)/i, /^(vp9|vp09|av01)\b/i],
@@ -224,12 +228,16 @@ function bestOf<T>(offered: readonly T[], by: (one: T) => readonly number[]): T 
   return best;
 }
 
+const cookiesOf = ({ cookies }: PageFormat): Pick<MediaSource, 'cookies'> =>
+  cookies?.length ? { cookies } : {};
+
 // One file or a stream, as it is fetched.
 function asChosen(format: PageFormat): ChosenMedia {
   const kind = kindOf(format);
   return {
     url: format.url,
     headers: format.headers,
+    ...cookiesOf(format),
     // A stream's pieces are each a request of their own.
     requestBytes: kind === 'file' ? format.requestBytes : null,
     ...(kind === 'hls' && {
@@ -279,12 +287,18 @@ function pairOf(formats: readonly PageFormat[], join: Join): ChosenMedia | undef
   return {
     url: picture.url,
     headers: picture.headers,
+    ...cookiesOf(picture),
     info: { ext, height: picture.height },
     kind,
     ...(kind === 'pair'
       ? {
           requestBytes: picture.requestBytes,
-          sound: { url: sound.url, headers: sound.headers, requestBytes: sound.requestBytes },
+          sound: {
+            url: sound.url,
+            headers: sound.headers,
+            ...cookiesOf(sound),
+            requestBytes: sound.requestBytes,
+          },
         }
       : {
           requestBytes: null,
@@ -294,6 +308,7 @@ function pairOf(formats: readonly PageFormat[], join: Join): ChosenMedia | undef
           sound: {
             url: sound.url,
             headers: sound.headers,
+            ...cookiesOf(sound),
             requestBytes: null,
             streamQueries: sound.streamQueries ?? null,
             formatId: sound.formatId ?? null,
