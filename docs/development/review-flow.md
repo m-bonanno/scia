@@ -7,7 +7,7 @@ Every pull request is reviewed by its author before it is opened, and merged on 
 The owner's decision of 27 November 2026 (#413): a phase before the code, on the skills of [eai-org/agent-toolkit](https://github.com/eai-org/agent-toolkit), used as the toolkit gives them (the owner, 30 December 2026, #889), so that a reader with a fresh context checks the requirements and the plan before any code is written, and the work lands in small PRs.
 
 ```text
-issue → requirements, hardened → plan, hardened → tasks, grouped by PR → one task per session → PR → fresh-eyes-review
+issue → requirements, hardened → plan, hardened → tasks, grouped by PR → one task per session → code-review → PR
 ```
 
 1. **Requirements**: `/refine-ticket <N>` reads the issue and the code, asks what neither settles, and writes the "what".
@@ -33,7 +33,7 @@ The skills are generic, and read a project's own documents for what they leave o
 
 ## The author's review
 
-Before opening the PR, the author runs `fresh-eyes-review` on the diff, in a session that did not write it, and fixes what it finds. A blocking finding ("What is blocking") is fixed before the PR is opened; a non-blocking one is fixed in the PR when it takes ten lines or fewer, and tracked otherwise ("Non-blocking findings").
+Before opening the PR, the author runs `/code-review high <branch>` on the pushed branch, and fixes what it finds. It is Claude Code's own review, which a session starts by itself (the owner, 30 December 2026, #889: "Sì, usa /code-review"); the toolkit's `/fresh-eyes-review`, which only a person can start, had this place until then, and is there for a second reading by a session that did not write the change. A blocking finding ("What is blocking") is fixed before the PR is opened; a non-blocking one is fixed in the PR when it takes ten lines or fewer, and tracked otherwise ("Non-blocking findings").
 
 ## The gates
 

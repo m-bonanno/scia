@@ -440,4 +440,4 @@ The roadmap gave these without a date; the issue holds it.
 
 ## 30 December 2026
 
-- #889, agent-toolkit's skills: "Puoi installare agent toolkit su questo progetto? vorrei usarle", then, told that Scia had copies adapted to it, "Beh io vorrei usare quelle originali", "cerchiamo di usare le cose a verso". The copies go, the originals are installed with the toolkit's own installer, and what is Scia's is in Scia's documents. It changes #413, which had them adapted.
+- #889, agent-toolkit's skills: "Puoi installare agent toolkit su questo progetto? vorrei usarle", then, told that Scia had copies adapted to it, "Beh io vorrei usare quelle originali", "cerchiamo di usare le cose a verso". The copies go, the originals are installed with the toolkit's own installer, and what is Scia's is in Scia's documents. It changes #413, which had them adapted. The toolkit's review before a PR, `/fresh-eyes-review`, is one a session cannot start; asked whether a session may use Claude Code's own `/code-review` for it: "Sì, usa /code-review". It changes #502, which had named the toolkit's.

@@ -4,7 +4,7 @@ None is in the repository: each computer installs them as their author gives the
 
 ## agent-toolkit's skills
 
-[eai-org/agent-toolkit](https://github.com/eai-org/agent-toolkit) (MIT) refines an issue, plans it, reviews a change and hands it over. Until 30 December 2026 Scia kept copies of fourteen of its skills, adapted (#413); the owner asked for the originals (#889). They are installed for the person, by the toolkit's own installer, from a clone that stays where it is:
+[eai-org/agent-toolkit](https://github.com/eai-org/agent-toolkit) (MIT) refines an issue, plans it and hands the change over. Until 30 December 2026 Scia kept copies of fourteen of its skills, adapted (#413); the owner asked for the originals (#889). They are installed for the person, by the toolkit's own installer, from a clone that stays where it is:
 
 ```bash
 git clone https://github.com/eai-org/agent-toolkit.git && cd agent-toolkit && ./install.sh --no-auto-update

@@ -98,10 +98,10 @@ Full detail: [`docs/development/git-flow.md`](./docs/development/git-flow.md).
 
 ## Review and merge
 
-The team's review of every PR is retired (the owner, 21 December 2026, #502). The flow runs on the skills of agent-toolkit, installed on each computer as they are ([how](./.claude/skills/README.md); the owner, #889). In short:
+The team's review of every PR is retired (the owner, 21 December 2026, #502). The plan phase runs on the skills of agent-toolkit, installed on each computer as they are ([how](./.claude/skills/README.md); the owner, #889). In short:
 
 - **Before the code, a plan phase** (the owner, 27 November 2026, #413): an issue whose PR will be standard or heavy gets requirements and a plan, each hardened by a fresh reader, then small tasks grouped by PR — [`review-flow.md`](./docs/development/review-flow.md), "Before the code: the plan phase". The planning directory is `.claude/plans/` of the main checkout, ignored by git.
-- **The author reviews the diff with `fresh-eyes-review`** before opening the PR, and fixes what it finds. A fresh reader, not the author's reasoning, is what this step asks for.
+- **The author reviews the diff with `/code-review`**, Claude Code's own (the owner, 30 December 2026, #889), before opening the PR, and fixes what it finds.
 - **The author runs the gates before opening the PR**, CI runs them on every head, and the author reads CI's run on the head it opens. On a PR from a fork, CI alone: nothing of it runs here (below).
 - **A work branch is squash-merged into `develop` when CI is green and the owner approves it.** `main` and `develop` are protected on GitHub — only a PR's merge with its checks green — and a PR needs the owner's approval; **a session never approves a PR** (#76). The two merges that are never squashed (a release into `main`, and `main` back into `develop`) are in the runbook.
 - **`develop` → `main` is merged only on the owner's word.**
@@ -142,7 +142,7 @@ docs/
 1. **Propose the branch name (with issue number) before starting**, and work only on that branch. The one other branch a session makes is the throwaway that shows an E2E spec's holds failing in CI ([`testing.md`](./docs/development/testing.md), "A hold seen failing in CI").
 2. **Test first**, in every layer the change touches; prove runtime changes against the real runtime.
 3. **Respect the local canon** of the area you are in (the sub-files above).
-4. **Review every PR with `fresh-eyes-review` before opening it**, and merge a work branch into `develop` only on the owner's approval with CI green; never merge into `main` without the owner's word.
+4. **Review every PR with `/code-review` before opening it**, and merge a work branch into `develop` only on the owner's approval with CI green; never merge into `main` without the owner's word.
 5. **Read `.claude/gotchas.md` before every push**; add an entry in the same PR when a mistake of that kind bites again.
 6. **Keep docs in lock-step**, and keep the roadmap honest — never mark done what is partial.
 7. **Report outcomes faithfully** — failing tests with their output, skipped steps named, what was not verified said plainly.
