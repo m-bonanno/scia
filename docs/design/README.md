@@ -139,6 +139,8 @@ From #133 the title bar names the version beside "Scia" (or offers an update the
 
 From #765, a notice on ViraUI's `Toast`, `a-notice` and `engine-unreachable`, each with its light twin, are taken by CI's E2E suite too (`apps/desktop/e2e/notices.e2e.test.ts`), and say `0.0.0` in the title bar; with them were retaken the three `a-notice-over-settings*.png`, all from their run 52599836643 on the change, and read before they were committed.
 
+From #795 the notice of a file that is gone says so: `a-notice.png` and its light twin were retaken by CI's E2E suite, from its run 52638922121 on the change, and read before they were committed.
+
 From #771 the version is whole and on the line of the name, and from #772 Settings has its headings over the cards, a line between its rows and a sentence under its title, and "Download" the same room on every side of the field. Every capture CI's E2E suite takes, `scia-at-work.gif` and its light twin with them, was retaken from its run 52604281557 on the change's commit 3c60248, and read before it was committed. Those CI does not take, `themes/` and `window/` with them, still show the version and "Download" as they were.
 
 From #788 a "Ready" row is not counted under "In progress": `ready-links.png` and its light twin were retaken from CI's run 52634759184 on the change's commit c516dbd, and read before they were committed.

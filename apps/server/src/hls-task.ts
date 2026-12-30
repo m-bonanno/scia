@@ -85,6 +85,12 @@ export class HlsTask {
     this.#options = options;
   }
 
+  // What is on the disk whole: a resume reads the piece on its way again from its first byte.
+  covered(): { readonly downloadedBytes: number; readonly timeline: Timeline | null } {
+    const { wholeBytes, timeline } = this.progress();
+    return { downloadedBytes: wholeBytes, timeline };
+  }
+
   // `wholeBytes` are those of the pieces kept whole: what the time left is reckoned from.
   progress(): {
     readonly downloadedBytes: number;

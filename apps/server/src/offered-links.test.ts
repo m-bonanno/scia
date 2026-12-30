@@ -33,6 +33,20 @@ describe('offeredAs', () => {
     }
   });
 
+  it('leaves out an address that ends as a program does and is a page, a script or a shortcut (#802)', () => {
+    for (const url of [
+      'https://web.archive.org/web/2020/http://example.com',
+      'https://www.whois.com/whois/Example.COM',
+      'https://cdn.example.com/npm/library@3.2.1/dist/library.min.js',
+      // Windows drops what ends it, and so does the kind of a name.
+      'https://cdn.example.com/library.js%20',
+      'https://example.com/site.url',
+      'https://example.com/program.lnk',
+    ]) {
+      expect(offeredAs(url), url).toBeUndefined();
+    }
+  });
+
   it("takes the page of a video on a site it knows, on the site's domain or any of its names", () => {
     for (const url of [
       'https://www.youtube.com/watch?v=dQw4w9WgXcQ',

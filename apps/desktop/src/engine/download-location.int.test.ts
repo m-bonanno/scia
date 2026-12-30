@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { groupFolderPath, isFile, isFolder } from './download-location.ts';
+import { isFile, isFolder } from './download-location.ts';
 
 let root: string;
 
@@ -24,26 +24,15 @@ describe('isFolder', () => {
     expect(await isFolder(folder)).toBe(true);
     expect(await isFolder(file)).toBe(false);
     expect(await isFolder(join(root, 'gone'))).toBe(false);
+    expect(await isFolder(join(file, 'below a file'))).toBe(false);
   });
-});
 
-describe('groupFolderPath', () => {
-  it('looks on the disk itself for a folder, and refuses a file', async () => {
-    const file = join(root, 'Holiday 2026');
-    await writeFile(file, 'not a folder');
-    const folderOf = (directory: string) =>
-      groupFolderPath(
-        'g-1',
-        {
-          origin: 'http://127.0.0.1:47821',
-          apiToken: 'token',
-          fetch: async () => Response.json({ data: { directory } }),
-        },
-        1000,
-      );
+  it('takes a disk that does not say for no answer, not for nothing there', async () => {
+    // Refused by the system on both, with a code that is not "no such file".
+    const tooLong = join(root, 'x'.repeat(40_000));
 
-    expect(await folderOf(root)).toBe(root);
-    await expect(folderOf(file)).rejects.toThrow('The group’s folder is not a folder.');
+    await expect(isFolder(tooLong)).rejects.toThrow();
+    await expect(isFile(tooLong)).rejects.toThrow();
   });
 });
 

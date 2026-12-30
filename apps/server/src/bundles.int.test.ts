@@ -321,6 +321,27 @@ describe('a link that opens into several files', () => {
     ]);
   });
 
+  it('names the folder of a link beside a file on its way of that name (#794)', async () => {
+    const going = await startRangeServer({ body: bodies[1]!, holdAfterBytes: 1 });
+    hosts.push(going);
+    const scia = await open(await connected(await serviceWith()));
+    const [file] = scia.add({ urls: [going.url.replace('sample.bin', 'Holiday%20films')] });
+    await until(() => scia.find(file!.id).totalBytes !== null);
+
+    scia.add({ urls: [FOLDER] });
+    await choosing(scia);
+    scia.startBundle(bundleOf(scia)?.id ?? '', [0, 1]);
+    await until(() => scia.snapshot().downloads.length === 3);
+    going.release();
+    await until(() => allDone(scia, 3));
+
+    expect(await readFile(join(downloads(), 'Holiday films'))).toEqual(bodies[1]);
+    expect((await readdir(join(downloads(), 'Holiday films (1)'))).sort()).toEqual([
+      'Day 1.mkv',
+      'Day 2.mkv',
+    ]);
+  });
+
   it("keeps the name the service gave a file over its host's, and takes its host's when the service gave none", async () => {
     const named = await Promise.all(
       ['Other.mkv', 'From host.mkv'].map(async (fileName, index) =>

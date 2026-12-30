@@ -1,6 +1,6 @@
 # ADR 0012 — Links taken from the clipboard: main reads, the engine keeps what it knows
 
-- **Status**: accepted; point 4 amended by [ADR 0017](./0017-a-magnet-taken-from-the-clipboard.md); point 3 and its consequence on the three empty reads amended below, "Amendment — the clipboard's formats read before it is called empty" (#134); point 7's "nothing is asked of its host before its Start" amended below for a video's page, "Amendment — the title of a video's page read when it is taken" (#285); that amendment's points 3 and 6 amended below, "Amendment — a title given a read's time, and a second try" (#399); Instagram's posts offered below, "Amendment — an Instagram post copied" (#451); point 1's reader on Wayland amended below, "Amendment — the clipboard on Wayland, read by wl-paste" (#583)
+- **Status**: accepted; point 4 amended by [ADR 0017](./0017-a-magnet-taken-from-the-clipboard.md); point 3 and its consequence on the three empty reads amended below, "Amendment — the clipboard's formats read before it is called empty" (#134); point 7's "nothing is asked of its host before its Start" amended below for a video's page, "Amendment — the title of a video's page read when it is taken" (#285); that amendment's points 3 and 6 amended below, "Amendment — a title given a read's time, and a second try" (#399); Instagram's posts offered below, "Amendment — an Instagram post copied" (#451); point 1's reader on Wayland amended below, "Amendment — the clipboard on Wayland, read by wl-paste" (#583); point 5's programs amended below, "Amendment — an address that ends as a program does" (#802)
 - **Date**: 2026-11-21
 
 ## Context
@@ -134,3 +134,7 @@ Consequences:
 - The first update of a `.deb` without `wl-clipboard` has apt fetch it ([ADR 0029](./0029-scia-updates-itself-on-linux.md)): with no network at that moment the update does not go through, and the next start says so.
 
 Set aside: shipping `wl-paste` in Scia's packages, since its author publishes no build of it, and it is under the GPL; speaking the protocol from main through koffi, since a text is handed over as a file descriptor on a socket, which takes a client of Wayland written by hand; `wl-clipboard` as a dependency of the `.deb`, since Scia runs without it and GNOME has no use for it.
+
+## Amendment — an address that ends as a program does (2026-12-30, #802)
+
+Point 5 keeps a link whose last name ends with a program's extension. `.com`, `.js`, `.lnk` and `.url` are among them, for the second press asked before such a file is opened; at the end of an address they are most often a page about a site (`…/whois/example.com`), a page's script or a shortcut, and each became a row nobody asked for. A copied link that ends so is not kept as a file (`NOT_A_FILE_TO_HAVE`); the connected service is still asked about it, and pasted it is added as any link.
