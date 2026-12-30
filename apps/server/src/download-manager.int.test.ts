@@ -113,9 +113,12 @@ describe('DownloadManager', () => {
   beforeEach(async () => {
     folder = await scratchFolder();
     servers = [];
+    // As Windows says it: the specs of its sparse marker run on Linux too.
+    vi.stubEnv('SystemRoot', process.env.SystemRoot ?? 'C:\\Windows');
   });
   afterEach(async () => {
     await manager?.close();
+    vi.unstubAllEnvs();
     manager = undefined;
     await Promise.all(servers.map((server) => server.close()));
     await folder.remove();

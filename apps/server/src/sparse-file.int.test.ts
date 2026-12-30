@@ -1,11 +1,15 @@
 import { join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type RunProgram, SPARSE_LIMIT_MS, sparseMarkerFor } from './sparse-file.ts';
 import { neverAnswers } from './testing/never-answers.ts';
 
 const never = new AbortController().signal;
 
 describe('sparseMarkerFor (#182)', () => {
+  // As Windows says it, for a spec that runs elsewhere too.
+  beforeEach(() => {
+    vi.stubEnv('SystemRoot', process.env.SystemRoot ?? 'C:\\Windows');
+  });
   afterEach(() => {
     vi.unstubAllEnvs();
   });
@@ -38,16 +42,23 @@ describe('sparseMarkerFor (#182)', () => {
   });
 
   // A bare name with no PATH is looked for in the engine's own folder first.
-  it('refuses, and runs nothing, where Windows does not say its own folder (#267)', async () => {
-    vi.stubEnv('SystemRoot', undefined);
-    const run = vi.fn<RunProgram>(() => Promise.resolve());
+  it.each([
+    ['nothing', undefined],
+    ['an empty name', ''],
+    ['a folder inside another', 'Windows'],
+  ])(
+    'refuses, and runs nothing, where Windows says %s of its own folder (#267)',
+    async (_what, root) => {
+      vi.stubEnv('SystemRoot', root);
+      const run = vi.fn<RunProgram>(() => Promise.resolve());
 
-    await expect(sparseMarkerFor('win32', { run })('sample.bin.scia', never)).rejects.toThrow(
-      'SystemRoot',
-    );
+      await expect(sparseMarkerFor('win32', { run })('sample.bin.scia', never)).rejects.toThrow(
+        'SystemRoot',
+      );
 
-    expect(run).not.toHaveBeenCalled();
-  });
+      expect(run).not.toHaveBeenCalled();
+    },
+  );
 
   it('asks nothing of a system whose `truncate` leaves a hole already', async () => {
     const run = vi.fn<RunProgram>(() => Promise.resolve());
