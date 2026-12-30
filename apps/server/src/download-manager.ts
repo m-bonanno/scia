@@ -3124,6 +3124,26 @@ export class DownloadManager {
     this.#deps.logger.info('post_read', { items: items.length });
   }
 
+  // Once more after the engine's first wait, from a site that is busy (#837), as a title is (#399).
+  // Not for a refusal a session would open, which no wait does, nor for an item of a post, each of
+  // which reads the whole post.
+  async #readPastBusy(
+    reader: PageReader,
+    record: DownloadRecord,
+    signal: AbortSignal,
+  ): Promise<PageMedia | PagePost | undefined> {
+    try {
+      return await reader.read(record.url, signal);
+    } catch (error) {
+      const isBusySite =
+        error instanceof PageError && error.failure === PageFailure.SiteBusy && !error.mendable;
+      if (signal.aborted || !isBusySite || record.postItem !== null) throw error;
+    }
+    this.#deps.logger.info('page_read_again', { id: record.id });
+    await sleep((this.#deps.retryDelayMs ?? defaultRetryDelayMs)(1), undefined, { signal });
+    return reader.read(record.url, signal);
+  }
+
   // The video the page plays, into the record: undefined when there is no reader, or when the
   // page is not of a site it knows or plays no video. A video it finds and Scia cannot fetch is a
   // PageError. Read again for a download whose name is final, it keeps the container that name
@@ -3141,7 +3161,7 @@ export class DownloadManager {
     };
     let found: PageMedia | PagePost | undefined;
     try {
-      found = await reader.read(record.url, signal);
+      found = await this.#readPastBusy(reader, record, signal);
     } catch (error) {
       if (error instanceof PageError) keepTitle(error.title);
       throw error;

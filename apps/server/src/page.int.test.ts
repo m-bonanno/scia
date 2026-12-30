@@ -668,6 +668,76 @@ describe('DownloadManager and a link that is a page', () => {
     expect(Buffer.compare(await readFile(inDownloads('Now open.mp4')), video)).toBe(0);
   });
 
+  it('reads the page of a busy site once more by itself, still reading for its row (#837)', async () => {
+    const site = await host({ body: page, contentType: 'text/html' });
+    const files = await host({ body: video });
+    const waits: number[] = [];
+    const { reader, asked } = aReader(async () => {
+      if (asked.length === 1) throw new PageError(PageFailure.SiteBusy, 'busy');
+      expect(downloads.find(added!.id).work).toBe(DownloadWork.ReadingPage);
+      return { title: 'Busy once', formats: [formatAt(files.url)] };
+    });
+    const retryDelayMs = (attempt: number) => {
+      waits.push(attempt);
+      return 1;
+    };
+    const downloads = await open({ pageReader: reader, retryDelayMs });
+
+    const [added] = downloads.add({ urls: [site.url] });
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
+
+    expect(asked).toHaveLength(2);
+    expect(waits).toEqual([1]);
+    expect(Buffer.compare(await readFile(inDownloads('Busy once.mp4')), video)).toBe(0);
+  });
+
+  it('fails when the site is still busy, and asks no third time (#837)', async () => {
+    const site = await host({ body: page, contentType: 'text/html' });
+    const { reader, asked } = aReader(async () => {
+      throw new PageError(PageFailure.SiteBusy, 'busy');
+    });
+    const downloads = await open({ pageReader: reader });
+
+    const [added] = downloads.add({ urls: [site.url] });
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Failed);
+
+    expect(downloads.find(added!.id).failure).toBe(PageFailure.SiteBusy);
+    expect(asked).toHaveLength(2);
+  });
+
+  it('asks once a page whose site keeps anonymous readers out for a while: a session opens it, not a wait (#837)', async () => {
+    const site = await host({ body: page, contentType: 'text/html' });
+    const { reader, asked } = aReader(async () => {
+      throw Object.assign(new PageError(PageFailure.SiteBusy, 'limit'), { mendable: true });
+    });
+    const downloads = await open({ pageReader: reader });
+
+    const [added] = downloads.add({ urls: [site.url] });
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Failed);
+
+    expect(asked).toHaveLength(1);
+  });
+
+  it('ends the wait before a second read at a pause, and asks nothing after (#837)', async () => {
+    const site = await host({ body: page, contentType: 'text/html' });
+    const { reader, asked } = aReader(async () => {
+      throw new PageError(PageFailure.SiteBusy, 'busy');
+    });
+    const waiting = Promise.withResolvers<undefined>();
+    const retryDelayMs = () => {
+      waiting.resolve(undefined);
+      return 60_000;
+    };
+    const downloads = await open({ pageReader: reader, retryDelayMs });
+    const [added] = downloads.add({ urls: [site.url] });
+    await waiting.promise;
+
+    await downloads.pause(added!.id);
+
+    expect(statusOf(downloads, added!.id)).toBe(DownloadStatus.Paused);
+    expect(asked).toHaveLength(1);
+  });
+
   it.each([403, 410])(
     'reads the page again by itself, once, when the address of its video is refused with a %i',
     async (status) => {
