@@ -330,6 +330,13 @@ function headersOf(record: DownloadRecord): RequestHeaders {
   return record.referrer === null || record.via !== null ? {} : { referer: record.referrer };
 }
 
+// The name a row's kind is read from: its file's, or, until that is known, what the service calls
+// it (#805). What a site calls a video is a title, whatever it ends with.
+function nameOfKind(record: DownloadRecord): string {
+  const isOfPage = record.fromPage || offeredAs(record.url) === Offered.VideoPage;
+  return record.title === null || record.named || isOfPage ? record.fileName : record.title;
+}
+
 const REFUSAL_OF = { mp4: 'joinRefused', webm: 'webmJoinRefused' } as const;
 
 // The container a named page's video already holds bytes of: what its stored video says, or —
@@ -2021,7 +2028,7 @@ export class DownloadManager {
       // Once the file is named, its name says what the video is.
       title: record.named ? null : record.title,
       directory: record.directory,
-      kind: fileKindOfName(record.fileName),
+      kind: fileKindOfName(nameOfKind(record)),
       status: record.status,
       totalBytes: record.totalBytes,
       downloadedBytes: progress.downloadedBytes,
@@ -2213,7 +2220,7 @@ export class DownloadManager {
         driveAddressOf(url) !== undefined ||
         bunkr?.isFile(url) === true ||
         bunkr?.isAlbum(url) === true;
-      if (record.nameKept || readHere || bundleKindOf(url) !== undefined) continue;
+      if (readHere || bundleKindOf(url) !== undefined) continue;
       const stop = new AbortController();
       this.#namings.set(record, stop);
       this.#named = this.#named.then(() =>
@@ -2236,9 +2243,9 @@ export class DownloadManager {
       const name = said === undefined ? undefined : fileNameFromHost(said);
       this.#deps.logger.info('ready_link_named', { id: record.id, named: name !== undefined });
       if (name === undefined) return;
+      // Never the file's name, which the start gives: started without the service, the link may
+      // answer a page, which is not the film the service named.
       record.title = name;
-      // The kind the row shows is that of its file's name, which the start settles.
-      record.fileName = name;
       this.#changed();
     } catch (error) {
       if (signal.aborted) return;

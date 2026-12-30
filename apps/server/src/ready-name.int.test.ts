@@ -1,12 +1,15 @@
 import { join } from 'node:path';
 import { IntegrationId } from '@scia/contracts';
 import { DownloadStatus, FileKind, ServiceFailure } from '@scia/core';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { AllDebrid } from './alldebrid.ts';
+import { Bunkr } from './bunkr.ts';
 import { DownloadManager } from './download-manager.ts';
+import { HttpSource } from './http-source.ts';
 import { Integrations } from './integrations.ts';
 import { MemoryVault } from './key-vault.ts';
 import type { LinkResolver } from './link-resolver.ts';
+import type { RemoteSource } from './remote-source.ts';
 import { ServiceError } from './service-error.ts';
 import { JsonStateStore } from './state-store.ts';
 import {
@@ -14,6 +17,7 @@ import {
   type SimulatedLink,
   startAllDebridServer,
 } from './testing/alldebrid-server.ts';
+import { startRangeServer } from './testing/range-server.ts';
 import { recordingLogger, scratchFolder, until } from './testing/scratch.ts';
 import { silentSource } from './testing/silent-source.ts';
 
@@ -23,6 +27,8 @@ const FILM = 'https://1fichier.com/?abcdefghij';
 const NOTES = 'https://1fichier.com/?klmnopqrst';
 const FOLDER = 'https://1fichier.com/dir/Holiday%20films';
 const VIDEO_PAGE = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+const DRIVE_FILE = 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view';
+const BUNKR_FILE = 'https://bunkr.cr/f/AbCdEfGh';
 const DIRECT = 'https://example.com/files/setup.exe';
 
 describe('the name of a file host’s link added ready (#805)', () => {
@@ -43,14 +49,18 @@ describe('the name of a file host’s link added ready (#805)', () => {
     await folder.remove();
   });
 
-  async function openWith(resolver: LinkResolver): Promise<DownloadManager> {
+  async function openWith(
+    resolver: LinkResolver,
+    source: RemoteSource = silentSource,
+  ): Promise<DownloadManager> {
     manager = await DownloadManager.open({
-      source: silentSource,
+      source,
       store: new JsonStateStore(join(folder.path, 'data', 'state.json')),
       defaultDirectory: join(folder.path, 'downloads'),
       logger,
       retryDelayMs: () => 1,
       resolver,
+      bunkr: new Bunkr({ userAgent: 'Scia/spec' }),
     });
     return manager;
   }
@@ -147,9 +157,41 @@ describe('the name of a file host’s link added ready (#805)', () => {
     expect(askedInfos()).toHaveLength(1);
   });
 
-  it('asks nothing of a folder, a video’s page, a direct link, or with no service connected', async () => {
+  it('asks nothing of a folder, nor of what Scia reads itself, though the service would take each', async () => {
+    const { asked, resolver } = byHand();
+    const downloads = await openWith(resolver);
+
+    downloads.add({ urls: [FOLDER, VIDEO_PAGE, DRIVE_FILE, BUNKR_FILE, FILM], start: false });
+
+    await until(() => asked.length > 0);
+    expect(asked.map(({ url }) => url)).toEqual([FILM]);
+  });
+
+  it('names after the page it got, not after the film, a link started once the service takes it no more', async () => {
+    const page = await startRangeServer({ body: Buffer.from('<html>gone</html>') });
+    onTestFinished(() => page.close());
+    let taken = true;
+    const downloads = await openWith(
+      {
+        ...byHand().resolver,
+        serviceFor: async () => (taken ? IntegrationId.AllDebrid : undefined),
+        nameOf: async () => 'The film.mkv',
+      },
+      new HttpSource('Scia/spec'),
+    );
+    const [added] = downloads.add({ urls: [`${page.url}/abc.html`], start: false });
+    await until(() => downloads.find(added!.id).title !== null);
+    taken = false;
+
+    downloads.start(added!.id);
+
+    await until(() => downloads.find(added!.id).status === DownloadStatus.Completed);
+    expect(downloads.find(added!.id).fileName).not.toContain('film');
+  });
+
+  it('asks nothing of a direct link, nor with no service connected', async () => {
     const downloads = await open({ [FILM]: film });
-    await downloads.offer([FOLDER, VIDEO_PAGE, DIRECT, FILM]);
+    await downloads.offer([DIRECT, FILM]);
     await until(() => downloads.snapshot().downloads.some((each) => each.title !== null));
     expect(askedInfos()).toEqual([[FILM]]);
     await downloads.close();

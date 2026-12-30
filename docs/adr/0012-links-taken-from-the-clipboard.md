@@ -145,7 +145,7 @@ The amendment of #285 left a file host's link named by its address. The owner de
 
 1. **What is asked**: `POST /v4/link/infos` with that link alone, by the engine, once the row is in the list. It unlocks nothing and uses no traffic. One link after the other, so that many copied together are not many questions at once.
 2. **Of which rows**: every row added ready that the connected service takes, one added without starting (#757) too, as titles are. Not a file host's folder nor a protector's link, opened at their Start (#181), nor what Scia reads itself.
-3. **The name is shown as a title is**, with the site beside "Ready", and the row wears the kind of that file. It is a name from a host, made safe like any; the start names the file again, as before.
+3. **The name is shown as a title is**, with the site beside "Ready", and the row wears the kind of that file. It is a name from a host, made safe like any, and never the file's: the start names that, as before.
 4. **Once**: a link the service refuses, or says nothing of, keeps its address, and is not asked again. Start and Remove stop the question.
 
 Consequences: AllDebrid hears of a link the person copied and may never start, at the copy; `vision.md` and `integrations.md` say so. With no service connected nothing is asked. Several links in one request, which the service allows, is left out: the owner asked for one for each, and a link that fails touches no other.
