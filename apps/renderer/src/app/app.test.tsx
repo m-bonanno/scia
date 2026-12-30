@@ -1969,6 +1969,23 @@ describe('App', () => {
       expect(resumeAll).toHaveBeenCalledOnce();
     });
 
+    it('takes a press on "Start matching" as the button beside it goes by itself to the whole list', async () => {
+      const startMany = vi.spyOn(api, 'startMany').mockResolvedValue({ count: 1 });
+      live.paused = true;
+      live.downloads = [inside('a', Downloading), inside('b', Ready), outside('c', Paused)];
+      const { rerender } = render(<App />);
+      await chooseKind('Video');
+      expect(button('Pause matching')).toBeInTheDocument();
+      vi.spyOn(performance, 'now').mockReturnValue(performance.now());
+
+      live.downloads = [inside('a', Completed), inside('b', Ready), outside('c', Paused)];
+      rerender(<App />);
+      expect(button('Resume all')).toBeInTheDocument();
+      fireEvent.click(button('Start matching'));
+
+      expect(startMany).toHaveBeenCalledExactlyOnceWith(['b']);
+    });
+
     describe('ignored for a moment once something else than the person emptied the scope', () => {
       const pressedAsItWent = async (went: () => Promise<void>) => {
         const pauseAll = vi.spyOn(api, 'pauseAll').mockResolvedValue({ count: 2 });

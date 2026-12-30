@@ -788,9 +788,12 @@ export function App(): ReactNode {
   const pauseOrResume = scoped
     ? scopedCommand(inScope, live.paused)
     : wholeCommand && { command: wholeCommand, whole: true };
-  const justWidened = useJustWidened(scopeKey, scoped && pauseOrResume?.whole === true, emptied);
+  // "Start" goes to the whole list only as the scope is emptied; "Pause" and "Resume" also with
+  // nothing left of theirs in it.
+  const startWidened = useJustWidened(scopeKey, false, emptied);
+  const commandWidened = useJustWidened(scopeKey, scoped && pauseOrResume?.whole === true, emptied);
   const onPauseOrResume = ({ command, whole }: NonNullable<typeof pauseOrResume>) => {
-    if (justWidened()) return Promise.resolve();
+    if (commandWidened()) return Promise.resolve();
     const pausing = command === AllCommand.Pause;
     const asked = whole
       ? (pausing ? api.pauseAll() : api.resumeAll()).then(({ count }) =>
@@ -1107,7 +1110,7 @@ export function App(): ReactNode {
                                 disabled={startingAll}
                                 loading={startSpins}
                                 onClick={() => {
-                                  if (justWidened()) return;
+                                  if (startWidened()) return;
                                   setStartingAll(true);
                                   const asked: Promise<unknown> = scoped
                                     ? api.startMany(inScope.start)
