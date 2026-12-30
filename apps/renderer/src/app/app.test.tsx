@@ -2741,13 +2741,16 @@ describe('App', () => {
         id: 'f1',
         url: 'https://1fichier.com/dir/Holiday',
         fileName: 'Holiday',
+        kind: FileKind.Other,
         status: DownloadStatus.Ready,
       });
       const report = aDownload({ id: 'r1', fileName: 'report.pdf', status: DownloadStatus.Ready });
       vi.spyOn(api, 'start').mockResolvedValue({ ...folder, status: DownloadStatus.Queued });
       live.downloads = [folder, report];
       const { rerender } = render(<App />);
-      const row = screen.getByText('Holiday').closest<HTMLElement>('[role="row"]') ?? document.body;
+      const row =
+        screen.getByText('1fichier.com/dir/Holiday').closest<HTMLElement>('[role="row"]') ??
+        document.body;
       within(row).getByRole('button', { name: 'Start' }).focus();
 
       await userEvent.keyboard('{Enter}');
