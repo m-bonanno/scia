@@ -12,6 +12,8 @@ export interface RemoteFile {
   readonly validator: string | null;
   // The host answered a web page (HTML), not a file.
   readonly isPage: boolean;
+  // Its `Content-Type`, when the host sends one.
+  readonly contentType?: string | null;
   // Where the redirects ended, when the source says.
   readonly url?: string;
 }

@@ -46,6 +46,7 @@ import {
   PageFailure,
   planSegments,
   whenFree,
+  withExtensionOf,
   sanitizeFileName,
   sanitizeFolderName,
   titleOfVideo,
@@ -3302,9 +3303,10 @@ export class DownloadManager {
   #adopt(record: DownloadRecord, remote: RemoteFile): void {
     if (!record.named) {
       // A page's video is named after what its site calls it, not after its server's file.
+      const given = record.nameKept ? record.fileName : (remote.fileName ?? record.fileName);
       const wanted =
-        record.video === null && !record.nameKept
-          ? (remote.fileName ?? record.fileName)
+        record.video === null
+          ? withExtensionOf(given, remote.contentType ?? null)
           : record.fileName;
       record.fileName = this.#freeName(record, wanted);
       record.named = true;

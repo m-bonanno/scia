@@ -288,6 +288,17 @@ describe('DownloadManager', () => {
     expect(finished.completedAt).not.toBeNull();
   });
 
+  it('gives a file with no extension the one of the type its host declares (#858)', async () => {
+    const { url } = await host({ contentType: 'application/pdf' });
+    const downloads = await open();
+
+    const [added] = downloads.add({ urls: [url.replace('sample.bin', '8231')] });
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
+
+    expect(downloads.find(added!.id).fileName).toBe('8231.pdf');
+    expect(await readdir(join(folder.path, 'downloads'))).toEqual(['8231.pdf']);
+  });
+
   it('saves a file under the name the browser gives it, over the host’s, and never over a file (#756)', async () => {
     const { url } = await host({ fileName: '2024-6f25.pdf' });
     const downloads = await open();
