@@ -789,7 +789,8 @@ describe('IntegrationsSection', () => {
       return userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
     }
 
-    // `setUp`'s fake timers start from this time and move on from it.
+    // `setUp`'s fake timers start from this time and move on from it; without it the date stands
+    // still here, and the timers are real.
     beforeEach(() => {
       vi.setSystemTime(NOW);
     });

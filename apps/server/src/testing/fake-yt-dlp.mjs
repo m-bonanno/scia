@@ -24,15 +24,20 @@ if (process.env.TEMP) {
 // process is ended a moment after it began to write (#165). Stand-ins started together share one
 // file: each writes beside it under a name of its own, and one whose rename loses to another's —
 // on Windows `EPERM`, two processes replacing one file at once — drops its own and leaves theirs,
-// which is whole too (#306).
+// which is whole too (#306). It cannot tell theirs from an earlier run's: a spec that runs it twice
+// on one file removes the file in between.
 const writeWhole = (path, text) => {
   const beside = `${path}.${process.pid}.tmp`;
   writeFileSync(beside, text);
   try {
     renameSync(beside, path);
   } catch (error) {
-    rmSync(beside, { force: true });
-    if (!existsSync(path)) throw error;
+    if (error.code !== 'EPERM' || !existsSync(path)) throw error;
+    try {
+      rmSync(beside, { force: true });
+    } catch {
+      // Held by an antivirus: it leaves with the spec's folder.
+    }
   }
 };
 // The session it was handed: what its file holds, who may read it. Like yt-dlp, it writes back.
