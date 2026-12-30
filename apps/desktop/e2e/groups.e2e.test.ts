@@ -1,5 +1,10 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { API_PREFIX } from '@scia/contracts';
+import { extensionTokenOf } from '@scia/contracts/pairing';
 import { DownloadStatus } from '@scia/core';
+import { startRangeServer } from '@scia/server/testing/range-server.ts';
 import type { Page } from 'playwright-core';
 import { describe, expect, it } from 'vitest';
 import { allCompleted, downloadsOf, paste, rowOf, type Scia, until, useRun } from './scia.ts';
@@ -8,12 +13,12 @@ import { ALBUM, albumOf, FILES } from './album.ts';
 
 const MIB = 1024 * 1024;
 
-// The group's own row: the one that holds the disclosure and the album's name.
-function groupOf(page: Page) {
+// The group's own row: the one that holds the disclosure and the group's name.
+function groupOf(page: Page, name = ALBUM) {
   return page
     .getByRole('row')
     .filter({ has: page.getByRole('button', { name: 'Files', exact: true }) })
-    .filter({ has: page.getByText(ALBUM, { exact: true }) });
+    .filter({ has: page.getByText(name, { exact: true }) });
 }
 
 // Waits for every download to complete, within a limit under the spec's own, and says otherwise
@@ -184,6 +189,46 @@ describe('the real app, with a link that opens into several files (#214)', () =>
       scia.app.evaluate(() => (globalThis as unknown as { opened: string[] }).opened);
     await until(async () => (await opened()).length > 0);
     expect(await opened()).toEqual([join(profile.downloads, ALBUM)]);
+  });
+
+  it('draws what the extension sends from a page as one row, before and after a restart (#940)', async () => {
+    const title = 'A trip to the lake';
+    const profile = await run.profile();
+    const first = await run.launch(profile);
+    const bodies = [randomBytes(1000), randomBytes(2000), randomBytes(3000)];
+    const urls = await Promise.all(
+      bodies.map(async (body, at) => {
+        const host = await startRangeServer({ body, fileName: `${String(at)}.jpg` });
+        return run.keep(host).url;
+      }),
+    );
+    const code = await readFile(join(profile.path, 'engine', 'extension-token'), 'utf8');
+    const added = await fetch(`${first.origin}${API_PREFIX}/downloads`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${await extensionTokenOf(code.trim())}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ urls, pageFolder: { name: title, press: randomUUID() } }),
+    });
+    expect(added.status).toBe(201);
+
+    const opensIntoThree = async (page: Page) => {
+      await groupOf(page, title).getByRole('button', { name: 'Files', exact: true }).click();
+      const files = page.getByRole('rowgroup', { name: `Files of ${title}` }).getByRole('row');
+      await until(async () => (await files.count()) === 3);
+    };
+    await groupOf(first.page, title).waitFor();
+    await opensIntoThree(first.page);
+    await untilAllCompleted(first.page, 30_000);
+    expect(await readdir(profile.downloads)).toEqual([title]);
+    for (const [at, body] of bodies.entries()) {
+      expect(await readFile(join(profile.downloads, title, `${String(at)}.jpg`))).toEqual(body);
+    }
+    await first.quit();
+
+    const again = await run.launch(profile);
+    await opensIntoThree(again.page);
   });
 
   // The captures of docs/design/ of a group running, closed and open (#214).

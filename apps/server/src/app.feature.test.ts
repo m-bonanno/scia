@@ -1,4 +1,6 @@
+import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
   AccountMagnetRefusal,
@@ -178,6 +180,23 @@ describe('the engine API', () => {
       }),
     });
     expect(added.status).toBe(201);
+    const inFolder = await call('/downloads', {
+      method: 'POST',
+      token: EXTENSION_TOKEN,
+      body: JSON.stringify({
+        urls: ['https://example.com/1.jpg', 'https://example.com/2.jpg'],
+        pageFolder: { name: 'A trip to the lake', press: randomUUID() },
+      }),
+    });
+    expect(inFolder.status).toBe(201);
+    expect(manager.snapshot().groups.map(({ name }) => name)).toEqual(['A trip to the lake']);
+    // A name, never a folder of this computer (#940).
+    const chosen = await call('/folders', {
+      method: 'POST',
+      token: EXTENSION_TOKEN,
+      body: JSON.stringify({ directory: tmpdir() }),
+    });
+    expect(chosen.status).toBe(403);
     expect((await call('/extension/check', { token: EXTENSION_TOKEN })).status).toBe(204);
     const worn = await call('/extension/theme', { token: EXTENSION_TOKEN });
     expect(await worn.json()).toEqual({

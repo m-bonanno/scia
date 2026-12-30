@@ -67,7 +67,7 @@ function Part({ part }: { readonly part: LinePart }): ReactNode {
   );
 }
 
-// The files of one link that opened into several, as one row that opens into theirs.
+// The files of one link that opened into several, or of one page (#940), as one row that opens into theirs.
 export function GroupRow({
   place,
   placeOfFile,

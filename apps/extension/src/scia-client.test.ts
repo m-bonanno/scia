@@ -23,7 +23,7 @@ describe('sendToScia', () => {
     const outcome = await sendToScia(
       pairing,
       ['https://example.com/a.zip'],
-      'https://example.com/page',
+      { referrer: 'https://example.com/page' },
       fetchFn,
     );
 
@@ -38,13 +38,25 @@ describe('sendToScia', () => {
     });
   });
 
+  it('names the folder of the page, where it is given one (#940)', async () => {
+    const fetchFn = answering(201);
+    const pageFolder = { name: 'A trip', press: 'b3f1c1b0-7d7e-4c52-9d3f-0a4c2a6f8e11' };
+    const urls = ['https://a.test/1.jpg', 'https://a.test/2.jpg'];
+
+    await sendToScia(pairing, urls, { referrer: 'https://a.test/', pageFolder }, fetchFn);
+
+    expect(fetchFn.mock.calls[0]?.[1]?.body).toBe(
+      JSON.stringify({ urls, referrer: 'https://a.test/', pageFolder }),
+    );
+  });
+
   it('sends only what the app can fetch, and no referrer that is not a web page', async () => {
     const fetchFn = vi.fn<Fetch>(async () => new Response('{}', { status: 201 }));
 
     await sendToScia(
       pairing,
       ['blob:https://example.com/1', 'https://example.com/a.zip', 'data:text/plain,x'],
-      'chrome://newtab/',
+      { referrer: 'chrome://newtab/' },
       fetchFn,
     );
 
@@ -56,12 +68,10 @@ describe('sendToScia', () => {
   it('asks nothing of the app before the extension is paired, or with nothing it can fetch', async () => {
     const fetchFn = answering(201);
 
-    expect(
-      await sendToScia({ token: '', port: 47821 }, ['https://a.test/x'], undefined, fetchFn),
-    ).toBe('not-paired');
-    expect(await sendToScia(pairing, ['blob:https://a.test/1'], undefined, fetchFn)).toBe(
-      'unsupported',
+    expect(await sendToScia({ token: '', port: 47821 }, ['https://a.test/x'], {}, fetchFn)).toBe(
+      'not-paired',
     );
+    expect(await sendToScia(pairing, ['blob:https://a.test/1'], {}, fetchFn)).toBe('unsupported');
     expect(fetchFn).not.toHaveBeenCalled();
   });
 
@@ -69,7 +79,7 @@ describe('sendToScia', () => {
     const closed = vi.fn<Fetch>(async () => {
       throw new TypeError('Failed to fetch');
     });
-    const send = (fetchFn: Fetch) => sendToScia(pairing, ['https://a.test/x'], undefined, fetchFn);
+    const send = (fetchFn: Fetch) => sendToScia(pairing, ['https://a.test/x'], {}, fetchFn);
 
     expect(await send(closed)).toBe('unreachable');
     expect(await send(answering(401))).toBe('wrong-code');
@@ -100,7 +110,7 @@ describe('the pairing code', () => {
     const fetchFn = answering(204);
 
     await checkPairing(secret, fetchFn);
-    await sendToScia(secret, ['https://a.test/x'], 'https://a.test/', fetchFn);
+    await sendToScia(secret, ['https://a.test/x'], { referrer: 'https://a.test/' }, fetchFn);
 
     expect(fetchFn).toHaveBeenCalledTimes(2);
     expect(JSON.stringify(fetchFn.mock.calls)).not.toContain(secret.token);

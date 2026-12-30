@@ -1,6 +1,6 @@
 # ADR 0002 — The browser extension reaches the app over localhost, with a pairing token
 
-- **Status**: accepted; amended by [ADR 0034](./0034-the-session-of-a-site.md): the pairing code itself is no longer sent; point 5, no cookies, but for the session of a site the person hands over; its permission, `cookies`, is asked at that press; and by [ADR 0035](./0035-the-post-under-the-pointer.md): on four sites a script of the extension finds the post that was right-clicked; since #207 the extension's token also opens `POST /downloads/take`, which adds a download as `POST /downloads` does, and since #756 the extension sends there, too, the name the browser had for the file; and by [ADR 0042](./0042-the-posts-of-linkedin.md): the permission `scripting`
+- **Status**: accepted; amended by [ADR 0034](./0034-the-session-of-a-site.md): the pairing code itself is no longer sent; point 5, no cookies, but for the session of a site the person hands over; its permission, `cookies`, is asked at that press; and by [ADR 0035](./0035-the-post-under-the-pointer.md): on four sites a script of the extension finds the post that was right-clicked; since #207 the extension's token also opens `POST /downloads/take`, which adds a download as `POST /downloads` does, and since #756 the extension sends there, too, the name the browser had for the file; and by [ADR 0042](./0042-the-posts-of-linkedin.md): the permission `scripting`; and since #940 the title of a page, with several of its files (point 5)
 - **Date**: 2026-11-19
 
 ## Context
@@ -15,7 +15,7 @@ The extension must hand links to the desktop app. The app listens on `127.0.0.1`
    - the **extension token**, random once, kept in the engine's data folder, shown in the app's settings for the person to copy into the extension: `POST /downloads` and `GET /extension/check`, nothing else (`EXTENSION_ROUTES`). _Amended by #747, 29 December 2026:_ also `GET /extension/theme`, which gives the name of the theme chosen in Settings and nothing else of them. _Amended by #723, 29 December 2026:_ and the name of the font. _Amended by #769, 29 December 2026:_ also `POST /magnets`, which adds a magnet as one pasted.
 3. **Only the engine's own host name is answered** (`127.0.0.1:<port>`, `localhost:<port>`): a page that points a domain of its own at 127.0.0.1 (DNS rebinding) gets a 403.
 4. **No CORS header is ever sent.** A web page cannot read an answer, and a request with an `Authorization` header from a page dies at its preflight. The extension is not subject to CORS for hosts in its `host_permissions`.
-5. **The extension sends a link and the page it was on.** No cookies, no session headers.
+5. **The extension sends a link and the page it was on.** No cookies, no session headers. _Amended by #940, 30 December 2026:_ with two files or more of a page sent at once, also the page's title, or its host where it has none, as the name of the folder they go in (`pageFolder`). It is a name and never a path: the engine makes it safe and makes the folder inside the download folder, so the token still writes nowhere else, and `POST /folders` stays closed to it.
 
 ## Permissions of the extension
 

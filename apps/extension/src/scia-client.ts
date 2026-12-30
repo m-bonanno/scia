@@ -1,4 +1,4 @@
-import type { AddMagnets, TakeDownload } from '@scia/contracts';
+import type { AddDownloads, AddMagnets, PageFolder, TakeDownload } from '@scia/contracts';
 import { API_PREFIX } from '@scia/contracts/endpoint';
 import { extensionTokenOf } from '@scia/contracts/pairing';
 
@@ -70,17 +70,27 @@ async function post(
   }
 }
 
-// Hands links to the desktop app. The referrer is the page they were on.
+// Where links were: the page's address, and the folder of the page that several of its files go in.
+export interface FromPage {
+  readonly referrer?: string | undefined;
+  readonly pageFolder?: PageFolder | undefined;
+}
+
+// Hands links to the desktop app.
 export async function sendToScia(
   pairing: Pairing,
   urls: readonly string[],
-  referrer: string | undefined,
+  { referrer, pageFolder }: FromPage,
   fetchFn: Fetch = fetch,
 ): Promise<SendOutcome> {
   if (pairing.token === '') return SendOutcome.NotPaired;
   const links = urls.filter(isHttp);
   if (links.length === 0) return SendOutcome.Unsupported;
-  const body = { urls: links, ...(isHttp(referrer) ? { referrer } : {}) };
+  const body = {
+    urls: links,
+    ...(isHttp(referrer) ? { referrer } : {}),
+    ...(pageFolder === undefined ? {} : { pageFolder }),
+  } satisfies AddDownloads;
   return post(pairing, '/downloads', body, fetchFn);
 }
 

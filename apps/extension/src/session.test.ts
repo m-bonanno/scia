@@ -164,7 +164,7 @@ describe('the session of a site, handed to Scia', () => {
     it('is brought up to date before the link, for a site Scia holds', async () => {
       held = [SiteId.Instagram];
 
-      expect(await sendLinks(pairing, [LINK, LINK], undefined, browser)).toBe('sent');
+      expect(await sendLinks(pairing, [LINK, LINK], {}, browser)).toBe('sent');
 
       expect(paths()).toEqual(['/extension/sessions', '/extension/sessions', '/downloads']);
       expect(put()[0]?.body).toContain(`"intent":"${Renew}"`);
@@ -173,7 +173,7 @@ describe('the session of a site, handed to Scia', () => {
     it('is not read for a site Scia does not hold', async () => {
       held = [SiteId.X];
 
-      await sendLinks(pairing, [LINK], undefined, browser);
+      await sendLinks(pairing, [LINK], {}, browser);
 
       expect(cookies).not.toHaveBeenCalled();
       expect(paths()).toEqual(['/extension/sessions', '/downloads']);
@@ -181,19 +181,19 @@ describe('the session of a site, handed to Scia', () => {
       // Handed over since from another browser: this one's account does not take its place.
       held = [SiteId.Instagram];
       received = [];
-      await sendLinks(pairing, [LINK], undefined, browser);
+      await sendLinks(pairing, [LINK], {}, browser);
       expect(paths()).toEqual(['/downloads']);
     });
 
     it('is this browser’s own to renew only after a press here', async () => {
       kept = {};
       held = [SiteId.Instagram];
-      await sendLinks(pairing, [LINK], undefined, browser);
+      await sendLinks(pairing, [LINK], {}, browser);
       expect(cookies).not.toHaveBeenCalled();
 
       await handOver(pairing, SiteId.Instagram, Press, browser);
       received = [];
-      await sendLinks(pairing, [LINK], undefined, browser);
+      await sendLinks(pairing, [LINK], {}, browser);
       expect(paths()).toEqual(['/extension/sessions', '/extension/sessions', '/downloads']);
     });
 
@@ -210,26 +210,38 @@ describe('the session of a site, handed to Scia', () => {
           }),
       );
 
-      expect(await sendLinks(pairing, [LINK], undefined, browser)).toBe('sent');
+      expect(await sendLinks(pairing, [LINK], {}, browser)).toBe('sent');
       expect(cookies).not.toHaveBeenCalled();
       timeout.mockRestore();
     });
 
     it('is not asked about for any other link, nor before the browser may read cookies', async () => {
       held = [SiteId.Instagram];
-      await sendLinks(pairing, ['https://a.test/x.zip'], undefined, browser);
-      await sendLinks(pairing, [LINK], undefined, { fetch: fetchFn, cookies: undefined });
+      await sendLinks(pairing, ['https://a.test/x.zip'], {}, browser);
+      await sendLinks(pairing, [LINK], {}, { fetch: fetchFn, cookies: undefined });
 
       expect(paths()).toEqual(['/downloads', '/downloads']);
+    });
+
+    it('leaves the page and its folder with the links (#940)', async () => {
+      held = [SiteId.Instagram];
+      const from = {
+        referrer: 'https://www.instagram.com/',
+        pageFolder: { name: 'A trip', press: 'b3f1c1b0-7d7e-4c52-9d3f-0a4c2a6f8e11' },
+      };
+
+      await sendLinks(pairing, [LINK, LINK], from, browser);
+
+      expect(JSON.parse(received.at(-1)!.body)).toEqual({ urls: [LINK, LINK], ...from });
     });
 
     it('never stops the link', async () => {
       held = [SiteId.Instagram];
       cookies.mockRejectedValueOnce(new Error('The browser refuses.'));
 
-      expect(await sendLinks(pairing, [LINK], undefined, browser)).toBe('sent');
+      expect(await sendLinks(pairing, [LINK], {}, browser)).toBe('sent');
       signedWith = 'another code';
-      expect(await sendLinks(pairing, [LINK], undefined, browser)).toBe('sent');
+      expect(await sendLinks(pairing, [LINK], {}, browser)).toBe('sent');
     });
   });
 });

@@ -112,7 +112,7 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
     if (url === undefined) await showOutcome(tab?.id, SendOutcome.Unsupported);
     else {
       const send = tab?.incognito === true ? sendToScia : sendLinks;
-      await deliver((pairing) => send(pairing, [url], info.pageUrl), tab);
+      await deliver((pairing) => send(pairing, [url], { referrer: info.pageUrl }), tab);
     }
   })();
 });

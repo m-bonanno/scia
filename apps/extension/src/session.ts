@@ -13,6 +13,7 @@ import {
   answered,
   authorized,
   type Fetch,
+  type FromPage,
   origin,
   type Pairing,
   SendOutcome,
@@ -171,7 +172,7 @@ export async function handOver(
 export async function sendLinks(
   pairing: Pairing,
   urls: readonly string[],
-  referrer: string | undefined,
+  from: FromPage,
   browser: Browser = thisBrowser(),
 ): Promise<SendOutcome> {
   const sites = new Set(urls.map(siteOfLink));
@@ -185,5 +186,5 @@ export async function sendLinks(
       if (sites.has(site)) await handOver(pairing, site, SessionIntent.Renew, inTime);
     }
   }
-  return sendToScia(pairing, urls, referrer, browser.fetch);
+  return sendToScia(pairing, urls, from, browser.fetch);
 }
