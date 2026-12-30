@@ -50,8 +50,12 @@ export function numbersOfItems(items: string, mark: string): Record<string, stri
     const name = item.getAttribute(mark);
     const key = Object.keys(item).find((each) => each.startsWith('__reactFiber$'));
     if (name === null || key === undefined) continue;
-    const [number, another] = numbersIn((item as unknown as Record<string, Fiber>)[key] ?? {});
-    if (number !== undefined && another === undefined) numbers[name] = number;
+    try {
+      const [number, another] = numbersIn((item as unknown as Record<string, Fiber>)[key] ?? {});
+      if (number !== undefined && another === undefined) numbers[name] = number;
+    } catch {
+      // What a page keeps may refuse to be read: that item has no number, the others keep theirs.
+    }
   }
   return numbers;
 }
@@ -60,6 +64,8 @@ export class LinkedInReader extends PostReader {
   readonly name = 'LinkedIn';
   readonly hosts = ['linkedin.com'];
   override readonly item = `[role="listitem"][${MARK}*="FeedType"]`;
+  // A lesson, a live, an event, a message.
+  override readonly withoutPosts = /^\/(?:learning|video|events|messaging)(?:\/|$)/;
   override readonly keptByPage = { read: numbersOfItems, args: [this.item, MARK] as const };
   #numbers: Readonly<Record<string, unknown>> = {};
 

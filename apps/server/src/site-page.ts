@@ -15,7 +15,7 @@ export interface SitePageRequest {
 
 export function refusalOfStatus(status: number): PageError | undefined {
   if (status === 200) return undefined;
-  if (status === 429 || (status >= 500 && status < 600)) {
+  if (status === 429 || status >= 500) {
     return new PageError(PageFailure.SiteBusy, 'Busy.');
   }
   return status === 404 || status === 410

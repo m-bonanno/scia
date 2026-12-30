@@ -29,4 +29,5 @@ A post's page, asked without an account, comes in two forms. To a program that s
 
 - LinkedIn can change what its React keeps, or its marks: its feed is then unlisted, and the entry of the menu downloads nothing there. The page of one post goes on working, by its address.
 - The popup lists the posts of the feed with a video, by what they say: who wrote one is not told apart, in the page, from who liked it. A picture, a document or an article of LinkedIn is not downloaded.
+- On LinkedIn the popup no longer lists the files a player loads, as on the other sites of posts, but where there is no post: a lesson, a live, an event, a message (`withoutPosts`).
 - `scripting` with `<all_urls>` could run a script in any page. Scia's runs it in LinkedIn's alone.

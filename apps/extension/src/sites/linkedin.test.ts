@@ -69,6 +69,18 @@ describe('the number of an item, among the page’s own scripts (#929)', () => {
     expect(kept()).toEqual({ oneFeedType_MAIN: activity(1) });
   });
 
+  it('is still said of the others when one holds what cannot be read', () => {
+    document.body.innerHTML = itemOf('ad', '') + itemOf('one', '');
+    keeps('ad', {
+      get frame() {
+        throw new Error('Blocked a frame.');
+      },
+    });
+    keeps('one', { of: activity(1) });
+
+    expect(kept()).toEqual({ oneFeedType_MAIN: activity(1) });
+  });
+
   it('is read by a function that needs nothing around it', () => {
     document.body.innerHTML = itemOf('one', '');
     keeps('one', { of: activity(1) });

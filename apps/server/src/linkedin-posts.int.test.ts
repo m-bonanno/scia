@@ -159,6 +159,15 @@ describe('LinkedInPosts (#929, docs/adr/0042)', () => {
       PageFailure.FormatUnsupported,
     ],
     [
+      'a playlist, which is no file',
+      {
+        body: page(
+          video({ src: 'https://cdn.test/all.m3u8', type: 'application/vnd.apple.mpegurl' }),
+        ),
+      },
+      PageFailure.FormatUnsupported,
+    ],
+    [
       'the page to sign up on',
       { status: 307, headers: { location: '/signup/cold-join?session_redirect=x' } },
       PageFailure.SignIn,

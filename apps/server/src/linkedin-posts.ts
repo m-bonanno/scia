@@ -49,7 +49,7 @@ function titleIn(page: string): string | undefined {
   return title === '' ? undefined : title;
 }
 
-const sourcesSchema = z.array(z.object({ src: z.string() }));
+const sourcesSchema = z.array(z.object({ src: z.string(), type: z.string() }));
 
 // The first article is the post, its comments included: what follows is of others.
 function formatsIn(page: string): PageFormat[] {
@@ -65,8 +65,8 @@ function formatsIn(page: string): PageFormat[] {
   } catch {
     throw new PageError(PageFailure.Unreadable, 'The post names its files in another way.');
   }
-  const formats = sources.flatMap(({ src }) => {
-    const file = oneFileOf(src, 'mp4');
+  const formats = sources.flatMap(({ src, type }) => {
+    const file = type === 'video/mp4' ? oneFileOf(src, 'mp4') : undefined;
     const height = /\/mp4-(\d{2,4})p-/.exec(src)?.[1];
     return file === undefined ? [] : [{ ...file, height: height === undefined ? null : +height }];
   });

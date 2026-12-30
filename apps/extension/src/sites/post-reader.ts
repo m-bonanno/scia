@@ -38,6 +38,11 @@ export abstract class PostReader {
   // What a page marks as one item of a feed.
   readonly item: string = 'article, [role="article"], [aria-posinset]';
 
+  // The pages of the site whose player shows no post Scia reads, such as a live: there, the files it
+  // loads are all there is to offer. Reddit's `r/live` is none.
+  readonly withoutPosts: RegExp =
+    /^\/(?:stories|(?!r\/|user\/)[^/]+\/live|i\/(?:broadcasts|spaces)|watch\/live)(?:\/|$)/;
+
   // What the reader must know and the page writes nowhere: read by a function that runs among the
   // page's own scripts, as the person asks for a post, and handed to `told` (docs/adr/0042).
   readonly keptByPage:
