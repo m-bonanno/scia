@@ -108,12 +108,12 @@ describe('a file of Google Drive (docs/adr/0038)', () => {
     expect(done).toMatchObject({ status: DownloadStatus.Completed, fileName: 'notes.html' });
   });
 
-  it('says the host’s own refusal', async () => {
-    server = await startRangeServer({ body: Buffer.from('x'), status: 404 });
+  it.each([403, 404])('says the host’s own refusal, %i', async (status) => {
+    server = await startRangeServer({ body: Buffer.from('x'), status });
     const { url } = server;
     expect(await download(google(() => url))).toMatchObject({
       failure: DownloadFailure.HttpStatus,
-      failureStatus: 404,
+      failureStatus: status,
     });
     expect(asked).toEqual([FILE]);
   });

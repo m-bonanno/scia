@@ -74,7 +74,9 @@ import type { VisitorCookie } from './cookies.ts';
 import { defaultRetryDelayMs, DownloadTask, MAX_ATTEMPTS } from './download-task.ts';
 import { HlsTask, piecesOf, type Timeline } from './hls-task.ts';
 import { driveAddressOf, driveRefusalOf } from './google-drive.ts';
+import { storyOf } from './instagram-stories.ts';
 import type { LinkResolver, UnlockedLink } from './link-resolver.ts';
+import { linkedInPostOf } from './linkedin-posts.ts';
 import { describeFailure, type Logger } from './logger.ts';
 import type { MagnetFile, MagnetService } from './magnet-service.ts';
 import { MagnetWatch, nameOfMagnet, torrentNamedBy } from './magnet-watch.ts';
@@ -163,6 +165,18 @@ const whomItNeeds = (record: DownloadRecord) => [
 // names no code of its own for it.
 const EXPIRED = new Set([403, 410]);
 
+// What a site answers a program where it shows a browser the page: a refusal, too many requests, a
+// redirect without end or to an address nobody can follow. Its page is asked of the page's reader
+// (docs/adr/0009, #869).
+const TURNED_AWAY = new Set([301, 302, 303, 307, 308, 403, 412, 429]);
+const isTurnedAway = (error: unknown): error is RemoteError =>
+  error instanceof RemoteError && error.status !== null && TURNED_AWAY.has(error.status);
+
+// The pages whose readers are Scia's own: asked of a site that has just refused, they would take it
+// another name, or the session of the person.
+const isReadByScia = (url: string) =>
+  storyOf(url) !== undefined || linkedInPostOf(url) !== undefined;
+
 // Something else where the file of a service's direct link was (docs/adr/0022). Its failure is the
 // one of a host that refuses the link, with no status: the row says the link the service gave
 // no longer works, and that "Retry" asks for a new one.
@@ -211,8 +225,8 @@ export interface ManagerDeps {
   // Where the .torrent files of the list are kept (#597). Without it none is taken.
   readonly torrents?: TorrentFiles;
   readonly magnetPollMs?: number;
-  // What finds the video a page plays, when a link is a page. Without it every page is fetched
-  // as it stands.
+  // What finds the video a page plays, when a link is a page or its host turns Scia away. Without
+  // it every page is fetched as it stands.
   readonly pageReader?: PageReader;
   // Scia's own name, bare: how a host that shows browsers a page is asked for its file (#867).
   // Without it none is asked again.
@@ -338,6 +352,9 @@ class PostRead extends Error {
     this.post = post;
   }
 }
+
+// Leaves the questions to a link's host once its page was read past the host's refusal (#869).
+class VideoFound extends Error {}
 
 // Where a download's bytes are, and how they are asked for.
 interface Located {
@@ -649,6 +666,8 @@ export class DownloadManager {
   readonly #waited = new WeakMap<DownloadRecord, Waited>();
   // When the attempts that ended in this error began.
   readonly #failingSince = new WeakMap<object, number>();
+  // What the page's reader said of a site that was busy to it, as the link's host was to Scia.
+  readonly #busyToBoth = new WeakSet<object>();
   // The starts asked now, one at a time.
   #startingNow: Promise<unknown> = Promise.resolve();
   // Stops listening to the services once closed.
@@ -2763,8 +2782,9 @@ export class DownloadManager {
     headers: RequestHeaders,
     signal: AbortSignal,
     isKept = false,
+    onRefusal?: (error: unknown) => Promise<void>,
   ): Promise<RemoteFile> {
-    const remote = await this.#askHost(record, url, headers, signal);
+    const remote = await this.#askHost(record, url, headers, signal, undefined, onRefusal);
     if (
       record.via !== null &&
       (remote.isPage || isKept) &&
@@ -3080,28 +3100,37 @@ export class DownloadManager {
   // What a host says of a file, asked again as a range is: after a dropped connection or an error of
   // its own (#725), or when it is busy, as its place may have been another download's until a moment
   // ago. A host already waited for is asked once: a silent one takes half a minute of a place in the
-  // queue each time.
+  // queue each time. `onRefusal` is told of each error before the next question; what it throws ends
+  // them.
   async #askHost(
     record: DownloadRecord,
     url: string,
     headers: RequestHeaders,
     signal: AbortSignal,
     cookies?: readonly VisitorCookie[],
+    onRefusal?: (error: unknown) => Promise<void>,
   ): Promise<RemoteFile> {
     return this.#insist(
       record,
       () => this.#deps.source.probe(url, headers, signal, cookies),
       signal,
+      onRefusal,
     );
   }
 
-  async #insist<T>(record: DownloadRecord, ask: () => Promise<T>, signal: AbortSignal): Promise<T> {
+  async #insist<T>(
+    record: DownloadRecord,
+    ask: () => Promise<T>,
+    signal: AbortSignal,
+    onRefusal?: (error: unknown) => Promise<void>,
+  ): Promise<T> {
     let since: number | undefined;
     for (let attempt = 1; ; attempt += 1) {
       try {
         return await ask();
       } catch (error) {
         since ??= performance.now();
+        if (!signal.aborted) await onRefusal?.(error);
         const heals = error instanceof RemoteError && error.retryable;
         const waited = isUnanswered(error) && this.#waits.causeOf(hostKey(record)) !== undefined;
         if (signal.aborted || !heals || waited || attempt >= MAX_ATTEMPTS) {
@@ -3141,7 +3170,7 @@ export class DownloadManager {
   // Refused by a busy host while another download of that host is under way: it waits for it, and
   // the host's downloads start one at a time (#579). Alone and refused, it fails.
   #crowdedOut(record: DownloadRecord, error: unknown): boolean {
-    if (!isBusy(error)) return false;
+    if (!isBusy(error) && !this.#busyToBoth.has(error as object)) return false;
     const host = hostOf(record);
     const another = this.#records.some(
       (other) =>
@@ -3151,10 +3180,10 @@ export class DownloadManager {
     return another;
   }
 
-  // Where the bytes are, and how they are asked for. A link whose host answers a web page, of a
-  // site the page reader knows, is the video the page plays (docs/adr/0009). The page is read
-  // when the download first starts; the video it chose is used again after a pause or a
-  // restart, and the page is read again after a failure, as a service's link is asked for
+  // Where the bytes are, and how they are asked for. A link whose host answers a web page, or turns
+  // Scia away (#869), of a site the page reader knows, is the video the page plays (docs/adr/0009).
+  // The page is read when the download first starts; the video it chose is used again after a pause
+  // or a restart, and the page is read again after a failure, as a service's link is asked for
   // again. A link that went through a service is not read: the service said what it is.
   async #locate(record: DownloadRecord, signal: AbortSignal, isAnew: boolean): Promise<Located> {
     const drive = driveAddressOf(record.url);
@@ -3168,11 +3197,19 @@ export class DownloadManager {
     const kept = record.unlockedUrl;
     let url = await this.#address(record, signal);
     const headers = headersOf(record);
+    // Read once: a page with a name is one that plays no video.
+    let isToRead = record.via === null && !record.named;
+    const onRefusal = async (error: unknown) => {
+      if (!isToRead || !isTurnedAway(error) || isReadByScia(record.url)) return;
+      isToRead = false;
+      if (await this.#findPastRefusal(record, error, signal)) throw new VideoFound();
+    };
     let remote: RemoteFile;
     try {
       // Said to be replaced by its host in this run (#628), the file is another one for sure.
-      remote = await this.#probe(record, url, headers, signal, url === kept && !isAnew);
+      remote = await this.#probe(record, url, headers, signal, url === kept && !isAnew, onRefusal);
     } catch (error) {
+      if (error instanceof VideoFound) return this.#locateVideo(record, signal);
       // A direct link kept from before — a pause, a restart — that expired meanwhile. One the
       // service has just given has brought nothing: it is not asked for again.
       if (url !== kept || !this.#expired(record, error)) throw error;
@@ -3182,14 +3219,43 @@ export class DownloadManager {
     }
     const asItStands = { url, headers, remote, kind: 'file', requestBytes: null } as const;
     if (!remote.isPage || record.via !== null) return asItStands;
-    // Read once: a page with a name is one that plays no video.
-    if (!record.named && (await this.#readPage(record, signal)) !== undefined) {
+    if (isToRead && (await this.#readPage(record, signal)) !== undefined) {
       return this.#locateVideo(record, signal);
     }
     const forPrograms = await this.#fileForPrograms(record, url, headers, signal);
     if (forPrograms !== undefined) return forPrograms;
     if (await this.#isPageInPlace(record, url, headers, remote, signal)) throw new PageInPlace();
     return asItStands;
+  }
+
+  // Whether the page's reader finds a video where the link's host turned Scia away (#869). It says
+  // why not when it knows; else the host's own answer is what the row says.
+  async #findPastRefusal(
+    record: DownloadRecord,
+    refusal: RemoteError,
+    signal: AbortSignal,
+  ): Promise<boolean> {
+    // The host is there: the downloads that waited for it do not wait for this read too.
+    if (this.#waits.end(hostKey(record))) this.#schedule();
+    try {
+      return (await this.#readPage(record, signal, true)) !== undefined;
+    } catch (error) {
+      if (signal.aborted || error instanceof PostRead) throw error;
+      // No folder for its run is a system's error.
+      if (!(error instanceof PageError) || error.saidNothing) {
+        this.#deps.logger.warn('page_not_read', { id: record.id, error: describeFailure(error) });
+        return false;
+      }
+      if (error.failure === PageFailure.Unreadable) {
+        const { failure, retryable, message, status } = refusal;
+        throw new RemoteError(failure, retryable, message, {
+          ...(status !== null && { status }),
+          cause: error,
+        });
+      }
+      if (error.failure === PageFailure.SiteBusy && isBusy(refusal)) this.#busyToBoth.add(error);
+      throw error;
+    }
   }
 
   // SourceForge and VideoLAN answer a page to a name that begins with "Mozilla/", as Scia's does,
@@ -3380,11 +3446,13 @@ export class DownloadManager {
 
   // Once more after the engine's first wait, from a site that is busy (#837), as a title is (#399).
   // Not for a refusal a session would open, which no wait does, nor for an item of a post, each of
-  // which reads the whole post.
+  // which reads the whole post. Nor is a reader that ran out of its time run twice for a link its
+  // host refused (#869).
   async #readPastBusy(
     reader: PageReader,
     record: DownloadRecord,
     signal: AbortSignal,
+    isRefused: boolean,
   ): Promise<PageMedia | PagePost | undefined> {
     try {
       return await reader.read(record.url, signal);
@@ -3392,6 +3460,7 @@ export class DownloadManager {
       const isBusySite =
         error instanceof PageError && error.failure === PageFailure.SiteBusy && !error.mendable;
       if (signal.aborted || !isBusySite || record.postItem !== null) throw error;
+      if (isRefused && error.saidNothing) throw error;
     }
     this.#deps.logger.info('page_read_again', { id: record.id });
     await sleep((this.#deps.retryDelayMs ?? defaultRetryDelayMs)(1), undefined, { signal });
@@ -3402,7 +3471,11 @@ export class DownloadManager {
   // page is not of a site it knows or plays no video. A video it finds and Scia cannot fetch is a
   // PageError. Read again for a download whose name is final, it keeps the container that name
   // carries: its part file holds that container's bytes.
-  async #readPage(record: DownloadRecord, signal: AbortSignal): Promise<VideoSource | undefined> {
+  async #readPage(
+    record: DownloadRecord,
+    signal: AbortSignal,
+    isRefused = false,
+  ): Promise<VideoSource | undefined> {
     const reader = this.#deps.pageReader;
     if (reader === undefined) return undefined;
     this.#pagesToRead.delete(record);
@@ -3416,7 +3489,7 @@ export class DownloadManager {
     };
     let found: PageMedia | PagePost | undefined;
     try {
-      found = await this.#readPastBusy(reader, record, signal);
+      found = await this.#readPastBusy(reader, record, signal, isRefused);
     } catch (error) {
       if (error instanceof PageError) keepTitle(error.title);
       throw error;

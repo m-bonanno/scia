@@ -26,8 +26,8 @@ export function isPagePost(found: PageMedia | PagePost): found is PagePost {
 }
 
 // The PORT a reader of sites plugs into (docs/adr/0009): a step after the host said a link is a
-// page, which finds the video the page plays. `YtDlp` is its adapter; a manager with no reader
-// fetches every page as it stands.
+// page, or turned Scia away from it (#869), which finds the video the page plays. `YtDlp` is its
+// adapter; a manager with no reader fetches every page as it stands.
 export interface PageReader {
   // The video of the page, or the items of a post of several; undefined when the page is not of a
   // site the reader knows, which is then fetched as it stands. Rejects with a PageError that says

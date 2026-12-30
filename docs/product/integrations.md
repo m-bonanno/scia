@@ -36,7 +36,7 @@ ADRs: [0005](../adr/0005-a-service-resolves-a-link.md), [0006](../adr/0006-a-fil
 
 ## Readers of pages
 
-A link whose host answers a web page is read for what it plays or lists. The reader runs on this computer, and the engine downloads what it found, as any file. A reader's own requests can reach hosts the person never named: yt-dlp asks the page's site, and whatever that site's reader asks in turn to find the video ([ADR 0009](../adr/0009-the-video-of-a-page.md), "Against the vision").
+A link whose host answers a web page, or refuses Scia with a 403, a 412, a 429 or a redirect without end (#869), is read for what it plays or lists. The reader runs on this computer, and the engine downloads what it found, as any file. A reader's own requests can reach hosts the person never named: yt-dlp asks the page's site, and whatever that site's reader asks in turn to find the video ([ADR 0009](../adr/0009-the-video-of-a-page.md), "Against the vision").
 
 ### yt-dlp (shipped)
 

@@ -290,6 +290,31 @@ describe('a Bunkr album', () => {
     }
   });
 
+  it('never has the page reader asked about a file its server refuses (#869)', async () => {
+    const refused = {
+      id: '1',
+      slug: 'a',
+      original: 'a.bin',
+      link: await host(notes, { status: 403 }),
+    };
+    const on = await bunkr({ albums: { x: { title: 'Refused', files: [refused] } } });
+    let reads = 0;
+    const read = () => {
+      reads += 1;
+      return Promise.resolve(undefined);
+    };
+    const downloads = await open(on, { pageReader: { read, readTitle: read } });
+
+    downloads.add({ urls: [`${on.url}/a/x`] });
+    await until(() => downloads.snapshot().downloads[0]?.status === DownloadStatus.Failed);
+
+    expect(downloads.snapshot().downloads[0]).toMatchObject({
+      failure: AlbumFailure.LinkFailed,
+    });
+    expect(hosts[0]?.asked.length).toBeGreaterThan(0);
+    expect(reads).toBe(0);
+  });
+
   it('says in the log how many files an album gave, never the album or a link', async () => {
     const on = await bunkr();
     const downloads = await open(on);

@@ -397,6 +397,11 @@ function cookieFileOf(cookies: readonly SessionCookie[]): string {
   return `# Netscape HTTP Cookie File\n${lines.join('\n')}\n`;
 }
 
+function sayingNothing<T extends PageError>(error: T): T {
+  error.saidNothing = true;
+  return error;
+}
+
 function causeOf(stderr: string): PageError | undefined {
   const errors = errorsIn(stderr);
   if (NOT_A_KNOWN_SITE.test(errors) || NO_VIDEO.test(errors)) return undefined;
@@ -413,7 +418,8 @@ function causeOf(stderr: string): PageError | undefined {
   }
   // An error no rule knows, or not one line of yt-dlp's own: never taken for a page with no
   // video, which would save a site's HTML where its video was asked for.
-  return new PageError(PageFailure.Unreadable, 'The page could not be read.');
+  const unread = new PageError(PageFailure.Unreadable, 'The page could not be read.');
+  return errors === '' ? sayingNothing(unread) : unread;
 }
 
 const NOT_STARTED = 'The reader of pages could not be started.';
@@ -429,9 +435,11 @@ const NOT_THE_PROGRAM = new Set(['EMFILE', 'ENFILE', 'EAGAIN', 'ENOMEM', 'E2BIG'
 
 function notStarted(cause: unknown): Error {
   const { code = '' } = cause as { code?: string };
-  return NOT_THE_PROGRAM.has(code)
-    ? new PageError(PageFailure.Unreadable, NOT_STARTED, { cause })
-    : new NotStarted(cause);
+  return sayingNothing(
+    NOT_THE_PROGRAM.has(code)
+      ? new PageError(PageFailure.Unreadable, NOT_STARTED, { cause })
+      : new NotStarted(cause),
+  );
 }
 
 // Node tells some refusals of the system by the child's `error`, and throws the others at once.
@@ -806,7 +814,9 @@ export class YtDlp implements PageReader {
       });
       const timer = setTimeout(() => {
         end(() => {
-          reject(new PageError(PageFailure.SiteBusy, 'The page said nothing in time.'));
+          reject(
+            sayingNothing(new PageError(PageFailure.SiteBusy, 'The page said nothing in time.')),
+          );
         });
       }, timeoutMs);
       const stop = () => {
