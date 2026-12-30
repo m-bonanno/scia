@@ -330,6 +330,14 @@ function headersOf(record: DownloadRecord): RequestHeaders {
   return record.referrer === null || record.via !== null ? {} : { referer: record.referrer };
 }
 
+// A pair whose join was refused, all that was fetched of it gone: its page is read again in the same
+// run (the owner, #323).
+class JoinRefused extends PageError {
+  constructor(cause: PageError) {
+    super(PageFailure.NotJoined, cause.message, { cause });
+  }
+}
+
 const REFUSAL_OF = { mp4: 'joinRefused', webm: 'webmJoinRefused' } as const;
 
 // The container a named page's video already holds bytes of: what its stored video says, or —
@@ -2280,20 +2288,7 @@ export class DownloadManager {
 
   async #run(record: DownloadRecord, running: Running): Promise<void> {
     try {
-      // Once in a run, for either cause. A file its host replaced (#628) is located anew, with the
-      // checks of any run, and starts from its first byte (#adopt).
-      await this.#download(record, running).catch(async (error: unknown) => {
-        const replaced = error instanceof FileReplaced;
-        if (running.controller.signal.aborted || !(replaced || this.#refusedVideo(record, error))) {
-          throw error;
-        }
-        if (running.task !== undefined) this.#keepProgress(record, running.task);
-        // Its progress is in the record now: the new address may be another file's.
-        running.task = undefined;
-        if (!replaced) this.#forgetSource(record);
-        this.#deps.logger.info(replaced ? 'file_replaced' : 'page_read_again', { id: record.id });
-        await this.#download(record, running);
-      });
+      await this.#downloadPastRefusals(record, running);
       // A stream asks for a refused piece again by itself, and says nothing of it.
       const refused = !(running.task instanceof HlsTask) && running.task?.refused === true;
       if (record.status === DownloadStatus.Completed && !refused) {
@@ -2307,6 +2302,33 @@ export class DownloadManager {
       this.#running.delete(record.id);
       this.#changed();
       this.#schedule();
+    }
+  }
+
+  // Once in a run, a file its host replaced (#628) is located anew, with the checks of any run, and
+  // starts from its first byte (#adopt), or a page is read for another address of its video. A
+  // refused join is besides: each container is refused once at most, and never chosen again.
+  async #downloadPastRefusals(record: DownloadRecord, running: Running): Promise<void> {
+    for (let locatedAnew = false; ;) {
+      try {
+        await this.#download(record, running);
+        return;
+      } catch (error) {
+        if (running.controller.signal.aborted) throw error;
+        if (error instanceof JoinRefused) {
+          this.#deps.logger.info('join_refused', { id: record.id });
+          this.#changed();
+          continue;
+        }
+        const replaced = error instanceof FileReplaced;
+        if (locatedAnew || !(replaced || this.#refusedVideo(record, error))) throw error;
+        locatedAnew = true;
+        if (running.task !== undefined) this.#keepProgress(record, running.task);
+        // Its progress is in the record now: the new address may be another file's.
+        running.task = undefined;
+        if (!replaced) this.#forgetSource(record);
+        this.#deps.logger.info(replaced ? 'file_replaced' : 'page_read_again', { id: record.id });
+      }
     }
   }
 
@@ -2636,6 +2658,7 @@ export class DownloadManager {
         // Its progress is of nothing: neither a checkpoint nor the end of the run keeps it.
         running.task = undefined;
         await this.#refuseJoin(record, isWebm ? 'webm' : 'mp4');
+        throw new JoinRefused(error);
       }
       throw error;
     }
@@ -2652,15 +2675,15 @@ export class DownloadManager {
     await this.#finish(record);
   }
 
-  // A join refused is never tried again (#241): the next reading of the page chooses among one
-  // files, streams and, the first time, a pair of the other container. What the pair fetched is of nothing now — gone from the disk, and from
-  // the row, so that no byte of it is taken for the next file's — and so is the part file, which a
-  // run before the pair may have left (a one file that failed on its way) and the join may have
-  // begun. Marked first: a file that will not go fails the download for the disk, keeping the
-  // name, and the retry falls back all the same, removing the picture and the sound and writing
-  // over the part file. Once all are gone the download
-  // holds no byte, and its name is no longer final: the next reading takes a file or a stream of
-  // any container, and names the download after it.
+  // A join refused is never tried again (#241): the next reading of the page, in this same run,
+  // chooses among one files, streams and, the first time, a pair of the other container. What the
+  // pair fetched is of nothing now — gone from the disk, and from the row, so that no byte of it is
+  // taken for the next file's — and so is the part file, which a run before the pair may have left
+  // (a one file that failed on its way) and the join may have begun. Marked first: a file that will
+  // not go fails the download for the disk, keeping the name, and its retry falls back, removing
+  // the picture and the sound and writing over the part file. Once all are gone the download holds
+  // no byte, and its name is no longer final: the next reading takes a file or a stream of any
+  // container, and names the download after it.
   async #refuseJoin(record: DownloadRecord, ext: JoinedContainer): Promise<void> {
     record[REFUSAL_OF[ext]] = true;
     record.segments = [];
@@ -3025,9 +3048,21 @@ export class DownloadManager {
     // Before the choice, which can refuse the page.
     keepTitle(found.title);
     const media = item?.media ?? (found as PageMedia);
-    const chosen = chooseMedia(media.formats, record.named ? containerOf(record) : undefined, {
-      joins: joinsOf(record),
-    });
+    const joins = joinsOf(record);
+    let chosen: ChosenMedia;
+    try {
+      chosen = chooseMedia(media.formats, record.named ? containerOf(record) : undefined, {
+        joins,
+      });
+    } catch (error) {
+      // Nothing beside the pair Scia did not join: that is what the row is to say.
+      const isAlone =
+        error instanceof PageError &&
+        error.failure === PageFailure.FormatUnsupported &&
+        joins.length < JOINED_CONTAINERS.length;
+      if (isAlone) throw new PageError(PageFailure.NotJoined, error.message, { cause: error });
+      throw error;
+    }
     const source = videoSourceOf(chosen);
     record.video = { media: chosen.info, source };
     record.fromPage = true;
