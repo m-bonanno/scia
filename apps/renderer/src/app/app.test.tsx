@@ -1018,6 +1018,17 @@ describe('App', () => {
     expect(field).not.toHaveAttribute('aria-invalid', 'true');
   });
 
+  it('says of a magnet it does not take what is wrong with it, not with a link (#845)', async () => {
+    render(<App />);
+    const field = screen.getByRole('textbox', { name: 'Links to download' });
+
+    await userEvent.type(field, 'magnet:?xt=urn:btih:abc{Enter}');
+
+    expect(field).toHaveAccessibleDescription(
+      'This magnet is not whole, or is of a kind Scia does not take. Copy it again.',
+    );
+  });
+
   it('says in a notice that an add failed for a reason that is not the text, keeping the text', async () => {
     vi.spyOn(api, 'addDownloads').mockRejectedValue(
       new ApiError(401, ApiErrorCode.Unauthorized, 'who are you'),

@@ -117,6 +117,8 @@ export function pastedNotTakenMessage(
 export const OPENED_MAGNET_NOT_TAKEN = 'Scia’s engine did not take the magnet you opened.';
 
 // Said under the field, at Enter on a text that holds nothing Scia takes (#845).
+export const NO_MAGNET_HERE =
+  'This magnet is not whole, or is of a kind Scia does not take. Copy it again.';
 export const NO_LINK_HERE = 'Scia found no link here. Copy the whole address, https:// included.';
 
 // Said once the link was added: it may be whole, with a title beside it.

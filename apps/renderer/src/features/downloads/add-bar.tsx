@@ -11,7 +11,7 @@ import {
 import { swallowHeldEnter } from '@/components/held-enter.ts';
 import { useSpins } from '@/components/press-spins.ts';
 import type { HowAdded } from '@/lib/api.ts';
-import { NO_LINK_HERE } from '@/lib/messages.ts';
+import { NO_LINK_HERE, NO_MAGNET_HERE } from '@/lib/messages.ts';
 import { fieldAfterAdd } from './field-after-add.ts';
 import { type Pasted, pastedIn } from './pasted.ts';
 import { countOf } from './selection-status.ts';
@@ -199,7 +199,8 @@ export function LinksField({
         // With no link in it the button is off, and the form does not hear Enter.
         onKeyDown={({ key, nativeEvent }) => {
           if (key !== 'Enter' || nativeEvent.isComposing) return;
-          if (nothing && text.trim() !== '') setRefusal(NO_LINK_HERE);
+          if (nothing && text.trim() !== '')
+            setRefusal(/magnet:/i.test(text) ? NO_MAGNET_HERE : NO_LINK_HERE);
         }}
         aria-label={label}
         placeholder={placeholder}
