@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { DownloadStatus, PageFailure, TITLE_MOST_CHARS } from '@scia/core';
+import { DownloadStatus, FileKind, PageFailure, TITLE_MOST_CHARS } from '@scia/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DownloadManager, type ManagerDeps } from './download-manager.ts';
 import { HttpSource } from './http-source.ts';
@@ -166,6 +166,28 @@ describe('the title of a video’s page added ready (#285)', () => {
     const again = await open({ pageReader: reader });
     expect(titleOf(again, page!.id)).toBe('A <b>trip</b>');
     expect(titles).toHaveLength(1);
+  });
+
+  it('says that a video’s page is a video before it has a name, and of a post that it does not know (#885)', async () => {
+    const { reader, titles } = aReader(never, { hearsStop: true });
+    const downloads = await open({ pageReader: reader });
+
+    const [page, post, item] = await downloads.offer([
+      pageOf('k1'),
+      'https://www.instagram.com/p/DxAmpleId01/',
+      'https://archive.org/details/a-song',
+    ]);
+    const kindOf = (id: string) => downloads.find(id).kind;
+    expect([page, post, item].map((row) => kindOf(row!.id))).toEqual([
+      FileKind.Video,
+      FileKind.Other,
+      FileKind.Other,
+    ]);
+
+    // A title is not a file's name: it changes no kind, whatever it ends with.
+    titles[0]?.answer('How I made setup.exe');
+    await until(() => titleOf(downloads, page!.id) !== null);
+    expect(kindOf(page!.id)).toBe(FileKind.Video);
   });
 
   it('loads a ready row written before titles, or with a title no row shows, with none, and keeps it', async () => {
