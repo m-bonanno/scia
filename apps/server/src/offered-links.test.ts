@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Offered, offeredAs } from './offered-links.ts';
+import { isPageOfVideoAlone, Offered, offeredAs } from './offered-links.ts';
 
 describe('offeredAs', () => {
   it('takes a link whose name ends with the extension of a file to keep', () => {
@@ -113,5 +113,30 @@ describe('offeredAs', () => {
   it('takes nothing that is not an http(s) address', () => {
     expect(offeredAs('ftp://example.com/setup.exe')).toBeUndefined();
     expect(offeredAs('not a link')).toBeUndefined();
+  });
+});
+
+describe('isPageOfVideoAlone (#885)', () => {
+  it.each([
+    'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+    'https://youtu.be/dQw4w9WgXcQ',
+    'https://vimeo.com/76979871',
+    'https://www.instagram.com/reel/DxAmpleId01/',
+    'https://www.instagram.com/someone/reel/DxAmpleId01/',
+  ])('knows by its address that %s plays a video', (url) => {
+    expect(isPageOfVideoAlone(url)).toBe(true);
+  });
+
+  it.each([
+    ['a post, which may be a picture', 'https://www.instagram.com/p/DxAmpleId01/'],
+    ["a post under its user's name", 'https://www.instagram.com/someone/p/DxAmpleId01/'],
+    ['an item of the Internet Archive, which may be a sound', 'https://archive.org/details/a-song'],
+    ['what a channel of Odysee holds, which may be any file', 'https://odysee.com/@someone/a-book'],
+    ['a page that is not one video', 'https://www.youtube.com/@channel'],
+    ['a page of a site it does not know', 'https://example.com/watch?v=dQw4w9WgXcQ'],
+    ['a file', 'https://example.com/film.mp4'],
+    ['no address', 'not a link'],
+  ])('does not say so of %s', (_what, url) => {
+    expect(isPageOfVideoAlone(url)).toBe(false);
   });
 });

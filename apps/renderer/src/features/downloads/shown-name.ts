@@ -1,5 +1,5 @@
 import type { Download } from '@scia/contracts';
-import { DownloadStatus, FileKind } from '@scia/core';
+import { DownloadStatus, FileKind, fileKindOfName } from '@scia/core';
 
 // A ready link's name is a guess from its address until it starts: a site's page is "watch", a
 // file host's an "….html". A video's page is named by the title its site gives, and a file host's
@@ -8,10 +8,10 @@ import { DownloadStatus, FileKind } from '@scia/core';
 // The title is text: React writes it as such, never as markup.
 export function shownName(download: Download): string {
   if (download.title !== null) return download.title;
-  if (download.status !== DownloadStatus.Ready || download.kind !== FileKind.Other) {
-    return download.fileName;
-  }
-  return addressOf(download.url);
+  const isNamed = fileKindOfName(download.fileName) !== FileKind.Other;
+  return download.status === DownloadStatus.Ready && !isNamed
+    ? addressOf(download.url)
+    : download.fileName;
 }
 
 // The site a link is on, as people call it.
