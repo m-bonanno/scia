@@ -1960,7 +1960,7 @@ export class DownloadManager {
       name: record.name,
       status: record.status,
       failure: record.failure,
-      files: record.files.map(({ name, size }) => ({ name: name ?? FALLBACK_FILE_NAME, size })),
+      files: record.files.map(({ name, size }) => ({ name, size: size > 0 ? size : null })),
       unavailable: record.unavailable,
       leftOut: record.leftOut,
       createdAt: record.createdAt,
@@ -2155,6 +2155,8 @@ export class DownloadManager {
       timeline: progress.timeline,
       group: record.group,
       accountMagnet: record.accountMagnet,
+      folder:
+        record.status === DownloadStatus.Ready && bundleKindOf(record.url) === BundleKind.Folder,
       createdAt: record.createdAt,
       completedAt: record.completedAt,
       unmarked: record.unmarked,

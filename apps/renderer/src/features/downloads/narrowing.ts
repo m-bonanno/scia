@@ -89,4 +89,5 @@ export const magnetShown = (magnet: Magnet, { words, kind }: Narrowing): boolean
   kind === null && matchesWords([magnet.name], words);
 
 export const bundleShown = (bundle: Bundle, { words, kind }: Narrowing): boolean =>
-  kind === null && matchesWords([bundle.name, ...bundle.files.map((file) => file.name)], words);
+  kind === null &&
+  matchesWords([bundle.name, ...bundle.files.map((file) => file.name ?? '')], words);

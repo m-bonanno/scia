@@ -364,7 +364,11 @@ describe('a link that opens into several files', () => {
 
     scia.add({ urls: [FOLDER] });
     await choosing(scia);
-    expect(bundleOf(scia)?.files.map((file) => file.name)).toEqual(['Day 1.mkv', 'download']);
+    // Neither has a size either: the service says 0 for one it does not know.
+    expect(bundleOf(scia)?.files).toEqual([
+      { name: 'Day 1.mkv', size: null },
+      { name: null, size: null },
+    ]);
     scia.startBundle(bundleOf(scia)?.id ?? '', [0, 1]);
 
     await until(() => allDone(scia, 2));
@@ -834,8 +838,8 @@ describe('a link that opens into several files', () => {
 
     const offered = await scia.offer([FOLDER, SHORT]);
 
-    expect(offered.map((each) => [each.url, each.status])).toEqual([
-      [FOLDER, DownloadStatus.Ready],
+    expect(offered.map((each) => [each.url, each.status, each.folder])).toEqual([
+      [FOLDER, DownloadStatus.Ready, true],
     ]);
     expect(scia.snapshot().bundles).toEqual([]);
     expect(asked(alldebrid, '/v4/link/redirector')).toBe(0);
@@ -851,6 +855,7 @@ describe('a link that opens into several files', () => {
     const scia = await open(await connected(await serviceWith()));
     const [lone] = hosts;
     await scia.offer([FOLDER, `${lone?.url ?? ''}/setup.exe`]);
+    expect(scia.snapshot().downloads.map((each) => each.folder)).toEqual([true, false]);
 
     scia.startReady();
 

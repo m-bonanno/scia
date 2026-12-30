@@ -16,10 +16,14 @@ export function bundleLine(bundle: Bundle): string {
     return bundleFailureMessage(bundle.failure);
   }
   if (bundle.status === BundleStatus.Opening) return `Opening through ${SERVICE}…`;
-  const total = bundle.files.reduce((sum, file) => sum + file.size, 0);
+  // The whole of it, or none: a sum of the sizes known would read as the whole.
+  const total = bundle.files.reduce<number | null>(
+    (sum, { size }) => (sum === null || size === null ? null : sum + size),
+    0,
+  );
   return [
     countOf(bundle.files.length, 'file'),
-    formatBytes(total),
+    ...(total === null ? [] : [formatBytes(total)]),
     ...(bundle.unavailable > 0
       ? [`${formatCount(bundle.unavailable)} more ${SERVICE} cannot get`]
       : []),

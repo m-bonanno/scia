@@ -186,7 +186,7 @@ export const DownloadRow = memo(function DownloadRow({
     >
       <RowBody
         place={place}
-        icon={KIND_ICON[download.kind]}
+        icon={download.folder ? FolderOpen : KIND_ICON[download.kind]}
         nameId={nameId}
         name={shownName(download)}
         lineId={lineId}

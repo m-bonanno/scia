@@ -32,6 +32,7 @@ function aDownload(id: string, status: DownloadStatus, fileName = `${id}.bin`): 
     accountMagnet: null,
     createdAt: '2026-11-20T10:00:00.000Z',
     completedAt: null,
+    folder: false,
     unmarked: false,
     speedLimitBytesPerSecond: null,
   };

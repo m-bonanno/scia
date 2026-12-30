@@ -69,6 +69,19 @@ describe('BundleRow', () => {
     expect(actions.start).toHaveBeenCalledExactlyOnceWith('b1', [0, 1, 2]);
   });
 
+  it('says that a file with no name is named later, and no size it does not know (#915)', () => {
+    const { item } = row({
+      ...choosing,
+      files: [
+        { name: null, size: 1024 },
+        { name: 'Day 2.mkv', size: null },
+      ],
+    });
+
+    expect(item.getByRole('checkbox', { name: /^Named when it starts\s?1\sKB$/ })).toBeChecked();
+    expect(item.getByRole('checkbox', { name: 'Day 2.mkv' })).toBeChecked();
+  });
+
   it('has no box for every file over the only one it lists (#864)', async () => {
     const { actions, item } = row({
       ...choosing,
