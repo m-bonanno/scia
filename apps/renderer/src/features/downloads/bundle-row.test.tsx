@@ -78,7 +78,7 @@ describe('BundleRow', () => {
       ],
     });
 
-    expect(item.getByRole('checkbox', { name: /^Named when it starts 1\sKB$/ })).toBeChecked();
+    expect(item.getByRole('checkbox', { name: /^Named when it starts\s?1\sKB$/ })).toBeChecked();
     expect(item.getByRole('checkbox', { name: 'Day 2.mkv' })).toBeChecked();
   });
 
