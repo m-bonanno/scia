@@ -1,7 +1,8 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { BridgeChannel } from '@scia/contracts/bridge';
 import { describe, expect, it } from 'vitest';
-import { until, useRun } from './scia.ts';
+import { enlarged, until, useRun, windowOf } from './scia.ts';
 import { noticesIn } from './under-notices.ts';
 
 describe('the real app names its version', () => {
@@ -50,6 +51,46 @@ describe('the real app names its version', () => {
       shown: false,
     });
     expect(await page.getByRole('button', { name: /^Update to/ }).count()).toBe(0);
+  });
+
+  // ViraUI's button gives a row to each thing it holds (#896). No build of this suite updates itself:
+  // main is made to answer that an update is downloaded.
+  it('offers an update on one line, and with the page enlarged without its version', async () => {
+    const scia = await run.launch(await run.profile());
+    const { app, page } = scia;
+    await page.getByRole('banner').waitFor();
+    await app.evaluate(
+      ({ BrowserWindow, ipcMain }, { offered, changed }) => {
+        ipcMain.removeHandler(offered);
+        ipcMain.handle(offered, () => ({ offered: '1.0.0-beta.70', notInstalled: null }));
+        BrowserWindow.getAllWindows()[0]?.webContents.send(changed);
+      },
+      { offered: BridgeChannel.UpdateOffered, changed: BridgeChannel.UpdateChanged },
+    );
+
+    const button = page.getByRole('button', { name: 'Update to 1.0.0-beta.70' });
+    await button.waitFor();
+    const version = button.getByText('to 1.0.0-beta.70', { exact: true });
+    const tops = await button.evaluate((element) => {
+      const words = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+      const found: number[] = [];
+      while (words.nextNode() !== null) {
+        const range = document.createRange();
+        range.selectNodeContents(words.currentNode);
+        found.push(range.getBoundingClientRect().top);
+      }
+      return found;
+    });
+    expect(tops).toHaveLength(2);
+    expect(Math.abs((tops[0] ?? 0) - (tops[1] ?? 0))).toBeLessThan(1);
+
+    // The smallest window at 200 %: the word alone, the version left to the button's name.
+    await windowOf(scia, 640, 420);
+    await enlarged(scia, 2);
+    await until(async () => ((await version.boundingBox())?.width ?? 2) <= 1);
+    expect(await button.evaluate((element) => element.scrollHeight <= element.clientHeight)).toBe(
+      true,
+    );
   });
 
   // A quit whose install failed keeps it (#455): the next start of the same version says so, once.
