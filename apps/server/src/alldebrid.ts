@@ -390,7 +390,7 @@ function filesOfTree(nodes: unknown, folders: readonly string[], into: MagnetFil
 }
 
 // A file behind a link that opens into several (#181): the service's link to it, unlocked as a
-// hoster's is, what its host calls it — a name from a host — and its size.
+// hoster's is, what its host calls it — a name from a host — and its size, 0 for one it does not know.
 export interface LinkFile {
   readonly link: string;
   readonly name: string;

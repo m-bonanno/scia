@@ -10,6 +10,8 @@ export const FILES = ['Day 1.mp4', 'Day 2.mp4', 'Day 3.mp4'] as const;
 interface AlbumOptions {
   // Of each file.
   readonly bytes: number;
+  // Their names, three videos if absent.
+  readonly names?: readonly string[];
   // Files still on their way until `release()`, once the engine has counted some of their bytes,
   // which it does every 256 KiB.
   readonly held?: boolean;
@@ -19,14 +21,14 @@ interface AlbumOptions {
   readonly status?: Record<string, number>;
 }
 
-// An album of three files on Bunkr's stand-in (`--bunkr=`, docs/adr/0024), each served by a file
+// An album of files on Bunkr's stand-in (`--bunkr=`, docs/adr/0024), each served by a file
 // server that refuses a link not signed (#398): never Bunkr itself.
 export async function albumOf(
   run: Run,
-  { bytes, held = false, chunkDelayMs, status = {} }: AlbumOptions,
+  { bytes, names = FILES, held = false, chunkDelayMs, status = {} }: AlbumOptions,
 ) {
   const hosts = await Promise.all(
-    FILES.map(async () =>
+    names.map(async () =>
       run.keep(
         await startRangeServer({
           body: randomBytes(bytes),
@@ -44,7 +46,7 @@ export async function albumOf(
       albums: {
         AbCd12: {
           title: ALBUM,
-          files: FILES.map((original, n) => ({
+          files: names.map((original, n) => ({
             id: String(101 + n),
             slug: `day-${String(n + 1)}`,
             original,

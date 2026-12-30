@@ -204,6 +204,29 @@ describe('a magnet that goes through a service', () => {
     await until(() => allDone(scia));
   });
 
+  it('starts the files of a magnet that becomes ready after every running download was paused by name (#924)', async () => {
+    const scia = await open(await connected(await serviceWith()));
+    const held = await startRangeServer({
+      body: randomBytes(1024 * 1024),
+      holdAfterBytes: 524_288,
+    });
+    hosts.push(held);
+    const [running] = scia.add({ urls: [held.url] });
+    await until(() => scia.find(running!.id).downloadedBytes > 0);
+
+    scia.addMagnets([MAGNET]);
+    const pausing = scia.pauseMany([running!.id]);
+    expect(scia.snapshot().magnets).toHaveLength(1);
+    expect(await pausing).toBe(1);
+
+    await until(
+      () =>
+        scia.snapshot().downloads.filter(({ status }) => status === DownloadStatus.Completed)
+          .length === 3,
+    );
+    expect(scia.find(running!.id).status).toBe(DownloadStatus.Paused);
+  });
+
   it('takes a magnet already in the list once', () => {
     return (async () => {
       const scia = await open(await connected(await serviceWith()));

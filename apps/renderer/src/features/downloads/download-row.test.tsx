@@ -47,6 +47,19 @@ describe('DownloadRow', () => {
     expect(screen.queryByRole('button', { name: 'Report a problem' })).toBeNull();
   });
 
+  it("has a folder's icon for a link that is a file host's folder (#915)", () => {
+    const ready = aDownload({ status: DownloadStatus.Ready, folder: true });
+    const { container, rerender } = render(
+      <DownloadRow place={PLACE} download={ready} actions={actions()} />,
+    );
+    expect(container.querySelector('.lucide-folder-open')).toBeInTheDocument();
+
+    rerender(
+      <DownloadRow place={PLACE} download={{ ...ready, folder: false }} actions={actions()} />,
+    );
+    expect(container.querySelector('.lucide-folder-open')).not.toBeInTheDocument();
+  });
+
   it('shows the file, its progress and the pause of a running download', async () => {
     const row = actions();
     render(<DownloadRow place={PLACE} download={aDownload()} actions={row} />);

@@ -124,6 +124,8 @@ export const downloadSchema = z.object({
   group: z.string().nullable(),
   // The magnet of the service's account it is a file of, by the service's id (#592).
   accountMagnet: z.number().int().positive().nullable(),
+  // A ready link that opens into its files once started: a file host's folder (docs/adr/0025).
+  folder: z.boolean(),
   createdAt: z.string(),
   completedAt: z.string().nullable(),
   // The disk refused the mark Windows keeps for what came from the network (docs/adr/0003): Windows

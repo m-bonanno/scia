@@ -217,7 +217,8 @@
       clip-path: inset(50%);
     }
     /* It takes an icon's room, and its question lies over what is beside it: a line that folded as
-       it asks would move the list (#534). */
+       it asks would move the list (#534). What would go past the line's end is moved back by
+       `clear-completed.tsx` (#924). */
     .clear-completed {
       position: relative;
       z-index: 10;

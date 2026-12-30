@@ -31,6 +31,7 @@ const aDownload = (id: string) => ({
   accountMagnet: null,
   createdAt: '2026-11-21T10:00:00.000Z',
   completedAt: null,
+  folder: false,
   unmarked: false,
   speedLimitBytesPerSecond: null,
 });

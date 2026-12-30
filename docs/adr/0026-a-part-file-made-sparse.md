@@ -41,3 +41,7 @@ The owner decided (23 November 2026, on #182) that the part file is made sparse 
 ## Amendment — the threads seen in the app (2026-12-30, #267)
 
 `UV_THREADPOOL_SIZE` reaching the engine inside the app was left unseen above. The engine now says in its `listening` line how many threads it was given, and an E2E spec reads it in the built app.
+
+## Amendment — the room of a picture and its sound (2026-12-30, #920)
+
+Point 4 looked at the picture's room, then at the sound's, and never at the joined file's, which is written beside the two before they are removed ([ADR 0021](./0021-picture-and-sound-joined-into-one-mp4.md)). A video could come whole and fail at the join, which point 4 was there to spare. The picture's part file is now made only where the disk has room for the picture, the sound and a file of both sizes together; the sound's, only where it has room for the sound and that file. The joined file differs from the sum by its headers alone. The rest of point 4 stands: a file kept is not looked at again, and a pair with no ranges, or with a size its host does not say, is not checked, as a file is not.

@@ -14,6 +14,7 @@ import {
   allCompleted,
   answerClose,
   choose,
+  chooseKind,
   downloadsOf,
   kill,
   paste,
@@ -254,13 +255,18 @@ describe('the real app, from start to quit', () => {
 
   // The system draws the menu, and no driver presses it: the spec reads the one main gives the tray,
   // and presses its entry as Electron would.
-  it('pauses every download from the tray, stays there, and resumes them from it (#649)', async () => {
+  it('pauses every download from the tray, those a kind hides in the window too, stays there, and resumes them from it (#649, #924)', async () => {
     const profile = await run.profile();
-    const host = run.keep(
-      await startRangeServer({
-        body: randomBytes(1024 * 1024),
-        holdAfterBytes: 64 * 1024,
-      }),
+    const hosts = await Promise.all(
+      ['film.mp4', 'song.mp3'].map(async (fileName) =>
+        run.keep(
+          await startRangeServer({
+            body: randomBytes(1024 * 1024),
+            fileName,
+            holdAfterBytes: 64 * 1024,
+          }),
+        ),
+      ),
     );
     const scia = await run.launch(profile);
     const { page } = scia;
@@ -285,10 +291,15 @@ describe('the real app, from start to quit', () => {
         trayMenu.items.find((item) => item.label === wanted)?.click();
       }, label);
     const inState = (status: DownloadStatus) =>
-      until(async () => (await downloadsOf(page)).some((download) => download.status === status));
+      until(async () => {
+        const downloads = await downloadsOf(page);
+        return downloads.length === 2 && downloads.every((download) => download.status === status);
+      });
 
-    await paste(page, host.url);
+    await paste(page, ...hosts.map(({ url }) => url));
     await inState(DownloadStatus.Downloading);
+    await chooseKind(page, 'Video');
+    await page.getByRole('button', { name: 'Pause matching' }).waitFor();
     await offers('Pause all');
     await scia.closeWindow();
     await answerClose(page, 'Keep in the tray', { remember: true });
@@ -308,7 +319,7 @@ describe('the real app, from start to quit', () => {
     await until(async () => (await profile.log()).split('window_hidden_to_tray').length === 3);
     expect(await visible()).toBe(false);
 
-    host.release();
+    for (const host of hosts) host.release();
     await press('Resume all');
     await until(() => allCompleted(page), 60_000);
     await until(async () => (await labels())?.length === 2);

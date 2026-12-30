@@ -32,6 +32,11 @@ describe('bundleLine', () => {
     );
   });
 
+  it('says no weight when it does not know the whole of it (#915)', () => {
+    const files = [...choosing.files, { name: 'Day 3.mkv', size: null }];
+    expect(bundleLine({ ...choosing, files })).toBe('3 files');
+  });
+
   it('says how many files behind the link the service cannot get', () => {
     expect(bundleLine({ ...choosing, unavailable: 3 })).toBe(
       `2 files · 3.0${NBSP}MB · 3 more AllDebrid cannot get`,

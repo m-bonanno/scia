@@ -12,7 +12,9 @@ body:
     attributes:
       label: What happens
       description: Describe the problem as you see it, with the exact message if there is one.
-      placeholder: 'A 4 GB download stops at 99% and stays "Queued".'
+      placeholder: |
+        A 4 GB download that I paused does not go on after Scia is closed and opened again.
+        Its row says "Queued" and stays there, with nothing else downloading.
     validations:
       required: true
   - type: textarea
@@ -21,15 +23,19 @@ body:
       label: How to reproduce it
       description: The steps, one per line.
       placeholder: |
-        1. Paste a link to a big file
-        2. Pause halfway
-        3. Close and reopen Scia
+        1. Paste a link to a file of a few GB
+        2. Press Pause halfway
+        3. Quit Scia and open it again
+        4. Press Resume
     validations:
       required: true
   - type: textarea
     id: expected
     attributes:
       label: What you expected
+      description: What Scia should have done instead.
+      placeholder: |
+        The download goes on from where it was, and ends as "Completed".
     validations:
       required: true
   - type: dropdown
@@ -53,4 +59,9 @@ body:
     attributes:
       label: Technical details
       description: '"Report a problem", on a failed download or at the bottom of Settings, copies them: paste them here. Read them first, and remove what you do not want in public.'
+      placeholder: |
+        Scia 1.2.0 on Windows 11
+
+        The log:
+        …
       render: text

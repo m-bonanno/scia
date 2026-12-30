@@ -16,13 +16,18 @@ body:
     attributes:
       label: How you imagine it
       description: If you have an idea of how it should work. Scia stays minimal, so a new feature has to earn its place.
+      placeholder: |
+        In Settings, a time to start and a time to stop. Links I add during the day wait in the list until then.
+        A download I start by hand goes at once, whatever the time is.
   - type: textarea
     id: done
     attributes:
       label: Done when
       description: What must be verifiable for the request to be closed.
       placeholder: |
-        - [ ] …
+        - [ ] Links added outside the hours wait, and start by themselves at the time I set
+        - [ ] A download started by hand does not wait
+        - [ ] With no hours set, nothing changes
   - type: dropdown
     id: area
     attributes:

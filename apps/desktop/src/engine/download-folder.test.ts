@@ -174,6 +174,7 @@ describe('chooseFolderOf (#39)', () => {
     accountMagnet: null,
     createdAt: '2026-12-28T10:00:00.000Z',
     completedAt: null,
+    folder: false,
     unmarked: false,
     speedLimitBytesPerSecond: null,
   };

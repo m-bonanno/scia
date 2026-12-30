@@ -2299,6 +2299,39 @@ describe('DownloadManager', () => {
       expect(statusOf(downloads, 'failed')).toBe(DownloadStatus.Failed);
     });
 
+    it('is not what a pause of every running download by name does: a link added then starts (#924)', async () => {
+      const [first, second, added] = await Promise.all([host(HELD), host(HELD), host()]);
+      const downloads = await openWithGroup([
+        { id: 'first', url: first.url },
+        { id: 'second', url: second.url },
+      ]);
+      await until(() => downloads.find('first').downloadedBytes > 0);
+
+      expect(await downloads.pauseMany(['first', 'second'])).toBe(2);
+      const [after] = downloads.add({ urls: [added.url] });
+
+      expect(downloads.snapshot().paused).toBe(false);
+      expect(after!.status).not.toBe(PAUSED);
+      await until(() => statusOf(downloads, after!.id) === DownloadStatus.Completed);
+      expect(statusesOf(downloads)).toMatchObject({ first: PAUSED, second: PAUSED });
+    });
+
+    it('stays on as some downloads are resumed by name (#924)', async () => {
+      const [mine, other] = await Promise.all([host(), host()]);
+      const downloads = await openWithGroup([
+        { id: 'mine', url: mine.url },
+        { id: 'other', url: other.url, status: PAUSED },
+      ]);
+      await downloads.pauseAll();
+
+      expect(downloads.resumeMany(['mine'])).toBe(1);
+      await until(() => statusOf(downloads, 'mine') === DownloadStatus.Completed);
+
+      expect(downloads.snapshot().paused).toBe(true);
+      expect(statusOf(downloads, 'other')).toBe(PAUSED);
+      expect(other.asked).toEqual([]);
+    });
+
     it('says the change with no download to act on: the next link waits, or no longer does', async () => {
       const downloads = await open();
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -2650,6 +2683,52 @@ describe('DownloadManager', () => {
       expect(downloads.snapshot().groups).toEqual([{ id: 'course', name: 'Course' }]);
       expect(Buffer.compare(await readFile(inDownloads('lesson-1.mp4')), body)).toBe(0);
     });
+
+    it.each([
+      ['paused', { status: DownloadStatus.Paused }],
+      ['running', {}],
+    ] as const)(
+      'takes off the completed files it is given of a group whose others are %s, in one save (#924)',
+      async (state, others) => {
+        const [first, second, rest] = await Promise.all([
+          host({ fileName: 'lesson-1.mp4' }),
+          host({ fileName: 'lesson-2.mp4' }),
+          host(HELD),
+        ]);
+        const { store, saved } = watchedStore();
+        const downloads = await openWithGroup(
+          [
+            { id: 'lesson-1', url: first.url },
+            { id: 'lesson-2', url: second.url },
+            { id: 'cover', url: rest.url, ...others },
+          ],
+          { store },
+        );
+        await until(
+          () =>
+            statusOf(downloads, 'lesson-1') === DownloadStatus.Completed &&
+            statusOf(downloads, 'lesson-2') === DownloadStatus.Completed &&
+            (state === 'paused' || downloads.find('cover').downloadedBytes > 0),
+        );
+        const cover = statusOf(downloads, 'cover');
+        const before = saved.length;
+
+        expect(await downloads.removeMany(['lesson-1', 'lesson-2'])).toEqual({
+          count: 2,
+          unfinished: 0,
+        });
+
+        expect(statusesOf(downloads)).toEqual({ cover });
+        expect(downloads.snapshot().groups).toEqual([{ id: 'course', name: 'Course' }]);
+        // Never one gone and the other still there.
+        const after = saved.slice(before).map((each) => Object.keys(each));
+        expect(after.at(-1)).toEqual(['cover']);
+        expect(after.filter((ids) => ids.length === 2)).toEqual([]);
+        for (const name of ['lesson-1.mp4', 'lesson-2.mp4']) {
+          expect(Buffer.compare(await readFile(inDownloads(name)), body)).toBe(0);
+        }
+      },
+    );
 
     it('removes every listed one in one change, keeps the finished file, and starts none of them meanwhile', async () => {
       const finished = await host({ fileName: 'lesson-1.mp4' });
