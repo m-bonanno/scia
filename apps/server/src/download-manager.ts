@@ -595,6 +595,8 @@ export class DownloadManager {
   #checkpoint: ReturnType<typeof setInterval> | undefined;
   #checkpointing = false;
   #closed = false;
+  // When the newest row was added, as the rows say it.
+  #lastAddedMs: number;
   // Everything was paused at once (#648): what is added waits, Paused, until `resumeAll`.
   #paused: boolean;
   // Requests under way that stop downloads (#holding): the queue starts nothing meanwhile.
@@ -638,6 +640,10 @@ export class DownloadManager {
     this.#magnets = magnets;
     this.#bundles = bundles;
     this.#groups = groups;
+    this.#lastAddedMs = [...records, ...magnets, ...bundles]
+      .map(({ createdAt }) => Date.parse(createdAt))
+      .filter(Number.isFinite)
+      .reduce((latest, at) => Math.max(latest, at), 0);
     this.#paused = paused;
     this.#magnetWatch = new MagnetWatch({
       service: deps.magnets,
@@ -1012,7 +1018,7 @@ export class DownloadManager {
       downloadedBytes: 0,
       failure: null,
       directory: this.#settings.downloadDirectory,
-      createdAt: new Date(this.#now()).toISOString(),
+      createdAt: this.#addedNow(),
     };
   }
 
@@ -1832,7 +1838,7 @@ export class DownloadManager {
       unavailable: 0,
       leftOut: 0,
       directory,
-      createdAt: new Date(this.#now()).toISOString(),
+      createdAt: this.#addedNow(),
     };
     this.#bundles.push(record);
     this.#openBundle(record);
@@ -2005,6 +2011,14 @@ export class DownloadManager {
     return (this.#deps.now ?? Date.now)();
   }
 
+  // When a row is added: never before the one added last, whose time a clock set back since would
+  // pass (#913). The list is kept in this order (`#placeOf`).
+  #addedNow(): string {
+    const now = this.#now();
+    this.#lastAddedMs = now < this.#lastAddedMs ? this.#lastAddedMs + 1 : now;
+    return new Date(this.#lastAddedMs).toISOString();
+  }
+
   // What an album's or a post's row opens into is not added: that row runs, let go by the person.
   #statusOfAdded(): DownloadStatus {
     return this.#paused ? DownloadStatus.Paused : DownloadStatus.Queued;
@@ -2039,7 +2053,7 @@ export class DownloadManager {
       group: null,
       accountMagnet: null,
       postItem: null,
-      createdAt: new Date(this.#now()).toISOString(),
+      createdAt: this.#addedNow(),
       completedAt: null,
       unmarked: false,
       speedLimitBytesPerSecond: null,

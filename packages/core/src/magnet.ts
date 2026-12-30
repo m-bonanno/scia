@@ -38,6 +38,18 @@ export const MagnetFailure = {
 } as const;
 export type MagnetFailure = (typeof MagnetFailure)[keyof typeof MagnetFailure];
 
+// What the same magnet meets again however often it is sent (#913). Not a .torrent file that could
+// not be read: another program may have held it for a moment.
+const FOR_GOOD: ReadonlySet<MagnetFailure> = new Set([
+  MagnetFailure.Invalid,
+  MagnetFailure.TooLarge,
+  MagnetFailure.Unreadable,
+]);
+
+export function canRetryMagnet(failure: MagnetFailure | null): boolean {
+  return failure === null || !FOR_GOOD.has(failure);
+}
+
 // BEP 9: a magnet writes the 160 bits of its hash as 40 hex digits, or as 32 letters of base32.
 const BASE32 = 'abcdefghijklmnopqrstuvwxyz234567';
 const IN_BASE32 = /^[a-z2-7]{32}$/;

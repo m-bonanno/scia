@@ -1,5 +1,12 @@
 import type { Bundle, Download, Magnet } from '@scia/contracts';
-import { BundleStatus, canPause, DownloadStatus, isUnfinished, MagnetStatus } from '@scia/core';
+import {
+  BundleStatus,
+  canPause,
+  canRetryMagnet,
+  DownloadStatus,
+  isUnfinished,
+  MagnetStatus,
+} from '@scia/core';
 import { formatCount } from '@/lib/format.ts';
 
 // Ids by the kind of row they name: each kind is acted on by a request of its own.
@@ -28,23 +35,28 @@ export interface BarActions {
 // The list as the engine last said it, by id.
 export interface LiveRows {
   readonly downloads: ReadonlyMap<string, Pick<Download, 'status'>>;
-  readonly magnets: ReadonlyMap<string, Pick<Magnet, 'status'>>;
+  readonly magnets: ReadonlyMap<string, Pick<Magnet, 'status' | 'failure'>>;
   readonly bundles: ReadonlyMap<string, Pick<Bundle, 'status'>>;
 }
 
 export const countOfKinds = (ids: ByKind): number =>
   ids.downloads.length + ids.magnets.length + ids.bundles.length;
 
-// What failed among the rows shown, as the selection names them (#682).
-export function failedKeys(
-  shown: ReadonlySet<string>,
-  live: Parameters<typeof barActions>[1],
-): string[] {
-  const { downloads, magnets, bundles } = barActions(shown, live, null).retry;
+// What failed among the rows shown, as the selection names them (#682), a magnet with no Retry
+// among them: it is there to be removed.
+export function failedKeys(shown: ReadonlySet<string>, live: LiveRows): string[] {
+  const failedOf = (
+    kind: string,
+    rows: ReadonlyMap<string, { readonly status: string }>,
+    failed: string,
+  ) =>
+    idsOf(shown, kind)
+      .filter((id) => rows.get(id)?.status === failed)
+      .map((id) => `${kind}:${id}`);
   return [
-    ...downloads.map((id) => `download:${id}`),
-    ...magnets.map((id) => `magnet:${id}`),
-    ...bundles.map((id) => `bundle:${id}`),
+    ...failedOf('download', live.downloads, DownloadStatus.Failed),
+    ...failedOf('magnet', live.magnets, MagnetStatus.Failed),
+    ...failedOf('bundle', live.bundles, BundleStatus.Failed),
   ];
 }
 
@@ -95,7 +107,9 @@ export function barActions(
     resume: idsWhere(downloads, (status) => status === DownloadStatus.Paused),
     retry: {
       downloads: idsWhere(downloads, (status) => status === DownloadStatus.Failed),
-      magnets: idsWhere(magnets, (status) => status === MagnetStatus.Failed),
+      magnets: idsWhere(magnets, (status) => status === MagnetStatus.Failed).filter((id) =>
+        canRetryMagnet(live.magnets.get(id)?.failure ?? null),
+      ),
       bundles: idsWhere(bundles, (status) => status === BundleStatus.Failed),
     },
     remove: {

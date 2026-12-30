@@ -132,6 +132,7 @@ describe('a magnet that goes through a service', () => {
     integrations: Integrations | undefined,
     store: StateStore = new JsonStateStore(statePath()),
     magnetPollMs = 5,
+    now?: () => number,
   ): Promise<DownloadManager> {
     manager = await DownloadManager.open({
       source,
@@ -141,6 +142,7 @@ describe('a magnet that goes through a service', () => {
       retryDelayMs: () => 1,
       magnetPollMs,
       torrents: new TorrentFiles(torrents(), logger),
+      ...(now === undefined ? {} : { now }),
       ...(integrations === undefined ? {} : { resolver: integrations, magnets: integrations }),
     });
     return manager;
@@ -1388,8 +1390,9 @@ describe('a magnet that goes through a service', () => {
 
       scia.retryMagnet(scia.snapshot().magnets[0]?.id ?? '');
 
-      // As many times again: its odd answers are counted anew.
-      await until(() => filesAsked() === 2 * before);
+      // Its odd answers are counted anew: twelve more at least, and one more for each turn that came
+      // too early to count.
+      await until(() => filesAsked() >= before + 12);
       await until(() => scia.snapshot().magnets[0]?.status === MagnetStatus.Failed);
       expect(uploads(alldebrid)).toEqual([]);
     });
@@ -1797,6 +1800,35 @@ describe('a magnet that goes through a service', () => {
         link?.createdAt,
       ]);
     });
+
+    // The list is read again at a start with the times it was written with (#913).
+    it.each([false, true])(
+      'puts its files between the links pasted around it when the clock was set back, Scia started again: %s',
+      async (startedAgain) => {
+        const [, , plain] = hosts;
+        const link = (name: string) => `${plain?.url ?? ''}/${name}.bin`;
+        const alldebrid = await serviceWith({
+          magnets: { [HASH]: holiday({ fetchingPolls: 20 }) },
+        });
+        let clock = Date.parse('2026-12-30T12:00:00Z');
+        const start = async () =>
+          open(await connected(alldebrid), undefined, undefined, () => clock);
+        let scia = await start();
+        const [before] = scia.add({ urls: [link('before')] });
+        if (startedAgain) {
+          await scia.close();
+          scia = await start();
+        }
+
+        clock = Date.parse('2026-12-30T10:00:00Z');
+        scia.addMagnets([MAGNET]);
+        const [after] = scia.add({ urls: [link('after')] });
+        await until(() => scia.snapshot().downloads.length === 5);
+
+        const listed = scia.snapshot().downloads.map(({ id }) => id);
+        expect([listed.indexOf(before?.id ?? ''), listed.indexOf(after?.id ?? '')]).toEqual([0, 4]);
+      },
+    );
 
     it('puts its files after a link pasted before it, when nothing was pasted after', async () => {
       const [, , plain] = hosts;
