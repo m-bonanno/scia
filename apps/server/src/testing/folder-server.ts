@@ -13,6 +13,9 @@ export interface FolderServerOptions {
   // How many bytes fewer, or more when it is below zero, than the range asked the host sends the
   // first `times` times one other than the first byte is asked, saying so.
   readonly missesRange?: { readonly by: number; readonly times: number };
+  // The query each path is asked with, letter for letter: any other is answered 403, as a host
+  // that signs its addresses does.
+  readonly signature?: (path: string) => string;
   // A wait before every answer.
   readonly delayMs?: number;
 }
@@ -42,6 +45,11 @@ export async function startFolderServer(options: FolderServerOptions): Promise<F
         return;
       }
       asked.push(path);
+      const query = (request.url ?? '').split('?')[1] ?? '';
+      if (options.signature !== undefined && query !== options.signature(path)) {
+        response.writeHead(403).end();
+        return;
+      }
       if (failing.delete(path)) {
         response.writeHead(503).end();
         return;
