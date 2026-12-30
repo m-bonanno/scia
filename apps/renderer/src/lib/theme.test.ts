@@ -17,6 +17,7 @@ function aShell() {
     themeChanged,
     updateOffered: vi.fn(async () => null),
     onUpdateChanged: vi.fn(() => () => undefined),
+    checkForUpdates: vi.fn(async (): Promise<unknown> => 'nothing'),
     restartToUpdate: vi.fn(async () => 'nothing'),
     showUpdateFile: vi.fn(async (): Promise<unknown> => false),
     openCodePage: vi.fn(async () => undefined),

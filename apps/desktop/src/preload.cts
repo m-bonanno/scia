@@ -47,10 +47,11 @@ contextBridge.exposeInMainWorld(
     // The page says that the theme changed, not which, and once it has learned the settings after
     // reaching the engine: main asks the engine.
     themeChanged: () => ipcRenderer.invoke(BridgeChannel.ThemeChanged) as Promise<unknown>,
-    // The version of an update a quit would install and the one a quit before could not install,
-    // each or null (`UpdateState`); main decides.
+    // What is true of the update (`UpdateState`): main decides.
     updateOffered: () => ipcRenderer.invoke(BridgeChannel.UpdateOffered) as Promise<unknown>,
     onUpdateChanged: heardOn(BridgeChannel.UpdateChanged),
+    // The page asks and names nothing: main looks for a new version now (`UpdateCheck`).
+    checkForUpdates: () => ipcRenderer.invoke(BridgeChannel.CheckForUpdates) as Promise<unknown>,
     restartToUpdate: () => ipcRenderer.invoke(BridgeChannel.RestartToUpdate) as Promise<unknown>,
     // The page asks and names nothing: main shows the downloaded update in the file manager.
     showUpdateFile: () => ipcRenderer.invoke(BridgeChannel.UpdateShowFile) as Promise<unknown>,

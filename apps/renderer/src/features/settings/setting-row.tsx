@@ -9,11 +9,21 @@ interface SettingRowProps extends Pick<StackProps, 'render'> {
   readonly hint?: string;
   // What stands under the name in place of the hint, and describes nothing by itself.
   readonly below?: ReactNode;
+  // Puts the control under the words where there is no room beside them: for words that are a
+  // sentence, and a control that is a word.
+  readonly wraps?: boolean;
   readonly children: ReactNode;
 }
 
 // A setting: its name and what it does on the left, its control on the right.
-export function SettingRow({ label, hint, below, render, children }: SettingRowProps): ReactNode {
+export function SettingRow({
+  label,
+  hint,
+  below,
+  wraps = false,
+  render,
+  children,
+}: SettingRowProps): ReactNode {
   return (
     <Field.Root
       render={
@@ -23,10 +33,11 @@ export function SettingRow({ label, hint, below, render, children }: SettingRowP
           hAlign="space-between"
           vAlign="center"
           columnGap="m"
+          {...(wraps ? { wrap: true, rowGap: 's' } : {})}
         />
       }
     >
-      <Stack rowGap="s" minWidth="0">
+      <Stack rowGap="s" minWidth="0" className={wraps ? 'row-words' : undefined}>
         <Text size="s" weight="semibold">
           {label}
         </Text>

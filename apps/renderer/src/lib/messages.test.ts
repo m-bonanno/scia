@@ -12,6 +12,11 @@ import {
   openedMessage,
   pastedNotTakenMessage,
   settingNotChangedMessage,
+  updateDownloading,
+  updateFound,
+  updateNotDownloaded,
+  updateReady,
+  updateReadyNotInstalled,
 } from './messages.ts';
 
 describe('the sentence of a code', () => {
@@ -145,6 +150,28 @@ describe('what a link that opens into several files says', () => {
     // Starting files of a link not waiting for a choice has no cause a person can mend.
     expect(bundleActionMessage(new ApiError(409, ApiErrorCode.Conflict, 'x'), 'start')).toBe(
       errorMessage(new ApiError(409, ApiErrorCode.Conflict, 'x')),
+    );
+  });
+});
+
+describe('what Settings says of an update on its way (#916)', () => {
+  // The hyphen of a version, then a word joiner: it never wraps there.
+  const version = '1.10.0-beta.123';
+  const unbroken = '1.10.0-\u2060beta.123';
+
+  it('names the version, unbroken, and says what comes next', () => {
+    expect(updateFound(version)).toBe(
+      `Scia found ${unbroken}. It downloads it once your downloads end.`,
+    );
+    expect(updateDownloading(version)).toBe(`Scia is downloading ${unbroken}.`);
+    expect(updateReady(version)).toBe(
+      `${unbroken} is ready. It installs when you quit Scia. To restart sooner, use the button in the title bar.`,
+    );
+    expect(updateReadyNotInstalled(version)).toBe(
+      `Scia could not install ${unbroken}. The title bar shows its file.`,
+    );
+    expect(updateNotDownloaded(version)).toBe(
+      `Scia could not download ${unbroken}. It tries again later by itself.`,
     );
   });
 });

@@ -1,6 +1,6 @@
 # ADR 0007 — Automatic updates, from the releases of this repository
 
-- **Status**: accepted; decision 4 ("Scia stays closed") amended for a restart the person asks for by [ADR 0015](./0015-a-restart-to-install-an-update.md), after which Scia opens again; "Linux is not updated" superseded by [ADR 0029](./0029-scia-updates-itself-on-linux.md): the AppImage and the `.deb` update themselves; "closing the window with nothing left to download" amended by #740 (29 December 2026): a close is a quit the person asked for when "Quit Scia" is their answer to the question at the X, or their choice in Settings, also with downloads running
+- **Status**: accepted; decision 4 ("Scia stays closed") amended for a restart the person asks for by [ADR 0015](./0015-a-restart-to-install-an-update.md), after which Scia opens again; "Linux is not updated" superseded by [ADR 0029](./0029-scia-updates-itself-on-linux.md): the AppImage and the `.deb` update themselves; "closing the window with nothing left to download" amended by #740 (29 December 2026): a close is a quit the person asked for when "Quit Scia" is their answer to the question at the X, or their choice in Settings, also with downloads running; decisions 4 (when Scia checks) and 7 (a failure is only a line in the log) amended [below](#amendment--a-check-the-person-asks-for-2026-12-30-916) for a check the person asks for (#916)
 - **Date**: 2026-11-20
 
 ## Context
@@ -55,3 +55,20 @@ What follows was read on 20 November 2026 in the code of the versions Scia is to
 - **An installer cut off midway is the installer's window, not Scia's.** In update mode it runs the old version's uninstaller, which removes the program files — never `%APPDATA%\Scia`, where the downloads, the settings and the keys are — and then writes the new ones. Cut off between the two — a power cut — no Scia is left to start, and the installer of the release page puts it back with nothing lost. Scia keeps that window as small as it can: the installer it starts is complete and checked, and it starts only at a quit the person asked for, never at the end of a session.
 - **A Scia already installed has no updater**: updates begin with the first version that has one; the ones before are updated by hand once.
 - **Linux is not updated.** The updater runs where a release carries an installer for the system, and the Linux job of the workflow is off (#73). When it is on, AppImage is what electron-updater updates.
+
+## Amendment — a check the person asks for (2026-12-30, #916)
+
+The owner's, of the same day:
+
+- **Settings has a button, "Check for updates", where Scia updates itself.** A press looks at once, whatever the time of Scia's own next check, and Settings says what came of it. It changes decision 4: the start and the timer are no longer the only two that check.
+- **A check GitHub has not answered after 30 seconds is one that failed**, whoever asked for it. The next one asks GitHub again, and an answer that comes later changes nothing: not what Settings or the title bar says, not the version that is downloaded or installed.
+- **Settings says a check that failed after a press, and a download of the update that failed while Settings is open.** It changes decision 7, by which a failure of the updater was a line in the log alone. It is still never a dialog, never a notice and never a stop, and it names no cause. A check of Scia's own that fails is still said nowhere but in the log.
+
+The team's:
+
+- **One check at a time.** A press during a check, Scia's first included, starts no second one and gets the answer of the one under way, also when "Beta versions" was changed after it began.
+- **Every check sets the time of the next**, a press's as Scia's own: six hours later, or one hour after one that failed. The one that waited is called off, so one timer waits at most.
+- **Each check has an updater of its own, and its requests are aborted at the bound**: neither is enough alone. electron-updater 6.8.11 arms its limit of 60 seconds on a `socket` event, which Electron's requests never send, so a check can wait for ever; and it joins a new check on the same updater to the one under way, whose late answer also sets the version that updater downloads. Tried in Electron 44.13.3 against a host that never answers: with new updaters alone the checks stop reaching the host after six, for Chromium opens six connections to each host; `closeAllConnections()` on the session left the requests pending. `abort()` on each request closes its connection.
+- **The updater that found a version is the one that downloads it, and the one that downloaded it installs it**: a check that failed, or that answers late, changes neither.
+
+Nothing else changes: no restart by itself, no download of the update while a download of the person's runs or waits, no older version, and no id of the person's with a check.

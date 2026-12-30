@@ -4,7 +4,9 @@ import {
   isFolderChange,
   isRowAsked,
   isTrashAnswer,
+  isUpdateCheck,
   isUpdateState,
+  UpdateCheck,
   type UpdateState,
   isFolderForLinks,
 } from '@scia/contracts/bridge';
@@ -86,6 +88,7 @@ import { Notices } from '@/features/notices/notices.tsx';
 import { useNotices } from '@/features/notices/use-notices.tsx';
 import { CloseQuestion } from '@/features/close/close-question.tsx';
 import { SettingsDialog, type SettingsLayer } from '@/features/settings/settings-dialog.tsx';
+import type { CheckedUpdate } from '@/features/settings/update-row.tsx';
 import { useLearnedSettings } from '@/features/settings/use-learned-settings.ts';
 import { UpdateOffer } from '@/features/update/update-offer.tsx';
 import { api, ApiError, type HowAdded } from '@/lib/api.ts';
@@ -143,7 +146,12 @@ function isTextField(target: EventTarget | null): boolean {
 
 // Nothing offered, nothing a quit could not install: before main answers, and for an answer
 // that is not one.
-const NO_UPDATE: UpdateState = { offered: null, notInstalled: null };
+const NO_UPDATE: UpdateState = {
+  selfUpdating: false,
+  offered: null,
+  notInstalled: null,
+  coming: null,
+};
 
 export function App(): ReactNode {
   const live = useLive();
@@ -212,24 +220,42 @@ export function App(): ReactNode {
 
   // The update a quit would install, as main says it: asked at the start, whenever main says it
   // changed, and whenever the settings are learned — a beta is offered only while its switch is on.
-  // Only the last ask is kept. With it, the update a quit before could not install (#455): said
-  // once as a notice, and its offer installs by hand.
+  // Only the last ask is kept, and whoever waits for one before it gets its answer. With it, the
+  // update a quit before could not install (#455): said once as a notice, and its offer installs by
+  // hand.
   const [update, setUpdate] = useState<UpdateState>(NO_UPDATE);
-  const offerAsked = useRef(0);
+  const lastAsk = useRef<Promise<UpdateState>>(Promise.resolve(NO_UPDATE));
   const toldNotInstalled = useRef<string | null>(null);
-  const askOffer = useCallback(() => {
+  const askOffer = useCallback((): Promise<UpdateState> => {
     const shell = bridge();
-    if (shell === undefined) return;
-    offerAsked.current += 1;
-    const mine = offerAsked.current;
-    const keep = (answer: unknown) => {
-      if (mine !== offerAsked.current) return;
-      setUpdate(isUpdateState(answer) ? answer : NO_UPDATE);
-    };
-    shell.updateOffered().then(keep, () => {
-      keep(null);
-    });
+    if (shell === undefined) return lastAsk.current;
+    const asked: Promise<UpdateState> = shell
+      .updateOffered()
+      .then(
+        (answer) => (isUpdateState(answer) ? answer : NO_UPDATE),
+        () => NO_UPDATE,
+      )
+      .then((state) => {
+        if (asked !== lastAsk.current) return lastAsk.current;
+        setUpdate(state);
+        return state;
+      });
+    lastAsk.current = asked;
+    return asked;
   }, []);
+  // A press in Settings (#916): what main answered, and what is true of the update after it. What
+  // failed is said there, by the button.
+  const checkForUpdates = useCallback(async (): Promise<CheckedUpdate> => {
+    const shell = bridge();
+    const answer =
+      shell === undefined
+        ? UpdateCheck.Nothing
+        : await shell.checkForUpdates().then(
+            (said) => (isUpdateCheck(said) ? said : UpdateCheck.Failed),
+            () => UpdateCheck.Failed,
+          );
+    return { answer, update: await askOffer() };
+  }, [askOffer]);
   useEffect(() => {
     const { notInstalled } = update;
     if (notInstalled === null || toldNotInstalled.current === notInstalled) return;
@@ -239,8 +265,10 @@ export function App(): ReactNode {
   useEffect(() => {
     const shell = bridge();
     if (shell === undefined) return undefined;
-    askOffer();
-    return shell.onUpdateChanged(askOffer);
+    void askOffer();
+    return shell.onUpdateChanged(() => {
+      void askOffer();
+    });
   }, [askOffer]);
 
   // Main asks the engine the window's theme itself, and an ask that failed left the window in the
@@ -249,7 +277,7 @@ export function App(): ReactNode {
   const themeUntold = useRef(false);
   const keepSettings = useCallback(
     (kept: Settings) => {
-      askOffer();
+      void askOffer();
       setMaxConcurrent(kept.maxConcurrentDownloads);
       wearFont(kept.font);
       const told = wearTheme(kept.theme);
@@ -1024,7 +1052,9 @@ export function App(): ReactNode {
               downloading={live.downloads.some((download) => isUnderWay(download.status))}
               onRestart={() => shell.restartToUpdate()}
               onShowFile={() => shell.showUpdateFile()}
-              onGone={askOffer}
+              onGone={() => {
+                void askOffer();
+              }}
               home={home}
             />
           )
@@ -1324,6 +1354,8 @@ export function App(): ReactNode {
         learn={learn}
         noticesHeight={noticesHeight}
         engineAway={engineAway}
+        update={update}
+        checkForUpdates={checkForUpdates}
       />
       {/* Over Settings while it is open: a modal dialog leaves the rest of the page out of reach.
           A focus whose notices are all gone goes to the field, or to the top of the dialog. */}

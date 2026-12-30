@@ -22,11 +22,14 @@ export interface SciaBridge {
   // The window's own colours are main's: the page says that the theme changed, and once it has
   // learned the settings after reaching the engine, and main asks the engine which it is.
   themeChanged(): Promise<unknown>;
-  // The version of an update the next quit would install, and the one a quit before could not
-  // install, each or null (`UpdateState`, @scia/contracts/bridge): main decides, and says when
-  // that changed — with nothing more, so the page asks again.
+  // Whether this Scia updates itself, the version of an update the next quit would install, the one
+  // a quit before could not install and the one on its way (`UpdateState`, @scia/contracts/bridge):
+  // main decides, and says when that changed — with nothing more, so the page asks again.
   updateOffered(): Promise<unknown>;
   onUpdateChanged(listener: () => void): () => void;
+  // Main looks for a new version now: what came of it is an `UpdateCheck`
+  // (@scia/contracts/bridge), and the version, if any, is in `updateOffered`.
+  checkForUpdates(): Promise<unknown>;
   // Main restarts to install only while nothing is downloading: what it did is an
   // `UpdateRestart` (@scia/contracts/bridge).
   restartToUpdate(): Promise<unknown>;

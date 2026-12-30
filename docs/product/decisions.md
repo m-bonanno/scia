@@ -440,6 +440,28 @@ The roadmap gave these without a date; the issue holds it.
 
 ## 30 December 2026
 
+- #916, a button in Settings to look for a new version, asked for by the owner. What it says and does was chosen among proposed options, whose words these are ([ADR 0007](../adr/0007-automatic-updates.md), amended):
+
+  | Question                                                                           | The owner's answer         |
+  | ---------------------------------------------------------------------------------- | -------------------------- |
+  | What Settings says before any press                                                | "Show a version found"     |
+  | What Settings offers once a version is ready                                       | "Only a sentence"          |
+  | What it says when the download of the update fails                                 | "Say the download failed"  |
+  | "Beta versions" in a build that never updates itself                               | "Leave the switch"         |
+  | A check that GitHub never answers                                                  | "Fail after 30 seconds"    |
+  | When "could not check" goes away, with a version waiting, downloading or ready     | "At the next change"       |
+  | Which answer a press gets when "Beta versions" was changed during a check          | "The running check"        |
+  | A ready version that an earlier quit could not install                             | "Say it was not installed" |
+  | Which version Settings speaks of, with 1.3.0 ready and 1.4.0 waiting               | "The newer, 1.4.0"         |
+  | What Settings says of the restart, which the title bar refuses while downloads run | "One always-true sentence" |
+  | A beta that waits or is being downloaded when "Beta versions" is turned off        | "Say nothing of the beta"  |
+  | The check after one that got no answer                                             | "Yes, ask GitHub again"    |
+  | An answer that comes after the 30 seconds                                          | "Ignore late answers"      |
+  | A press whose check finds a beta, with "Beta versions" turned off meanwhile        | "Say nothing"              |
+  | The sentences Settings says, a visible "Checking for updates…" included            | "Yes, use these"           |
+  | "Scia is up to date." once "Beta versions" changes in the same visit               | "Yes, remove it"           |
+  | A version found before the engine said whether downloads run                       | "Yes, same sentence"       |
+
 - #909, the segment bar and a folder's drawn with ViraUI's charts, which its author pointed to. Shown the same bar made with them, "Quindi possiamo farla come su 2. no??????", then, told what it takes: "Sì, rifalla". It changes #548, which had the two bars on the list of what is Scia's own.
 - #499 and #500, the rules of the desktop shell and of the renderer in short form, with their reasons moved verbatim to `docs/development/desktop.md` and `docs/development/renderer.md`, as #497 did for the engine. Proposed with what it saves each session, the owner answered "Sistema tutto", then, to open its pull request: "Si si apri tutto e porta online". It ends #188 too, whose last points were the shorter `CLAUDE.md` files and the root file's stale lines.
 - #903, agent-toolkit's skills at every issue, not only before a standard or a heavy change: "Per ogni issue che lavori per favore usa le skill di quel toolkit che abbiamo messo... aggiungilo al MD tuo cosi sono regole di progetto". It widens #413 and #889. Asked whether a small fix of the engine may skip the plan phase, which only the owner can start, with the phase kept for new features and large changes: "Sì, salta il piano per le correzioni piccole". It changes #413, where every change of the engine, heavy at any size, had one.

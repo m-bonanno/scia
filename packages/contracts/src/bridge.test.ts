@@ -1,12 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { isCloseChoice, isCloseQuestion, isRowAsked, isUpdateState } from './bridge.ts';
+import {
+  isCloseChoice,
+  isCloseQuestion,
+  isRowAsked,
+  isUpdateCheck,
+  isUpdateState,
+} from './bridge.ts';
 
 describe('isUpdateState', () => {
+  const nothing = { selfUpdating: true, offered: null, notInstalled: null, coming: null };
+
   it('takes what main answers of the update: a version or null, twice', () => {
-    expect(isUpdateState({ offered: '1.0.0', notInstalled: null })).toBe(true);
-    expect(isUpdateState({ offered: '1.0.1', notInstalled: '1.0.1' })).toBe(true);
-    expect(isUpdateState({ offered: null, notInstalled: '1.0.1' })).toBe(true);
-    expect(isUpdateState({ offered: null, notInstalled: null })).toBe(true);
+    expect(isUpdateState({ ...nothing, offered: '1.0.0' })).toBe(true);
+    expect(isUpdateState({ ...nothing, offered: '1.0.1', notInstalled: '1.0.1' })).toBe(true);
+    expect(isUpdateState({ ...nothing, notInstalled: '1.0.1' })).toBe(true);
+    expect(isUpdateState(nothing)).toBe(true);
+    expect(isUpdateState({ ...nothing, selfUpdating: false })).toBe(true);
+  });
+
+  it('takes a version on its way, at each of its stages (#916)', () => {
+    for (const stage of ['waiting', 'downloading', 'failed']) {
+      expect(isUpdateState({ ...nothing, coming: { version: '1.1.0', stage } })).toBe(true);
+    }
   });
 
   it('refuses anything else', () => {
@@ -16,11 +31,32 @@ describe('isUpdateState', () => {
       '1.0.0',
       {},
       { offered: '1.0.0' },
-      { offered: '', notInstalled: null },
-      { offered: null, notInstalled: 1 },
+      { offered: null, notInstalled: null },
+      { ...nothing, offered: '' },
+      { ...nothing, notInstalled: 1 },
+      { ...nothing, selfUpdating: 'yes' },
+      { ...nothing, coming: undefined },
+      { ...nothing, coming: '1.1.0' },
+      { ...nothing, coming: { version: '', stage: 'waiting' } },
+      { ...nothing, coming: { version: '1.1.0', stage: 'ready' } },
+      { ...nothing, coming: { stage: 'waiting' } },
       [],
     ]) {
       expect(isUpdateState(answer)).toBe(false);
+    }
+  });
+});
+
+describe('isUpdateCheck (#916)', () => {
+  it('takes every answer main gives to a check the person asked for', () => {
+    for (const answer of ['up-to-date', 'found', 'failed', 'nothing']) {
+      expect(isUpdateCheck(answer)).toBe(true);
+    }
+  });
+
+  it('refuses anything else', () => {
+    for (const answer of ['looking', '', null, undefined, {}, { answer: 'found' }]) {
+      expect(isUpdateCheck(answer)).toBe(false);
     }
   });
 });

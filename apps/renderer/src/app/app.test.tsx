@@ -11,6 +11,7 @@ import {
 } from '@scia/contracts';
 import { DownloadFailure, DownloadStatus, FileKind } from '@scia/core';
 import { act, createEvent, fireEvent, render, screen, within } from '@testing-library/react';
+import { UpdateStage, type UpdateState } from '@scia/contracts/bridge';
 import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -22,6 +23,7 @@ import { ENGINE_UNREACHABLE, trashRefusedMessage } from '@/lib/messages.ts';
 import { aDownload } from '@/test/a-download.ts';
 import { choose, chooseKind, kindMenu } from '@/test/choose.ts';
 import { dismissals, noNotices, noticesShown, theDismiss, theNotices } from '@/test/notices.ts';
+import { updateState } from '@/test/update-state.ts';
 
 const MIB = 1024 * 1024;
 const settings = {
@@ -132,6 +134,7 @@ function aShell(overrides: Partial<NonNullable<typeof window.scia>> = {}) {
     chooseFolderForLinks: vi.fn(async (): Promise<unknown> => 'kept'),
     themeChanged: vi.fn(async () => undefined),
     updateOffered: vi.fn(async (): Promise<unknown> => null),
+    checkForUpdates: vi.fn(async (): Promise<unknown> => 'nothing'),
     onUpdateChanged: vi.fn((listener: () => void) => {
       changed = listener;
       return () => undefined;
@@ -186,6 +189,7 @@ describe('App', () => {
       themeChanged: vi.fn(async () => undefined),
       updateOffered: vi.fn(async () => null),
       onUpdateChanged: vi.fn(() => () => undefined),
+      checkForUpdates: vi.fn(async (): Promise<unknown> => 'nothing'),
       restartToUpdate: vi.fn(async () => 'nothing'),
       showUpdateFile: vi.fn(async (): Promise<unknown> => false),
       openCodePage: vi.fn(async () => undefined),
@@ -867,6 +871,7 @@ describe('App', () => {
       themeChanged: vi.fn(async () => undefined),
       updateOffered: vi.fn(async () => null),
       onUpdateChanged: vi.fn(() => () => undefined),
+      checkForUpdates: vi.fn(async (): Promise<unknown> => 'nothing'),
       restartToUpdate: vi.fn(async () => 'nothing'),
       showUpdateFile: vi.fn(async (): Promise<unknown> => false),
       openCodePage: vi.fn(async () => undefined),
@@ -2659,6 +2664,7 @@ describe('App', () => {
         themeChanged: vi.fn(async () => undefined),
         updateOffered: vi.fn(async () => null),
         onUpdateChanged: vi.fn(() => () => undefined),
+        checkForUpdates: vi.fn(async (): Promise<unknown> => 'nothing'),
         restartToUpdate: vi.fn(async () => 'nothing'),
         showUpdateFile: vi.fn(async (): Promise<unknown> => false),
         openCodePage: vi.fn(async () => undefined),
@@ -3142,6 +3148,7 @@ describe('App', () => {
         themeChanged,
         updateOffered: vi.fn(async () => null),
         onUpdateChanged: vi.fn(() => () => undefined),
+        checkForUpdates: vi.fn(async (): Promise<unknown> => 'nothing'),
         restartToUpdate: vi.fn(async () => 'nothing'),
         showUpdateFile: vi.fn(async (): Promise<unknown> => false),
         openCodePage: vi.fn(async () => undefined),
@@ -5765,17 +5772,14 @@ describe('App, its version and an update', () => {
     });
     expect(screen.queryByRole('button', { name: /^Update to/ })).not.toBeInTheDocument();
 
-    offered.mockResolvedValue({ offered: '1.0.0-beta.18', notInstalled: null });
+    offered.mockResolvedValue(updateState({ offered: '1.0.0-beta.18' }));
     change();
 
     expect(await screen.findByRole('button', { name: 'Update to 1.0.0-beta.18' })).toBeVisible();
   });
 
   it('asks again what is offered once it learns the settings: a beta goes with its switch', async () => {
-    const offered = vi.fn(async (): Promise<unknown> => ({
-      offered: '1.0.0-beta.18',
-      notInstalled: null,
-    }));
+    const offered = vi.fn(async (): Promise<unknown> => updateState({ offered: '1.0.0-beta.18' }));
     aShell({ updateOffered: offered });
     render(<App />);
     expect(await screen.findByRole('button', { name: 'Update to 1.0.0-beta.18' })).toBeVisible();
@@ -5812,18 +5816,14 @@ describe('App, its version and an update', () => {
 
     // The last ask is answered first; every earlier one after it, with a version.
     answers.at(-1)?.(null);
-    for (const answer of answers.slice(0, -1))
-      answer({ offered: '1.0.0-beta.18', notInstalled: null });
+    for (const answer of answers.slice(0, -1)) answer(updateState({ offered: '1.0.0-beta.18' }));
 
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(screen.queryByRole('button', { name: /^Update to/ })).not.toBeInTheDocument();
   });
 
   it('hands the focus to the field when the offer leaves under it', async () => {
-    const offered = vi.fn(async (): Promise<unknown> => ({
-      offered: '1.0.0-beta.18',
-      notInstalled: null,
-    }));
+    const offered = vi.fn(async (): Promise<unknown> => updateState({ offered: '1.0.0-beta.18' }));
     const { change } = aShell({ updateOffered: offered });
     render(<App />);
     const button = await screen.findByRole('button', { name: 'Update to 1.0.0-beta.18' });
@@ -5849,7 +5849,7 @@ describe('App, its version and an update', () => {
 
   it('asks main to restart when the person says so', async () => {
     const { shell } = aShell({
-      updateOffered: vi.fn(async () => ({ offered: '1.0.0-beta.18', notInstalled: null })),
+      updateOffered: vi.fn(async () => updateState({ offered: '1.0.0-beta.18' })),
     });
     render(<App />);
     await userEvent.click(await screen.findByRole('button', { name: 'Update to 1.0.0-beta.18' }));
@@ -5862,7 +5862,7 @@ describe('App, its version and an update', () => {
   it('says the update waits for the quit while a download runs', async () => {
     live.downloads = [aDownload({ status: DownloadStatus.Downloading })];
     const { shell } = aShell({
-      updateOffered: vi.fn(async () => ({ offered: '1.0.0-beta.18', notInstalled: null })),
+      updateOffered: vi.fn(async () => updateState({ offered: '1.0.0-beta.18' })),
     });
     render(<App />);
 
@@ -5876,17 +5876,18 @@ describe('App, its version and an update', () => {
 
   // #455: a quit whose install failed is said at the next start, once, whatever is offered.
   it('says once that a quit before could not install an update', async () => {
-    const offered = vi.fn(async (): Promise<unknown> => ({
-      offered: null,
-      notInstalled: '1.0.0-beta.18',
-    }));
+    const offered = vi.fn(async (): Promise<unknown> =>
+      updateState({ notInstalled: '1.0.0-beta.18' }),
+    );
     const { change } = aShell({ updateOffered: offered });
     render(<App />);
 
     const said =
       'Scia could not install 1.0.0-\u2060beta.18. Download it from github.com/m-bonanno/scia/releases and install it yourself.';
     expect(await theNotices()).toHaveTextContent(said);
-    offered.mockResolvedValue({ offered: '1.0.0-beta.18', notInstalled: '1.0.0-beta.18' });
+    offered.mockResolvedValue(
+      updateState({ offered: '1.0.0-beta.18', notInstalled: '1.0.0-beta.18' }),
+    );
     change();
     await screen.findByRole('button', { name: 'Update to 1.0.0-beta.18' });
 
@@ -5894,10 +5895,9 @@ describe('App, its version and an update', () => {
   });
 
   it('does not say it again once the person dismissed it', async () => {
-    const offered = vi.fn(async (): Promise<unknown> => ({
-      offered: null,
-      notInstalled: '1.0.0-beta.18',
-    }));
+    const offered = vi.fn(async (): Promise<unknown> =>
+      updateState({ notInstalled: '1.0.0-beta.18' }),
+    );
     const { change } = aShell({ updateOffered: offered });
     render(<App />);
     const said = /^Scia could not install 1\.0\.0/;
@@ -5918,10 +5918,9 @@ describe('App, its version and an update', () => {
 
   it('offers to install by hand, not to restart, what a quit before could not install', async () => {
     const { shell } = aShell({
-      updateOffered: vi.fn(async () => ({
-        offered: '1.0.0-beta.18',
-        notInstalled: '1.0.0-beta.18',
-      })),
+      updateOffered: vi.fn(async () =>
+        updateState({ offered: '1.0.0-beta.18', notInstalled: '1.0.0-beta.18' }),
+      ),
       showUpdateFile: vi.fn(async (): Promise<unknown> => true),
     });
     render(<App />);
@@ -5936,10 +5935,9 @@ describe('App, its version and an update', () => {
 
   it('offers a newer version as ever after one a quit could not install', async () => {
     aShell({
-      updateOffered: vi.fn(async () => ({
-        offered: '1.0.0-beta.19',
-        notInstalled: '1.0.0-beta.18',
-      })),
+      updateOffered: vi.fn(async () =>
+        updateState({ offered: '1.0.0-beta.19', notInstalled: '1.0.0-beta.18' }),
+      ),
     });
     render(<App />);
     await userEvent.click(await screen.findByRole('button', { name: 'Update to 1.0.0-beta.19' }));
@@ -5947,13 +5945,12 @@ describe('App, its version and an update', () => {
     expect(screen.getByRole('button', { name: 'Restart now' })).toBeVisible();
   });
 
-  it.each([{ version: '9' }, '', 18, '1.0.0-beta.18', { offered: '', notInstalled: null }])(
+  it.each([{ version: '9' }, '', 18, '1.0.0-beta.18', updateState({ offered: '' })])(
     'offers nothing for an answer of main that is not what it says of the update: %j',
     async (notAVersion) => {
-      const offered = vi.fn(async (): Promise<unknown> => ({
-        offered: '1.0.0-beta.18',
-        notInstalled: null,
-      }));
+      const offered = vi.fn(async (): Promise<unknown> =>
+        updateState({ offered: '1.0.0-beta.18' }),
+      );
       const { change } = aShell({ updateOffered: offered });
       render(<App />);
       expect(await screen.findByRole('button', { name: 'Update to 1.0.0-beta.18' })).toBeVisible();
@@ -5967,6 +5964,217 @@ describe('App, its version and an update', () => {
       expect(within(screen.getByRole('banner')).getByText('1.0.0-beta.17')).toBeVisible();
     },
   );
+});
+
+describe('the check for updates in Settings (#916)', () => {
+  const at = (stage: UpdateStage, version = '1.3.0') => updateState({ coming: { version, stage } });
+  const waiting = at(UpdateStage.Waiting);
+  const downloading = at(UpdateStage.Downloading);
+  const failed = at(UpdateStage.Failed);
+  const ready = updateState({ offered: '1.3.0' });
+  const FOUND = 'Scia found 1.3.0. It downloads it once your downloads end.';
+  const DOWNLOADING = 'Scia is downloading 1.3.0.';
+  const READY =
+    '1.3.0 is ready. It installs when you quit Scia. To restart sooner, use the button in the title bar.';
+  const UP_TO_DATE = 'Scia is up to date.';
+  const NOT_CHECKED = 'Scia could not check for updates. It tries again later by itself.';
+  const NOT_DOWNLOADED = 'Scia could not download 1.3.0. It tries again later by itself.';
+
+  // Main's answers, which a spec changes, and Settings open over the page.
+  function theApp(first: UpdateState) {
+    let state: unknown = first;
+    const checkForUpdates = vi.fn(async (): Promise<unknown> => 'nothing');
+    const { change } = aShell({ updateOffered: vi.fn(async () => state), checkForUpdates });
+    render(<App />);
+    return {
+      checkForUpdates,
+      becomes: (next: unknown) => {
+        state = next;
+      },
+      told: (next: unknown) => {
+        state = next;
+        change();
+      },
+    };
+  }
+  async function openSettings() {
+    await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    await screen.findByRole('switch', { name: 'Beta versions' });
+  }
+  async function closeSettings() {
+    await userEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
+    await vi.waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Settings' })).not.toBeInTheDocument();
+    });
+  }
+  const theCheck = () => screen.findByRole('button', { name: 'Check for updates' });
+  const said = async () => {
+    const row = (await theCheck()).parentElement;
+    if (row === null) throw new Error('The check is in no row.');
+    return within(row).getByRole('status');
+  };
+  const says = async (sentence: string) => {
+    await vi.waitFor(async () => {
+      expect((await said()).textContent).toBe(sentence);
+    });
+  };
+  const press = async () => {
+    await userEvent.click(await theCheck());
+  };
+
+  it.each([
+    ['waiting', waiting, FOUND],
+    ['being downloaded', downloading, DOWNLOADING],
+    ['ready', ready, READY],
+    ['nowhere, though Scia’s own check failed', updateState(), ''],
+    ['one whose download failed before', failed, ''],
+  ])('says with no press a version that is %s', async (_where, state, sentence) => {
+    theApp(state);
+    await openSettings();
+
+    await says(sentence);
+  });
+
+  it('follows the version as main tells of it', async () => {
+    const { told, checkForUpdates } = theApp(waiting);
+    await openSettings();
+    await says(FOUND);
+
+    told(downloading);
+    await says(DOWNLOADING);
+    told(waiting);
+    await says(FOUND);
+    told(downloading);
+    await says(DOWNLOADING);
+    told(ready);
+    await says(READY);
+
+    expect(checkForUpdates).not.toHaveBeenCalled();
+  });
+
+  it('says a download that fails while it is open, with no notice, and no more once opened again', async () => {
+    const { told } = theApp(downloading);
+    await openSettings();
+    await says(DOWNLOADING);
+    told(failed);
+    await says(NOT_DOWNLOADED);
+    expect(noticesShown()).toEqual([]);
+
+    await closeSettings();
+    await openSettings();
+
+    await says('');
+  });
+
+  it.each([
+    ['up-to-date', UP_TO_DATE],
+    ['failed', NOT_CHECKED],
+  ])('answers a press with "%s", and forgets it as it closes', async (answer, sentence) => {
+    const { checkForUpdates } = theApp(updateState());
+    checkForUpdates.mockResolvedValue(answer);
+    await openSettings();
+    await press();
+    await says(sentence);
+    // The page names nothing.
+    expect(checkForUpdates).toHaveBeenCalledExactlyOnceWith();
+    expect(noticesShown()).toEqual([]);
+
+    await closeSettings();
+    await openSettings();
+
+    await says('');
+  });
+
+  it('says the version a press found, asked of main after its answer', async () => {
+    const { checkForUpdates, becomes } = theApp(updateState());
+    checkForUpdates.mockImplementation(async () => {
+      becomes(downloading);
+      return 'found';
+    });
+    await openSettings();
+
+    await press();
+
+    await says(DOWNLOADING);
+  });
+
+  it.each([
+    ['an answer the page does not know', async () => 'maybe'],
+    ['nothing', async () => undefined],
+    ['a rejection', async () => Promise.reject(new Error('gone'))],
+  ])('says %s as a check that failed, and can be pressed again', async (_what, answer) => {
+    const { checkForUpdates } = theApp(updateState());
+    checkForUpdates.mockImplementation(answer);
+    await openSettings();
+    await press();
+    await says(NOT_CHECKED);
+
+    checkForUpdates.mockImplementation(async () => 'up-to-date');
+    await press();
+
+    await says(UP_TO_DATE);
+  });
+
+  it('says nothing of a beta once the betas are turned off, nor of one a press then finds', async () => {
+    vi.spyOn(api, 'settings').mockResolvedValue({ ...settings, betaUpdates: true });
+    const { becomes, checkForUpdates } = theApp(at(UpdateStage.Downloading, '1.4.0-beta.1'));
+    await openSettings();
+    await says('Scia is downloading 1.4.0-\u2060beta.1.');
+
+    vi.spyOn(api, 'updateSettings').mockImplementation(async () => {
+      becomes(updateState());
+      return { ...settings, betaUpdates: false };
+    });
+    await userEvent.click(screen.getByRole('switch', { name: 'Beta versions' }));
+    await says('');
+
+    checkForUpdates.mockResolvedValue('found');
+    await press();
+    await says('');
+    await press();
+    expect(checkForUpdates).toHaveBeenCalledTimes(2);
+  });
+
+  it('says that the check failed over a version that is ready, which the title bar still offers', async () => {
+    const { checkForUpdates } = theApp(ready);
+    checkForUpdates.mockResolvedValue('failed');
+    await openSettings();
+    await says(READY);
+    await press();
+    await says(NOT_CHECKED);
+
+    await closeSettings();
+    expect(screen.getByRole('button', { name: 'Update to 1.3.0' })).toBeVisible();
+    await openSettings();
+
+    await says(READY);
+  });
+
+  it('gives way, from a check that failed, to the version once it is ready', async () => {
+    const { checkForUpdates, told } = theApp(downloading);
+    checkForUpdates.mockResolvedValue('failed');
+    await openSettings();
+    await press();
+    await says(NOT_CHECKED);
+
+    told(ready);
+
+    await says(READY);
+  });
+
+  // The answer is kept with what was true as it came: an older state would undo it at once.
+  it('keeps the answer to a press though main told of a change as it came', async () => {
+    const { checkForUpdates, told } = theApp(downloading);
+    checkForUpdates.mockImplementation(async () => {
+      told(waiting);
+      return 'failed';
+    });
+    await openSettings();
+
+    await press();
+
+    await says(NOT_CHECKED);
+  });
 });
 
 describe('a search and a kind over the list (#489)', () => {
