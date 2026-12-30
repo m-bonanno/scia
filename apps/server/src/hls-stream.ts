@@ -13,6 +13,7 @@ import {
   parsePlaylist,
   whenFree,
 } from '@scia/core';
+import type { VisitorCookie } from './cookies.ts';
 import { PageError, type StreamQueries } from './media-choice.ts';
 import {
   DiskError,
@@ -32,6 +33,7 @@ const MOST_PIECE_BYTES = 256 * 1024 * 1024;
 export interface Playlist {
   readonly playlistUrl: string;
   readonly headers: RequestHeaders;
+  readonly cookies?: readonly VisitorCookie[] | undefined;
   readonly streamQueries?: StreamQueries | null;
 }
 
@@ -312,6 +314,7 @@ export class HlsStream {
           this.#options.headers,
           range,
           signal,
+          this.#options.cookies,
         )) {
           size += chunk.byteLength;
           if (mostBytes !== null && size > mostBytes) {
@@ -330,7 +333,7 @@ export class HlsStream {
         if (range !== null && size < range.end - range.start) {
           // Less than the range is a whole piece only where the file ends before the range does.
           const file = await this.#options.source
-            .probe(url, this.#options.headers, signal)
+            .probe(url, this.#options.headers, signal, this.#options.cookies)
             .catch(() => null);
           if (range.start + size !== file?.totalBytes) {
             throw new RemoteError(DownloadFailure.Incomplete, true, 'The piece came short.');

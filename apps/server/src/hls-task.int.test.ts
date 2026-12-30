@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { timelineSchema } from '@scia/contracts';
 import { DownloadFailure, PageFailure } from '@scia/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { VisitorCookie } from './cookies.ts';
 import { HlsTask, type HlsTaskOptions, piecesOf } from './hls-task.ts';
 import { HttpSource } from './http-source.ts';
 import { PageError } from './media-choice.ts';
@@ -272,6 +273,85 @@ describe('HlsTask against a real HTTP host', () => {
 
       expect(kept).toBeGreaterThan(0);
       expect(fetched).toBe(second.covered().downloadedBytes - kept);
+    });
+
+    describe("signed with a visitor's cookies (#882)", () => {
+      const KEY = Buffer.from('000102030405060708090a0b0c0d0e0f', 'hex');
+      const SENT = 'spec-visitor=spec-0000';
+      const cookies: VisitorCookie[] = [
+        {
+          name: 'spec-visitor',
+          value: 'spec-0000',
+          domain: '127.0.0.1',
+          path: '/',
+          secure: false,
+          hostOnly: true,
+          expires: null,
+        },
+      ];
+      const signed = (path: string) => (/\.(m3u8|bin)$/.test(path) ? SENT : undefined);
+      let pieceHost: FolderServer | undefined;
+      afterEach(async () => {
+        await pieceHost?.close();
+        pieceHost = undefined;
+      });
+      const withCookies = (host: FolderServer, ofSound: readonly VisitorCookie[] | undefined) =>
+        apart(host, {
+          cookies,
+          sound: {
+            playlistUrl: `${host.url}/sound.m3u8`,
+            headers: {},
+            ...(ofSound && { cookies: ofSound }),
+          },
+        });
+      async function inTheClear(): Promise<Buffer> {
+        const root = join(folder.path, 'clear');
+        await writeApartStream(root);
+        const host = await startFolderServer({ root });
+        const partPath = join(folder.path, 'clear.mp4.scia');
+        await apart(host, { partPath }).run(new AbortController().signal);
+        await host.close();
+        return readFile(partPath);
+      }
+
+      it('makes the mp4 when the playlists and the key are refused without them', async () => {
+        const root = join(folder.path, 'site');
+        await writeApartStream(root, { key: KEY });
+        server = await startFolderServer({ root, cookie: signed });
+
+        await withCookies(server, cookies).run(new AbortController().signal);
+
+        expect(Buffer.compare(await output(), await inTheClear())).toBe(0);
+        expect(server.asked).toContain('/key.bin');
+        expect(server.cookies.every(({ cookie }) => cookie === SENT)).toBe(true);
+      });
+
+      it('sends none to the host of its pieces, which they are not for', async () => {
+        const root = join(folder.path, 'site');
+        await mkdir(root, { recursive: true });
+        pieceHost = await startFolderServer({ root });
+        const piecesAt = `${pieceHost.url.replace('127.0.0.1', 'localhost')}/`;
+        await writeApartStream(root, { key: KEY, piecesAt });
+        server = await startFolderServer({ root, cookie: signed });
+
+        await withCookies(server, cookies).run(new AbortController().signal);
+
+        expect(Buffer.compare(await output(), await inTheClear())).toBe(0);
+        // Of each, its init segment and three pieces.
+        expect(pieceHost.cookies).toHaveLength(8);
+        expect(pieceHost.cookies.every(({ cookie }) => cookie === undefined)).toBe(true);
+      });
+
+      it("never sends the picture's with a request of the sound", async () => {
+        const host = await site();
+
+        await withCookies(host, undefined).run(new AbortController().signal);
+
+        const ofPicture = host.cookies.filter(({ path }) => path.includes('picture'));
+        const ofSound = host.cookies.filter(({ path }) => path.includes('sound'));
+        expect(new Set(ofPicture.map(({ cookie }) => cookie))).toEqual(new Set([SENT]));
+        expect(new Set(ofSound.map(({ cookie }) => cookie))).toEqual(new Set([undefined]));
+      });
     });
 
     // The folder of the picture's pieces, or of the sound's, and what they are of.

@@ -22,6 +22,7 @@ import { DEFAULT_FONT } from '@scia/contracts/font';
 import { DEFAULT_THEME } from '@scia/contracts/theme';
 import { WindowClose } from '@scia/contracts/bridge';
 import { z } from 'zod';
+import { visitorCookieSchema } from './cookies.ts';
 import { requestBytesOf } from './media-choice.ts';
 
 // A key a state written before it lacks: `.default` gives none without asking the transform.
@@ -31,6 +32,9 @@ const streamQueries = z
   .nullable()
   .catch(null)
   .default(null);
+// None in a state written before (#882), nor where one cannot be read: the host then refuses the
+// video, and its page is read again.
+const cookies = z.array(visitorCookieSchema).catch([]).default([]);
 
 export const recordSchema = z.object({
   id: z.string(),
@@ -57,10 +61,11 @@ export const recordSchema = z.object({
   via: z.enum(IntegrationId).nullable().catch(null),
   unlockedUrl: z.string().nullable().catch(null),
   // The video a page plays, when the link was a page: what the row says of it (`media`), and the
-  // address and headers its site gave (`source`) — used again after a pause or a restart, cleared
-  // after a failure so that the page is read again. One value, read whole or not at all: a video
-  // whose `media` were dropped and whose address stayed would be fetched as a page (#101). A
-  // state written before pages were read has none.
+  // address, the headers and the visitor's cookies its site gave (`source`) — used again after a
+  // pause or a restart, cleared after a failure so that the page is read again, and at the
+  // end: a visitor's cookie may last for years, and a row stay for good. One value, read whole or
+  // not at all: a video whose `media` were dropped and whose address stayed would be fetched as a
+  // page (#101). A state written before pages were read has none.
   video: z
     .object({
       media: mediaSchema,
@@ -68,6 +73,7 @@ export const recordSchema = z.object({
         .object({
           url: z.string(),
           headers: z.record(z.string(), z.string()),
+          cookies,
           // One file, the playlist of an HLS stream, or a picture whose sound is offered apart
           // (docs/adr/0021). A state written before streams has files.
           kind: z.enum(['file', 'hls', 'pair']).catch('file'),
@@ -85,6 +91,7 @@ export const recordSchema = z.object({
             .object({
               url: z.string(),
               headers: z.record(z.string(), z.string()),
+              cookies,
               requestBytes,
               streamQueries,
               formatId: z.string().nullable().catch(null).default(null),

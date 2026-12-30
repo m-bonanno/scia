@@ -1264,6 +1264,7 @@ describe('DownloadManager and a link that is a page', () => {
     ).toEqual({
       url: 'https://cdn.example/sound.m4a',
       headers: {},
+      cookies: [],
       requestBytes: null,
       streamQueries: null,
       formatId: null,

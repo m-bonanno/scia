@@ -36,6 +36,18 @@ const sound = (overrides: Partial<PageFormat> = {}) =>
     ...overrides,
   });
 
+const cookie = (name: string) => [
+  {
+    name,
+    value: 'spec-0000',
+    domain: 'cdn.example',
+    path: '/',
+    secure: true,
+    hostOnly: true,
+    expires: null,
+  },
+];
+
 // An image of a post (#451): the one format a post that is a picture gives.
 const image = (overrides: Partial<PageFormat> = {}) =>
   file({
@@ -393,6 +405,25 @@ describe('chooseMedia', () => {
     ]);
   });
 
+  it("takes a sound a site names 'aac', as niconico does (#882)", () => {
+    expect(chooseMedia([picture(), sound({ acodec: 'aac' })]).sound?.url).toBe(
+      'https://cdn.example/sound.m4a',
+    );
+  });
+
+  it("keeps each format's own cookies (#882)", () => {
+    const [ofPicture, ofSound] = [cookie('picture'), cookie('sound')];
+    const pair = chooseMedia([picture({ cookies: ofPicture }), sound({ cookies: ofSound })]);
+
+    expect(pair).toMatchObject({ kind: 'pair', cookies: ofPicture, sound: { cookies: ofSound } });
+    expect(chooseMedia([file({ cookies: ofPicture }), file({ height: 360 })]).cookies).toEqual(
+      ofPicture,
+    );
+    expect(chooseMedia([picture({ cookies: ofPicture }), sound()]).sound).not.toHaveProperty(
+      'cookies',
+    );
+  });
+
   it("takes the video's own language first, then the sound of the highest bitrate", () => {
     const chosen = chooseMedia([
       picture(),
@@ -471,6 +502,20 @@ describe('chooseMedia', () => {
         videoSeconds: 60,
         streamQueries: null,
         sound: { url: 'https://cdn.example/sound.m3u8', streamQueries: queries },
+      });
+    });
+
+    it("takes a sound named 'aac', each with its own cookies (#882)", () => {
+      const [ofPicture, ofSound] = [cookie('picture'), cookie('sound')];
+      const chosen = chooseMedia([
+        streamSound('sound', { acodec: 'aac', cookies: ofSound }),
+        streamPicture(1080, { cookies: ofPicture }),
+      ]);
+
+      expect(chosen).toMatchObject({
+        kind: 'hls',
+        cookies: ofPicture,
+        sound: { url: 'https://cdn.example/sound.m3u8', cookies: ofSound },
       });
     });
 

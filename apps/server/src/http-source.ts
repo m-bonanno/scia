@@ -8,6 +8,7 @@ import {
   fileNameFromContentDisposition,
   fileNameFromUrl,
 } from '@scia/core';
+import { cookieHeader, type VisitorCookie } from './cookies.ts';
 import {
   type ByteRange,
   FileReplaced,
@@ -130,13 +131,18 @@ export class HttpSource implements RemoteSource {
     this.#idleTimeoutMs = options.idleTimeoutMs ?? IDLE_TIMEOUT_MS;
   }
 
-  async probe(url: string, headers: RequestHeaders, signal: AbortSignal): Promise<RemoteFile> {
+  async probe(
+    url: string,
+    headers: RequestHeaders,
+    signal: AbortSignal,
+    cookies: readonly VisitorCookie[] = [],
+  ): Promise<RemoteFile> {
     // HEAD is refused or wrong on many hosts; the first byte of a GET says the same and more.
-    let answer = await this.#get(url, { ...headers, range: 'bytes=0-0' }, signal);
+    let answer = await this.#get(url, { ...headers, range: 'bytes=0-0' }, signal, cookies);
     if (answer.response.statusCode === 416) {
       // An empty file has no first byte to give.
       answer.response.destroy();
-      answer = await this.#get(url, headers, signal);
+      answer = await this.#get(url, headers, signal, cookies);
     } else if (
       answer.response.statusCode === 200 &&
       byteCount(headerOf(answer.response, 'content-length')) === 1
@@ -145,7 +151,7 @@ export class HttpSource implements RemoteSource {
       // the wrong status, and its length is not the file's: the length is asked without a range
       // (#65). A file of one byte answers the same twice.
       answer.response.destroy();
-      answer = await this.#get(url, headers, signal);
+      answer = await this.#get(url, headers, signal, cookies);
     }
     const { response } = answer;
     const contentType = headerOf(response, 'content-type') ?? null;
@@ -172,12 +178,13 @@ export class HttpSource implements RemoteSource {
     headers: RequestHeaders,
     range: ByteRange | null,
     signal: AbortSignal,
+    cookies: readonly VisitorCookie[] = [],
   ): Promise<AsyncIterable<Uint8Array>> {
     const ranged =
       range === null
         ? headers
         : { ...headers, range: `bytes=${String(range.start)}-${String(range.end - 1)}` };
-    const { response } = await this.#get(url, ranged, signal);
+    const { response } = await this.#get(url, ranged, signal, cookies);
     const total = totalOfContentRange(response);
     if (total !== null && total !== (range?.totalBytes ?? total)) {
       response.destroy();
@@ -211,7 +218,13 @@ export class HttpSource implements RemoteSource {
     this.#agents.https.destroy();
   }
 
-  #get(url: string, headers: RequestHeaders, signal: AbortSignal, redirects = 0): Promise<Answer> {
+  #get(
+    url: string,
+    headers: RequestHeaders,
+    signal: AbortSignal,
+    cookies: readonly VisitorCookie[],
+    redirects = 0,
+  ): Promise<Answer> {
     return new Promise<Answer>((resolve, reject) => {
       const target = new URL(url);
       if (!isWeb(target)) {
@@ -219,6 +232,7 @@ export class HttpSource implements RemoteSource {
         return;
       }
       const secure = target.protocol === 'https:';
+      const cookie = cookieHeader(cookies, target);
       const request = (secure ? https : http).request(
         target,
         {
@@ -229,6 +243,7 @@ export class HttpSource implements RemoteSource {
             'user-agent': this.#userAgent,
             accept: '*/*',
             ...headers,
+            ...(cookie === '' ? {} : { cookie }),
             // A compressed body would not match the ranges asked for. Last: the headers a site
             // asks for (a page's video) do not change it, however they spell it.
             'accept-encoding': 'identity',
@@ -250,7 +265,7 @@ export class HttpSource implements RemoteSource {
             reject(refusal(response));
             return;
           }
-          resolve(this.#get(next.href, headers, signal, redirects + 1));
+          resolve(this.#get(next.href, headers, signal, cookies, redirects + 1));
         },
       );
       const silence = setTimeout(() => {

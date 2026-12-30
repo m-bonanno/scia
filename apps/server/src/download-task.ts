@@ -12,6 +12,7 @@ import {
   type Segment,
   splitLargest,
 } from '@scia/core';
+import type { VisitorCookie } from './cookies.ts';
 import {
   DiskError,
   isBusy,
@@ -42,6 +43,7 @@ export interface TaskOptions {
   readonly source: RemoteSource;
   readonly url: string;
   readonly headers: RequestHeaders;
+  readonly cookies?: readonly VisitorCookie[] | undefined;
   // The file the bytes land in until the download is whole.
   readonly partPath: string;
   readonly totalBytes: number | null;
@@ -418,6 +420,7 @@ export class DownloadTask {
       this.#options.headers,
       { start: positionOf(asked), end, totalBytes: this.#options.totalBytes },
       signal,
+      this.#options.cookies,
     );
     // What is left of this request: of the segment, up to where the request ends.
     const leftOfRequest = () => {
@@ -530,6 +533,7 @@ export class DownloadTask {
       this.#options.headers,
       null,
       signal,
+      this.#options.cookies,
     );
     const total = this.#options.totalBytes;
     try {

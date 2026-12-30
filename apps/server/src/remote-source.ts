@@ -1,4 +1,5 @@
 import { DownloadFailure } from '@scia/core';
+import type { VisitorCookie } from './cookies.ts';
 
 export type RequestHeaders = Readonly<Record<string, string>>;
 
@@ -30,7 +31,14 @@ export interface ByteRange {
 // The port a download reaches its bytes through. HttpSource is the one adapter today; a debrid
 // service or an HLS playlist will be others (docs/adr/0001).
 export interface RemoteSource {
-  probe(url: string, headers: RequestHeaders, signal: AbortSignal): Promise<RemoteFile>;
+  // `cookies` are those of the video of a page (docs/adr/0009, point 5): each address asked, a
+  // redirect's included, is sent those meant for it alone.
+  probe(
+    url: string,
+    headers: RequestHeaders,
+    signal: AbortSignal,
+    cookies?: readonly VisitorCookie[],
+  ): Promise<RemoteFile>;
   // The bytes of `range`, or the whole file from its first byte when null. What is answered is
   // read at once, to its end or until the reader leaves the loop, which closes it: a body that
   // nobody starts to read is watched by nothing, and keeps its connection.
@@ -39,6 +47,7 @@ export interface RemoteSource {
     headers: RequestHeaders,
     range: ByteRange | null,
     signal: AbortSignal,
+    cookies?: readonly VisitorCookie[],
   ): Promise<AsyncIterable<Uint8Array>>;
 }
 

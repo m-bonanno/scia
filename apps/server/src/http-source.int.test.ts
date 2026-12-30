@@ -5,6 +5,7 @@ import { type AddressInfo, createServer, type Server } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { DownloadFailure } from '@scia/core';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import type { VisitorCookie } from './cookies.ts';
 import { HttpSource } from './http-source.ts';
 import { FileReplaced, RemoteError } from './remote-source.ts';
 import {
@@ -311,5 +312,113 @@ describe('HttpSource.open and a host that goes silent', () => {
 
     expect(Buffer.compare(Buffer.concat(chunks), body)).toBe(0);
     await until(() => !redirectOpen, 2000);
+  });
+});
+
+describe("HttpSource and a visitor's cookies (#882)", () => {
+  const source = new HttpSource('scia-test');
+  const signal = new AbortController().signal;
+  const body = randomBytes(1024);
+  const HERE: VisitorCookie = {
+    name: 'spec-visitor',
+    value: 'spec-0000',
+    domain: '127.0.0.1',
+    path: '/',
+    secure: false,
+    hostOnly: true,
+    expires: null,
+  };
+  const closing: (() => Promise<void>)[] = [];
+  afterEach(async () => {
+    await Promise.all(closing.splice(0).map((close) => close()));
+  });
+  afterAll(() => {
+    source.close();
+  });
+
+  async function host(options: Partial<RangeServerOptions> = {}) {
+    const server = await startRangeServer({ body, ...options });
+    closing.push(() => server.close());
+    return server;
+  }
+  // A host that sends every request to `location`, and what cookie each came with.
+  async function redirectingTo(location: string) {
+    const cookies: (string | undefined)[] = [];
+    const server = createHttpServer((request, response) => {
+      cookies.push(request.headers.cookie);
+      response.writeHead(302, { location }).end();
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    closing.push(
+      () =>
+        new Promise((resolve) => {
+          server.closeAllConnections();
+          server.close(() => {
+            resolve();
+          });
+        }),
+    );
+    const { port } = server.address() as AddressInfo;
+    return { url: `http://127.0.0.1:${String(port)}/file.bin`, cookies };
+  }
+  const WAYS: Record<string, (url: string, cookies?: readonly VisitorCookie[]) => Promise<void>> = {
+    probe: async (url, cookies) => {
+      await source.probe(url, {}, signal, cookies);
+    },
+    open: async (url, cookies) => {
+      const chunks: Uint8Array[] = [];
+      for await (const chunk of await source.open(url, {}, null, signal, cookies))
+        chunks.push(chunk);
+      expect(Buffer.concat(chunks)).toHaveLength(body.length);
+    },
+  };
+
+  describe.each(Object.keys(WAYS))('%s', (way) => {
+    const ask = WAYS[way]!;
+
+    it('sends them to the address they are for, and on a redirect inside their domain', async () => {
+      const file = await host();
+      const redirecting = await redirectingTo(file.url);
+
+      await ask(redirecting.url, [HERE]);
+
+      expect(redirecting.cookies).toEqual(['spec-visitor=spec-0000']);
+      expect(file.asked.map(({ cookie }) => cookie)).toEqual(['spec-visitor=spec-0000']);
+    });
+
+    it('sends none to a host a redirect leads to outside their domain', async () => {
+      const file = await host();
+      const redirecting = await redirectingTo(file.url.replace('127.0.0.1', 'localhost'));
+
+      await ask(redirecting.url, [HERE]);
+
+      expect(redirecting.cookies).toEqual(['spec-visitor=spec-0000']);
+      expect(file.asked.map(({ cookie }) => cookie)).toEqual([undefined]);
+    });
+
+    it('sends no cookie header where there is none for the address', async () => {
+      const file = await host();
+
+      await ask(file.url);
+      await ask(file.url, []);
+      await ask(file.url, [{ ...HERE, domain: 'localhost' }]);
+
+      expect(file.asked.map(({ cookie }) => cookie)).toEqual([undefined, undefined, undefined]);
+    });
+  });
+
+  it('sends them each time a probe asks', async () => {
+    const empty = await host({ body: Buffer.alloc(0) });
+    const oneByte = await host({ firstByteAs200: 1 });
+
+    await source.probe(empty.url, {}, signal, [HERE]);
+    await source.probe(oneByte.url, {}, signal, [HERE]);
+
+    for (const { asked } of [empty, oneByte]) {
+      expect(asked.map(({ cookie }) => cookie)).toEqual([
+        'spec-visitor=spec-0000',
+        'spec-visitor=spec-0000',
+      ]);
+    }
   });
 });

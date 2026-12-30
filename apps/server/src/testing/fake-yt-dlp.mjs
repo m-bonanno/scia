@@ -173,7 +173,13 @@ const picture = (overrides) => {
 // A post of several items, as the shipped build printed a carousel of two pictures on
 // 2 December 2026, made up as `post` is, with a video item beside: one entry per item, each with
 // its own id, place and caption; the post's own caption, user and title "Post by …".
-if (url.includes('/instagram-carousel')) {
+// What the spec wrote beside the file of what was given, which it may write anew between two reads;
+// `/answers-signed-in` with a session alone.
+if (url.includes('/answers')) {
+  if (url.includes('/answers-signed-in') && session === undefined)
+    fail(`[Example] v1: Log in first. ${COOKIES}`);
+  process.stdout.write(readFileSync(`${given}.answer`, 'utf8'));
+} else if (url.includes('/instagram-carousel')) {
   if (!toldNoFormats) fail('[Instagram] DxAmpleId02: No video formats found!');
   const item = (place, overrides) =>
     post({ id: `DxAmpleItem${place}`, playlist_index: place, ...overrides });

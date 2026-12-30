@@ -1,6 +1,6 @@
 # ADR 0034 — The session of a site is handed over by the extension, sealed for Scia alone, and used only when the site asks for it
 
-- **Status**: accepted; points 1 and 2 are built (#667), Scia's side of 3 to 5 and 7 (#669), the extension's side of 3 to 6 (#671), 8 to 10 (#673), and 12 (#696); the others come with the parts of #210 that follow
+- **Status**: accepted; points 1 and 2 are built (#667), Scia's side of 3 to 5 and 7 (#669), the extension's side of 3 to 6 (#671), 8 to 10 (#673), and 12 (#696); the others come with the parts of #210 that follow; point 10 amended below it for a read with no session (#882)
 - **Date**: 2026-12-28
 
 ## Context
@@ -23,6 +23,7 @@ The owner's decisions: the session comes from the extension only, never pasted, 
 8. **A page is read without it first**, and once more with it only for a refusal a session can mend: a sign-in asked, an age limit the site lifts for a signed-in adult included, a post Instagram keeps from "certain audiences", a private post or account, Instagram's limit for anonymous readers. Never for a busy site, a robot check, DRM, a geographic limit, a post removed or one for paying members. A title read before the download starts never uses it.
 9. **yt-dlp is given it in a file of the run's own folder**, readable by the person's account only — on Windows because the account's temporary folder is — and removed first when the run ends; one left by an engine that was killed is removed at the next start. What yt-dlp writes in it is never taken back, and yt-dlp still never reads a browser's store.
 10. **The host of the file is sent no cookie**, unless a site of the four is seen to refuse its file without one; then only that site's own hosts.
+    - _Amended by #882, 30 December 2026, the owner's:_ this is of a read with a session, after which the host is still sent no cookie, neither the session's nor a visitor's: what yt-dlp names then holds both. After a read with none it is sent the visitor's cookies ([ADR 0009](./0009-the-video-of-a-page.md), point 5).
 11. **Nothing is solved or answered in the person's place**: a challenge, a sign-in form, a verification of age the site asks for even of the signed-in account. Scia stops there and says so.
 12. **Instagram's stories are read by a reader of Scia's own**, since yt-dlp's drops those with a picture (`InstagramStories`). It asks the story's own page once, with the session, and reads what the page holds of its stories. An address that names one story is that story; one that names only the person is all of theirs, as a post of several items. The engine's first look at any link, which carries no cookie, comes before it, as for every page. No redirect is followed with the session, and a story that ended is said not to be there.
 

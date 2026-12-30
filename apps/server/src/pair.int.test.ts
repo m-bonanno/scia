@@ -902,7 +902,16 @@ describe('DownloadManager and a picture and a sound offered apart (docs/adr/0021
       downloads: Record<string, unknown>[];
     };
     const record = state.downloads[0]!;
-    expect((record.video as { source: { kind: string } }).source.kind).toBe('pair');
+    record.video = {
+      ...(record.video as { media: object }),
+      source: {
+        url: picture.url,
+        headers: {},
+        kind: 'pair',
+        requestBytes: null,
+        sound: { url: sound.url, headers: {}, requestBytes: null },
+      },
+    };
     record.status = DownloadStatus.Paused;
     record.failure = null;
     await writeFile(stateFile, JSON.stringify(state));

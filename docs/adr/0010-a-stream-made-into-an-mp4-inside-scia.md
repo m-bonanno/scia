@@ -1,6 +1,6 @@
 # ADR 0010 — A page's video offered as an HLS stream is made into an mp4 inside Scia
 
-- **Status**: accepted; a stream whose sound is in a playlist of its own, amended below, "Amendment — a stream whose sound is apart" (#877)
+- **Status**: accepted; a stream whose sound is in a playlist of its own, amended below, "Amendment — a stream whose sound is apart" (#877); point 4's "no cookie" amended below it for a visitor's cookies (#882)
 - **Date**: 2026-11-20
 
 ## Context
@@ -43,6 +43,7 @@ And on the review of #122 ([their answers](https://github.com/m-bonanno/scia/iss
    - a label in the folder says which quality the pieces are of. Pieces of another quality, found after the page was read again, are thrown away.
 4. **AES-128 with a key the playlist names is opened.**
    - The key is fetched from that address, with the headers the site gave and no cookie, once per key. The IV is the key's own, or the piece's number.
+     - _Amended by #882, 30 December 2026, the owner's:_ the key is asked for with the visitor's cookies meant for its address, as the playlist and the pieces are ([ADR 0009](./0009-the-video-of-a-page.md), point 5).
    - `SAMPLE-AES`, and a `KEYFORMAT` other than `identity`, are DRM: `PAGE_DRM`, as a session key that names them is.
 5. **The mp4 is made in the part file, nothing re-encoded.**
    - Fragmented mp4 pieces are put behind their init segment as they are.

@@ -1,6 +1,7 @@
 import type { SessionCookie } from '@scia/contracts';
 import { PageFailure } from '@scia/core';
 import { z } from 'zod';
+import { cookieHeader } from './cookies.ts';
 import { oneFileOf, PageError } from './media-choice.ts';
 import type { PageMedia, PagePost, PageReader, PostItem } from './page-reader.ts';
 
@@ -108,20 +109,6 @@ function itemOf(item: unknown, at: number, title: string): PostItem {
 }
 
 const pkOf = (item: unknown) => z.object({ pk: z.string() }).safeParse(item).data?.pk;
-
-// The cookies a browser sends with the page at `address`.
-function cookieHeader(cookies: readonly SessionCookie[], { hostname, pathname }: URL): string {
-  const now = Date.now() / 1000;
-  return cookies
-    .filter(({ domain, path, hostOnly, expires }) => {
-      const host = domain.replace(/^\./, '');
-      const isHost = hostname === host || (!hostOnly && hostname.endsWith(`.${host}`));
-      const isPath = pathname === path || pathname.startsWith(path.replace(/\/?$/, '/'));
-      return isHost && isPath && (expires === null || expires > now);
-    })
-    .map(({ name, value }) => `${name}=${value}`)
-    .join('; ');
-}
 
 const signIn = () => {
   const refusal = new PageError(PageFailure.SignIn, 'Stories are shown to signed-in people.');
