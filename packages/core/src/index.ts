@@ -3,6 +3,7 @@ export * from './all-command.ts';
 export * from './bundle.ts';
 export * from './download.ts';
 export * from './file-kind.ts';
+export * from './page-in-place.ts';
 export * from './file-name.ts';
 export * from './held-file.ts';
 export * from './pace.ts';

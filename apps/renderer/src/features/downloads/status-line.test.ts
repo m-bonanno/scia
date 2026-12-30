@@ -136,6 +136,9 @@ describe('statusLine', () => {
     expect(failed({ failure: DownloadFailure.HttpStatus, failureStatus: 503 })).toBe(
       'The server that has this file is busy (503). Try again later.',
     );
+    expect(failed({ failure: DownloadFailure.WebPage })).toBe(
+      'This link opened a web page, not the file. Open the link in your browser to see why.',
+    );
     expect(failed({ failure: DownloadFailure.Certificate })).toBe(
       'Scia could not verify the server’s security certificate. Check the date of your computer, or try again later.',
     );

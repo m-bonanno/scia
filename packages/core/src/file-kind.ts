@@ -43,7 +43,7 @@ const KIND_OF_EXTENSION = new Map<string, FileKind>(
 // A system decides what to do with a file from its last extension, whatever stands before it
 // ("holiday.jpg.scr", "setup.tar.exe", a bare ".cmd"), and Windows first drops the dots and
 // spaces a name ends with. A host chooses the name: the kind is read as the system will.
-function lastExtension(name: string): string {
+export function lastExtension(name: string): string {
   const read = withoutTrailing(name, WINDOWS_DROPS_AT_THE_END);
   const dot = read.lastIndexOf('.');
   return dot < 0 ? '' : read.slice(dot + 1).toLowerCase();

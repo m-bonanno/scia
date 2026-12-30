@@ -48,7 +48,9 @@ vi.mock('node:fs/promises', async (original) => {
 const HELD = { holdAfterBytes: 512 * 1024 } as const;
 
 const MIB = 1024 * 1024;
-const body = randomBytes(4 * MIB + 7);
+// It begins as a Matroska file does, so that a host that declares it a page is not believed (#851).
+const body = Buffer.concat([Buffer.of(0x1a, 0x45, 0xdf, 0xa3), randomBytes(4 * MIB + 3)]);
+const PAGE = '<!doctype html><title>This link has expired</title>';
 // Made up: no account anywhere has this key, and no hoster has this address.
 const KEY = 'spec-key-0000000000000000';
 const LINK = 'https://hoster.example/f/abc123';
@@ -118,13 +120,14 @@ describe('a link that goes through a service', () => {
   async function open(
     resolver: Integrations | undefined,
     waitMs?: () => number,
+    retryDelayMs = () => 1,
   ): Promise<DownloadManager> {
     manager = await DownloadManager.open({
       source,
       store: new JsonStateStore(statePath()),
       defaultDirectory: join(folder.path, 'downloads'),
       logger,
-      retryDelayMs: () => 1,
+      retryDelayMs,
       ...(resolver === undefined ? {} : { resolver }),
       ...(waitMs === undefined ? {} : { waitMs }),
     });
@@ -1094,7 +1097,6 @@ describe('a link that goes through a service', () => {
     const brought = (downloads: DownloadManager, id: string, bytes: number) =>
       until(() => downloads.find(id).downloadedBytes >= bytes);
     const nth = (given: number) => `/files/sample.bin?link=${String(given)}`;
-    const PAGE = '<!doctype html><title>This link has expired</title>';
 
     // A new direct link each time the service is asked, as AllDebrid gives: on these hosts in
     // turn, the last one again once they run out.
@@ -1571,26 +1573,116 @@ describe('a link that goes through a service', () => {
       expect(logged.join('\n')).not.toContain('link_unlocked_again');
     });
 
-    // What this PR decides of a page is a service's link's: a link pasted as it stands whose
-    // host answers a page after a pause goes as it did before — a changed file, fetched whole.
-    it('takes a page from a link no service gave, after a pause, as it did before: a changed file, asking nobody', async () => {
+    it('never takes a page for the file its host had named, after a pause, asking nobody (#851)', async () => {
       const host = await fileHost(held(MIB));
       const alldebrid = await serviceWith({ links: {} });
       const downloads = await open(await connected(alldebrid));
       const [added] = downloads.add({ urls: [host.url] });
       await brought(downloads, added!.id, MIB);
       await downloads.pause(added!.id);
-      const name = downloads.find(added!.id).fileName;
+      const kept = downloads.find(added!.id).downloadedBytes;
 
       host.expireLinks('page');
       downloads.resume(added!.id);
-      const done = await finished(downloads, added!.id, DownloadStatus.Completed);
+      const failed = await finished(downloads, added!.id, DownloadStatus.Failed);
 
-      expect(done.via).toBeNull();
-      expect((await readFile(inDownloads(name))).toString()).toContain('This link has expired');
+      expect(failed).toMatchObject({
+        via: null,
+        failure: DownloadFailure.WebPage,
+        downloadedBytes: kept,
+      });
+      expect(existsSync(inDownloads('Film.mkv'))).toBe(false);
       expect(unlocks(alldebrid)).toHaveLength(0);
       expect(logged.join('\n')).not.toContain('link_unlocked_again');
     });
+  });
+
+  describe('whose direct link answers a page (#851)', () => {
+    const asPage = { body: Buffer.from(PAGE), contentType: 'text/html' } as const;
+    const noLongerWorks = { failure: DownloadFailure.HttpStatus, failureStatus: null };
+    const saved = () => readdir(join(folder.path, 'downloads')).catch(() => []);
+
+    it.each([
+      ['the service names a file', LINK, 'Film.mkv', {}],
+      ['its address names a file, the service nothing', `${LINK}/film.mkv`, '', {}],
+      ['the host of the page names a file', LINK, 'a8f3.bin', { fileName: 'Film.mkv' }],
+    ])(
+      'fails when %s, and asks for another at Retry alone',
+      async (_what, link, filename, named) => {
+        const pages = await fileHost({ ...asPage, ...named });
+        const alldebrid = await serviceWith({ links: { [link]: { direct: pages.url, filename } } });
+        const downloads = await open(await connected(alldebrid));
+
+        const [added] = downloads.add({ urls: [link] });
+        const failed = await finished(downloads, added!.id, DownloadStatus.Failed);
+
+        expect(failed).toMatchObject({ via: 'alldebrid', ...noLongerWorks });
+        expect(await saved()).toEqual([]);
+        expect(unlocks(alldebrid)).toHaveLength(1);
+
+        downloads.resume(added!.id);
+        await until(() => unlocks(alldebrid).length === 2);
+        await finished(downloads, added!.id, DownloadStatus.Failed);
+        expect(unlocks(alldebrid)).toHaveLength(2);
+      },
+    );
+
+    it('saves it when nobody names it otherwise', async () => {
+      const pages = await fileHost(asPage);
+      const alldebrid = await serviceWith({
+        links: { [LINK]: { direct: pages.url, filename: 'from-the-service.html' } },
+      });
+      const downloads = await open(await connected(alldebrid));
+
+      const [added] = downloads.add({ urls: [LINK] });
+      await finished(downloads, added!.id, DownloadStatus.Completed);
+
+      expect(await saved()).toEqual(['from-the-service.html']);
+    });
+
+    it('downloads the file its host declares a page', async () => {
+      const host = await fileHost({ fileName: 'Film.mkv', contentType: 'text/html' });
+      const alldebrid = await serviceWith({ links: { [LINK]: { direct: host.url } } });
+      const downloads = await open(await connected(alldebrid));
+
+      const [added] = downloads.add({ urls: [LINK] });
+      await finished(downloads, added!.id, DownloadStatus.Completed);
+
+      expect(Buffer.compare(await readFile(inDownloads('Film.mkv')), body)).toBe(0);
+    });
+
+    it.each([
+      ['takes the file from it', {}, DownloadStatus.Completed],
+      ['fails when it is a page too', asPage, DownloadStatus.Failed],
+    ])(
+      'asks for another when one kept with no byte answers it, and %s',
+      async (_what, second, status) => {
+        // It says what the file is, and gives none of it.
+        const first = await fileHost({ busyForMs: 60_000, firstByteWhileBusy: true });
+        const then = await fileHost(second);
+        const direct = [first.url, then.url];
+        const alldebrid = await serviceWith({
+          links: {
+            get [LINK]() {
+              return { direct: direct.shift() ?? '', filename: 'Film.mkv' };
+            },
+          },
+        });
+        const downloads = await open(await connected(alldebrid), undefined, () => 60_000);
+        const [added] = downloads.add({ urls: [LINK] });
+        await until(() => first.ranges.length > 1);
+        await downloads.pause(added!.id);
+        expect(downloads.find(added!.id).downloadedBytes).toBe(0);
+
+        first.expireLinks('page');
+        downloads.resume(added!.id);
+        const ended = await finished(downloads, added!.id, status);
+
+        expect(unlocks(alldebrid)).toHaveLength(2);
+        if (status === DownloadStatus.Failed) expect(ended).toMatchObject(noLongerWorks);
+        else expect(Buffer.compare(await readFile(inDownloads('Film.mkv')), body)).toBe(0);
+      },
+    );
   });
 
   it('says the service is no longer connected, and fetches nothing, for a link that was its own', async () => {

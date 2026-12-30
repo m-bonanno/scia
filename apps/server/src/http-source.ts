@@ -107,14 +107,16 @@ function headerText(value: string): string {
   return utf8.includes('�') ? value : utf8;
 }
 
-function nameOf(answer: Answer): string | undefined {
+function nameOf(answer: Answer): Pick<RemoteFile, 'fileName' | 'isNamedByAddress'> {
   const disposition = headerOf(answer.response, 'content-disposition');
   const named =
     disposition === undefined ? undefined : fileNameFromContentDisposition(headerText(disposition));
-  if (named !== undefined) return named;
+  if (named !== undefined) return { fileName: named };
   // "download.php?id=5" that lands on "…/setup.exe": the second is the file's name.
   const landed = answer.redirected ? fileNameFromUrl(answer.url) : FALLBACK_FILE_NAME;
-  return landed === FALLBACK_FILE_NAME ? undefined : landed;
+  return landed === FALLBACK_FILE_NAME
+    ? { fileName: undefined }
+    : { fileName: landed, isNamedByAddress: true };
 }
 
 export class HttpSource implements RemoteSource {
@@ -165,7 +167,7 @@ export class HttpSource implements RemoteSource {
     return {
       totalBytes,
       acceptsRanges: status === 206 && totalBytes !== null,
-      fileName: nameOf(answer),
+      ...nameOf(answer),
       validator: headerOf(response, 'etag') ?? headerOf(response, 'last-modified') ?? null,
       isPage: PAGE.test(contentType ?? ''),
       contentType,

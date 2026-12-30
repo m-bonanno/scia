@@ -22,6 +22,8 @@ export const DownloadFailure = {
   Certificate: 'CERTIFICATE',
   // The host answered with a refusal (403, 404, 5xx).
   HttpStatus: 'HTTP_STATUS',
+  // The host answered a web page where the link names a file (page-in-place.ts, #851).
+  WebPage: 'WEB_PAGE',
   // The file could not be written: disk full, folder gone, no permission.
   Disk: 'DISK',
   // The host closed the transfer before the announced size, or sent other bytes than those asked.

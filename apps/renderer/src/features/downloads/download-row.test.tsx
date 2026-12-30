@@ -162,6 +162,21 @@ describe('DownloadRow', () => {
     expect(row.resume).toHaveBeenCalledTimes(2);
   });
 
+  it('says that a link opened a web page, and offers Retry (#851)', () => {
+    const failed = aDownload({
+      status: DownloadStatus.Failed,
+      failure: DownloadFailure.WebPage,
+    });
+    render(<DownloadRow place={PLACE} download={failed} actions={actions()} />);
+
+    expect(
+      screen.getByText(
+        'This link opened a web page, not the file. Open the link in your browser to see why.',
+      ),
+    ).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled();
+  });
+
   it('offers a ready link its Start and its removal, at one press each, and nothing else', async () => {
     const row = actions();
     const ready = aDownload({ status: DownloadStatus.Ready, totalBytes: null, downloadedBytes: 0 });

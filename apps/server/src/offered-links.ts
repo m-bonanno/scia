@@ -1,4 +1,4 @@
-import { FileKind, fileKindOfName } from '@scia/core';
+import { FileKind, fileKindOfName, isFileInAddress } from '@scia/core';
 import { isPostSite, isVideoPost } from './post-sites.ts';
 
 // What a link copied to the clipboard is, among those Scia takes (#128). A file host's link is
@@ -16,10 +16,6 @@ const KEPT_KINDS: ReadonlySet<FileKind> = new Set([
   FileKind.Document,
   FileKind.Program,
 ]);
-
-// Ends of a name that are a program's once it is on the disk, and in an address something else: a
-// site's own name, as a page about it ends, a page's script, a shortcut (#802).
-const NOT_A_FILE_TO_HAVE = /\.(com|js|lnk|url)[. ]*$/i;
 
 interface VideoSite {
   // The site's domain: the address's host is it, or one of its names (`www.`, `m.`, `player.`).
@@ -91,7 +87,7 @@ export function offeredAs(url: string): Offered | undefined {
   if (address.protocol !== 'http:' && address.protocol !== 'https:') return undefined;
   if (videoSiteOf(address) !== undefined) return Offered.VideoPage;
   const name = lastName(address);
-  if (NOT_A_FILE_TO_HAVE.test(name)) return undefined;
+  if (!isFileInAddress(name)) return undefined;
   return KEPT_KINDS.has(fileKindOfName(name)) ? Offered.File : undefined;
 }
 

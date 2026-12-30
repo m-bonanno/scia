@@ -125,6 +125,8 @@ function failureText(download: Download): string {
   switch (download.failure) {
     case DownloadFailure.HttpStatus:
       return refusedText(download.failureStatus, download);
+    case DownloadFailure.WebPage:
+      return 'This link opened a web page, not the file. Open the link in your browser to see why.';
     case DownloadFailure.Disk:
       return 'The file could not be written. Check the free space and the folder, then try again.';
     case DownloadFailure.Incomplete:

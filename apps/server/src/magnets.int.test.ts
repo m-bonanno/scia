@@ -187,6 +187,29 @@ describe('a magnet that goes through a service', () => {
     ).toHaveLength(1);
   });
 
+  it('saves a page the magnet lists as one, whatever its host calls it (#851)', async () => {
+    const page = Buffer.from('<!doctype html><title>Notes</title>');
+    const host = await startRangeServer({
+      body: page,
+      contentType: 'text/html',
+      fileName: 'film.mkv',
+    });
+    hosts.push(host);
+    const link = 'https://alldebrid.com/f/page';
+    const alldebrid = await serviceWith({
+      links: { [link]: { direct: host.url, filename: 'film.mkv' } },
+      magnets: { [HASH]: holiday({ files: [{ n: 'notes.html', s: page.length, l: link }] }) },
+    });
+    const scia = await open(await connected(alldebrid));
+
+    scia.addMagnets([MAGNET]);
+    await until(() => scia.snapshot().downloads[0]?.status === DownloadStatus.Completed);
+
+    const [saved] = scia.snapshot().downloads;
+    expect(saved!.fileName).toBe('notes.html');
+    expect((await readFile(join(saved!.directory, 'notes.html'))).equals(page)).toBe(true);
+  });
+
   it('keeps the files of a magnet that is ready while everything is paused, until it is resumed (#648)', async () => {
     const scia = await open(await connected(await serviceWith()));
     await scia.pauseAll();
