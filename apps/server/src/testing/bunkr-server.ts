@@ -61,6 +61,9 @@ export interface BunkrServer {
     // On the clock that never steps.
     readonly atMs: number;
   }[];
+  // Every request from now on is counted and not answered, until the function this answers lets
+  // them go: a spec acts in the middle of a read however slowly the machine runs it.
+  hold(): () => void;
   close(): Promise<void>;
 }
 
@@ -200,6 +203,7 @@ export async function startBunkrServer(options: BunkrServerOptions): Promise<Bun
     Object.entries(options.troubles ?? {}).map(([path, list]) => [path, [...list]]),
   );
   let signatures = 0;
+  let holding: Promise<undefined> | undefined;
   const decoded = (segment: string) => {
     try {
       return decodeURIComponent(segment);
@@ -222,6 +226,7 @@ export async function startBunkrServer(options: BunkrServerOptions): Promise<Bun
         body,
         atMs: performance.now(),
       });
+      await holding;
       // After the request is counted: a spec that sees it asked has the whole wait to act in.
       if (options.delayMs !== undefined) await sleep(options.delayMs);
       const trouble = troubles.get(path)?.shift();
@@ -311,6 +316,14 @@ export async function startBunkrServer(options: BunkrServerOptions): Promise<Bun
   return {
     url,
     asked,
+    hold: () => {
+      const { promise, resolve } = Promise.withResolvers<undefined>();
+      holding = promise;
+      return () => {
+        holding = undefined;
+        resolve(undefined);
+      };
+    },
     close: () =>
       new Promise((resolve) => {
         server.closeAllConnections();

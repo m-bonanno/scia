@@ -51,7 +51,8 @@ export interface ReleasesServer {
   pieceDelayMs: number;
   // Every build asked from now on is sent its first piece and then held, until the function this
   // answers lets them go: a download caught midway however slowly the machine runs the spec, where
-  // a slow one could take the spec's turn to catch up with a build sent slowly.
+  // a slow one could take the spec's turn to catch up with a build sent slowly. A build of one piece
+  // or less is whole with it, and nothing of it is held.
   holdBuilds(): () => void;
   close(): Promise<void>;
 }

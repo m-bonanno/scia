@@ -1261,7 +1261,29 @@ describe('DownloadManager and a link that is a page', () => {
     await writeFile(stateFile, JSON.stringify(state));
     expect(
       (await new JsonStateStore(stateFile).load())?.downloads[0]?.video?.source?.sound,
-    ).toEqual({ url: 'https://cdn.example/sound.m4a', headers: {}, requestBytes: null });
+    ).toEqual({
+      url: 'https://cdn.example/sound.m4a',
+      headers: {},
+      requestBytes: null,
+      streamQueries: null,
+      formatId: null,
+    });
+
+    // A stream may have its sound apart (#877), and one whose sound cannot be read is not a stream
+    // with no sound.
+    for (const [sound, kept] of [
+      [{ url: 'https://cdn.example/sound.m3u8', headers: {} }, true],
+      [undefined, true],
+      [{ url: 7 }, false],
+    ] as const) {
+      record.video = {
+        media: { ext: 'mp4', height: 1080 },
+        source: { ...picture, kind: 'hls', ...(sound && { sound }) },
+      };
+      await writeFile(stateFile, JSON.stringify(state));
+      const read = (await new JsonStateStore(stateFile).load())?.downloads[0]?.video;
+      expect(read !== null && read !== undefined).toBe(kept);
+    }
   });
 
   describe('a video offered as an HLS stream', () => {

@@ -224,6 +224,7 @@ describe('JsonStateStore against a real folder', () => {
       fromPage: false,
       joinRefused: false,
       webmJoinRefused: false,
+      streamJoinRefused: false,
       timeline: null,
       nameKept: false,
       createdAt: '2026-11-30T10:00:00.000Z',

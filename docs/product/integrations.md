@@ -43,7 +43,7 @@ A link whose host answers a web page is read for what it plays or lists. The rea
 What it adds: the video a page plays, on the sites yt-dlp has a reader of its own for (never its generic one). Scia takes the best it can fetch:
 
 - one file;
-- an HLS stream, made into an mp4;
+- an HLS stream, made into an mp4, also when its sound is in a stream of its own, as on SVT Play (#877);
 - a picture and its sound offered apart, joined into one mp4 — and, when Scia refuses to join the two files it fetched, its best other version, in the same run (#241, #806).
 
 And the title of a video's page taken from the clipboard, or added without starting (#757), read the moment it is taken, for that title alone, so that its "Ready" row names the video instead of its address: the same request a Start would make, before any Start and also for a video the person never starts, and once more when the site was busy or did not answer in time ([ADR 0012](../adr/0012-links-taken-from-the-clipboard.md), amended by #285 and #399).
@@ -54,7 +54,7 @@ A page that lists videos — a playlist, a channel — is not downloaded yet (#8
 
 No ffmpeg. yt-dlp is kept up to date by Scia from its signed releases.
 
-ADRs: [0009](../adr/0009-the-video-of-a-page.md), [0010](../adr/0010-a-stream-made-into-an-mp4-inside-scia.md), [0011](../adr/0011-yt-dlp-kept-up-to-date.md), [0021](../adr/0021-picture-and-sound-joined-into-one-mp4.md), [0012](../adr/0012-links-taken-from-the-clipboard.md), [0030](../adr/0030-a-video-asked-in-the-ranges-its-reader-names.md). Issues: #89, #97, #98, #99, #100, #241, #208, #285, #399, #421.
+ADRs: [0009](../adr/0009-the-video-of-a-page.md), [0010](../adr/0010-a-stream-made-into-an-mp4-inside-scia.md), [0011](../adr/0011-yt-dlp-kept-up-to-date.md), [0021](../adr/0021-picture-and-sound-joined-into-one-mp4.md), [0012](../adr/0012-links-taken-from-the-clipboard.md), [0030](../adr/0030-a-video-asked-in-the-ranges-its-reader-names.md). Issues: #89, #97, #98, #99, #100, #241, #208, #285, #399, #421, #877.
 
 **State:**
 

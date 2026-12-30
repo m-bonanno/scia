@@ -606,11 +606,13 @@ describe('a Bunkr album', () => {
   });
 
   it('reads an album added before a restart at the next start', async () => {
-    const on = await bunkr({ delayMs: 300 });
+    const on = await bunkr();
+    const letGo = on.hold();
     const first = await open(on);
     first.add({ urls: [`${on.url}/a/AbCd12`] });
     await until(() => on.asked.length > 0);
     await first.close();
+    letGo();
 
     const second = await open(on);
 
@@ -619,7 +621,8 @@ describe('a Bunkr album', () => {
   });
 
   it('pauses an album while its page is read, and adds nothing until it is resumed', async () => {
-    const on = await bunkr({ delayMs: 300 });
+    const on = await bunkr();
+    const letGo = on.hold();
     const downloads = await open(on);
     const [album] = downloads.add({ urls: [`${on.url}/a/AbCd12`] });
     await until(() => on.asked.length > 0);
@@ -629,12 +632,14 @@ describe('a Bunkr album', () => {
 
     expect(downloads.snapshot().downloads.map(({ id }) => id)).toEqual([album!.id]);
     expect(downloads.find(album!.id).status).toBe(DownloadStatus.Paused);
+    letGo();
     downloads.resume(album!.id);
     await until(() => allDone(downloads, 3));
   });
 
   it('removes an album while its page is read, and adds none of its files', async () => {
-    const on = await bunkr({ delayMs: 300 });
+    const on = await bunkr();
+    on.hold();
     const downloads = await open(on);
     const [album] = downloads.add({ urls: [`${on.url}/a/AbCd12`] });
     await until(() => on.asked.length > 0);
@@ -1082,7 +1087,8 @@ describe('a Bunkr album', () => {
   });
 
   it('says that a site that does not answer in time is busy', async () => {
-    const on = await bunkr({ delayMs: 400 });
+    const on = await bunkr();
+    on.hold();
     const downloads = await open(on, { timeoutMs: 100 });
 
     const [album] = downloads.add({ urls: [`${on.url}/a/AbCd12`] });
