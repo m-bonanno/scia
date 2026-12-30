@@ -15,7 +15,8 @@ export type CloseResult =
   | { readonly outcome: typeof CloseOutcome.Hidden; readonly activity: AskedActivity };
 
 export interface CloseRequest {
-  // What the person chose that closing does; undefined until the engine has said it.
+  // What the person chose that closing does; undefined until the engine has said it, which it has
+  // once it says its activity.
   readonly chosen: () => WindowClose | undefined;
   // Has the page ask the person; false when it cannot.
   readonly ask: () => Promise<boolean>;
@@ -30,7 +31,7 @@ export interface CloseRequest {
   readonly visible: () => boolean;
   readonly hide: () => void;
   readonly quit: () => void;
-  // Rejects when the engine does not answer in time.
+  // Waits for an engine still starting; rejects when one that started does not answer in time.
   readonly activity: () => Promise<AskedActivity>;
 }
 
@@ -88,13 +89,13 @@ export class WindowCloser {
     if (this.#deciding) return { outcome: CloseOutcome.Ignored };
     this.#deciding = true;
     try {
-      return await this.#decide(choice === WindowClose.Tray);
+      return await this.#decide(choice);
     } finally {
       this.#deciding = false;
     }
   }
 
-  async #decide(stays: boolean): Promise<CloseResult> {
+  async #decide(asked: typeof WindowClose.Tray | undefined): Promise<CloseResult> {
     const request = this.#request;
     const tray = await this.#trayShown();
     // What happened meanwhile has the last word, after each wait: a quit asked from the tray or by
@@ -108,7 +109,19 @@ export class WindowCloser {
     }
     const activity = await request.activity().catch(() => undefined);
     if (overtaken()) return { outcome: CloseOutcome.Ignored };
-    if (stays) return { outcome: CloseOutcome.Hidden, activity: activity ?? NOTHING_KNOWN };
+    // Closed while Scia started, before what the person chose was heard (#13): it holds now. "Ask"
+    // does not: the window has gone.
+    const choice = asked ?? request.chosen();
+    if (choice === WindowClose.Minimize) {
+      request.minimize();
+      return { outcome: CloseOutcome.Minimized };
+    }
+    if (choice === WindowClose.Quit) {
+      request.quit();
+      return { outcome: CloseOutcome.Quit };
+    }
+    if (choice === WindowClose.Tray)
+      return { outcome: CloseOutcome.Hidden, activity: activity ?? NOTHING_KNOWN };
     // An engine that did not say what it is doing is not worth staying for.
     if (activity === undefined || (unfinished(activity) === 0 && !activity.awaitsResume)) {
       request.quit();
