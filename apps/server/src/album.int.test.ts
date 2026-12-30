@@ -1282,6 +1282,7 @@ describe('a Bunkr album', () => {
       },
       unlock: () => Promise.reject(new Error('Not a link of the service.')),
       hasService: () => true,
+      nameOf: () => Promise.resolve(undefined),
       open: () => Promise.reject(new Error('Not a link of the service.')),
     };
     const on = await bunkr();

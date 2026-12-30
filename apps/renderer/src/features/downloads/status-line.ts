@@ -39,12 +39,10 @@ const PAGE_NOT_DOWNLOADED: Readonly<Record<PageFailure, string>> = {
   // DASH, picture and sound apart in a form Scia does not join (docs/adr/0021), or a stream that
   // changes partway — the page may offer another form beside it: the sentence is true of all.
   [PageFailure.FormatUnsupported]: 'The site offers this in a form Scia cannot download yet.',
-  // Any refusal of the join — a layout Scia does not join, boxes that do not hold together — and
-  // whether or not the page offers another version: Retry looks, and says what it finds (#241).
-  // "Best version", not "best quality": best by Scia's rank, where an mp4 stands above more lines
-  // in another container, so what Retry takes may have more lines than the pair it replaces.
+  // Any refusal of the join — a layout Scia does not join, boxes that do not hold together — of a
+  // page with no other version (#241, #806).
   [PageFailure.NotJoined]:
-    'Scia could not join the picture and sound of the best version of this video. Try again: Scia looks for another version on the page.',
+    'Scia could not join the picture and sound of this video, and found no other version it can download.',
   // A list of videos, of tracks, of episodes, or a list of a site's pages that is no post (#208):
   // the sentence names none of them, and no remedy.
   [PageFailure.Playlist]:
@@ -179,8 +177,8 @@ export function statusLine(download: Download): string {
     ...(service === undefined ? [] : [`via ${service}`]),
   ];
   switch (download.status) {
-    // Not started yet: nothing is known of the file before its Start. A video's title
-    // takes the place of its address, so its site is said here (#701).
+    // Not started yet. A video's title, and a file's name asked of the service (#805), take the
+    // place of the address, so its site is said here (#701).
     case DownloadStatus.Ready:
       return download.title === null ? 'Ready' : ['Ready', siteOf(download.url)].join(SEPARATOR);
     case DownloadStatus.Queued:

@@ -85,6 +85,9 @@ async function keptDownloads(profile: Profile): Promise<KeptDownload[]> {
 const unfinishedOf = (download: KeptDownload | undefined) =>
   (download?.segments ?? []).filter(({ start, downloaded, end }) => start + downloaded < end);
 
+// The X pressed while the window still says that Scia is starting.
+const CLOSE_AS_IT_STARTS = join(import.meta.dirname, 'close-as-it-starts.cjs');
+
 describe('the real app, from start to quit', () => {
   const run = useRun();
 
@@ -177,6 +180,58 @@ describe('the real app, from start to quit', () => {
     await until(() => allCompleted(page));
     const written = await readFile(join(profile.downloads, 'sample.bin'));
     expect(Buffer.compare(written, body)).toBe(0);
+  });
+
+  it('goes on with the last downloads from the tray when its window is closed while it starts (#13)', async () => {
+    const profile = await run.profile();
+    const body = randomBytes(2 * 1024 * 1024);
+    const host = run.keep(await startRangeServer({ body, holdAfterBytes: 64 * 1024 }));
+    const first = await run.launch(profile);
+    await paste(first.page, host.url);
+    await until(async () =>
+      (await downloadsOf(first.page)).some(
+        (download) => download.status === DownloadStatus.Downloading,
+      ),
+    );
+    await first.quit();
+    const ended = (await profile.log()).length;
+
+    const again = await run.launch(profile, { required: CLOSE_AS_IT_STARTS });
+
+    const log = async () => (await profile.log()).slice(ended);
+    await until(async () => (await log()).includes('window_hidden_to_tray'));
+    // The tray is asked for at the close, before the engine is there to ask.
+    expect((await log()).indexOf('tray_host')).toBeLessThan((await log()).indexOf('engine_ready'));
+    expect(
+      await again.app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0]?.isVisible(),
+      ),
+    ).toBe(false);
+    host.release();
+    await until(() => allCompleted(again.page));
+    const written = await readFile(join(profile.downloads, 'sample.bin'));
+    expect(Buffer.compare(written, body)).toBe(0);
+  });
+
+  it('stays in the tray, with nothing to download, when that is remembered and its window is closed while it starts (#13)', async () => {
+    const profile = await run.profile();
+    const first = await run.launch(profile);
+    await first.closeWindow();
+    await answerClose(first.page, 'Keep in the tray', { remember: true });
+    await until(async () => (await profile.log()).includes('window_hidden_to_tray'));
+    await first.quit();
+    const ended = (await profile.log()).length;
+
+    const again = await run.launch(profile, { required: CLOSE_AS_IT_STARTS });
+
+    const log = async () => (await profile.log()).slice(ended);
+    await until(async () => (await log()).includes('window_hidden_to_tray'));
+    expect((await log()).indexOf('tray_host')).toBeLessThan((await log()).indexOf('engine_ready'));
+    expect(
+      await again.app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0]?.isVisible(),
+      ),
+    ).toBe(false);
   });
 
   // The system draws the menu, and no driver presses it: the spec reads the one main gives the tray,

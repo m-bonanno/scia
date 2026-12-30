@@ -1,5 +1,5 @@
 import { API_PREFIX, type SettingsPatch, settingsSchema } from '@scia/contracts';
-import type { CloseChoice } from '@scia/contracts/bridge';
+import type { CloseChoice, WindowClose } from '@scia/contracts/bridge';
 import { z } from 'zod';
 import type { EngineAccess } from './engine-access.ts';
 
@@ -19,6 +19,15 @@ export async function settingsOfEngine(engine: EngineAccess, limitMs: number): P
 export async function betasOfEngine(engine: EngineAccess, limitMs: number): Promise<boolean> {
   const settings = await settingsOfEngine(engine, limitMs);
   return settingsSchema.pick({ betaUpdates: true }).parse(settings).betaUpdates;
+}
+
+// What the person chose that closing the window does (#740), asked where main has not heard it yet.
+export async function windowCloseOfEngine(
+  engine: EngineAccess,
+  limitMs: number,
+): Promise<WindowClose> {
+  const settings = await settingsOfEngine(engine, limitMs);
+  return settingsSchema.pick({ windowClose: true }).parse(settings).windowClose;
 }
 
 // Remembers what closing the window does, as the person asked in the question itself (#740).

@@ -247,6 +247,7 @@ export class MainWindow {
   }
 
   #showStarting(): void {
+    if (this.#window.isDestroyed()) return;
     this.#window.loadURL(startingPage(this.#theme)).catch(() => undefined);
   }
 
