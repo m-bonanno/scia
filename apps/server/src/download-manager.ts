@@ -79,6 +79,7 @@ import {
   type MediaKind,
   type MediaSource,
   PageError,
+  type PageFormat,
 } from './media-choice.ts';
 import { joinIntoMp4 } from './mp4-join.ts';
 import { joinIntoWebm } from './webm-join.ts';
@@ -239,7 +240,7 @@ interface Running {
   readonly throttle: Throttle;
   readonly startedAt: number;
   // The bytes it had when it started.
-  readonly startedWith: number;
+  startedWith: number;
   // When its last byte came: on `performance.now()`, as `startedAt`.
   heardAt: number | undefined;
   task: DownloadTask | HlsTask | PairTask | undefined;
@@ -328,6 +329,27 @@ interface Located {
 // only.
 function headersOf(record: DownloadRecord): RequestHeaders {
   return record.referrer === null || record.via !== null ? {} : { referer: record.referrer };
+}
+
+// A pair whose join was refused, all that was fetched of it gone: the same run goes on to another
+// version of the page (the owner, #323).
+class JoinRefused extends PageError {
+  constructor(cause: PageError) {
+    super(PageFailure.NotJoined, cause.message, { cause });
+  }
+}
+
+// What a page offers of one video, and the name its file takes in a container.
+interface OfferedMedia {
+  readonly formats: readonly PageFormat[];
+  readonly nameOf: (ext: string) => string;
+}
+
+// The name a row's kind is read from: its file's, or, until that is known, what the service calls
+// it (#805). What a site calls a video is a title, whatever it ends with.
+function nameOfKind(record: DownloadRecord): string {
+  const isOfPage = record.fromPage || offeredAs(record.url) === Offered.VideoPage;
+  return record.title === null || record.named || isOfPage ? record.fileName : record.title;
 }
 
 const REFUSAL_OF = { mp4: 'joinRefused', webm: 'webmJoinRefused' } as const;
@@ -501,6 +523,12 @@ export class DownloadManager {
   // and those whose title is being read, each with what stops the read, in the order they began.
   #titlesWanted: DownloadRecord[] = [];
   readonly #titles = new Map<DownloadRecord, AbortController>();
+  // What the page read in a download's run offers, for a choice made again in that run (#806).
+  readonly #offeredBy = new WeakMap<DownloadRecord, OfferedMedia>();
+  // The ready rows of file hosts' links whose name the service is asked for (#805), one question
+  // after the other, each with what stops it.
+  readonly #namings = new Map<DownloadRecord, AbortController>();
+  #named: Promise<void> = Promise.resolve();
   // How many times each has failed in this run, for who hears of it (#55).
   readonly #failures = new WeakMap<DownloadRecord, number>();
   // The rows whose title's first try failed with what waiting can mend: the next is their last.
@@ -736,7 +764,7 @@ export class DownloadManager {
     for (const url of bundled) this.#addBundle(url, input.referrer ?? null, directory);
     if (bundled.length > 0) this.#deps.logger.info('bundles_added', { links: bundled.length });
     this.#changed();
-    if (held) this.#readTitlesOf(added);
+    if (held) this.#nameReady(added);
     this.#schedule();
     return added.map((record) => this.#view(record));
   }
@@ -836,12 +864,18 @@ export class DownloadManager {
       this.#records.push(...added);
       this.#changed();
     }
-    this.#readTitlesOf(added);
+    this.#nameReady(added);
     return added.map((record) => this.#view(record));
   }
 
-  // A video's page that waits to be started is named by its title, read at once by the reader of
-  // pages (the owner, #285).
+  // What waits to be started is named at once: a video's page by its title, a file host's link by
+  // its file.
+  #nameReady(ready: readonly DownloadRecord[]): void {
+    this.#readTitlesOf(ready);
+    this.#nameThroughService(ready);
+  }
+
+  // By the reader of pages (the owner, #285).
   #readTitlesOf(ready: readonly DownloadRecord[]): void {
     if (this.#deps.pageReader === undefined) return;
     this.#titlesWanted.push(
@@ -1862,7 +1896,7 @@ export class DownloadManager {
     // that a copy that lands while the engine stops starts no reader.
     this.#stopping = true;
     this.#titlesWanted = [];
-    for (const stop of this.#titles.values()) stop.abort();
+    for (const stop of [...this.#titles.values(), ...this.#namings.values()]) stop.abort();
     await this.#magnetWatch.close();
     this.#unheard();
     this.#closed = true;
@@ -2011,7 +2045,7 @@ export class DownloadManager {
       // Once the file is named, its name says what the video is.
       title: record.named ? null : record.title,
       directory: record.directory,
-      kind: fileKindOfName(record.fileName),
+      kind: fileKindOfName(nameOfKind(record)),
       status: record.status,
       totalBytes: record.totalBytes,
       downloadedBytes: progress.downloadedBytes,
@@ -2191,8 +2225,59 @@ export class DownloadManager {
     }
   }
 
+  // By the connected service, which says what a link is without unlocking it (the owner, #296). A
+  // folder is opened at its Start, and what Scia reads itself goes to no service.
+  #nameThroughService(ready: readonly DownloadRecord[]): void {
+    const { resolver, bunkr } = this.#deps;
+    if (resolver?.hasService() !== true || this.#stopping) return;
+    for (const record of ready) {
+      const { url } = record;
+      const readHere =
+        offeredAs(url) === Offered.VideoPage ||
+        driveAddressOf(url) !== undefined ||
+        bunkr?.isFile(url) === true ||
+        bunkr?.isAlbum(url) === true;
+      if (readHere || bundleKindOf(url) !== undefined) continue;
+      const stop = new AbortController();
+      this.#namings.set(record, stop);
+      this.#named = this.#named.then(() =>
+        stop.signal.aborted ? undefined : this.#nameOf(resolver, record, stop.signal),
+      );
+    }
+  }
+
+  async #nameOf(
+    resolver: LinkResolver,
+    record: DownloadRecord,
+    signal: AbortSignal,
+  ): Promise<void> {
+    try {
+      const service = await resolver.serviceFor(record.url, signal);
+      if (service === undefined) return;
+      const said = await resolver.nameOf(service, record.url, signal);
+      // Started, removed or stopped meanwhile: what is answered all the same is not kept.
+      if (signal.aborted) return;
+      const name = said === undefined ? undefined : fileNameFromHost(said);
+      this.#deps.logger.info('ready_link_named', { id: record.id, named: name !== undefined });
+      if (name === undefined) return;
+      // Never the file's name, which the start gives: started without the service, the link may
+      // answer a page, which is not the film the service named.
+      record.title = name;
+      this.#changed();
+    } catch (error) {
+      if (signal.aborted) return;
+      // The row keeps its address, and nothing is asked again: its Start asks the service anew.
+      const failure = error instanceof ServiceError ? error.failure : 'unknown';
+      this.#deps.logger.info('ready_link_not_named', { id: record.id, failure });
+    } finally {
+      this.#namings.delete(record);
+    }
+  }
+
   // A row that starts or leaves wants its title no longer.
   #forgetTitle(record: DownloadRecord): void {
+    this.#namings.get(record)?.abort();
+    this.#namings.delete(record);
     this.#titlesWanted = this.#titlesWanted.filter((wanted) => wanted !== record);
     this.#titles.get(record)?.abort();
     this.#titles.delete(record);
@@ -2279,20 +2364,7 @@ export class DownloadManager {
 
   async #run(record: DownloadRecord, running: Running): Promise<void> {
     try {
-      // Once in a run, for either cause. A file its host replaced (#628) is located anew, with the
-      // checks of any run, and starts from its first byte (#adopt).
-      await this.#download(record, running).catch(async (error: unknown) => {
-        const replaced = error instanceof FileReplaced;
-        if (running.controller.signal.aborted || !(replaced || this.#refusedVideo(record, error))) {
-          throw error;
-        }
-        if (running.task !== undefined) this.#keepProgress(record, running.task);
-        // Its progress is in the record now: the new address may be another file's.
-        running.task = undefined;
-        if (!replaced) this.#forgetSource(record);
-        this.#deps.logger.info(replaced ? 'file_replaced' : 'page_read_again', { id: record.id });
-        await this.#download(record, running);
-      });
+      await this.#downloadPastRefusals(record, running);
       // A stream asks for a refused piece again by itself, and says nothing of it.
       const refused = !(running.task instanceof HlsTask) && running.task?.refused === true;
       if (record.status === DownloadStatus.Completed && !refused) {
@@ -2304,8 +2376,42 @@ export class DownloadManager {
       this.#settle(record, running, error);
     } finally {
       this.#running.delete(record.id);
+      this.#offeredBy.delete(record);
       this.#changed();
       this.#schedule();
+    }
+  }
+
+  // Once in a run, a file its host replaced (#628) is located anew, with the checks of any run, and
+  // starts from its first byte (#adopt), or a page is read for another address of its video. A
+  // refused join is besides: each container is refused once at most, and never chosen again.
+  async #downloadPastRefusals(record: DownloadRecord, running: Running): Promise<void> {
+    for (let locatedAnew = false; ;) {
+      try {
+        await this.#download(record, running);
+        return;
+      } catch (error) {
+        if (running.controller.signal.aborted) throw error;
+        if (error instanceof JoinRefused) {
+          this.#deps.logger.info('join_refused', { id: record.id });
+          // Nothing the run brought is left: what comes now is judged as at its start.
+          running.heardAt = undefined;
+          running.startedWith = 0;
+          this.#changed();
+          continue;
+        }
+        const replaced = error instanceof FileReplaced;
+        if (locatedAnew || !(replaced || this.#refusedVideo(record, error))) throw error;
+        locatedAnew = true;
+        if (running.task !== undefined) this.#keepProgress(record, running.task);
+        // Its progress is in the record now: the new address may be another file's.
+        running.task = undefined;
+        if (!replaced) {
+          this.#forgetSource(record);
+          this.#offeredBy.delete(record);
+        }
+        this.#deps.logger.info(replaced ? 'file_replaced' : 'page_read_again', { id: record.id });
+      }
     }
   }
 
@@ -2351,12 +2457,7 @@ export class DownloadManager {
     // A stream of its own — named, with pieces kept — that a new reading made a file or a pair:
     // its pieces are of nothing now. Never another download's: a name not yet final is no one's.
     if (kind !== 'hls' && record.named && record.timeline !== null) {
-      await rm(piecesOf(partPathOf(record)), { recursive: true, force: true }).catch(
-        (error: unknown) => {
-          throw new DiskError('The pieces of the stream could not be removed.', { cause: error });
-        },
-      );
-      record.timeline = null;
+      await this.#removePieces(record);
     }
     // So are the picture and the sound of a pair that a new reading made something else: a
     // page's video only, the one kind of download that is ever a pair.
@@ -2635,6 +2736,7 @@ export class DownloadManager {
         // Its progress is of nothing: neither a checkpoint nor the end of the run keeps it.
         running.task = undefined;
         await this.#refuseJoin(record, isWebm ? 'webm' : 'mp4');
+        throw new JoinRefused(error);
       }
       throw error;
     }
@@ -2651,25 +2753,40 @@ export class DownloadManager {
     await this.#finish(record);
   }
 
-  // A join refused is never tried again (#241): the next reading of the page chooses among one
-  // files, streams and, the first time, a pair of the other container. What the pair fetched is of nothing now — gone from the disk, and from
-  // the row, so that no byte of it is taken for the next file's — and so is the part file, which a
-  // run before the pair may have left (a one file that failed on its way) and the join may have
-  // begun. Marked first: a file that will not go fails the download for the disk, keeping the
-  // name, and the retry falls back all the same, removing the picture and the sound and writing
-  // over the part file. Once all are gone the download
-  // holds no byte, and its name is no longer final: the next reading takes a file or a stream of
-  // any container, and names the download after it.
+  // A join refused is never tried again (#241): the next choice, in this same run, is among one
+  // files, streams and, the first time, a pair of the other container. What the pair fetched is of
+  // nothing now — gone from the disk, and from the row, so that no byte of it is taken for the next
+  // file's — and so is the part file, which a run before the pair may have left (a one file that
+  // failed on its way) and the join may have begun. Marked first: a file that will not go fails the
+  // download for the disk, keeping the name, and its retry removes them, then falls back. Once all
+  // are gone the download holds no byte, and its name is no longer final: the next choice takes a
+  // file or a stream of any container, and names the download after it.
   async #refuseJoin(record: DownloadRecord, ext: JoinedContainer): Promise<void> {
     record[REFUSAL_OF[ext]] = true;
     record.segments = [];
     record.downloadedBytes = 0;
     record.totalBytes = null;
+    await this.#letGoOfPair(record);
+  }
+
+  // What a download that holds no byte left on the disk after a refused join — the pair's, or of the
+  // stream taken next, its folder of pieces — and then the name is free.
+  async #letGoOfPair(record: DownloadRecord): Promise<void> {
     await this.#removePair(record);
     await rm(partPathOf(record), { force: true }).catch((error: unknown) => {
       throw new DiskError('The part file could not be removed.', { cause: error });
     });
+    await this.#removePieces(record);
     record.named = false;
+  }
+
+  async #removePieces(record: DownloadRecord): Promise<void> {
+    await rm(piecesOf(partPathOf(record)), { recursive: true, force: true }).catch(
+      (error: unknown) => {
+        throw new DiskError('The pieces of the stream could not be removed.', { cause: error });
+      },
+    );
+    record.timeline = null;
   }
 
   // The picture and the sound of a pair, kept beside its part file.
@@ -2895,15 +3012,15 @@ export class DownloadManager {
   }
 
   async #locateVideo(record: DownloadRecord, signal: AbortSignal): Promise<Located> {
-    // A pair kept from before its join was refused — a pause or a stop landed during the
-    // refusal — is never fetched again: the page is read for a file or a stream (#241).
+    // A pair kept from before its join was refused is never fetched again (#241).
     const kept = record.video?.source;
-    const isRefused =
-      kept?.kind === 'pair' && !joinsOf(record).some((ext) => ext === containerOf(record));
-    const usable = isRefused ? undefined : kept;
-    // With the line down the reader would say the site is busy, which nobody waits for.
-    if (!usable) await this.#findHost(record, signal);
-    const chosen = usable ?? (await this.#readPage(record, signal));
+    const isRefused = !joinsOf(record).some((ext) => ext === containerOf(record));
+    const usable = kept?.kind === 'pair' && isRefused ? undefined : kept;
+    // What would not go at the refusal, or what a stream taken after it left: the name holds no byte.
+    if (!usable && isRefused && record.named && record.downloadedBytes === 0) {
+      await this.#letGoOfPair(record);
+    }
+    const chosen = usable ?? (await this.#chooseAnew(record, signal));
     if (chosen === undefined) {
       throw new PageError(PageFailure.Unreadable, 'The page no longer says what video it plays.');
     }
@@ -2941,6 +3058,18 @@ export class DownloadManager {
     };
   }
 
+  // From what the page said in this run, when a join was refused in it (#806); else from the page,
+  // read now.
+  async #chooseAnew(record: DownloadRecord, signal: AbortSignal): Promise<VideoSource | undefined> {
+    const offered = this.#offeredBy.get(record);
+    if (offered !== undefined && joinsOf(record).length < JOINED_CONTAINERS.length) {
+      return this.#choose(record, offered);
+    }
+    // With the line down the reader would say the site is busy, which nobody waits for.
+    await this.#findHost(record, signal);
+    return this.#readPage(record, signal);
+  }
+
   // A post of several items read (#208): it leaves the list, and its items take its place, each a
   // download of the post's link that knows its item (`postItem`), with what this read chose for
   // it — not read again until a retry — in a folder named after the post, the first free name
@@ -2965,9 +3094,12 @@ export class DownloadManager {
       download.fileName = itemFileName(post.title, item.place, count);
       try {
         if ('failure' in item) throw new PageError(item.failure, 'The item cannot be taken.');
-        const chosen = chooseMedia(item.media.formats);
+        const { formats } = item.media;
+        const nameOf = (ext: string) => itemFileName(post.title, item.place, count, ext);
+        const chosen = chooseMedia(formats);
         download.video = { media: chosen.info, source: videoSourceOf(chosen) };
-        download.fileName = itemFileName(post.title, item.place, count, chosen.info.ext);
+        download.fileName = nameOf(chosen.info.ext);
+        this.#offeredBy.set(download, { formats, nameOf });
       } catch (error) {
         if (!(error instanceof PageError)) throw error;
         download.status = DownloadStatus.Failed;
@@ -3024,27 +3156,44 @@ export class DownloadManager {
     // Before the choice, which can refuse the page.
     keepTitle(found.title);
     const media = item?.media ?? (found as PageMedia);
-    const chosen = chooseMedia(media.formats, record.named ? containerOf(record) : undefined, {
-      joins: joinsOf(record),
-    });
+    const offered: OfferedMedia = {
+      formats: media.formats,
+      nameOf: (ext) => {
+        if (postItem !== null && isPagePost(found)) {
+          return itemFileName(found.title, postItem.place, found.items.length, ext);
+        }
+        const title = found.title?.trim();
+        const stem = title === undefined || title === '' ? UNTITLED : title;
+        return sanitizeFileName(`${stem}.${ext}`);
+      },
+    };
+    this.#offeredBy.set(record, offered);
+    return this.#choose(record, offered);
+  }
+
+  #choose(record: DownloadRecord, { formats, nameOf }: OfferedMedia): VideoSource {
+    const joins = joinsOf(record);
+    let chosen: ChosenMedia;
+    try {
+      chosen = chooseMedia(formats, record.named ? containerOf(record) : undefined, {
+        joins,
+      });
+    } catch (error) {
+      // Nothing beside the pair Scia did not join: that is what the row is to say. Not of a named
+      // download, whose own container may be what leaves the others out.
+      const isAlone =
+        !record.named &&
+        error instanceof PageError &&
+        error.failure === PageFailure.FormatUnsupported &&
+        joins.length < JOINED_CONTAINERS.length;
+      if (isAlone) throw new PageError(PageFailure.NotJoined, error.message, { cause: error });
+      throw error;
+    }
     const source = videoSourceOf(chosen);
     record.video = { media: chosen.info, source };
     record.fromPage = true;
     // What the site calls the video is a title, not a path: a slash in it is a character.
-    if (!record.named) {
-      if (postItem !== null && isPagePost(found)) {
-        record.fileName = itemFileName(
-          found.title,
-          postItem.place,
-          found.items.length,
-          chosen.info.ext,
-        );
-      } else {
-        const title = found.title?.trim();
-        const stem = title === undefined || title === '' ? UNTITLED : title;
-        record.fileName = sanitizeFileName(`${stem}.${chosen.info.ext}`);
-      }
-    }
+    if (!record.named) record.fileName = nameOf(chosen.info.ext);
     this.#changed();
     return source;
   }

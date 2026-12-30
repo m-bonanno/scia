@@ -121,7 +121,8 @@ export class DownloadTask {
   #covered: TaskProgress;
   #syncsBegun = 0;
   #coveredBy = 0;
-  #syncFailed = false;
+  // Aborts, with the DiskError it fails with, a run one of whose syncs failed.
+  readonly #lost = new AbortController();
   #refused = false;
 
   constructor(options: TaskOptions) {
@@ -163,21 +164,25 @@ export class DownloadTask {
   // Resolves with every byte on disk; rejects with the abort's reason, a RemoteError or a
   // DiskError, and progress() then says what was fetched and covered() what was kept. A run that
   // ends early is synced as one that ends whole; a sync that fails then leaves covered() as it was.
-  // A run one of whose syncs failed never resolves: a write may be lost, and a retry fetches again
-  // from what was covered.
+  // A run one of whose syncs failed ends there, with a DiskError: a write may be lost, and a retry
+  // fetches again from what was covered, so that nothing more is fetched for nothing (#811).
   async run(signal: AbortSignal): Promise<void> {
     const file = await this.#openPart(signal);
     this.#file = file;
+    const stop = AbortSignal.any([signal, this.#lost.signal]);
     let synced = false;
     try {
       if (this.#ranged) {
-        await this.#runConnections(file, signal);
+        await this.#runConnections(file, stop);
       } else {
-        await this.#runWhole(file, signal);
+        await this.#runWhole(file, stop);
       }
       await onDisk(() => this.#sync(file));
       synced = true;
-      if (this.#syncFailed) throw new DiskError('A write to the part file may have been lost.');
+      this.#lost.signal.throwIfAborted();
+    } catch (error) {
+      if (!signal.aborted) this.#lost.signal.throwIfAborted();
+      throw error;
     } finally {
       // Before the file is let go: a checkpoint that syncs meanwhile must not find nothing to sync.
       if (!synced) await this.#sync(file).catch(() => undefined);
@@ -201,10 +206,12 @@ export class DownloadTask {
     try {
       await file.datasync();
     } catch (error) {
-      this.#syncFailed = true;
+      this.#lost.abort(
+        new DiskError('A write to the part file may have been lost.', { cause: error }),
+      );
       throw error;
     }
-    if (!this.#syncFailed && begun > this.#coveredBy) {
+    if (!this.#lost.signal.aborted && begun > this.#coveredBy) {
       this.#coveredBy = begun;
       this.#covered = before;
     }

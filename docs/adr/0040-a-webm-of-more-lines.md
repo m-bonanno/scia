@@ -1,6 +1,6 @@
 # ADR 0040 — A webm is taken for more lines of picture, its picture and sound joined inside Scia
 
-- **Status**: accepted
+- **Status**: accepted; point 4 amended by [ADR 0021](./0021-picture-and-sound-joined-into-one-mp4.md) (#806): the fall back is in the same run
 - **Date**: 2026-12-28
 
 ## Context
