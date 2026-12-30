@@ -466,6 +466,30 @@ describe('DownloadManager and a link that is a page', () => {
       );
     });
 
+    it('reads a busy post once for an item: each reads the whole of it (#837)', async () => {
+      const site = await host({ body: page, contentType: 'text/html' });
+      const photos = await host({ body: picture, contentType: 'image/jpeg' });
+      const { reader, asked } = aReader(async () => {
+        if (asked.length > 1) throw new PageError(PageFailure.SiteBusy, 'busy');
+        return {
+          title: 'Golden hour',
+          items: [
+            { id: 'one', place: 1, media: { title: undefined, formats: [asImage(photos.url)] } },
+            { id: 'two', place: 2, failure: PageFailure.Drm },
+          ],
+        };
+      });
+      const downloads = await open({ pageReader: reader });
+      downloads.add({ urls: [site.url] });
+      await until(() => downloads.snapshot().downloads[1]?.status === DownloadStatus.Failed);
+      const second = downloads.snapshot().downloads[1]!;
+
+      downloads.resume(second.id);
+      await until(() => downloads.find(second.id).failure === PageFailure.SiteBusy);
+
+      expect(asked).toHaveLength(2);
+    });
+
     // A reader that answers the post only once its read was stopped: yt-dlp keeps its answer while
     // its run's folder is removed, which a stop does not end.
     function answersAfterItsStop(post: PagePost) {

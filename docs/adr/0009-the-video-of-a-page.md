@@ -134,4 +134,4 @@ A file whose host is busy for a moment is asked for again by the engine, and so 
 1. **When** (point 6): a read that ends in `PAGE_SITE_BUSY` — a 5xx, a 429, no answer in time — is made once more in the same run, after the engine's first wait before a retry. Busy again, the download fails as before. Not for a site that keeps anonymous readers out for a while, which a session opens and no wait does (ADR 0034), nor for an item of a post, each of which reads the whole post.
 2. **What it says**: the row goes on saying that the page is being read; the log says `page_read_again`, never which page.
 
-Consequence: a page that says nothing in its time holds its place among the downloads for two reads of that time, not one.
+Consequence: a page that says nothing in its time holds its place among the downloads for two reads of that time, not one; and where a session is lent and the site is busy at that read, both reads — as anyone, then with the session — are made twice.
