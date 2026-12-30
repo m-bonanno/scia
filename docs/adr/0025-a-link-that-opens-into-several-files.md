@@ -1,6 +1,6 @@
 # ADR 0025 — A link that opens into several files waits in the list for the person to choose its files
 
-- **Status**: accepted
+- **Status**: accepted; point 4 amended below, "Amendment — as it stands, whatever the service failed for" (#282, #823)
 - **Date**: 2026-11-23
 
 ## Context
@@ -80,3 +80,13 @@ The owner decided on 23 November 2026, as three questions on #181, which links, 
 - A file that turns out not to be there when it is unlocked fails on its own row as any service's link does.
 - The folder's name on the real hosts is an id (`mega.nz/folder/AbCdEfGh` gives `AbCdEfGh`): "named after the link", as the owner asked, literally. The owner looks at it on the beta.
 - Scia sends AllDebrid each such link with the key of the account, and then the links the redirector gave back to ask their infos — "It collects nothing" in `vision.md` says so.
+
+## Amendment — as it stands, whatever the service failed for (2026-12-30, #823)
+
+The owner decided on 24 November 2026 (#282) that a protector's or a shortener's link is fetched as it stands also when the account's premium lapsed, the key is refused or AllDebrid does not answer: a link that downloaded before #181 downloads still.
+
+- Point 4 holds for every failure of the service, not only for a refusal, an empty answer or a service that left. No cause is left out, so the engine keeps no list of them; its log says which it was.
+- The download it becomes asks no service whose link it is. Such a link is no file host's, and a service that does not answer would be waited for (#726).
+- A file host's folder still fails with the cause, and offers Retry: its address is a web page.
+
+A protector's own page, fetched so, is a web page saved as a file, as it already was with no service connected.

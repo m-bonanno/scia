@@ -431,32 +431,24 @@ describe('a link that opens into several files', () => {
   });
 
   it.each([
-    [
-      'refuses the key',
-      { redirects: { [SHORT]: { error: 'AUTH_BLOCKED' } } },
-      BundleFailure.KeyBlocked,
-    ],
-    [
-      'is not premium',
-      { redirects: { [SHORT]: { error: 'MUST_BE_PREMIUM' } } },
-      BundleFailure.NotPremium,
-    ],
+    ['refuses the key', { redirects: { [SHORT]: { error: 'AUTH_BLOCKED' } } }],
+    ['is not premium', { redirects: { [SHORT]: { error: 'MUST_BE_PREMIUM' } } }],
   ] as const)(
-    "fails a shortener's link on its row, and fetches nothing, when the service %s",
-    async (_case, options, failure) => {
+    "fetches a shortener's link as it stands when the service %s (#823)",
+    async (_case, options) => {
       const { remote, probed } = probing();
       const scia = await open(await connected(await serviceWith(options)), remote);
 
       scia.add({ urls: [SHORT] });
 
-      await failed(scia);
-      expect(bundleOf(scia)?.failure).toBe(failure);
-      expect(scia.snapshot().downloads).toEqual([]);
-      expect(probed).toEqual([]);
+      await until(() => probed.length === 1);
+      expect(probed[0]?.url).toBe(SHORT);
+      expect(scia.snapshot().bundles).toEqual([]);
+      expect(scia.snapshot().downloads).toMatchObject([{ url: SHORT, via: null }]);
     },
   );
 
-  it("fails a shortener's link on its row, and fetches nothing, when the service cannot be asked", async () => {
+  it("fetches a shortener's link as it stands when the service cannot be asked, and does not wait for it (#823)", async () => {
     const { remote, probed } = probing();
     const alldebrid = await serviceWith();
     alldebrid.misbehave({ status: 503 });
@@ -464,10 +456,10 @@ describe('a link that opens into several files', () => {
 
     scia.add({ urls: [SHORT] });
 
-    await failed(scia);
-    expect(bundleOf(scia)?.failure).toBe(BundleFailure.Unavailable);
-    expect(scia.snapshot().downloads).toEqual([]);
-    expect(probed).toEqual([]);
+    await until(() => probed.length === 1);
+    expect(probed[0]?.url).toBe(SHORT);
+    expect(scia.snapshot().bundles).toEqual([]);
+    expect(scia.snapshot().downloads).toMatchObject([{ url: SHORT, via: null, waiting: null }]);
   });
 
   it("adds nothing for a shortener's link whose refusal lands after Remove", async () => {
