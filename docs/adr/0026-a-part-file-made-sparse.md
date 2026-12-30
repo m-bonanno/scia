@@ -37,3 +37,7 @@ The owner decided (23 November 2026, on #182) that the part file is made sparse 
 - A finished file stays sparse, its every byte written: it takes the room a dense one does. How a sparse file is fragmented on a full NTFS volume, and what other programs make of the flag, is not measured.
 - A part file kept from a dense attempt — made before this ADR, or whose marking was refused — keeps the room it was given: setting the flag frees nothing already allocated. Its download is taken up again whatever room is left, since its room is not looked at again (held by a spec). Whether a write far into it still waits for zeros is not measured.
 - Linux is untried, as the rest of Scia there: its part files are holes already, and its room is now looked at as on Windows.
+
+## Amendment — the threads seen in the app (2026-12-30, #267)
+
+`UV_THREADPOOL_SIZE` reaching the engine inside the app was left unseen above. The engine now says in its `listening` line how many threads it was given, and an E2E spec reads it in the built app.

@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { open, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { ENGINE_THREADPOOL_SIZE } from '@scia/contracts';
 import { DEFAULT_THEME, Theme, WINDOW_COLOURS } from '@scia/contracts/theme';
 import { DownloadStatus } from '@scia/core';
 import { startRangeServer } from '@scia/server/testing/range-server.ts';
@@ -356,6 +357,18 @@ describe('the real app, from start to quit', () => {
     const first = await firstPageOf(scia.app);
     expect(first).toContain(STARTING_LINE);
     expect(first).toContain(WINDOW_COLOURS[DEFAULT_THEME].dark.background);
+  });
+
+  // Node reads the number once, as the engine's process starts: only the engine can say that it had
+  // it there (#267).
+  it('starts the engine with its own number of disk threads', async () => {
+    const profile = await run.profile();
+    await run.launch(profile);
+
+    const listening = async () =>
+      (await profile.log()).split('\n').find((line) => line.includes('"event":"listening"'));
+    await until(async () => (await listening()) !== undefined);
+    expect(await listening()).toContain(`"diskThreads":${String(ENGINE_THREADPOOL_SIZE)}`);
   });
 
   it('starts the next time in the theme chosen in Settings', async () => {

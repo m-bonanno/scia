@@ -1318,6 +1318,22 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
       },
     );
 
+    it.runIf(process.platform === 'win32')(
+      'stops the reader as it can, and runs no taskkill, where Windows does not say its own folder (#267)',
+      async () => {
+        const stopped = new AbortController();
+        const reading = reader().read('https://site.example/two-processes', stopped.signal);
+        await started();
+        spawned.length = 0;
+        vi.stubEnv('SystemRoot', undefined);
+        stopped.abort(new Error('paused'));
+
+        await expect(reading).rejects.toThrow('paused');
+        expect(spawned).toEqual([]);
+        expect(isRunning(given().pid)).toBe(false);
+      },
+    );
+
     it('gives up in time a reader whose first process ended by itself and left the second holding its output', async () => {
       const firstGone = async () => {
         await started();

@@ -22,6 +22,7 @@ import {
 } from './media-choice.ts';
 import type { PageMedia, PagePost, PageReader, PostItem } from './page-reader.ts';
 import { isPostReader, isPostSite, isVideoPost } from './post-sites.ts';
+import { windowsProgram } from './windows-program.ts';
 
 // What yt-dlp is always told (docs/adr/0009). It reads one page and prints what it found; it
 // downloads nothing — the engine does. It never guesses a site it has no reader of its own for
@@ -506,13 +507,14 @@ function endTree(child: ChildProcess): void {
     }
     return;
   }
-  const systemRoot = process.env.SystemRoot;
-  const taskkill =
-    systemRoot === undefined ? 'taskkill.exe' : join(systemRoot, 'System32', 'taskkill.exe');
-  // Built from nothing, as yt-dlp's own: the engine's environment holds the API's token. A
-  // taskkill that cannot start, or ends nothing, leaves the first process to end alone.
-  spawn(taskkill, ['/PID', String(pid), '/T', '/F'], {
-    env: systemRoot === undefined ? {} : { SystemRoot: systemRoot },
+  // No taskkill, or one that cannot start or ends nothing: the first process is ended alone.
+  const taskkill = windowsProgram('taskkill.exe');
+  if (taskkill === undefined) {
+    child.kill();
+    return;
+  }
+  spawn(taskkill.file, ['/PID', String(pid), '/T', '/F'], {
+    env: { ...taskkill.env },
     stdio: 'ignore',
     windowsHide: true,
   })

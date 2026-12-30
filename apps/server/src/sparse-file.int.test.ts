@@ -37,6 +37,18 @@ describe('sparseMarkerFor (#182)', () => {
     ]);
   });
 
+  // A bare name with no PATH is looked for in the engine's own folder first.
+  it('refuses, and runs nothing, where Windows does not say its own folder (#267)', async () => {
+    vi.stubEnv('SystemRoot', undefined);
+    const run = vi.fn<RunProgram>(() => Promise.resolve());
+
+    await expect(sparseMarkerFor('win32', { run })('sample.bin.scia', never)).rejects.toThrow(
+      'SystemRoot',
+    );
+
+    expect(run).not.toHaveBeenCalled();
+  });
+
   it('asks nothing of a system whose `truncate` leaves a hole already', async () => {
     const run = vi.fn<RunProgram>(() => Promise.resolve());
 

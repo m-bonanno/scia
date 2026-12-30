@@ -154,7 +154,13 @@ export async function main(
 
   const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: config.port }, (info) => {
     port = info.port;
-    logger.info('listening', { port, version: config.version, node: process.versions.node });
+    logger.info('listening', {
+      port,
+      version: config.version,
+      node: process.versions.node,
+      // Read by Node itself, once, as the process starts: it says it nowhere else (#267).
+      diskThreads: Number(process.env.UV_THREADPOOL_SIZE ?? 4),
+    });
     parentPort()?.postMessage({ type: 'ready', port } satisfies ReadyMessage);
     // Once the engine answers: nothing in its start waits on yt-dlp's releases.
     updates?.start(manager);
