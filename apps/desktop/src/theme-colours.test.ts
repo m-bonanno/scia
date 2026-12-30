@@ -185,12 +185,31 @@ describe('a failed bar', () => {
 
 // Rows selected (#411) are pairs too, in every state they are drawn in.
 describe('the rows selected', () => {
-  // Two levels, the page and what stands on it: a card selected, or under the pointer, is no hole.
-  it.each(variants)('stand above the page in $theme, $scheme', ({ theme, scheme }) => {
-    const { background = '', 'surface-hover': chosen = '' } = tokensOf(theme, scheme);
+  it.each(variants.filter(({ scheme }) => scheme === ColourScheme.Dark))(
+    'stand above the page in $theme, dark',
+    ({ theme, scheme }) => {
+      const { background = '', 'surface-hover': chosen = '' } = tokensOf(theme, scheme);
 
-    expect(luminance(chosen)).toBeGreaterThan(luminance(background));
-  });
+      expect(luminance(chosen)).toBeGreaterThan(luminance(background));
+    },
+  );
+
+  // In light the page and a card are too near for a ground between them to be seen (#888): it is
+  // darker than the card by enough, and never the page's own, on which the row would vanish.
+  it.each(variants.filter(({ scheme }) => scheme === ColourScheme.Light))(
+    'are told from the rows beside them, and from the page, in $theme, light',
+    ({ theme, scheme }) => {
+      const {
+        background = '',
+        surface = '',
+        'surface-hover': chosen = '',
+      } = tokensOf(theme, scheme);
+
+      expect(luminance(chosen)).toBeLessThan(luminance(surface));
+      expect(contrast(chosen, surface)).toBeGreaterThanOrEqual(1.145);
+      expect(contrast(chosen, background)).toBeGreaterThanOrEqual(1.02);
+    },
+  );
 
   it('hold every pairing the selection draws', () => {
     for (const pair of [

@@ -42,6 +42,8 @@ interface LinksFieldProps {
   readonly onSend: (pasted: Pasted, how?: HowAdded) => Promise<Added>;
   readonly tell: (text: string) => void;
   readonly inputRef: RefObject<HTMLInputElement | null>;
+  // What it holds as it is first drawn.
+  readonly initial?: string;
   readonly label: string;
   readonly placeholder: string;
   readonly buttonLabel: (pasted: Pasted) => string;
@@ -112,13 +114,14 @@ export function LinksField({
   onSend,
   tell,
   inputRef,
+  initial = '',
   label,
   placeholder,
   buttonLabel,
   takes,
   more,
 }: LinksFieldProps): ReactNode {
-  const [text, setText] = useState('');
+  const [text, setText] = useState(initial);
   const [busy, setBusy] = useState(false);
   // While how to send it is still being chosen, as in the system's dialog.
   const [choosing, setChoosing] = useState(false);
@@ -127,7 +130,7 @@ export function LinksField({
   const spins = useSpins(busy);
   const [refusal, setRefusal] = useState<string | null>(null);
   // What the field holds now: an answer about text it no longer holds is not said under it.
-  const holds = useRef('');
+  const holds = useRef(text);
   const chosen = useRef(false);
   const pasted = pastedIn(text);
   const nothing = !takes(pasted);

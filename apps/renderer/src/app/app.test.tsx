@@ -3457,14 +3457,14 @@ describe('App', () => {
         const { rerender } = render(<App />);
         press(rowOf('download:p1'));
         press(rowOf('download:p2'), { ctrlKey: true });
-        expect(within(bar()!).getByRole('button', { name: 'Pause 1 of 2' })).toBeInTheDocument();
+        expect(within(bar()!).getByRole('button', { name: 'Pause 1' })).toBeInTheDocument();
 
         live.downloads = [
           aDownload({ id: 'p1', fileName: 'one.zip', status: DownloadStatus.Paused }),
           aDownload({ id: 'p2', fileName: 'two.zip', status: DownloadStatus.Completed }),
         ];
         rerender(<App />);
-        expect(within(bar()!).getByRole('button', { name: 'Resume 1 of 2' })).toBeInTheDocument();
+        expect(within(bar()!).getByRole('button', { name: 'Resume 1' })).toBeInTheDocument();
         await userEvent.click(within(bar()!).getByRole('button', { name: 'Remove' }));
 
         expect(
@@ -3776,7 +3776,7 @@ describe('App', () => {
         press(rowOf('download:p4'));
         press(rowOf('download:p1'), { shiftKey: true });
 
-        await typing.click(within(bar()).getByRole('button', { name: 'Pause 3 of 4' }));
+        await typing.click(within(bar()).getByRole('button', { name: 'Pause 3' }));
 
         expect(pauseMany).toHaveBeenCalledOnce();
         expect([...(pauseMany.mock.calls[0]?.[0] ?? [])].sort()).toEqual(['p1', 'p2', 'p3']);
@@ -3821,7 +3821,8 @@ describe('App', () => {
         press(rowOf('download:q2'));
         press(rowOf('download:q1'), { shiftKey: true });
 
-        await typing.click(within(bar()).getByRole('button', { name: 'Start now' }));
+        await typing.click(within(bar()).getByRole('button', { name: 'More actions' }));
+        await typing.click(await screen.findByRole('menuitem', { name: 'Start now' }));
 
         expect(startNowMany).toHaveBeenCalledOnce();
         expect([...(startNowMany.mock.calls[0]?.[0] ?? [])].sort()).toEqual(['q1', 'q2']);
@@ -3830,6 +3831,7 @@ describe('App', () => {
       });
 
       it('counts on the bar no more queued rows than "Downloads at once" lets start (#492)', async () => {
+        const typing = user();
         vi.spyOn(api, 'settings').mockResolvedValue({ ...settings, maxConcurrentDownloads: 1 });
         live.downloads = [
           aDownload({ id: 'q1', fileName: 'one.zip', status: DownloadStatus.Queued }),
@@ -3840,7 +3842,8 @@ describe('App', () => {
         press(rowOf('download:q2'));
         press(rowOf('download:q1'), { shiftKey: true });
 
-        expect(within(bar()).getByRole('button', { name: 'Start 1 of 2 now' })).toBeInTheDocument();
+        await typing.click(within(bar()).getByRole('button', { name: 'More actions' }));
+        expect(await screen.findByRole('menuitem', { name: 'Start 1 now' })).toBeInTheDocument();
       });
 
       it('starts a queued row now at its own button, and names what went back to the queue (#492)', async () => {
@@ -3978,11 +3981,11 @@ describe('App', () => {
         render(<App />);
         press(rowOf('download:p2'));
         press(rowOf('download:p1'), { shiftKey: true });
-        await typing.click(within(bar()).getByRole('button', { name: 'Pause 1 of 2' }));
+        await typing.click(within(bar()).getByRole('button', { name: 'Pause 1' }));
         await settled();
         expect(status()).toHaveTextContent(/^Paused 1 download\.$/);
 
-        await typing.click(within(bar()).getByRole('button', { name: 'Resume 1 of 2' }));
+        await typing.click(within(bar()).getByRole('button', { name: 'Resume 1' }));
         await settled();
 
         expect(api.resumeMany).toHaveBeenCalledExactlyOnceWith(['p2']);

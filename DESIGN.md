@@ -19,7 +19,7 @@ colors:
   ring: '#ff7f50'
   background-light: '#f3f3f3'
   surface-light: '#fbfbfb'
-  surface-hover-light: '#f6f6f6'
+  surface-hover-light: '#e8e8e8'
   tonal-light: '#e0e0e0'
   foreground-light: '#473729'
   muted-foreground-light: '#5c5c5c'
@@ -149,7 +149,7 @@ The default theme is Corallo, the owner's own: coral on near-black, or on light 
 ### Neutral
 
 - **Background** (`background`): the page.
-- **Surface** (`surface`; a card selected or under the pointer, `surface-hover`): a row's card, the add field, the sheet of Settings, a menu. A card of Settings is `surface-hover`.
+- **Surface** (`surface`; a card selected or under the pointer, `surface-hover`, lighter than it on dark, darker than it and than the page on light): a row's card, the add field, the sheet of Settings, a menu. A card of Settings is `surface-hover`.
 - **Tonal** (`tonal`): a bar's track, a row's tile.
 - **Text** (`foreground`, `muted-foreground`): the name, and what is said of it.
 - A field's boundary is ViraUI's `--global-contrast`. `border` is given to ViraUI; no line of the page wears it.

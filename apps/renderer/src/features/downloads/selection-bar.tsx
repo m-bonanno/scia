@@ -61,6 +61,7 @@ export function SelectionBar({
           press: () => {
             onStartNow(startNow.ids);
           },
+          seldom: true,
         },
         act('pause', 'Pause', pause.length, () => {
           onPause(pause);
@@ -72,9 +73,14 @@ export function SelectionBar({
           onRetry(retry);
         }),
         {
-          ...act('trash', 'Move to trash', onTrash === undefined ? 0 : trash.length, () => {
+          name: 'trash',
+          // Its question says how many: "Move to trash 3" reads as broken English.
+          label: 'Move to trash',
+          count: onTrash === undefined ? 0 : trash.length,
+          press: () => {
             onTrash?.(trash);
-          }),
+          },
+          seldom: true,
           question: `Move ${formatCount(trash.length)} to trash`,
         },
       ]}

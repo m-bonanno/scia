@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createRef } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -36,6 +36,14 @@ function handlers() {
   };
 }
 
+async function openMenu() {
+  await userEvent.click(screen.getByRole('button', { name: 'More actions' }));
+  const menu = await screen.findByRole('menu');
+  // It takes the focus, and with it the keys, a moment after it is drawn.
+  await vi.waitFor(() => {
+    expect(menu).toContainElement(document.activeElement as HTMLElement | null);
+  });
+}
 const bar = () => screen.getByRole('toolbar', { name: 'Selected downloads' });
 
 describe('SelectionBar', () => {
@@ -44,19 +52,18 @@ describe('SelectionBar', () => {
 
     expect(within(bar()).getByText('5 selected')).toBeInTheDocument();
     const inOrder = [
-      'Start 1 of 5',
-      'Start 1 of 5 now',
-      'Pause 3 of 5',
-      'Resume 1 of 5',
-      'Retry 1 of 5',
-      'Move to trash 1 of 5',
+      'Start 1',
+      'Pause 3',
+      'Resume 1',
+      'Retry 1',
       'Remove',
+      'More actions',
       'Select none',
     ].map((name) => within(bar()).getByRole('button', { name }));
     expect(within(bar()).getAllByRole('button')).toEqual(inOrder);
   });
 
-  it('draws no action that applies to none of the rows, and no "of" for one that applies to all', () => {
+  it('draws no action that applies to none of the rows, and no count for one that applies to all', () => {
     render(
       <SelectionBar
         actions={{
@@ -85,11 +92,12 @@ describe('SelectionBar', () => {
     const on = handlers();
     render(<SelectionBar actions={mixed} {...on} />);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Start 1 of 5' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Start 1 of 5 now' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Pause 3 of 5' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Resume 1 of 5' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Retry 1 of 5' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Start 1' }));
+    await openMenu();
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Start 1 now' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Pause 3' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Resume 1' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Retry 1' }));
     const none = screen.getByRole('button', { name: 'Select none' });
     // Its keys are said where a person looks for what a button does (#536).
     expect(none).toHaveAttribute('data-tip', 'Select none (Esc)');
@@ -148,7 +156,7 @@ describe('SelectionBar', () => {
   it('takes a held Enter on an action as one press', async () => {
     const on = handlers();
     render(<SelectionBar actions={mixed} {...on} />);
-    screen.getByRole('button', { name: 'Pause 3 of 5' }).focus();
+    screen.getByRole('button', { name: 'Pause 3' }).focus();
 
     await userEvent.keyboard('{Enter>5/}');
 
@@ -185,15 +193,15 @@ describe('SelectionBar', () => {
       button('Before').focus();
 
       await userEvent.tab();
-      expect(button('Start 1 of 5')).toHaveFocus();
-      await userEvent.keyboard('{ArrowRight}{ArrowRight}');
-      expect(button('Pause 3 of 5')).toHaveFocus();
+      expect(button('Start 1')).toHaveFocus();
+      await userEvent.keyboard('{ArrowRight}');
+      expect(button('Pause 3')).toHaveFocus();
       await userEvent.keyboard('{ArrowLeft}');
-      expect(button('Start 1 of 5 now')).toHaveFocus();
+      expect(button('Start 1')).toHaveFocus();
       await userEvent.keyboard('{End}');
       expect(button('Select none')).toHaveFocus();
       await userEvent.keyboard('{Home}');
-      expect(button('Start 1 of 5')).toHaveFocus();
+      expect(button('Start 1')).toHaveFocus();
       await userEvent.tab();
       expect(button('After')).toHaveFocus();
     });
@@ -218,10 +226,10 @@ describe('SelectionBar', () => {
         within(bar())
           .getAllByRole('button')
           .filter((each) => each.tabIndex === 0);
-      button('Pause 3 of 5').focus();
+      button('Pause 3').focus();
       rerender(between({ ...mixed, pause: [] }));
-      expect(button('Resume 1 of 5')).toHaveFocus();
-      expect(stops()).toEqual([button('Resume 1 of 5')]);
+      expect(button('Resume 1')).toHaveFocus();
+      expect(stops()).toEqual([button('Resume 1')]);
 
       button('After').focus();
       rerender(between({ ...mixed, pause: [], resume: [] }));
@@ -238,7 +246,7 @@ describe('SelectionBar', () => {
       expect(button('Delete 3 unfinished')).toHaveFocus();
       await userEvent.keyboard('{ArrowRight}');
 
-      expect(button('Select none')).toHaveFocus();
+      expect(button('More actions')).toHaveFocus();
       expect(button('Remove')).toBeInTheDocument();
     });
   });
@@ -246,7 +254,7 @@ describe('SelectionBar', () => {
   it('selects none at Escape', async () => {
     const on = handlers();
     render(<SelectionBar actions={mixed} {...on} />);
-    screen.getByRole('button', { name: 'Pause 3 of 5' }).focus();
+    screen.getByRole('button', { name: 'Pause 3' }).focus();
 
     await userEvent.keyboard('{Escape}');
 
@@ -273,11 +281,11 @@ describe('SelectionBar', () => {
     it('hands the focus to the next action present', () => {
       const on = handlers();
       const { rerender } = render(<SelectionBar actions={mixed} {...on} />);
-      screen.getByRole('button', { name: 'Pause 3 of 5' }).focus();
+      screen.getByRole('button', { name: 'Pause 3' }).focus();
 
       rerender(<SelectionBar actions={{ ...mixed, pause: [] }} {...on} />);
 
-      expect(screen.getByRole('button', { name: 'Resume 1 of 5' })).toHaveFocus();
+      expect(screen.getByRole('button', { name: 'Resume 1' })).toHaveFocus();
     });
 
     it('hands it to Remove, at worst, which is always there', () => {
@@ -285,7 +293,7 @@ describe('SelectionBar', () => {
       const { rerender } = render(
         <SelectionBar actions={{ ...mixed, resume: [], retry: NONE }} {...on} />,
       );
-      screen.getByRole('button', { name: 'Pause 3 of 5' }).focus();
+      screen.getByRole('button', { name: 'Pause 3' }).focus();
 
       rerender(
         <SelectionBar
@@ -318,24 +326,134 @@ describe('SelectionBar', () => {
     });
   });
 
-  it('asks before it moves the finished files to the trash, and sends them alone at the second press', async () => {
-    const on = handlers();
-    render(<SelectionBar actions={mixed} {...on} />);
-    const trash = screen.getByRole('button', { name: 'Move to trash 1 of 5' });
+  describe('the actions seldom asked, in a menu', () => {
+    const item = (name: string) => screen.getByRole('menuitem', { name });
 
-    await userEvent.click(trash);
-    expect(trash).toHaveAccessibleName('Move 1 to trash');
-    // Its unfinished downloads stay: nothing is thrown away.
-    expect(trash).not.toHaveAttribute('data-variant', 'destructive');
-    expect(on.onTrash).not.toHaveBeenCalled();
-    await userEvent.click(trash);
+    it('are "Start now" and "Move to trash", and the menu is not there with neither', async () => {
+      const on = handlers();
+      const { rerender } = render(<SelectionBar actions={mixed} {...on} />);
+      await openMenu();
+      expect(screen.getAllByRole('menuitem').map((each) => each.textContent)).toEqual([
+        'Start 1 now',
+        'Move to trash',
+      ]);
 
-    expect(on.onTrash).toHaveBeenCalledExactlyOnceWith(['r']);
-  });
+      rerender(
+        <SelectionBar actions={{ ...mixed, startNow: { ids: [], count: 0 }, trash: [] }} {...on} />,
+      );
+      expect(screen.queryByRole('button', { name: 'More actions' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+      // The focus was in the menu, which left under it.
+      await vi.waitFor(() => {
+        expect(screen.getByRole('button', { name: 'Select none' })).toHaveFocus();
+      });
+    });
 
-  it('draws no trash while no selected download is finished', () => {
-    render(<SelectionBar actions={{ ...mixed, trash: [] }} {...handlers()} />);
+    it('asks before it moves the finished files to the trash, and sends them alone at the second press', async () => {
+      const on = handlers();
+      render(<SelectionBar actions={mixed} {...on} />);
+      await openMenu();
+      const trash = item('Move to trash');
 
-    expect(screen.queryByRole('button', { name: 'Move to trash' })).not.toBeInTheDocument();
+      await userEvent.click(trash);
+      expect(trash).toHaveAccessibleName('Move 1 to trash');
+      expect(on.onTrash).not.toHaveBeenCalled();
+      await userEvent.click(trash);
+
+      expect(on.onTrash).toHaveBeenCalledExactlyOnceWith(['r']);
+      await vi.waitFor(() => {
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+      });
+      expect(on.onSelectNone).not.toHaveBeenCalled();
+    });
+
+    it('never takes a double click, nor a held Enter, as the answer', async () => {
+      const on = handlers();
+      render(<SelectionBar actions={mixed} {...on} />);
+      await openMenu();
+      await userEvent.dblClick(item('Move to trash'));
+      expect(item('Move 1 to trash')).toBeVisible();
+
+      await userEvent.keyboard('{Escape}');
+      await openMenu();
+      item('Move to trash').focus();
+      await userEvent.keyboard('{Enter>6/}');
+
+      expect(item('Move 1 to trash')).toBeVisible();
+      expect(on.onTrash).not.toHaveBeenCalled();
+    });
+
+    it('neither acts nor asks at a Space held on its button', async () => {
+      const on = handlers();
+      render(<SelectionBar actions={{ ...mixed, startNow: { ids: [], count: 0 } }} {...on} />);
+      const user = userEvent.setup();
+      screen.getByRole('button', { name: 'More actions' }).focus();
+
+      await user.keyboard('{ >}');
+      await vi.waitFor(() => {
+        expect(item('Move to trash')).toHaveFocus();
+      });
+      for (let repeat = 0; repeat < 3; repeat++) {
+        fireEvent.keyDown(screen.getByRole('menuitem'), { key: ' ', code: 'Space', repeat: true });
+      }
+      await user.keyboard('{/ }');
+
+      expect(item('Move to trash')).toBeVisible();
+      expect(on.onTrash).not.toHaveBeenCalled();
+    });
+
+    it('starts once at a double click', async () => {
+      const on = handlers();
+      render(<SelectionBar actions={mixed} {...on} />);
+      await openMenu();
+      const start = item('Start 1 now');
+
+      // The item is still under the pointer while the menu goes away.
+      const closing = { finished: new Promise(() => undefined), pending: false };
+      Object.assign(Element.prototype, { getAnimations: () => [closing] });
+      try {
+        fireEvent.click(start, { detail: 1 });
+        expect(start).toBeInTheDocument();
+        fireEvent.click(start, { detail: 2 });
+      } finally {
+        Reflect.deleteProperty(Element.prototype, 'getAnimations');
+      }
+
+      expect(on.onStartNow).toHaveBeenCalledOnce();
+    });
+
+    it('takes the question back when it is left', async () => {
+      render(<SelectionBar actions={mixed} {...handlers()} />);
+      await openMenu();
+      await userEvent.click(item('Move to trash'));
+
+      await userEvent.keyboard('{ArrowUp}');
+
+      expect(item('Start 1 now')).toHaveFocus();
+      expect(item('Move to trash')).toBeVisible();
+    });
+
+    it('closes alone at Escape: the selection stays, and the focus is on its button', async () => {
+      const on = handlers();
+      render(<SelectionBar actions={mixed} {...on} />);
+      await openMenu();
+
+      await userEvent.keyboard('{Escape}');
+
+      expect(on.onSelectNone).not.toHaveBeenCalled();
+      await vi.waitFor(() => {
+        expect(screen.getByRole('button', { name: 'More actions' })).toHaveFocus();
+      });
+    });
+
+    it('keeps its keys to itself: Delete asks nothing of the bar', async () => {
+      render(<SelectionBar actions={mixed} {...handlers()} />);
+      await openMenu();
+
+      await userEvent.keyboard('{Delete}{End}');
+
+      expect(item('Move to trash')).toHaveFocus();
+      expect(screen.getByText('Delete 3 unfinished')).toHaveAttribute('aria-hidden', 'true');
+    });
   });
 });

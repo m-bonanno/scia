@@ -397,15 +397,15 @@ describe('the real app, with a magnet', () => {
 
     // Escape in the field closes it alone: the page is still there.
     await account.getByRole('button', { name: 'Save links' }).click();
-    const field = account.getByRole('textbox', { name: 'Links to save on AllDebrid' });
+    const field = page.getByRole('textbox', { name: 'Links to save on AllDebrid' });
     await field.press('Escape');
     await field.waitFor({ state: 'detached' });
     await page.keyboard.press('Enter');
     await field.fill(`${refused} ${other}`);
     await field.press('Enter');
-    await account.getByText('AllDebrid did not save the link.').waitFor();
+    await page.getByText('AllDebrid did not save the link.').waitFor();
     expect(await field.inputValue()).toBe(refused);
-    await field.fill('');
+    await field.press('Escape');
     await account.getByRole('treegrid', { name: 'Saved links 2' }).waitFor();
 
     await account.getByRole('button', { name: 'Download saved.zip' }).click();
@@ -487,6 +487,7 @@ describe('the real app, with a magnet', () => {
     // By the keyboard, all of them, those the page draws at its button too. The bar takes a line
     // more than the heading did, and the rows stay where they were.
     await windowOf(scia, 640, 420);
+    await enlarged(scia, 1.25);
     await account.getByRole('button', { name: 'Show all 24' }).click();
     const before = await topOf(rowNamed('Album 21'));
     await page.keyboard.press('Control+A');
@@ -884,7 +885,7 @@ describe('the real app, with a magnet', () => {
       await bar.getByRole('button', { name: 'Select none' }).click();
       await windowOf(scia, 640, 420);
       await account.getByRole('button', { name: 'Save links' }).click();
-      await account.getByRole('textbox', { name: 'Links to save on AllDebrid' }).waitFor();
+      await page.getByRole('textbox', { name: 'Links to save on AllDebrid' }).waitFor();
       await heading.scrollIntoViewIfNeeded();
       expect(await widths()).toEqual({ page: 640, window: 640, scrolled: 0 });
       await capture(scia, 'dark', 'the-alldebrid-page-narrow.png', true);
