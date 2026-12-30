@@ -6,7 +6,17 @@ import { DownloadStatus } from '@scia/core';
 import type { Page } from 'playwright-core';
 import { describe, expect, it } from 'vitest';
 import { type KeptRow, keptRows } from './kept-rows.ts';
-import { atRest, downloadsOf, offer, paste, rowOf, type Scia, until, useRun } from './scia.ts';
+import {
+  atRest,
+  downloadsOf,
+  offer,
+  paste,
+  rowOf,
+  type Scia,
+  until,
+  useRun,
+  windowOf,
+} from './scia.ts';
 import { captureTo, viewportOf } from './under-notices.ts';
 
 const KIB = 1024;
@@ -371,8 +381,9 @@ describe('the real app, its list narrowed to a site (#900)', () => {
         ...rowsFrom(host, 1, Paused),
       ]),
     );
-    const { page } = await run.launch(profile);
-    await viewportOf(page, 640, 480);
+    const scia = await run.launch(profile);
+    const { page } = scia;
+    await windowOf(scia, 640, 480);
     await expect.poll(async () => (await chipsIn(page)).length).toBe(HOSTS.length);
     const line = await placeOf(page);
     const one = await placeOf(page, 'Reddit');
