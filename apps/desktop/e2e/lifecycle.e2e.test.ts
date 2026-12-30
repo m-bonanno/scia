@@ -189,7 +189,9 @@ describe('the real app, from start to quit', () => {
     const first = await run.launch(profile);
     await paste(first.page, host.url);
     await until(async () =>
-      (await downloadsOf(first.page)).some((download) => download.downloadedBytes > 0),
+      (await downloadsOf(first.page)).some(
+        (download) => download.status === DownloadStatus.Downloading,
+      ),
     );
     await first.quit();
     const ended = (await profile.log()).length;
