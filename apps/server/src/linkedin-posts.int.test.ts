@@ -37,7 +37,7 @@ const video = (...sources: unknown[]) =>
 
 let server: Server;
 let site: string;
-let answer: { status?: number; headers?: Record<string, string>; body?: string };
+let answer: { status?: number; headers?: Record<string, string>; body?: string; endless?: true };
 let asked: { url: string | undefined; cookie: string | undefined; agent: string | undefined }[];
 const others: string[] = [];
 const other: PageReader = {
@@ -69,7 +69,15 @@ beforeEach(async () => {
       return;
     }
     response.writeHead(answer.status ?? 200, { 'content-type': 'text/html', ...answer.headers });
-    response.end(answer.body ?? '');
+    if (answer.endless === undefined) {
+      response.end(answer.body ?? '');
+      return;
+    }
+    const goOn = () => {
+      while (!response.destroyed && response.write('<p>more</p>'.repeat(20_000)));
+    };
+    response.on('drain', goOn);
+    goOn();
   });
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   site = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
@@ -80,7 +88,8 @@ afterEach(async () => {
 });
 
 const signal = new AbortController().signal;
-const reader = () => new LinkedInPosts(other, { userAgent: 'scia-test', site, timeoutMs: 500 });
+const reader = (timeoutMs = 500) =>
+  new LinkedInPosts(other, { userAgent: 'scia-test', site, timeoutMs });
 const refusal = (url = POST) =>
   reader()
     .read(url, signal)
@@ -160,6 +169,33 @@ describe('LinkedInPosts (#929, docs/adr/0042)', () => {
   ])('says why of %s', async (_what, given, failure) => {
     answer = given;
     expect(await refusal()).toMatchObject({ failure });
+  });
+
+  it('reads a page of nothing but the beginnings it looks for without holding the engine', async () => {
+    const started = '<article <title>data-sources="| 1 comments&quot;';
+    answer = { body: started.repeat(Math.floor((8 * 1024 * 1024) / started.length)) };
+    const from = performance.now();
+    await expect(reader(20_000).read(POST, signal)).rejects.toMatchObject({
+      failure: PageFailure.Unreadable,
+    });
+    expect(performance.now() - from).toBeLessThan(5_000);
+  });
+
+  it('gives up on a page with no end', async () => {
+    answer = { endless: true };
+    await expect(reader(20_000).read(POST, signal)).rejects.toMatchObject({
+      failure: PageFailure.FormatUnsupported,
+    });
+  });
+
+  it('stops at once when the download is stopped, with its reason', async () => {
+    answer = { endless: true };
+    const stop = new AbortController();
+    const read = reader(20_000).read(POST, stop.signal);
+    const refused = expect(read).rejects.toThrow('Paused.');
+    await until(() => asked.length === 1);
+    stop.abort(new Error('Paused.'));
+    await refused;
   });
 
   it('leaves every other page to the others', async () => {
