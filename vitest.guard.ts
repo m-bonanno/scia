@@ -1,3 +1,4 @@
+/// <reference types="node" />
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
