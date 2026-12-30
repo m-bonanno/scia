@@ -8,6 +8,7 @@ import { type RangeServer, startRangeServer } from '@scia/server/testing/range-s
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { YT_DLP_OF_PLATFORM, YT_DLP_VERSION } from '../src/engine/runtime-layout.ts';
 import { type InstalledScia, launchInstalled } from './installed.ts';
+import { expectLicences } from './licences.ts';
 import {
   answerClose,
   downloadsOf,
@@ -218,6 +219,10 @@ describe('the installer, installed and started', () => {
     const { stdout } = await run(YT_DLP, ['--version'], { timeout: 60_000 });
 
     expect(stdout.trim()).toBe(YT_DLP_VERSION);
+  });
+
+  it('carries the licences of what its bundles are made of (#871)', async () => {
+    await expectLicences(join(INSTALL_DIR, 'resources'));
   });
 
   // As it ships: with no --inspect to reach main by (installed.ts, #115).

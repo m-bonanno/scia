@@ -18,6 +18,7 @@ directories:
 files:
   - dist/**/*
   - '!dist/**/*.map'
+  - '!dist/third-party.txt'
   - package.json
 npmRebuild: false
 nodeGypRebuild: false
@@ -51,6 +52,13 @@ extraResources:
     to: tools
   - from: third-party
     to: third-party
+  # The licences of what each bundle is made of, written by its build (scripts/bundled-notices.ts).
+  - from: ../server/dist/third-party.txt
+    to: third-party/engine.txt
+  - from: dist/third-party.txt
+    to: third-party/shell.txt
+  - from: ../renderer/dist/third-party.txt
+    to: third-party/page.txt
 
 # Drawn from assets/icon.svg by `npm run icons` (scripts/icons/draw-icons.ts). The installer,
 # the uninstaller and the shortcuts take the exe's.

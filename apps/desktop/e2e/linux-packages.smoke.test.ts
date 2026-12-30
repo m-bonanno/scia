@@ -15,6 +15,7 @@ import {
   type ManagedWindow,
   windowsOf,
 } from './installed.ts';
+import { expectLicences } from './licences.ts';
 import { isRenderer, processesUnder } from './linux-processes.ts';
 import {
   answerClose,
@@ -68,6 +69,11 @@ async function expectShippedYtDlp(resources: string): Promise<void> {
   expect(await sha256Of(ytDlp)).toBe(YT_DLP.sha256);
   const { stdout } = await run(ytDlp, ['--version'], { timeout: 60_000 });
   expect(stdout.trim()).toBe(YT_DLP_VERSION);
+}
+
+async function expectResources(resources: string): Promise<void> {
+  await expectShippedYtDlp(resources);
+  await expectLicences(resources);
 }
 
 // What GLib says opens a .torrent file and a magnet: the program a desktop takes, and every one that
@@ -231,7 +237,7 @@ describe.skipIf(process.platform !== 'linux')('the Linux packages, run and insta
       await run(resolve(APPIMAGE!), ['--appimage-extract'], { cwd: into, timeout: 120_000 });
       const root = join(into, 'squashfs-root');
 
-      await expectShippedYtDlp(join(root, 'resources'));
+      await expectResources(join(root, 'resources'));
       const desktopFile = (await readdir(root)).find((name) => name.endsWith('.desktop'));
       expect(desktopFile).toBeDefined();
       const entry = await readFile(join(root, desktopFile!), 'utf8');
@@ -390,7 +396,7 @@ describe.skipIf(process.platform !== 'linux')('the Linux packages, run and insta
     expect(await debInstalled()).toBe(true);
     exe = execOf(await readFile(DEB_DESKTOP_FILE, 'utf8'));
     expect(exe).toEqual([join(DEB_DIR, 'scia')]);
-    await expectShippedYtDlp(join(DEB_DIR, 'resources'));
+    await expectResources(join(DEB_DIR, 'resources'));
     // A program a person may choose for a .torrent file or a magnet, and that no desktop takes by itself.
     const entry = await readFile(DEB_DESKTOP_FILE, 'utf8');
     expect(entry).toMatch(/^Exec=.* %U$/m);
