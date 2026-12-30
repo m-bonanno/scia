@@ -120,7 +120,7 @@ describe('a link that goes through a service', () => {
   async function open(
     resolver: Integrations | undefined,
     waitMs?: () => number,
-    retryDelayMs: () => number = () => 1,
+    retryDelayMs = () => 1,
   ): Promise<DownloadManager> {
     manager = await DownloadManager.open({
       source,

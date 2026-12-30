@@ -492,8 +492,8 @@ function isAnotherFile(record: DownloadRecord, remote: RemoteFile): boolean {
   );
 }
 
-// What the file of a link is called, by whoever says it. A name that came with the download is the only
-// one that counts.
+// What the file of a link is called, by whoever says it. A name that came with the download is the
+// only one that counts.
 function namesOf(record: DownloadRecord, remote: RemoteFile): NamesOfFile {
   if (record.nameKept) return { given: [record.fileName], fromAddress: [] };
   const byHost = remote.fileName === undefined ? [] : [remote.fileName];
@@ -2753,9 +2753,10 @@ export class DownloadManager {
   // What the host of a link says of its file. A web page from a service's direct link, while the
   // download keeps bytes of another file, is not the file: most likely what is answered for a
   // link that has expired, and never saved over the bytes. A page that is the file those bytes
-  // are of — a host that labels the file a page — goes on. With no bytes kept, a page is refused in the
-  // place of a file of a known kind alone (#851): what the service unlocked may be one. From a link kept over a pause or a restart (`isKept`)
-  // anything else is no more the file than a page is: a link just given says whether it changed (#824).
+  // are of — a host that labels the file a page — goes on. With no bytes kept, a page is refused in
+  // the place of a file of a known kind alone (#851): what the service unlocked may be one. From a
+  // link kept over a pause or a restart (`isKept`) anything else is no more the file than a page is: a
+  // link just given says whether it changed (#824).
   async #probe(
     record: DownloadRecord,
     url: string,
