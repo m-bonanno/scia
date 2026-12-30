@@ -35,14 +35,18 @@ import {
   fileNameFromHost,
   fileNameFromUrl,
   hashOfMagnet,
+  HEAD_BYTES,
+  isPageInPlace,
   isServiceFailure,
   isUnderMagnetFolder,
+  knownNamesOf,
   magnetFolders,
   MagnetStage,
   MagnetStatus,
   nextToStart,
   oneAtATime,
   queueOrder,
+  type NamesOfFile,
   sendBackFor,
   PageFailure,
   planSegments,
@@ -98,6 +102,7 @@ import { redditImageOf } from './reddit.ts';
 import {
   DiskError,
   FileReplaced,
+  headOf,
   isBusy,
   isUnanswered,
   RemoteError,
@@ -164,6 +169,13 @@ const EXPIRED = new Set([403, 410]);
 class NotTheFile extends RemoteError {
   constructor() {
     super(DownloadFailure.HttpStatus, false, 'The link the service gave did not answer the file.');
+  }
+}
+
+// The same of a link no service gave, whose row says to open it in the browser (docs/adr/0009, #851).
+class PageInPlace extends RemoteError {
+  constructor() {
+    super(DownloadFailure.WebPage, false, 'The link answered a web page in the place of a file.');
   }
 }
 
@@ -478,6 +490,23 @@ function isAnotherFile(record: DownloadRecord, remote: RemoteFile): boolean {
       remote.validator !== null &&
       record.validator !== remote.validator)
   );
+}
+
+// What the file of a link is called, by whoever says it. A name that came with the download is the only
+// one that counts.
+function namesOf(record: DownloadRecord, remote: RemoteFile): NamesOfFile {
+  if (record.nameKept) return { given: [record.fileName], fromAddress: [] };
+  const byHost = remote.fileName === undefined ? [] : [remote.fileName];
+  const isByAddress = remote.isNamedByAddress === true;
+  return {
+    given: isByAddress ? [] : byHost,
+    fromAddress: [
+      record.fileName,
+      // A service's link is opened by the service: its address names no file by itself.
+      ...(record.via === null ? [fileNameFromUrl(record.url)] : []),
+      ...(isByAddress ? byHost : []),
+    ],
+  };
 }
 
 // Why the service did not open a link into its files: what it says of the key, the network or
@@ -2724,8 +2753,8 @@ export class DownloadManager {
   // What the host of a link says of its file. A web page from a service's direct link, while the
   // download keeps bytes of another file, is not the file: most likely what is answered for a
   // link that has expired, and never saved over the bytes. A page that is the file those bytes
-  // are of — a host that labels the file a page — goes on, and so does a page with no bytes kept:
-  // the file the service unlocked may be one. From a link kept over a pause or a restart (`isKept`)
+  // are of — a host that labels the file a page — goes on. With no bytes kept, a page is refused in the
+  // place of a file of a known kind alone (#851): what the service unlocked may be one. From a link kept over a pause or a restart (`isKept`)
   // anything else is no more the file than a page is: a link just given says whether it changed (#824).
   async #probe(
     record: DownloadRecord,
@@ -2741,6 +2770,9 @@ export class DownloadManager {
       record.downloadedBytes > 0 &&
       isAnotherFile(record, remote)
     ) {
+      throw new NotTheFile();
+    }
+    if (record.via !== null && (await this.#isPageInPlace(record, url, headers, remote, signal))) {
       throw new NotTheFile();
     }
     return remote;
@@ -3055,10 +3087,18 @@ export class DownloadManager {
     signal: AbortSignal,
     cookies?: readonly VisitorCookie[],
   ): Promise<RemoteFile> {
+    return this.#insist(
+      record,
+      () => this.#deps.source.probe(url, headers, signal, cookies),
+      signal,
+    );
+  }
+
+  async #insist<T>(record: DownloadRecord, ask: () => Promise<T>, signal: AbortSignal): Promise<T> {
     let since: number | undefined;
     for (let attempt = 1; ; attempt += 1) {
       try {
-        return await this.#deps.source.probe(url, headers, signal, cookies);
+        return await ask();
       } catch (error) {
         since ??= performance.now();
         const heals = error instanceof RemoteError && error.retryable;
@@ -3071,6 +3111,30 @@ export class DownloadManager {
         await sleep(retryWaitMs(attempt, error, ownMs), undefined, { signal });
       }
     }
+  }
+
+  // Whether a web page was answered in the place of a file of a known kind. Its first bytes say it:
+  // some hosts label their files as pages. They are asked for only then.
+  async #isPageInPlace(
+    record: DownloadRecord,
+    url: string,
+    headers: RequestHeaders,
+    remote: RemoteFile,
+    signal: AbortSignal,
+  ): Promise<boolean> {
+    if (!remote.isPage) return false;
+    const names = knownNamesOf(namesOf(record, remote));
+    if (names.length === 0) return false;
+    const size = remote.acceptsRanges ? (remote.totalBytes ?? 0) : 0;
+    // The size is not said to the source: a page may have another at each request.
+    const range = size === 0 ? null : { start: 0, end: Math.min(size, HEAD_BYTES) };
+    const head = await this.#insist(
+      record,
+      () => headOf(this.#deps.source.open(url, headers, range, signal), HEAD_BYTES, signal),
+      signal,
+    );
+    this.#answered(hostKey(record));
+    return isPageInPlace(head, names);
   }
 
   // Refused by a busy host while another download of that host is under way: it waits for it, and
@@ -3121,7 +3185,10 @@ export class DownloadManager {
     if (!record.named && (await this.#readPage(record, signal)) !== undefined) {
       return this.#locateVideo(record, signal);
     }
-    return (await this.#fileForPrograms(record, url, headers, signal)) ?? asItStands;
+    const forPrograms = await this.#fileForPrograms(record, url, headers, signal);
+    if (forPrograms !== undefined) return forPrograms;
+    if (await this.#isPageInPlace(record, url, headers, remote, signal)) throw new PageInPlace();
+    return asItStands;
   }
 
   // SourceForge and VideoLAN answer a page to a name that begins with "Mozilla/", as Scia's does,

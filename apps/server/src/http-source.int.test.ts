@@ -4,7 +4,7 @@ import { createServer as createHttpsServer } from 'node:https';
 import { type AddressInfo, createServer, type Server } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { DownloadFailure } from '@scia/core';
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, onTestFinished } from 'vitest';
 import type { VisitorCookie } from './cookies.ts';
 import { HttpSource } from './http-source.ts';
 import { FileReplaced, RemoteError } from './remote-source.ts';
@@ -209,6 +209,29 @@ describe('HttpSource.open and a host that goes silent', () => {
     };
 
     await expect(read()).rejects.toThrow('The host stopped answering.');
+  });
+
+  it('says when a name is only the end of the address it was redirected to (#851)', async () => {
+    const named = await startRangeServer({ body: randomBytes(64), fileName: 'film.mkv' });
+    const unnamed = await startRangeServer({ body: randomBytes(64) });
+    onTestFinished(async () => {
+      await Promise.all([named.close(), unnamed.close()]);
+    });
+    const redirecting = createHttpServer((request, response) => {
+      response
+        .writeHead(302, { location: request.url === '/named' ? named.url : unnamed.url })
+        .end();
+    });
+    mute = redirecting;
+    await new Promise<void>((resolve) => redirecting.listen(0, '127.0.0.1', resolve));
+    const { port } = redirecting.address() as AddressInfo;
+    const probed = async (path: string) => {
+      const file = await source.probe(`http://127.0.0.1:${String(port)}${path}`, {}, signal);
+      return [file.fileName, file.isNamedByAddress];
+    };
+
+    expect(await probed('/named')).toEqual(['film.mkv', undefined]);
+    expect(await probed('/unnamed')).toEqual(['sample.bin', true]);
   });
 
   it('gives up on a host that takes the request and never answers it', async () => {

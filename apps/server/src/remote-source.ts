@@ -9,6 +9,8 @@ export interface RemoteFile {
   readonly acceptsRanges: boolean;
   // The name the host gives the file, when it gives one.
   readonly fileName: string | undefined;
+  // That name is only what the address it was redirected to ends with.
+  readonly isNamedByAddress?: boolean;
   // ETag or Last-Modified: the same file answers the same tomorrow, another file does not.
   readonly validator: string | null;
   // The host answered a web page (HTML), not a file.
@@ -100,6 +102,29 @@ export function isUnanswered(error: unknown): boolean {
     if ('code' in cause && typeof cause.code === 'string') return UNANSWERED.has(cause.code);
   }
   return false;
+}
+
+// The first `most` bytes of an answer, whose connection is closed there.
+export async function headOf(
+  answer: Promise<AsyncIterable<Uint8Array>>,
+  most: number,
+  signal: AbortSignal,
+): Promise<Uint8Array> {
+  const chunks: Uint8Array[] = [];
+  let read = 0;
+  try {
+    for await (const chunk of await answer) {
+      chunks.push(chunk);
+      read += chunk.byteLength;
+      if (read >= most) break;
+    }
+  } catch (error) {
+    if (error instanceof RemoteError || signal.aborted) throw error;
+    throw new RemoteError(DownloadFailure.Network, true, 'The connection dropped.', {
+      cause: error,
+    });
+  }
+  return Buffer.concat(chunks).subarray(0, most);
 }
 
 // What a host answers a request it would take with fewer of them under way: too many of them (429),
