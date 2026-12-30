@@ -1,4 +1,5 @@
 import { defineConfig } from 'vitest/config';
+import { guardedEnv } from './vitest.guard.ts';
 import { workerCap } from './vitest.workers.ts';
 
 const slowerLayers = ['**/*.int.test.ts', '**/*.int.test.mjs', '**/*.feature.test.ts'];
@@ -10,11 +11,13 @@ const FLAKY = /\[flaky #\d+\]/;
 const quarantine = process.env.SCIA_QUARANTINE === '1';
 const quarantined = { testNamePattern: quarantine ? FLAKY : new RegExp(`^(?!.*${FLAKY.source})`) };
 
-const electronProjects = <T>(projects: T[]): T[] => (process.env.SCIA_E2E === '1' ? projects : []);
+const electron = process.env.SCIA_E2E === '1';
+const electronProjects = <T>(projects: T[]): T[] => (electron ? projects : []);
 
 export default defineConfig({
   test: {
     ...workerCap,
+    ...(!electron && { env: guardedEnv }),
     projects: [
       {
         test: {

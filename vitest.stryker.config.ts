@@ -3,6 +3,7 @@ import { dirname, join, relative, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { defineConfig, mergeConfig, type Plugin, type UserWorkspaceConfig } from 'vitest/config';
 import root from './vitest.config.ts';
+import { guardedEnv } from './vitest.guard.ts';
 
 // The specs of a mutation run (stryker.config.mjs, `npm run mutate`, #381): the projects of
 // vitest.config.ts, in the copy of the repository Stryker runs them in, behind the network guard.
@@ -31,38 +32,6 @@ function workspacesOfThisCopy(): Plugin {
   };
 }
 
-// Vitest starts each worker with `test.env`, threads and forks alike, and a spec's own processes
-// inherit it. `NODE_OPTIONS` loads the guard into every Node process. A program that is not Node
-// reads none of it — `gh`, `git`, `curl` — and a mutant can start one (#386): its requests go to a
-// proxy at a port of this computer nothing listens on (1, which takes root to open), and git speaks
-// to no host at all. Every proxy variable is set, in both cases: Go reads the upper case first,
-// curl the lower (and `http_proxy` in no other), so a proxy of the shell that starts the run would
-// otherwise choose for one of them. The probe reads them back.
-const guard = pathToFileURL(join(here, 'scripts/testing/net-guard.mjs')).href;
-const REFUSING_PROXY = 'http://127.0.0.1:1';
-const THIS_COMPUTER = 'localhost,127.0.0.1,::1';
-const inBothCases = (variables: Record<string, string>) =>
-  Object.fromEntries(
-    Object.entries(variables).flatMap(([name, value]) => [
-      [name, value],
-      [name.toUpperCase(), value],
-    ]),
-  );
-const guarded = {
-  env: {
-    NODE_OPTIONS: [process.env.NODE_OPTIONS, `--import=${guard}`]
-      .filter((option) => option !== undefined && option !== '')
-      .join(' '),
-    ...inBothCases({
-      http_proxy: REFUSING_PROXY,
-      https_proxy: REFUSING_PROXY,
-      all_proxy: '',
-      no_proxy: THIS_COMPUTER,
-    }),
-    GIT_ALLOW_PROTOCOL: 'file',
-  },
-};
-
 // An inline project inherits this file's plugins and `test`; every project's workers take the
 // root's `test.env`. A project that is a file of its own is given the plugin here, its own name and
 // options kept: extended by its path instead, it was named after its place in the list, and
@@ -85,7 +54,8 @@ export default defineConfig({
   plugins: [workspacesOfThisCopy()],
   test: {
     ...root.test,
-    ...guarded,
+    // Whatever the root leaves out for the shell it runs in: a mutant is never without it.
+    env: guardedEnv,
     // Stryker's own pool (its `vitest.pool`), for the probe.
     pool: 'threads',
     projects: [
