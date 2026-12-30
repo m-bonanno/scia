@@ -703,6 +703,8 @@ async function boot(): Promise<void> {
   // state: the installer ends whatever still runs of Scia. The end of the session takes the same
   // road, the engine asked at once and nothing installed.
   let openedAtQuit = false;
+  // A quit after which Scia starts by itself, the person having asked for it (#133).
+  let startsAgain = false;
   let saidStillClosing = false;
   const quit = new Quit({
     settle: () => {
@@ -750,8 +752,9 @@ async function boot(): Promise<void> {
     log.info('second_instance', { opened: opened.length });
     // Not one opened before, which no page took: a Scia that cannot start would start for ever.
     openedAtQuit ||= isQuitting() && opened.length > 0;
-    // Scia starts again by itself with something opened; at the end of the session it does not.
-    if (isQuitting() && !openedAtQuit && !saidStillClosing && !quit.sessionHasEnded()) {
+    // Nobody is to open again a Scia that starts by itself, nor one the end of the session closed.
+    const byItself = openedAtQuit || startsAgain || quit.sessionHasEnded();
+    if (isQuitting() && !byItself && !saidStillClosing) {
       saidStillClosing = true;
       present(STILL_CLOSING_NOTICE, 'still_closing');
     }
@@ -854,7 +857,10 @@ async function boot(): Promise<void> {
   window.answer(BridgeChannel.RestartToUpdate, async () => {
     if (updates === undefined || isQuitting()) return UpdateRestart.Nothing;
     const answer = await updates.restart(async () => unfinished(await activity()));
-    if (answer === UpdateRestart.Restarting) quitAsAsked();
+    if (answer === UpdateRestart.Restarting) {
+      startsAgain = true;
+      quitAsAsked();
+    }
     return answer;
   });
 

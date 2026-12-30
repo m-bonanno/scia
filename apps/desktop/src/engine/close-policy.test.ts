@@ -329,6 +329,13 @@ describe('WindowCloser', () => {
       expect(calls).toEqual(['hide', 'tray', 'ask', 'minimize']);
     });
 
+    it('quits where no tray is shown, waiting for no engine: a hidden window would have no way back', async () => {
+      const { calls, result } = await closed(WindowClose.Minimize, { tray: false });
+
+      expect(result).toEqual({ outcome: CloseOutcome.Quit });
+      expect(calls).toEqual(['hide', 'tray', 'quit']);
+    });
+
     it('decides by what is downloading where the choice is to ask: the window has gone', async () => {
       const waiting = await closed(WindowClose.Ask);
       const idle = await closed(WindowClose.Ask, { activity: { downloading: 0, queued: 0 } });
