@@ -46,6 +46,21 @@ describe('configuredUpdater', () => {
   });
 });
 
+// electron-updater says where it put an update: under the person's own folder (#829).
+it.each(['info', 'warn'] as const)(
+  'writes %s lines of electron-updater with no path of the person’s',
+  (level) => {
+    const { updater, lines } = madeUpdater(UpdaterKind.Nsis, folder);
+
+    updater.logger?.[level](
+      'New version 1.2.0 has been downloaded to C:\\Users\\ada\\AppData\\Local\\scia-updater\\pending\\Scia.exe',
+    );
+
+    expect(JSON.stringify(lines)).toContain('New version 1.2.0 has been downloaded to <path>');
+    expect(JSON.stringify(lines)).not.toContain('ada');
+  },
+);
+
 describe('the downloaded file', () => {
   it.each([UpdaterKind.Nsis, UpdaterKind.AppImage, UpdaterKind.Deb])(
     'is none for the %s updater before a download',
