@@ -1,4 +1,3 @@
-import { loadForeground } from './foreground-window.ts';
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { release } from 'node:os';
@@ -66,6 +65,7 @@ import {
   failureOfStart,
 } from './engine/engine-failure.ts';
 import { betasOfEngine, keepWindowClose, windowCloseOfEngine } from './engine/engine-settings.ts';
+import { errorLine, uncaughtDetails } from './engine/failure-code.ts';
 import { KeyVault } from './engine/key-vault.ts';
 import { parseLaunchOptions } from './engine/launch-options.ts';
 import {
@@ -95,6 +95,7 @@ import { updaterKind } from './engine/updater-kind.ts';
 import { Updates, updatesApply } from './engine/updates.ts';
 import { opensUnlessQuitting, STILL_CLOSING_NOTICE } from './engine/window-opener.ts';
 import { themeOfEngine } from './engine/window-theme.ts';
+import { loadForeground } from './foreground-window.ts';
 import { JsonFile } from './json-file.ts';
 import { KeyFolder } from './key-folder.ts';
 import { systemCipher } from './key-store.ts';
@@ -168,7 +169,13 @@ async function boot(): Promise<void> {
   log.transports.file.resolvePathFn = () => logPath;
   // electron-log's default shows a modal for an uncaught error, which blocks main until someone
   // presses OK: after a close nobody sees it and the app stays alive. The log is enough.
-  log.errorHandler.startCatching({ showDialog: false });
+  log.errorHandler.startCatching({
+    showDialog: false,
+    onError: ({ error }) => {
+      log.error('uncaught', uncaughtDetails(error));
+      return false;
+    },
+  });
   log.info('boot', { version: app.getVersion(), packaged: app.isPackaged, pid: process.pid });
   const appImage = isAppImage({ appDir: process.env.APPDIR, execPath: process.execPath });
   const refusal = await sandboxRefusal(
@@ -287,7 +294,7 @@ async function boot(): Promise<void> {
           log.info('tray_all', { command, count });
         },
         (error: unknown) => {
-          log.warn('tray_all_not_answered', { command, error: String(error) });
+          log.warn('tray_all_not_answered', { command, error: errorLine(error) });
         },
       );
     },
@@ -345,7 +352,7 @@ async function boot(): Promise<void> {
       try {
         return await activity();
       } catch (error) {
-        log.warn('activity_unknown', { error: String(error) });
+        log.warn('activity_unknown', { error: errorLine(error) });
         throw error;
       }
     },
@@ -536,7 +543,7 @@ async function boot(): Promise<void> {
             return true;
           },
           (error: unknown) => {
-            log.warn('close_choice_not_kept', { error: String(error) });
+            log.warn('close_choice_not_kept', { error: errorLine(error) });
             return false;
           },
         )
@@ -577,7 +584,7 @@ async function boot(): Promise<void> {
       // throws, which electron-log does not, and its error handler would catch.
       void theme.keep(chosen);
     } catch (error) {
-      log.warn('theme_unknown', { error: String(error) });
+      log.warn('theme_unknown', { error: errorLine(error) });
     }
   };
   const followEngine = async () => {
@@ -664,7 +671,7 @@ async function boot(): Promise<void> {
         log,
       });
     } catch (error) {
-      log.warn('updates_off', { ...updating, error: String(error) });
+      log.warn('updates_off', { ...updating, error: errorLine(error) });
       return undefined;
     }
   };
@@ -890,7 +897,7 @@ async function boot(): Promise<void> {
     port = await supervisor.start();
   } catch (error) {
     if (isQuitting()) return;
-    giveUp(failureOfStart(error), String(error));
+    giveUp(failureOfStart(error), errorLine(error));
     return;
   }
   log.info('engine_ready', { port });

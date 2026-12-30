@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { inBatches } from '@scia/contracts';
 import { extractLinks, extractMagnets } from '@scia/contracts/links';
+import { errorLine } from './failure-code.ts';
 
 // How often main reads the clipboard while the switch is on. Electron has no event for a change
 // of the clipboard: it is read on a timer, and a link copied is in the list within a second.
@@ -167,7 +168,7 @@ export class ClipboardWatch {
       // How many, never which: a magnet names a person's torrent.
       this.#deps.log.warn('clipboard_magnets_not_offered', {
         magnets: magnets.length,
-        error: error instanceof Error ? error.message : String(error),
+        error: errorLine(error),
       });
     }
     if (sent > 0) this.#deps.sent(sent);
@@ -185,7 +186,7 @@ export class ClipboardWatch {
       // How many, never which: what a person copies is theirs.
       this.#deps.log.warn('clipboard_links_not_offered', {
         links: links.length,
-        error: error instanceof Error ? error.message : String(error),
+        error: errorLine(error),
       });
     }
     if (added > 0) this.#deps.added(added);

@@ -30,6 +30,9 @@ const CORE = 'packages/core/src/example.ts';
 const CORE_SPEC = 'packages/core/src/example.test.ts';
 const ENGINE = 'apps/server/src/example.ts';
 const ENGINE_SPEC = 'apps/server/src/example.int.test.ts';
+const MAIN = 'apps/desktop/src/example.ts';
+const MAIN_ENGINE = 'apps/desktop/src/engine/example.ts';
+const MAIN_SPEC = 'apps/desktop/src/engine/example.test.ts';
 const E2E_SPEC = 'apps/desktop/e2e/example.e2e.test.ts';
 const E2E_HELPER = 'apps/desktop/e2e/example.ts';
 const SCRIPT = 'scripts/example.mjs';
@@ -44,6 +47,7 @@ const BY_HAND = expect.stringMatching(/^A control made by hand/);
 const SEPARATOR = expect.stringMatching(/^A hard-coded `\\` separator/);
 const SLEEP = expect.stringMatching(/^A fixed sleep/);
 const TEMP_FOLDER = expect.stringMatching(/^A folder of a fixed name/);
+const ERROR_WRITTEN = expect.stringMatching(/^An error's own words/);
 const WALL_CLOCK = expect.stringMatching(/^Take the time as an argument/);
 
 const asText = (text) => `export const a = '${text}';`;
@@ -483,6 +487,32 @@ describe('a folder of a fixed name in the system’s temporary folder (#371)', (
     expect(await flagsOf(ENGINE, apart)).toEqual([TEMP_FOLDER]);
     expect(await flagsOf(ENGINE, held)).toEqual([]);
     expect(await flagsOf(ENGINE, templated)).toEqual([]);
+  });
+});
+
+describe('an error in the words of the system, in main (#829)', () => {
+  it.each([
+    ['export const f = (error: unknown) => ({ error: String(error) });'],
+    ['export const f = (error: Error) => ({ error: error.message });'],
+    ['export const f = (error: Error) => error.stack;'],
+  ])('flags %s', async (code) => {
+    expect(await flagsOf(MAIN, code)).toEqual([ERROR_WRITTEN]);
+    expect(await flagsOf(MAIN_ENGINE, code)).toEqual([ERROR_WRITTEN]);
+  });
+
+  it('leaves the specs, the engine, whose own function says an error, and the function itself', async () => {
+    const code = 'export const f = (error: unknown) => String(error);';
+
+    expect(await flagsOf(MAIN_SPEC, code)).toEqual([]);
+    expect(await flagsOf(ENGINE, code)).toEqual([]);
+    expect(await flagsOf('apps/desktop/src/engine/failure-code.ts', code)).toEqual([]);
+  });
+
+  it('keeps main off a folder of a fixed name', async () => {
+    const code =
+      "import { tmpdir } from 'node:os';\nimport { join } from 'node:path';\nexport const f = join(tmpdir(), 'scia');";
+
+    expect(await flagsOf(MAIN, code)).toEqual([TEMP_FOLDER]);
   });
 });
 

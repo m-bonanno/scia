@@ -1,3 +1,4 @@
+import { errorLine } from './engine/failure-code.ts';
 // Which window Windows has in use (#62, ADR 0020), asked of the system itself: Electron's
 // `isFocused()` is what the window believes, and a window shown while another stays in use can
 // believe it is focused. Electron has no call for it; koffi calls `GetForegroundWindow` in user32,
@@ -28,7 +29,7 @@ export async function loadForeground(): Promise<ForegroundLoad | undefined> {
     return { loaded: true };
   } catch (error) {
     call = undefined;
-    return { loaded: false, error: String(error).split('\n')[0] ?? '' };
+    return { loaded: false, error: errorLine(error) };
   }
 }
 

@@ -11,9 +11,10 @@ import { basename, dirname, isAbsolute, join } from 'node:path';
 import { CancellationToken } from 'builder-util-runtime';
 import { AppImageUpdater, type AppUpdater, DebUpdater, NsisUpdater } from 'electron-updater';
 import type { AppAdapter } from 'electron-updater/out/AppAdapter';
+import { cleaned } from './engine/cleaned.ts';
+import { errorLine } from './engine/failure-code.ts';
 import { UpdaterKind } from './engine/updater-kind.ts';
 import {
-  firstLine,
   INSTALL_AND_RESTART,
   INSTALL_AT_QUIT,
   isNothingPublished,
@@ -80,7 +81,7 @@ class SciaDebUpdater extends DebUpdater {
     try {
       this.runCommandWithSudoIfNeeded(['apt-get', 'install', '-y', '--no-remove', installerPath]);
     } catch (error) {
-      this.dispatchError(error instanceof Error ? error : new Error(String(error)));
+      this.dispatchError(error instanceof Error ? error : new Error(errorLine(error)));
       return false;
     }
     if (options.isForceRunAfter) this.#relaunch();
@@ -129,7 +130,7 @@ class SciaAppImageUpdater extends AppImageUpdater {
       renameSync(beside, appImageFile);
     } catch (error) {
       rmSync(beside, { force: true });
-      this.dispatchError(error instanceof Error ? error : new Error(String(error)));
+      this.dispatchError(error instanceof Error ? error : new Error(errorLine(error)));
       return false;
     }
     if (options.isForceRunAfter) this.#relaunch();
@@ -167,14 +168,14 @@ export function configuredUpdater(
   downloadedFile(): string | undefined;
 } {
   const updater = UPDATER_OF_KIND[kind](deps);
-  // What it does goes to main's log. Its errors go there through its `error` event, below, on
+  // What it does goes to main's log, but for the paths and the links it names. Its errors go there through its `error` event, below, on
   // their first line: electron-updater writes an answer's headers and body into them.
   updater.logger = {
     info: (message: string) => {
-      log.info(message);
+      log.info(cleaned(message));
     },
     warn: (message: string) => {
-      log.warn(message);
+      log.warn(cleaned(message));
     },
     error: () => undefined,
   };
@@ -188,7 +189,7 @@ export function configuredUpdater(
   // the call that met them, which engine/updates.ts logs; some are not — an install that could not
   // be done at the quit — and are said only here. No published version is not an error.
   updater.on('error', (error) => {
-    if (!isNothingPublished(error)) log.warn('updater_error', { error: firstLine(error) });
+    if (!isNothingPublished(error)) log.warn('updater_error', { error: errorLine(error) });
   });
   return updater;
 }

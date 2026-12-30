@@ -1,4 +1,5 @@
 import { SELF_UPDATING_PLATFORMS, UpdateRestart } from '@scia/contracts/bridge';
+import { errorLine } from './failure-code.ts';
 import type { NotInstalled } from './update-record.ts';
 
 // How often a running Scia looks for a new version, and how soon again after a look that failed
@@ -39,11 +40,6 @@ const NOTHING_PUBLISHED = 'ERR_UPDATER_NO_PUBLISHED_VERSIONS';
 
 export function isNothingPublished(error: unknown): boolean {
   return error instanceof Error && 'code' in error && error.code === NOTHING_PUBLISHED;
-}
-
-// electron-updater puts an answer's headers and body in its messages: the log keeps the first line.
-export function firstLine(error: unknown): string {
-  return String(error).split('\n', 1)[0] ?? '';
 }
 
 // A pre-release is a beta: semantic-release makes no other kind.
@@ -151,7 +147,7 @@ export class Updates {
       this.#options.log.warn('update_not_installed', {
         version: ready,
         reason: 'betas_unknown',
-        error: firstLine(error),
+        error: errorLine(error),
       });
       return false;
     }
@@ -236,7 +232,7 @@ export class Updates {
       this.#options.log.info('update_restart_refused', {
         version,
         reason: 'activity_unknown',
-        error: firstLine(error),
+        error: errorLine(error),
       });
       return UpdateRestart.Busy;
     }
@@ -257,7 +253,7 @@ export class Updates {
     try {
       this.#options.onOffer?.();
     } catch (error) {
-      this.#options.log.warn('update_offer_not_told', { error: firstLine(error) });
+      this.#options.log.warn('update_offer_not_told', { error: errorLine(error) });
     }
   }
 
@@ -279,7 +275,7 @@ export class Updates {
     try {
       betas = await this.#options.betas();
     } catch (error) {
-      log.warn('update_check_put_off', { error: firstLine(error) });
+      log.warn('update_check_put_off', { error: errorLine(error) });
       this.#schedule(UPDATE_RETRY_MS);
       return;
     }
@@ -288,7 +284,7 @@ export class Updates {
     try {
       found = await this.#options.check(betas);
     } catch (error) {
-      log.warn('update_check_failed', { error: firstLine(error) });
+      log.warn('update_check_failed', { error: errorLine(error) });
       this.#schedule(UPDATE_RETRY_MS);
       return;
     }
@@ -333,7 +329,7 @@ export class Updates {
           this.#putOff(version);
           return;
         }
-        this.#options.log.warn('update_fetch_failed', { version, error: firstLine(error) });
+        this.#options.log.warn('update_fetch_failed', { version, error: errorLine(error) });
       },
     );
   }

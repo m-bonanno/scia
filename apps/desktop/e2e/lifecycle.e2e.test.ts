@@ -104,6 +104,23 @@ describe('the real app, from start to quit', () => {
     },
   );
 
+  it('says an error of main nobody caught with no folder of the person’s, and goes on (#829)', async () => {
+    const profile = await run.profile();
+    const scia = await run.launch(profile);
+
+    await scia.app.evaluate(() => {
+      setTimeout(() => {
+        throw new Error("cannot read '/home/ada-made-up/theme.json'");
+      }, 0);
+    });
+    await until(async () => (await profile.log()).includes('cannot read'));
+
+    const log = await profile.log();
+    expect(log).toMatch(/\[error\]\s+uncaught {[^}]*error: 'Error: cannot read <path>/);
+    expect(log).not.toContain('ada-made-up');
+    await scia.quit();
+  });
+
   it('quits when its window is closed, and quitting is the answer', async () => {
     const profile = await run.profile();
     const scia = await run.launch(profile);

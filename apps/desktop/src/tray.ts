@@ -1,5 +1,6 @@
 import { AllCommand } from '@scia/core';
 import { Menu, nativeImage, Tray } from 'electron';
+import { errorLine } from './engine/failure-code.ts';
 import { PointerTooltip } from './engine/pointer-tooltip.ts';
 import { TrayCommand, trayMenu, trayTooltip } from './engine/tray-presentation.ts';
 
@@ -87,7 +88,7 @@ export function createSystemTray(options: SystemTrayOptions): SystemTray | undef
       },
     };
   } catch (error) {
-    options.log.warn('tray_unavailable', { error: String(error) });
+    options.log.warn('tray_unavailable', { error: errorLine(error) });
     return undefined;
   }
 }
