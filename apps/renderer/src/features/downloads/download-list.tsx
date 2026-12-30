@@ -18,7 +18,7 @@ import { emptyState, type Narrowed } from './empty-state.ts';
 import { Filter } from './filters.ts';
 import { type GroupActions, GroupRow } from './group-row.tsx';
 import { handOnTarget, type PlacedRow } from './hand-on.ts';
-import type { ListEntry } from './list-entries.ts';
+import { downloadsOf, type ListEntry } from './list-entries.ts';
 import { type MagnetActions, MagnetRow } from './magnet-row.tsx';
 import { useRowMenu } from './row-menu.tsx';
 import { type RowPlace, rowKeyOf } from './row-place.ts';
@@ -115,10 +115,7 @@ export function DownloadList({
     isTabStop,
     handlers: gestures,
   } = useRowGrid({ rows: drawn.map((row) => row.key), selection, onAskRemove, scroller });
-  const { onContextMenu, menu } = useRowMenu(
-    entries.flatMap((entry) => (entry.kind === 'download' ? [entry.download] : entry.files)),
-    actions,
-  );
+  const { onContextMenu, menu } = useRowMenu(entries.flatMap(downloadsOf), actions);
   // The row the focus was in as it left, read before it is taken out of the page.
   const leaving = useRef<string | null>(null);
   const rowRef = useCallback((node: HTMLElement | null) => {

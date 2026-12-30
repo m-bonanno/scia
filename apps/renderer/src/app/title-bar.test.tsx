@@ -23,10 +23,10 @@ describe('TitleBar', () => {
       <TitleBar bytesPerSecond={MIB} speedLimitBytesPerSecond={MIB} onOpenSettings={vi.fn()} />,
     );
 
-    expect(screen.getByText(/limit\s1\.0\sMB\/s/)).toBeInTheDocument();
+    expect(screen.getByText(/limit\s1\sMB\/s/)).toBeInTheDocument();
     // Read aloud, or copied, as it is seen: the dot stands between two spaces in the text too.
     expect(screen.getByRole('banner')).toHaveTextContent(
-      /Total speed: 1\.0\sMB\/s · limit\s1\.0\sMB\/s/,
+      /Total speed: 1\.0\sMB\/s · limit\s1\sMB\/s/,
     );
   });
 

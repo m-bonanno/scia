@@ -1414,7 +1414,7 @@ describe('a magnet that goes through a service', () => {
         expect(await scia.deleteAccountMagnets([ready])).toEqual(inList);
         expect(changes(alldebrid)).toEqual([]);
 
-        scia.clearCompleted();
+        scia.clearCompleted(scia.snapshot().downloads.map(({ id }) => id));
         expect(await scia.deleteAccountMagnets([ready])).toEqual([{ id: ready, refusal: null }]);
       });
 
