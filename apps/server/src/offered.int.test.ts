@@ -40,6 +40,7 @@ const resolver: LinkResolver = {
   },
   unlock: () => Promise.reject(new Error('Nothing is unlocked by an offer.')),
   hasService: () => true,
+  nameOf: () => Promise.resolve(undefined),
   open: () => Promise.reject(new Error('Nothing is opened by an offer.')),
 };
 

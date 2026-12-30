@@ -960,6 +960,14 @@ describe('AllDebrid', () => {
       });
     });
 
+    it('says what a link is called without unlocking it, and nothing of one it refuses (#805)', async () => {
+      const server = await serviceWith({ links: { ...known, [THREE]: { error: 'LINK_DOWN' } } });
+
+      expect(await clientOf(server).nameOf(KEY, ONE)).toBe('Day 1.mkv');
+      expect(await clientOf(server).nameOf(KEY, THREE)).toBeUndefined();
+      expect(server.requests.map(({ url }) => url)).toEqual(['/v4/link/infos', '/v4/link/infos']);
+    });
+
     it('names each file after the entry of its own link, in whatever order the service answers, its link written https for http', async () => {
       const one = ONE.replace(/^https:/, 'http:');
       const two = TWO.replace(/^https:/, 'http:');

@@ -417,31 +417,32 @@ describe('the engine API', () => {
     }
   });
 
-  it('takes every finished download off the list for the app alone, in one request (#215)', async () => {
+  it('takes the finished downloads it is named off the list for the app alone, in one request (#215)', async () => {
     const clear = vi.spyOn(manager, 'clearCompleted');
-    const clearAll = (token?: string) =>
+    const [id] = await addedIds(1);
+    const clearAll = (token?: string, body: unknown = { ids: [id] }) =>
       call('/downloads/clear-completed', {
         method: 'POST',
+        body: JSON.stringify(body),
         ...(token === undefined ? {} : { token }),
       });
-    await call('/downloads', {
-      method: 'POST',
-      token: APP_TOKEN,
-      body: JSON.stringify({ urls: ['https://example.com/a.zip'] }),
-    });
 
     expect((await clearAll()).status).toBe(401);
     expect((await clearAll(EXTENSION_TOKEN)).status).toBe(403);
+    // It takes what it is told the person counted (#329), never whatever is completed by now.
+    const unnamed = await clearAll(APP_TOKEN, {});
+    expect(unnamed.status).toBe(400);
+    expect(await codeOf(unnamed)).toBe(ApiErrorCode.InvalidRequest);
     expect(clear).not.toHaveBeenCalled();
     const cleared = await clearAll(APP_TOKEN);
     expect(cleared.status).toBe(204);
     expect(await cleared.text()).toBe('');
-    expect(clear).toHaveBeenCalledOnce();
+    expect(clear).toHaveBeenCalledExactlyOnceWith([id]);
     // A download that is not finished stays.
     const listed = (await (await call('/downloads', { token: APP_TOKEN })).json()) as {
-      data: { fileName: string }[];
+      data: { id: string }[];
     };
-    expect(listed.data.map((download) => download.fileName)).toEqual(['a.zip']);
+    expect(listed.data.map((download) => download.id)).toEqual([id]);
   });
 
   it('pauses everything and resumes it for the app alone, and says how many downloads (#648)', async () => {
@@ -1298,6 +1299,7 @@ describe('the engine API', () => {
       hasService: () => true,
       serviceFor: () => Promise.resolve(undefined),
       unlock: () => Promise.reject(new Error('not here')),
+      nameOf: () => Promise.resolve(undefined),
       open: (_service, url) =>
         Promise.resolve(
           url === EMPTY

@@ -195,14 +195,21 @@ describe('the real app, with links copied to the clipboard', () => {
     ]);
   });
 
-  it('sends a copied magnet to a connected AllDebrid at once, and leaves one out with none (#139)', async () => {
+  it('sends a copied magnet to a connected AllDebrid at once, and leaves one out with none (#139), and names a copied link after its file (#805)', async () => {
     const profile = await run.profile();
     const hash = 'c'.repeat(40);
     const magnet = `magnet:?xt=urn:btih:${hash}&dn=Concert&tr=http://tracker.example/announce`;
     const service = run.keep(
       await startAllDebridServer({
         accounts: { [KEY]: { username: 'ada', premiumUntil: 4_102_444_800 } },
-        hosts: { alldebrid: ['alldebrid.com'] },
+        hosts: { alldebrid: ['alldebrid.com'], onefichier: ['1fichier.com'] },
+        links: {
+          'https://1fichier.com/?abcdefghij': {
+            direct: 'http://127.0.0.1:9/film',
+            filename: 'The film.mkv',
+            size: 1000,
+          },
+        },
         magnets: { [hash]: { name: 'Concert', size: 1, fetchingPolls: 1_000_000, files: [] } },
       }),
     );
@@ -236,7 +243,15 @@ describe('the real app, with links copied to the clipboard', () => {
     await page.getByRole('row').filter({ hasText: 'Concert' }).waitFor();
     await until(() => uploads() === 1);
     expect((await downloadsOf(page)).map((download) => download.url)).toEqual([]);
+
+    // A file host's link waits under its file's name, with its site beside.
+    await copy(app, 'https://1fichier.com/?abcdefghij');
+    const row = page.getByRole('row').filter({ hasText: 'The film.mkv' });
+    await row.waitFor();
+    expect(await row.textContent()).toContain('1fichier.com');
+
     const log = await profile.log();
+    expect(log).not.toContain('film');
     expect(log).toContain('clipboard_magnets_sent');
     expect(log).not.toContain(hash);
   });

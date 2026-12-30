@@ -375,6 +375,7 @@ describe('a service that does not answer (#726)', () => {
     const asked: string[] = [];
     const resolver: LinkResolver = {
       hasService: () => true,
+      nameOf: () => Promise.resolve(undefined),
       open: () => Promise.reject(new Error('Opens nothing.')),
       serviceFor: () => Promise.resolve('alldebrid'),
       unlock: (_service, url) => {

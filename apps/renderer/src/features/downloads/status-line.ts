@@ -3,6 +3,7 @@ import { AlbumFailure, DownloadFailure, DownloadStatus, PageFailure, WaitCause }
 import {
   formatBytes,
   formatDuration,
+  formatLimit,
   formatPercent,
   formatSpeed,
   NBSP,
@@ -172,14 +173,14 @@ export const statusLineWraps = (download: Download): boolean =>
 // goes through a service comes last, and stays when the file is there.
 export function statusLine(download: Download): string {
   const service = download.via === null ? undefined : SERVICE_NAME[download.via];
-  // Which video of a page, then the service: both say where the bytes come from.
+  // Which video of a page and the site, then the service: all say where the bytes come from.
   const origin = [
-    ...(download.media === null ? [] : [mediaText(download.media)]),
+    ...(download.media === null ? [] : [mediaText(download.media), siteOf(download.url)]),
     ...(service === undefined ? [] : [`via ${service}`]),
   ];
   switch (download.status) {
-    // Not started yet: nothing is known of the file before its Start. A video's title
-    // takes the place of its address, so its site is said here (#701).
+    // Not started yet. A video's title, and a file's name asked of the service (#805), take the
+    // place of the address, so its site is said here (#701).
     case DownloadStatus.Ready:
       return download.title === null ? 'Ready' : ['Ready', siteOf(download.url)].join(SEPARATOR);
     case DownloadStatus.Queued:
@@ -224,7 +225,7 @@ export function statusLine(download: Download): string {
         // Why it is slower than the others (#42).
         ...(download.speedLimitBytesPerSecond === null
           ? []
-          : [`limit ${formatSpeed(download.speedLimitBytesPerSecond)}`]),
+          : [`limit ${formatLimit(download.speedLimitBytesPerSecond)}`]),
         ...origin,
       ].join(SEPARATOR);
     }

@@ -126,6 +126,7 @@ describe('a link that opens into several files', () => {
       hasService: () => true,
       serviceFor: () => Promise.resolve(undefined),
       unlock: () => Promise.reject(new Error('not here')),
+      nameOf: () => Promise.resolve(undefined),
       open: (_service, url, signal) =>
         new Promise((answer, refuse) => {
           asked.push({ url, signal, answer, refuse });

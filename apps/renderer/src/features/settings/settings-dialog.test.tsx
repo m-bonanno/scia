@@ -761,19 +761,19 @@ describe('SettingsDialog', () => {
       'No limit',
       '256\u00a0KB/s',
       '512\u00a0KB/s',
-      '1.0\u00a0MB/s',
-      '2.0\u00a0MB/s',
-      '5.0\u00a0MB/s',
-      '10.0\u00a0MB/s',
-      '25.0\u00a0MB/s',
-      '50.0\u00a0MB/s',
+      '1\u00a0MB/s',
+      '2\u00a0MB/s',
+      '5\u00a0MB/s',
+      '10\u00a0MB/s',
+      '25\u00a0MB/s',
+      '50\u00a0MB/s',
     ]);
     expect(limit).toHaveTextContent('No limit');
 
-    await choose(limit, '5.0\u00a0MB/s');
+    await choose(limit, '5\u00a0MB/s');
     expect(update).toHaveBeenLastCalledWith({ speedLimitBytesPerSecond: 5 * MIB });
     await vi.waitFor(() => {
-      expect(limit).toHaveTextContent(/^5\.0\sMB\/s$/);
+      expect(limit).toHaveTextContent(/^5\sMB\/s$/);
     });
 
     await choose(limit, 'No limit');
@@ -787,7 +787,7 @@ describe('SettingsDialog', () => {
     render(<Dialog open onClose={ignore} onError={onError} onSettings={ignore} tell={tell} />);
     const limit = await screen.findByRole('combobox', { name: 'Speed limit' });
 
-    await choose(limit, '5.0\u00a0MB/s');
+    await choose(limit, '5\u00a0MB/s');
 
     await vi.waitFor(() => {
       expect(tell).toHaveBeenCalledExactlyOnceWith(
@@ -848,7 +848,7 @@ describe('SettingsDialog', () => {
       render(<Dialog open onClose={ignore} onError={ignore} tell={tell} />);
       const limit = await screen.findByRole('combobox', { name: 'Speed limit' });
 
-      await choose(limit, '5.0\u00a0MB/s');
+      await choose(limit, '5\u00a0MB/s');
 
       await vi.waitFor(() => {
         expect(tell).toHaveBeenCalledExactlyOnceWith(
@@ -856,7 +856,7 @@ describe('SettingsDialog', () => {
         );
       });
       expect(read).toHaveBeenCalledTimes(2);
-      expect(limit).toHaveTextContent(/^2\.0\sMB\/s$/);
+      expect(limit).toHaveTextContent(/^2\sMB\/s$/);
     });
 
     it('says nothing when the value read again is the one asked: the change landed', async () => {
@@ -980,11 +980,9 @@ describe('SettingsDialog', () => {
     render(<Dialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />);
     const limit = await screen.findByRole('combobox', { name: 'Speed limit' });
 
-    expect(limit).toHaveTextContent(/^3\.0\sMB\/s$/);
+    expect(limit).toHaveTextContent(/^3\sMB\/s$/);
     await userEvent.click(limit);
-    expect(await screen.findByRole('option', { selected: true })).toHaveTextContent(
-      /^3\.0\sMB\/s$/,
-    );
+    expect(await screen.findByRole('option', { selected: true })).toHaveTextContent(/^3\sMB\/s$/);
   });
 
   describe('a number', () => {
