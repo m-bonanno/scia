@@ -23,11 +23,23 @@ export function recordingLogger(): Logger & { readonly lines: string[] } {
 
 export async function scratchFolder(): Promise<{ path: string; remove(): Promise<void> }> {
   const path = await mkdtemp(join(tmpdir(), 'scia-test-'));
-  // Tried again a while: on Windows a process a spec just ended may let go of it a moment late.
-  return {
-    path,
-    remove: () => rm(path, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }),
-  };
+  return { path, remove: () => removeWhole(path) };
+}
+
+// Tried again a while: on Windows a process a spec just ended may let go of its folder a moment
+// late. The whole folder each time, never with `rm`'s own retries, which multiply at every level of
+// the tree (.claude/gotchas/engine.md, #174).
+export async function removeWhole(folder: string, limitMs = 5_000): Promise<void> {
+  const deadline = performance.now() + limitMs;
+  for (;;) {
+    try {
+      await rm(folder, { recursive: true, force: true });
+      return;
+    } catch (error) {
+      if (performance.now() > deadline) throw error;
+      await sleep(100);
+    }
+  }
 }
 
 // Makes an existing folder refuse new files, as a read-only share or a system folder does;
