@@ -140,8 +140,6 @@ describe('the title of a video’s page added ready (#285)', () => {
       },
     };
     const downloads = await open({ pageReader: reader, store });
-    // The magnets' first turn says it changed the list, and saves: once, at the start.
-    await until(() => saved.length > 0);
 
     const [file, page] = await downloads.offer(['https://files.example/archive.zip', pageOf('a1')]);
     // The page alone, for its title alone: a file is not a page, and nothing starts.
