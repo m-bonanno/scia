@@ -879,7 +879,7 @@ export class DownloadManager {
   }
 
   // Magnets for the service to fetch (#137): one already in the list — the same torrent, however
-  // it was written — is not added again; if it had failed, it is tried again (#842).
+  // it was written — is not added again; if it had failed, it is tried again as given now (#842).
   addMagnets(magnets: readonly string[], folder?: string): Magnet[] {
     const directory = this.#folderFor(folder);
     const listed = new Map(this.#magnets.map((record) => [torrentNamedBy(record), record]));
@@ -896,7 +896,7 @@ export class DownloadManager {
         listed.set(hash, record);
         added.push(record);
       } else if (there.status === MagnetStatus.Failed) {
-        this.#retryMagnetRecord(there);
+        this.#giveAgain(there, { magnet, torrent: null });
         if (folder !== undefined) there.directory = directory;
         again.push(there);
       }
@@ -909,6 +909,7 @@ export class DownloadManager {
     });
     if (added.length + again.length > 0) {
       this.#magnets.push(...added);
+      if (again.length > 0) this.#tidyTorrents();
       this.#changed();
       this.#magnetWatch.wake();
     }
@@ -927,14 +928,16 @@ export class DownloadManager {
     }
     const { hash, name } = torrent;
     const listed = () => this.#magnets.find((record) => torrentNamedBy(record) === hash);
-    // Asked again once the file is kept: two of one torrent at once are one row. A row that failed
-    // may have lost its file.
-    const before = listed();
-    if (before === undefined || (before.status === MagnetStatus.Failed && before.torrent !== null))
-      await this.#torrents().keep(hash, bytes);
+    const waits = (row = listed()) => row !== undefined && row.status !== MagnetStatus.Failed;
+    // Asked again once the file is kept: two of one torrent at once are one row.
+    if (!waits()) await this.#torrents().keep(hash, bytes);
     const there = listed();
     if (there !== undefined) {
-      if (there.status === MagnetStatus.Failed) this.retryMagnet(there.id);
+      if (!waits(there)) {
+        this.#giveAgain(there, { magnet: null, torrent: hash });
+        this.#changed();
+        this.#magnetWatch.wake();
+      }
       return { magnet: this.#magnetView(there), added: false };
     }
     const record = this.#newMagnet({ magnet: null, torrent: hash, name: name ?? hash });
@@ -1024,6 +1027,13 @@ export class DownloadManager {
     this.#changed();
     this.#magnetWatch.wake();
     return failed.length;
+  }
+
+  // What was given now is what is sent: the row may have lost its file, or the service may know the
+  // torrent by one and not by the other.
+  #giveAgain(record: MagnetRecord, given: Pick<MagnetRecord, 'magnet' | 'torrent'>): void {
+    Object.assign(record, given);
+    this.#retryMagnetRecord(record);
   }
 
   #retryMagnetRecord(record: MagnetRecord): void {

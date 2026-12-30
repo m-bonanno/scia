@@ -123,6 +123,8 @@ describe('a magnet that goes through a service', () => {
     });
   }
 
+  const uploads = (of: AllDebridServer) =>
+    of.requests.filter((request) => request.url === '/v4/magnet/upload');
   const statePath = () => join(folder.path, 'data', 'state.json');
   const downloads = () => join(folder.path, 'downloads');
   const torrents = () => join(folder.path, 'data', 'torrents');
@@ -546,6 +548,29 @@ describe('a magnet that goes through a service', () => {
       expect(added).toBe(false);
       await until(() => allDone(again));
       expect(sentFiles(alldebrid)).toHaveLength(1);
+    });
+
+    it('sends what was given last of a torrent whose row failed, its file or its magnet (#842)', async () => {
+      const magnetOfIt = `magnet:?xt=urn:btih:${TORRENT_HASH}`;
+      const alldebrid = await serviceWith({
+        magnets: { [TORRENT_HASH]: holiday({ fetchingPolls: 1, fails: true }) },
+      });
+      const scia = await open(await connected(alldebrid));
+      const failed = () => until(() => only(scia)?.status === MagnetStatus.Failed);
+      const sent = () => [uploads(alldebrid).length, sentFiles(alldebrid).length];
+      scia.addMagnets([magnetOfIt]);
+      await failed();
+      expect(sent()).toEqual([1, 0]);
+
+      await scia.addTorrent(TORRENT);
+      await failed();
+      expect(sent()).toEqual([1, 1]);
+      expect(await kept()).toHaveLength(1);
+
+      scia.addMagnets([magnetOfIt]);
+      await failed();
+      expect(sent()).toEqual([2, 1]);
+      await until(async () => (await kept()).length === 0);
     });
 
     // A state an older Scia wrote back without what it does not know (#597).
@@ -1120,9 +1145,6 @@ describe('a magnet that goes through a service', () => {
 
   describe('of the account (#138)', () => {
     const CONCERT = 'c'.repeat(40);
-    const uploads = (of: AllDebridServer) =>
-      of.requests.filter((request) => request.url === '/v4/magnet/upload');
-
     it('lists every magnet of the account, also one added elsewhere, and names the one of its list as the account does', async () => {
       const alldebrid = await serviceWith({
         magnets: {
