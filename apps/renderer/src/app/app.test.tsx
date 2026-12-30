@@ -2451,7 +2451,7 @@ describe('App', () => {
     });
 
     it('stops waiting for a magnet at its Remove, and tries one that failed again at its Retry', async () => {
-      live.magnets = [{ ...magnet, status: 'failed', failure: 'MAGNET_INVALID' }];
+      live.magnets = [{ ...magnet, status: 'failed', failure: 'MAGNET_FAILED' }];
       const remove = vi.spyOn(api, 'removeMagnet').mockResolvedValue();
       const retry = vi.spyOn(api, 'retryMagnet').mockResolvedValue(magnet);
       render(<App />);
@@ -2506,7 +2506,7 @@ describe('App', () => {
     });
 
     it("says in a magnet's words that one changed before its Retry or Remove reached the engine", async () => {
-      live.magnets = [{ ...magnet, status: 'failed', failure: 'MAGNET_INVALID' }];
+      live.magnets = [{ ...magnet, status: 'failed', failure: 'MAGNET_FAILED' }];
       vi.spyOn(api, 'retryMagnet').mockRejectedValue(
         new ApiError(409, ApiErrorCode.Conflict, 'not failed'),
       );
@@ -3394,7 +3394,7 @@ describe('App', () => {
           aDownload({ id: 'f2', group: 'g1', status: DownloadStatus.Paused }),
         ];
         live.magnets = [
-          { ...aMagnet, status: 'failed', failure: 'MAGNET_INVALID' },
+          { ...aMagnet, status: 'failed', failure: 'MAGNET_FAILED' },
           { ...aMagnet, id: 'm2' },
         ];
         live.bundles = [
@@ -3904,7 +3904,7 @@ describe('App', () => {
             totalBytes: 400,
             downloadedBytes: 100,
             bytesPerSecond: 0,
-            failure: 'MAGNET_INVALID',
+            failure: 'MAGNET_FAILED',
             accountMagnet: null,
             createdAt: '2026-11-21T12:00:00.000Z',
           },
@@ -4011,7 +4011,7 @@ describe('App', () => {
             totalBytes: 400,
             downloadedBytes: 100,
             bytesPerSecond: 0,
-            failure: 'MAGNET_INVALID',
+            failure: 'MAGNET_FAILED',
             accountMagnet: null,
             createdAt: '2026-11-21T12:00:00.000Z',
           },

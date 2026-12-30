@@ -1,5 +1,5 @@
 import { type Magnet as MagnetEntry, SERVICE_NAME } from '@scia/contracts';
-import { MagnetStatus } from '@scia/core';
+import { canRetryMagnet, MagnetStatus } from '@scia/core';
 import { LinearProgress, Surface } from '@viraui/react';
 import { Magnet, RotateCw, X } from 'lucide-react';
 import { type ReactNode, useId, useRef } from 'react';
@@ -55,7 +55,7 @@ export function MagnetRow({ place, magnet, actions }: MagnetRowProps): ReactNode
         wraps={failed}
         actions={
           <>
-            {failed && (
+            {failed && canRetryMagnet(magnet.failure) && (
               <IconButton
                 label="Retry"
                 onKeyDown={retryPress.onKeyDown}
