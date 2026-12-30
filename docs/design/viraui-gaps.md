@@ -125,7 +125,7 @@ An entry is not deleted. Once a version answers it, **Answered** names that vers
 - **Version**: 2026.21.0 (`@viraui/charts`) · **Kind**: missing · **Checked**: in the package
 - **What happens**: no spec of the charts says how a bar grows to its new width. `BarRounded` rounds chosen corners, but takes its width in pixels alone, so that a line as wide as its row has to be measured; `Bar` takes a share.
 - **Where**: the segment bar and a folder's (`features/downloads/stretches.tsx`, #909).
-- **Meanwhile**: `Bar` with a `transition` on its width, given by a class of Scia's, and the round ends on the `svg` around them.
+- **Meanwhile**: `Bar` with a `transition` on its width, given by its `style` prop, and the round ends on the `svg` around them.
 - **Asked**: a way to grow for `Bar`, stopped where less motion is asked, and a share for `BarRounded`'s width.
 
 ## Colour and contrast

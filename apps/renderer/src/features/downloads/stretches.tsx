@@ -15,6 +15,8 @@ interface StretchesProps {
   readonly done?: number;
 }
 
+const GROWS = { transition: 'width var(--duration-normal) linear' };
+
 const percent = (share: number) => `${String(share * 100)}%`;
 
 // A line that several fill at once, each its own stretch of it.
@@ -32,15 +34,15 @@ export function Stretches({ stretches, done }: StretchesProps): ReactNode {
         'aria-valuenow': Math.floor(done * 100),
       })}
     >
-      <Bar className="track" width="100%" height="100%" fill="var(--tonal)" />
+      <Bar width="100%" height="100%" fill="var(--tonal)" />
       {stretches.map(({ id, start, width, fill }) => (
         <Bar
           key={id}
-          className="stretch"
           x={percent(start)}
           width={percent(width)}
           height="100%"
           fill={fill}
+          style={GROWS}
         />
       ))}
     </svg>

@@ -15,7 +15,7 @@ const completed = (totalBytes: number) =>
   aFile({ status: DownloadStatus.Completed, totalBytes, downloadedBytes: totalBytes });
 
 function stretchesOf(container: HTMLElement) {
-  return [...container.querySelectorAll('[role="progressbar"] .stretch')].map((node) => ({
+  return [...container.querySelectorAll('[role="progressbar"] rect + rect')].map((node) => ({
     left: Number.parseFloat(node.getAttribute('x') ?? ''),
     width: Number.parseFloat(node.getAttribute('width') ?? ''),
   }));
@@ -111,7 +111,7 @@ describe('GroupBar', () => {
       />,
     );
 
-    const [, stretch] = container.querySelectorAll('[role="progressbar"] .stretch');
+    const [, stretch] = container.querySelectorAll('[role="progressbar"] rect + rect');
     expect(stretch).toHaveAttribute('fill', tone);
   });
 

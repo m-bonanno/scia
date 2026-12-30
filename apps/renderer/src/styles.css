@@ -304,19 +304,16 @@
     border-radius: var(--radius-full);
     corner-shape: round;
   }
-  .stretch {
-    transition: width var(--duration-normal) linear;
-  }
-  /* A drawing keeps its colours where the system chooses them. */
+  /* A drawing keeps its colours where the system chooses them: the tokens it is filled with are the
+     system's there. */
   @media (forced-colors: active) {
     .stretches {
+      --tonal: Canvas;
+      --accent: CanvasText;
+      --paused: CanvasText;
+      --muted-foreground: CanvasText;
+      --destructive: CanvasText;
       outline: 1px solid;
-    }
-    .stretches > .track {
-      fill: Canvas;
-    }
-    .stretches > .stretch {
-      fill: CanvasText;
     }
   }
   /* A folder's files are under it. */

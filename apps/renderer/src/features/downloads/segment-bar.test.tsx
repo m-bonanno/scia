@@ -19,10 +19,10 @@ const aFile = (totalBytes: number, segments: Download['segments']) =>
     downloadedBytes: segments.reduce((sum, segment) => sum + segment.downloaded, 0),
   });
 
-// Each stretch the bar draws, by its node: where it starts and how wide it is, in percent.
+// Each stretch the bar draws over its track, by its node: where it starts and how wide it is, in percent.
 function stretchesOf(container: HTMLElement): Map<Element, Stretch> {
   return new Map(
-    [...container.querySelectorAll('[role="progressbar"] .stretch')].map((node) => [
+    [...container.querySelectorAll('[role="progressbar"] rect + rect')].map((node) => [
       node,
       {
         left: Number.parseFloat(node.getAttribute('x') ?? ''),
@@ -134,6 +134,7 @@ describe('SegmentBar', () => {
       [first, { left: 0, width: 30 }],
       [second, { left: 50, width: 15 }],
     ]);
+    expect(first).toHaveStyle({ transition: 'width var(--duration-normal) linear' });
   });
 
   // A piece of a stream can last no time, and two such pieces start at the same moment.
@@ -183,7 +184,10 @@ describe('SegmentBar', () => {
       />,
     );
 
-    expect(container.querySelector('[role="progressbar"] .stretch')).toHaveAttribute('fill', tone);
+    expect(container.querySelector('[role="progressbar"] rect + rect')).toHaveAttribute(
+      'fill',
+      tone,
+    );
   });
 
   it('draws a stream as its pieces on a line of time, how far it is said by them', () => {
