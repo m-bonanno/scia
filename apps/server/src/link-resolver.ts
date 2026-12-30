@@ -26,6 +26,9 @@ export interface LinkResolver {
   // The direct link the service gives for it. Rejects with a ServiceError that says why not,
   // or with the reason of `signal`.
   unlock(service: IntegrationId, url: string, signal: AbortSignal): Promise<UnlockedLink>;
+  // What the service calls the file of a link it takes, asked without unlocking it: no traffic is
+  // used. Undefined when it says nothing of the link; the rest rejects as `unlock` does.
+  nameOf(service: IntegrationId, url: string, signal: AbortSignal): Promise<string | undefined>;
   // The files a folder, a protector's or a shortener's link opens into, beside `unlock`
   // (docs/adr/0025): nothing to list is an answer; the rest rejects as `unlock` does —
   // `SERVICE_NEEDED` with no service connected.
