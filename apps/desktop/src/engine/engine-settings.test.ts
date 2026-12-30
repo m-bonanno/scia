@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { EngineAccess } from './engine-access.ts';
-import { betasOfEngine, keepWindowClose } from './engine-settings.ts';
+import { betasOfEngine, keepWindowClose, windowCloseOfEngine } from './engine-settings.ts';
 
 const settings = {
   maxConcurrentDownloads: 3,
@@ -60,6 +60,17 @@ describe('betasOfEngine', () => {
     );
 
     await expect(betasOfEngine(engine, 20)).rejects.toThrow();
+  });
+});
+
+describe('windowCloseOfEngine (#13)', () => {
+  it('asks the engine what closing the window does, and reads that alone', async () => {
+    const engine = engineWith(async () =>
+      Response.json({ data: { windowClose: 'quit', theme: 'neon' } }),
+    );
+
+    expect(await windowCloseOfEngine(engine, 1000)).toBe('quit');
+    expect(engine.fetch.mock.calls[0]![0]).toBe('http://127.0.0.1:47821/api/v1/settings');
   });
 });
 
