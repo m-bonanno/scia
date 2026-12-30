@@ -588,9 +588,15 @@ Tried in Chrome and Brave first — the owner's choice (#23) — then Edge; a ve
 
 ### A folder for a page
 
-"Download all" of the popup puts two files or more of a page in one folder, named after the page's title, or after its host where the title is only its address, and Scia's list shows them as one row that opens into them (#940; [ADR 0002](../adr/0002-browser-extension-pairing.md), point 5). One file has no folder, and a post never has. It is the first part of #767; the pictures a page links to are the second.
+"Download all" of the popup puts two files or more of a page in one folder, named after the page's title, or after its host where the title is only its address, and Scia's list shows them as one row that opens into them (#940; [ADR 0002](../adr/0002-browser-extension-pairing.md), point 5). One file has no folder, and a post never has. The files are those a page loaded, and [those it links to](#the-files-a-page-links-to).
 
 **Seen on 30 December 2026 on Windows**, by a script: the built extension in Chromium 152, the one of Scia's own Electron, against the engine under plain Node, with local pages over https. Three files of a page with a title: one folder of its name, one group of three. Two of a page with no title: a folder named after the host. A thousand of one page: one group of a thousand in the one folder, sent in 69 ms. That Chromium gives the extension neither the menu nor the browser's downloads, so the list of files was given to the popup, which was opened as a page. **Not seen**: a hand, Chrome or Brave, a private window, Linux.
+
+### The files a page links to
+
+The popup lists, after the files a page loaded, the pictures, videos and sounds it links to, each with the small picture the page shows in the link (#767; [ADR 0044](../adr/0044-the-files-a-page-links-to.md)). "Download all" takes them into the page's folder. They are told by their address, the first 1,000 of a page, and the page is read only as the popup opens.
+
+**Seen on 30 December 2026 on Windows**, by a script: the built extension in Chromium 152, the one of Scia's own Electron, on local pages and against the engine under plain Node. A page shaped as an image board's thread, where a text and a small picture both link to each file: six files listed once each, in the page's order, with their small pictures drawn; those were asked for with no cookie and no file was, until "Download all" put the six in one folder and one group. A page that links to 1,001 pictures: the first 1,000 listed within a second, and a search among them in 5 ms. A page that never ends loading, with a video: the video, then the linked picture. A picture linked from a frame, and a page of the browser's own: nothing listed, and the sentence for it. That Chromium gives the extension neither the menu nor the browser's downloads, and the popup was opened as a page. **Not seen**: a hand, Chrome or Brave, a real site, a private window in a browser, Linux.
 
 ### The browser's own downloads
 

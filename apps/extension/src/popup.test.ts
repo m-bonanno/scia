@@ -4,6 +4,7 @@ import { SiteId } from '@scia/contracts/site-sessions';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import html from '../static/popup.html?raw';
 import type { MediaItem } from './media.ts';
+import type { PageLink } from './page-links.ts';
 
 const showPresence = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock('./presence.ts', async (original) => ({ ...(await original<object>()), showPresence }));
@@ -25,6 +26,8 @@ let chosen: object = {};
 const button = (name: string) =>
   [...document.querySelectorAll('button')].filter((one) => !one.hidden && one.textContent === name);
 const sendMessage = vi.fn(async () => posts);
+let links: PageLink[] | Promise<PageLink[]> = [];
+const executeScript = vi.fn(async (_wanted: object) => [{ result: await links }]);
 interface Body {
   readonly urls: string[];
   readonly pageFolder?: { readonly name: string; readonly press: string };
@@ -36,7 +39,8 @@ const bodies = () =>
 const sent = () => bodies().map(({ urls }) => urls);
 const folders = () => bodies().map(({ pageFolder }) => pageFolder?.name);
 
-// Every row is in sight.
+// Every row is in sight, unless a spec says otherwise.
+let inSight = true;
 class Seen {
   readonly run: (entries: object[], observer: Seen) => void;
   readonly disconnect = vi.fn();
@@ -44,7 +48,7 @@ class Seen {
     this.run = run;
   }
   observe(): void {
-    this.run([{ isIntersecting: true }], this);
+    this.run([{ isIntersecting: inSight }], this);
   }
 }
 const names = () =>
@@ -79,6 +83,7 @@ async function open(
     runtime: { openOptionsPage },
     tabs: { query: async () => [{ id: 1, url, incognito, title }], sendMessage },
     permissions: { request },
+    scripting: { executeScript },
     ...(mayReadCookies && { cookies: { getAll: async () => jar } }),
     storage: {
       local: {
@@ -91,9 +96,13 @@ async function open(
   document.body.innerHTML = new DOMParser().parseFromString(html, 'text/html').body.innerHTML;
   vi.resetModules();
   await import('./popup.ts');
-  await vi.waitFor(() => {
-    expect(document.getElementById('status')?.textContent).not.toBe('');
-  });
+  // Longer than a page is waited for.
+  await vi.waitFor(
+    () => {
+      expect(document.getElementById('status')?.textContent).not.toBe('');
+    },
+    { timeout: 4000 },
+  );
 }
 
 describe('the popup', () => {
@@ -105,6 +114,8 @@ describe('the popup', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     posts = [];
+    links = [];
+    inSight = true;
     chosen = {};
   });
 
@@ -288,6 +299,174 @@ describe('the popup', () => {
       await pressAll(3);
       expect(sent()[2]).toEqual(['https://a.test/0.mp4']);
       expect(folders()[2]).toBeUndefined();
+    });
+  });
+
+  describe('the files the page links to (#767)', () => {
+    const NOTHING =
+      'No video or audio on this page. For a link, right-click it: “Download with Scia”.';
+    const link = (name: string, ...pictures: string[]): PageLink => ({
+      link: `https://a.test/${name}`,
+      pictures: pictures.map((picture) => `https://a.test/${picture}`),
+    });
+    const details = () =>
+      [...document.querySelectorAll('#media .details')].map((one) => one.textContent);
+    const askedFor = (name: string) =>
+      fetchFn.mock.calls.filter(([url]) => url === `https://a.test/${name}`);
+    const drawn = () =>
+      [...document.querySelectorAll('#media li')].map((row) => row.firstElementChild?.tagName);
+
+    it('are listed after those it loaded, numbered on, and sent into its folder', async () => {
+      links = [link('1.jpg', '1s.jpg'), link('one.mp4#t=30'), link('2.webm'), link('3.mp3')];
+      await open([{ ...item('one.mp4'), size: 1024 * 1024 }]);
+      await vi.waitFor(() => {
+        expect(names()).toHaveLength(4);
+      });
+
+      expect(names()).toEqual([1, 2, 3, 4].map((at) => `${String(at)}. A trip to the lake`));
+      expect(details()).toEqual([
+        'Video · 1.0\u00a0MB · one.mp4',
+        'Picture · 1.jpg',
+        'Video · 2.webm',
+        'Audio · 3.mp3',
+      ]);
+      expect(status()).toBe('4 files on this page');
+      expect(document.querySelector('#media .name')).toHaveProperty(
+        'title',
+        '1. A trip to the lake',
+      );
+      expect(button('Download').map((one) => one.ariaLabel)[0]).toBe(
+        'Download 1. A trip to the lake',
+      );
+      button('Download all')[0]!.click();
+      await vi.waitFor(() => {
+        expect(sent()).toEqual([
+          ['one.mp4', '1.jpg', '2.webm', '3.mp3'].map((name) => `https://a.test/${name}`),
+        ]);
+      });
+      expect(folders()).toEqual(['A trip to the lake']);
+    });
+
+    it('are read once, of the page itself, without waiting for it to end loading', async () => {
+      links = [link('1.jpg')];
+      await open([]);
+
+      expect(names()).toEqual(['A trip to the lake']);
+      expect(executeScript).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ target: { tabId: 1 }, injectImmediately: true }),
+      );
+      expect(executeScript.mock.calls[0]?.[0]).not.toHaveProperty('world');
+    });
+
+    it('are not waited for by those it loaded', async () => {
+      links = new Promise(() => undefined);
+      await open([item('one.mp4')]);
+
+      expect(names()).toEqual(['A trip to the lake']);
+      expect(status()).toBe('1 file on this page');
+    });
+
+    it.each([
+      [[], NOTHING],
+      [[item('one.mp4')], '1 file on this page'],
+    ])('are none where the browser runs nothing in the page', async (media, said) => {
+      executeScript.mockRejectedValueOnce(new Error('Cannot access a chrome:// URL'));
+      await open(media);
+
+      expect(names()).toHaveLength(media.length);
+      expect(status()).toBe(said);
+    });
+
+    it('are said to be none after a while, and listed if the page answers later', async () => {
+      let answer: (read: PageLink[]) => void = () => undefined;
+      links = new Promise((resolve) => (answer = resolve));
+      await open([]);
+      expect(status()).toBe(NOTHING);
+      expect(names()).toEqual([]);
+      answer([link('1.jpg'), link('2.jpg')]);
+
+      await vi.waitFor(() => {
+        expect(names()).toHaveLength(2);
+      });
+      expect(status()).toBe('2 files on this page');
+    });
+
+    it('have the small picture of the page, asked without cookies once seen, never the file', async () => {
+      const page = [link('1.jpg', '1s.jpg'), link('2.webm'), link('3.jpg', '3.jpg')];
+      links = page;
+      inSight = false;
+      await open([]);
+      expect(askedFor('1s.jpg')).toEqual([]);
+
+      inSight = true;
+      await open([]);
+      expect(askedFor('1s.jpg')).toEqual([['https://a.test/1s.jpg', { credentials: 'omit' }]]);
+      expect(drawn()).toEqual(['IMG', 'DIV', 'DIV']);
+      expect(['1.jpg', '2.webm', '3.jpg'].flatMap(askedFor)).toEqual([]);
+
+      fetchFn.mockClear();
+      await open([], 204, undefined, true);
+      expect(names()).toHaveLength(3);
+      expect(askedFor('1s.jpg')).toEqual([]);
+      expect(document.querySelector('#media .picture')).toBeNull();
+    });
+
+    it('can be told apart by their kind', async () => {
+      chosen = { searchOver: 2 };
+      links = [link('1.jpg'), link('2.jpg'), link('3.webm')];
+      await open([]);
+      expect(document.getElementById('narrow')?.hidden).toBe(false);
+      button('Picture')[0]!.click();
+      expect(status()).toBe('2 of 3 files on this page');
+
+      button('Download these')[0]!.click();
+      await vi.waitFor(() => {
+        expect(sent()).toEqual([['https://a.test/1.jpg', 'https://a.test/2.jpg']]);
+      });
+    });
+
+    it('are counted as the first ones where the page has more', async () => {
+      const many = (count: number) =>
+        Array.from({ length: count }, (_, at) => link(`${String(at)}.jpg`));
+      links = many(1000);
+      await open([]);
+      expect(status()).toBe('1000 files on this page');
+
+      links = many(1001);
+      await open([]);
+      expect(names()).toHaveLength(1000);
+      expect(status()).toBe('The first 1000 files on this page');
+      const search = document.getElementById('search') as HTMLInputElement;
+      search.value = '99.jpg';
+      search.dispatchEvent(new Event('input'));
+      expect(status()).toBe('10 of the first 1000 files on this page');
+    });
+
+    it('have their buttons off while Scia is closed', async () => {
+      links = [link('1.jpg'), link('2.jpg')];
+      const off = () => button('Download').map((one) => one.disabled);
+      await open([], 0);
+      expect(off()).toEqual([true, true]);
+
+      answersAgain();
+      await vi.waitFor(
+        () => {
+          expect(off()).toEqual([false, false]);
+        },
+        { timeout: 4000 },
+      );
+    });
+
+    it.each([
+      'https://www.instagram.com/',
+      'https://www.instagram.com/stories/highlights/1/',
+      'https://www.reddit.com/',
+    ])('are not read on a site of posts: %s', async (url) => {
+      links = [link('1.jpg')];
+      await open([], 204, url);
+
+      expect(executeScript).not.toHaveBeenCalled();
+      expect(names()).toEqual([]);
     });
   });
 
