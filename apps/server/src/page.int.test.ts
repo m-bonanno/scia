@@ -829,6 +829,7 @@ describe('DownloadManager and a link that is a page', () => {
         serviceFor: async () => 'alldebrid',
         unlock: async () => ({ url: site.url, fileName: 'from-the-service.html' }),
         hasService: () => true,
+        nameOf: () => Promise.resolve(undefined),
         open: () => Promise.reject(new Error('Nothing opens here.')),
       },
     });

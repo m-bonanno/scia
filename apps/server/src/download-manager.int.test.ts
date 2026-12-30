@@ -168,6 +168,7 @@ describe('DownloadManager', () => {
       hasService: () => true,
       serviceFor: async () => IntegrationId.AllDebrid,
       unlock: never,
+      nameOf: () => Promise.resolve(undefined),
       open: never,
     };
     const downloads = await open({ resolver });
@@ -2488,6 +2489,7 @@ describe('DownloadManager', () => {
         hasService: () => true,
         serviceFor: () => Promise.resolve(undefined),
         unlock: () => Promise.reject(new Error('No service here.')),
+        nameOf: () => Promise.resolve(undefined),
         open: () => Promise.reject(new Error('No service here.')),
       };
       const downloads = await openWithGroup(
@@ -2592,6 +2594,7 @@ describe('DownloadManager', () => {
           return Promise.resolve(undefined);
         },
         unlock: () => Promise.reject(new Error('No service here.')),
+        nameOf: () => Promise.resolve(undefined),
         open: () => Promise.reject(new Error('No service here.')),
       };
       const downloads = await openWithGroup(

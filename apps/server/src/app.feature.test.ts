@@ -1298,6 +1298,7 @@ describe('the engine API', () => {
       hasService: () => true,
       serviceFor: () => Promise.resolve(undefined),
       unlock: () => Promise.reject(new Error('not here')),
+      nameOf: () => Promise.resolve(undefined),
       open: (_service, url) =>
         Promise.resolve(
           url === EMPTY
