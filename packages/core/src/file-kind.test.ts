@@ -1,10 +1,71 @@
 import { describe, expect, it } from 'vitest';
-import { capturableMediaKind, FileKind, fileKindOfName, MIN_MEDIA_BYTES } from './file-kind.ts';
+import {
+  capturableMediaKind,
+  FileKind,
+  fileKindOfName,
+  MIN_MEDIA_BYTES,
+  withExtensionOf,
+} from './file-kind.ts';
+import { sanitizeFileName } from './file-name.ts';
 
 // A name a host chooses (#383). Read again from each character of the run, it takes seconds; read
 // once, a few milliseconds.
 const LONG_RUN = 100_000;
 const BOUND_MS = 1000;
+
+describe('withExtensionOf', () => {
+  it('gives a name with no extension the one of its type', () => {
+    expect(withExtensionOf('8231', 'application/pdf')).toBe('8231.pdf');
+    expect(withExtensionOf('download', 'IMAGE/PNG; charset=binary')).toBe('download.png');
+    expect(withExtensionOf('Tools 2.1', 'application/zip')).toBe('Tools 2.1.zip');
+    expect(withExtensionOf('Notes of Mr. Smith', 'application/pdf')).toBe('Notes of Mr. Smith.pdf');
+  });
+
+  it('puts it in the place of the script of a server, which is never the file', () => {
+    expect(withExtensionOf('download.php', 'application/zip')).toBe('download.zip');
+    expect(withExtensionOf('GetFile.ASHX', 'video/mp4')).toBe('GetFile.mp4');
+    expect(withExtensionOf('report.pdf.php', 'application/pdf')).toBe('report.pdf');
+    expect(withExtensionOf('index.php', 'application/octet-stream')).toBe('index.php');
+  });
+
+  it('leaves a name that has its own, whatever the type says', () => {
+    for (const name of [
+      'photo.jpeg',
+      'notes.md',
+      'film.part.001',
+      'archive.tar.gz',
+      'setup.exe',
+      'x.streamDeckPlugin',
+    ]) {
+      expect(withExtensionOf(name, 'application/pdf'), name).toBe(name);
+    }
+  });
+
+  it('adds nothing for a type that says nothing of the file', () => {
+    for (const type of [
+      null,
+      '',
+      'application/octet-stream',
+      'text/plain',
+      'text/html',
+      'constructor',
+    ]) {
+      expect(withExtensionOf('LICENSE', type), String(type)).toBe('LICENSE');
+    }
+  });
+
+  it('gives no name the extension of a program, which its host has to write itself', () => {
+    for (const type of ['application/x-msdownload', 'application/javascript', 'application/hta']) {
+      expect(withExtensionOf('setup', type), type).toBe('setup');
+    }
+  });
+
+  it('keeps a long name within what a disk takes', () => {
+    const name = withExtensionOf(sanitizeFileName('x'.repeat(300)), 'application/pdf');
+    expect(name.endsWith('.pdf')).toBe(true);
+    expect(name.length).toBeLessThanOrEqual(200);
+  });
+});
 
 describe('fileKindOfName', () => {
   it('tells the kind from the extension, whatever its case', () => {

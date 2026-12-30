@@ -139,6 +139,7 @@ export class HttpSource implements RemoteSource {
       answer = await this.#get(url, headers, signal);
     }
     const { response } = answer;
+    const contentType = headerOf(response, 'content-type') ?? null;
     response.destroy();
     const status = response.statusCode ?? 0;
     if (status !== 200 && status !== 206) throw refusal(response);
@@ -151,7 +152,8 @@ export class HttpSource implements RemoteSource {
       acceptsRanges: status === 206 && totalBytes !== null,
       fileName: nameOf(answer),
       validator: headerOf(response, 'etag') ?? headerOf(response, 'last-modified') ?? null,
-      isPage: PAGE.test(headerOf(response, 'content-type') ?? ''),
+      isPage: PAGE.test(contentType ?? ''),
+      contentType,
       url: answer.url,
     };
   }
