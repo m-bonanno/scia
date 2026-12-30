@@ -454,13 +454,21 @@ describe('a magnet that goes through a service', () => {
       expect(scia.snapshot().magnets).toMatchObject([{ status: MagnetStatus.Sending }]);
     });
 
-    it('waits, however long, for a service that answers nothing', async () => {
+    it('waits, however long, for a service that answers nothing, and records it once (#832)', async () => {
       const alldebrid = await serviceWith({ magnets: { [TORRENT_HASH]: holiday() } });
       alldebrid.misbehave({ status: 503 });
       const scia = await open(await connected(alldebrid));
       await scia.addTorrent(TORRENT);
 
-      await until(() => sentFiles(alldebrid).length > 5);
+      await until(() => only(scia)?.failure === MagnetFailure.Unavailable);
+      const before = sentFiles(alldebrid).length;
+      await until(() => sentFiles(alldebrid).length > before);
+      let changed = false;
+      void scia.nextChange(await scia.nextChange(-1)).then(() => {
+        changed = true;
+      });
+      await until(() => sentFiles(alldebrid).length > before + 5);
+      expect(changed).toBe(false);
       expect(only(scia)).toMatchObject({
         status: MagnetStatus.Sending,
         failure: MagnetFailure.Unavailable,
@@ -657,6 +665,35 @@ describe('a magnet that goes through a service', () => {
     await expect(until(() => scia.snapshot().downloads.length > 0, 1000)).rejects.toThrow(
       'never held',
     );
+  });
+
+  it('downloads the files of a magnet whose id the service writes as text (#832)', async () => {
+    const scia = await open(await connected(await serviceWith({ magnetIdsAsText: true })));
+
+    scia.addMagnets([MAGNET]);
+
+    await until(() => allDone(scia));
+    expect(scia.snapshot().magnets).toEqual([]);
+  });
+
+  it('records no change while the service says of a magnet what it said before (#832)', async () => {
+    const alldebrid = await serviceWith({ magnets: { [HASH]: holiday({ fetchingPolls: 1e6 }) } });
+    const scia = await open(await connected(alldebrid));
+    const asked = () =>
+      alldebrid.requests.filter((request) => request.url === '/v4.1/magnet/status').length;
+    scia.addMagnets([MAGNET]);
+    await until(() => (scia.snapshot().magnets[0]?.bytesPerSecond ?? 0) > 0);
+    // The turn that brought it has ended once the service is asked again.
+    const before = asked();
+    await until(() => asked() > before);
+
+    let changed = false;
+    void scia.nextChange(await scia.nextChange(-1)).then(() => {
+      changed = true;
+    });
+    await until(() => asked() > before + 5);
+
+    expect(changed).toBe(false);
   });
 
   it('asks the service nothing more once no magnet waits', async () => {

@@ -136,14 +136,12 @@ export class MagnetWatch {
   async #once(): Promise<void> {
     const { service } = this.#deps;
     if (service === undefined) {
-      for (const record of this.#deps.records().filter(isWaiting)) {
-        this.#fail(record, MagnetFailure.NeedsService);
-      }
-      this.#deps.changed();
+      const waiting = this.#deps.records().filter(isWaiting);
+      for (const record of waiting) this.#fail(record, MagnetFailure.NeedsService);
+      if (waiting.length > 0) this.#deps.changed();
       return;
     }
-    await this.#send(service);
-    this.#deps.changed();
+    await this.#recorded(() => this.#send(service));
     // Beside the turns: a large file on a slow line takes minutes, and no magnet waits for it.
     this.#uploads ??= this.#sendTorrents(service)
       .catch((error: unknown) => {
@@ -153,8 +151,17 @@ export class MagnetWatch {
       .finally(() => {
         this.#uploads = undefined;
       });
-    await this.#ask(service);
-    this.#deps.changed();
+    await this.#recorded(() => this.#ask(service));
+  }
+
+  // A step of a turn, told only when it changed something: the service is asked every few seconds,
+  // and mostly says what it said before (#832).
+  async #recorded<T>(step: () => Promise<T>): Promise<T> {
+    const drawn = () => JSON.stringify([this.#deps.records(), [...this.#speeds]]);
+    const before = drawn();
+    const answered = await step();
+    if (drawn() !== before) this.#deps.changed();
+    return answered;
   }
 
   async #send(service: MagnetService): Promise<void> {
@@ -194,8 +201,7 @@ export class MagnetWatch {
     const next = () => this.#torrentsToSend().find((record) => !sent.has(record));
     for (let record = next(); record !== undefined; record = next()) {
       sent.add(record);
-      const answers = await this.#sendTorrent(service, record);
-      this.#deps.changed();
+      const answers = await this.#recorded(() => this.#sendTorrent(service, record));
       if (!answers) return;
     }
     // Those the service took are asked about now, not a whole pace later.

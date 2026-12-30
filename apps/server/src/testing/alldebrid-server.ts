@@ -184,6 +184,8 @@ export interface AllDebridServerOptions {
   readonly refusalStatus?: number;
   // The documentation's table says `premiumUntil` is a number, its example writes it as text.
   readonly timestampsAsText?: boolean;
+  // Its example of the files of a magnet writes the id of one as text.
+  readonly magnetIdsAsText?: boolean;
   // How long a code to confirm on the site lasts, in seconds: ten minutes, as the documentation
   // says, if absent.
   readonly codeLifetimeSeconds?: number;
@@ -582,6 +584,8 @@ export async function startAllDebridServer(
     });
   }
 
+  const written = (id: number) => (options.magnetIdsAsText === true ? String(id) : id);
+
   // The same torrent sent again is the same magnet, as the service has it once.
   function takenIn(hash: string) {
     const known = options.magnets?.[hash];
@@ -598,7 +602,7 @@ export async function startAllDebridServer(
       name: known?.nameAtUpload ?? known?.name ?? 'noname',
       size: known?.size ?? 0,
       ready: known !== undefined && left === 0 && known.fails !== true,
-      id,
+      id: written(id),
     };
   }
 
@@ -681,7 +685,7 @@ export async function startAllDebridServer(
           const size = known?.size ?? 0;
           if (known?.unreadableState === true) return { id, filename: known.name, statusCode: 'x' };
           return {
-            id,
+            id: written(id),
             filename: known?.name ?? 'noname',
             size,
             status:

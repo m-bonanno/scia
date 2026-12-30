@@ -241,13 +241,7 @@ describe('DownloadManager', () => {
       groups: groups.map((group) => ({ directory: downloadsFolder, ...group })),
       paused: false,
     });
-    const downloads = await open(overrides);
-    // `open` wakes the magnet watch on a timer of 0 ms, and its first turn is a change and a save
-    // even with no magnet. A case reads versions and saves from here on, so it starts once that
-    // change has landed: a timer of 0 ms set now fires after the watch's. `nextChange` cannot
-    // wait for it, since it answers at once while a download runs.
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    return downloads;
+    return open(overrides);
   }
 
   const statusesOf = (downloads: DownloadManager) =>
@@ -807,9 +801,7 @@ describe('DownloadManager', () => {
       },
     });
     expect(downloads.snapshot().connectedServices).toEqual([]);
-    // The watch of magnets changes the list once, at its first turn after the manager opened: the
-    // spec waits for it, so that the change it then waits for can only be its own.
-    const seen = await downloads.nextChange(await downloads.nextChange(-1));
+    const seen = await downloads.nextChange(-1);
     let answered = false;
     const waiting = downloads.nextChange(seen).then((version) => {
       answered = true;
