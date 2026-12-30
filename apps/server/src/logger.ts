@@ -29,12 +29,23 @@ export function describeFailure(error: unknown): object {
   if (killed !== undefined) return { name: error.name, code, killed, signal };
   // A parser quotes the text it could not read.
   if (error instanceof SyntaxError) return { name: error.name };
+  const cause = error.cause === undefined ? undefined : describeFailure(error.cause);
   return {
     name: error.name,
-    message: error.message,
+    ...(isCopiedFrom(error, cause) ? {} : { message: error.message }),
     ...(code === undefined ? {} : { code }),
-    ...(error.cause === undefined ? {} : { cause: describeFailure(error.cause) }),
+    ...(cause === undefined ? {} : { cause }),
   };
+}
+
+// An error of Scia's may repeat the message of what caused it, which its cause leaves out (#361).
+function isCopiedFrom({ message, cause }: Error, described: object | undefined): boolean {
+  return (
+    cause instanceof Error &&
+    described !== undefined &&
+    !('message' in described) &&
+    message.includes(cause.message)
+  );
 }
 
 // The one line the engine writes when it cannot start, before any logger exists: main copies it
