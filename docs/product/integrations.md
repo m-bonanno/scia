@@ -43,7 +43,7 @@ What it adds: the video a page plays, on the sites yt-dlp has a reader of its ow
 
 - one file;
 - an HLS stream, made into an mp4;
-- a picture and its sound offered apart, joined into one mp4 — and, when Scia refuses to join the two files it fetched, the best one file or stream at the retry (#241).
+- a picture and its sound offered apart, joined into one mp4 — and, when Scia refuses to join the two files it fetched, its best other version, in the same run (#241, #806).
 
 And the title of a video's page taken from the clipboard, or added without starting (#757), read the moment it is taken, for that title alone, so that its "Ready" row names the video instead of its address: the same request a Start would make, before any Start and also for a video the person never starts, and once more when the site was busy or did not answer in time ([ADR 0012](../adr/0012-links-taken-from-the-clipboard.md), amended by #285 and #399).
 

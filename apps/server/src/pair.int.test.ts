@@ -9,18 +9,24 @@ import {
   DownloadStatus,
   PageFailure,
 } from '@scia/core';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DownloadManager, type ManagerDeps } from './download-manager.ts';
 import { HttpSource } from './http-source.ts';
 import type { PageFormat } from './media-choice.ts';
-import type { PageMedia, PageReader } from './page-reader.ts';
+import type { PageMedia, PagePost, PageReader } from './page-reader.ts';
 import { JsonStateStore } from './state-store.ts';
+import { holdFile, letFilesGo } from './testing/held-files.ts';
 import {
   type RangeServer,
   type RangeServerOptions,
   startRangeServer,
 } from './testing/range-server.ts';
 import { scratchFolder, silentLogger, until } from './testing/scratch.ts';
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const { refusingHeld } = await import('./testing/held-files.ts');
+  return refusingHeld(await importOriginal());
+});
 
 // A body its host sends half a MiB of on each connection, then holds until the spec lets it go: one
 // that sent its pieces 5 ms apart ended before a loaded spec acted on it (#311).
@@ -94,6 +100,7 @@ describe('DownloadManager and a picture and a sound offered apart (docs/adr/0021
     servers = [];
   });
   afterEach(async () => {
+    letFilesGo();
     await manager?.close();
     manager = undefined;
     await Promise.all(servers.map((server) => server.close()));
@@ -105,7 +112,7 @@ describe('DownloadManager and a picture and a sound offered apart (docs/adr/0021
     servers.push(server);
     return server;
   }
-  function reader(answer: () => PageMedia): PageReader {
+  function reader(answer: () => PageMedia | PagePost): PageReader {
     return { read: () => Promise.resolve(answer()), readTitle: () => Promise.resolve(undefined) };
   }
   async function open(overrides: Partial<ManagerDeps> = {}) {
@@ -543,11 +550,98 @@ describe('DownloadManager and a picture and a sound offered apart (docs/adr/0021
     await until(() => !isUnderWay(downloads, added!.id));
 
     expect(downloads.find(added!.id).failure).toBeNull();
-    expect(reads).toBe(3);
+    // The page is asked nothing again: what it said still holds.
+    expect(reads).toBe(1);
     expect(await readdir(downloadsFolder())).toEqual(['Twice refused.mp4']);
     expect(
       Buffer.compare(await readFile(join(downloadsFolder(), 'Twice refused.mp4')), singleBytes),
     ).toBe(0);
+  });
+
+  it('reads a post once, though the joins of its items are refused (#806)', async () => {
+    const { site, picture, sound } = await pairOf('picture.mp4', 'sound-fragmented.m4a');
+    const singleBytes = await fixture('picture.mp4');
+    const single = await host({ body: singleBytes });
+    let reads = 0;
+    const media = {
+      title: undefined,
+      formats: [
+        format(single.url, { acodec: 'mp4a.40.2', height: 32 }),
+        pictureAt(picture.url),
+        soundAt(sound.url),
+      ],
+    };
+    const downloads = await open({
+      pageReader: reader(() => {
+        reads += 1;
+        return {
+          title: 'Three',
+          items: [1, 2, 3].map((place) => ({ id: `i${String(place)}`, place, media })),
+        };
+      }),
+    });
+
+    downloads.add({ urls: [site.url] });
+    await until(() => {
+      const listed = downloads.snapshot().downloads;
+      return listed.length === 3 && listed.every(({ id }) => !isUnderWay(downloads, id));
+    });
+
+    const items = downloads.snapshot().downloads;
+    expect(items.map(({ failure, media: chosen }) => [failure, chosen?.height])).toEqual(
+      [1, 2, 3].map(() => [null, 32]),
+    );
+    expect(reads).toBe(1);
+  });
+
+  it('falls back at the retry, to another container too, after a refused pair that would not go (#806)', async () => {
+    const { site, picture, sound } = await pairOf('picture.mp4', 'sound.m4a');
+    const notPicture = await host({ body: await fixture('sound.webm') });
+    const downloads = await open({
+      pageReader: reader(() => ({
+        title: 'Held',
+        formats: [
+          pictureAt(picture.url),
+          soundAt(sound.url),
+          webmPictureAt(notPicture.url),
+          webmSoundAt(notPicture.url),
+        ],
+      })),
+    });
+    let held = true;
+    holdFile(join(downloadsFolder(), 'Held.webm.scia.picture'), () => held, 'rm');
+
+    const [added] = downloads.add({ urls: [site.url] });
+    await until(() => !isUnderWay(downloads, added!.id));
+    expect(downloads.find(added!.id).failure).toBe(DownloadFailure.Disk);
+
+    held = false;
+    downloads.resume(added!.id);
+    await until(() => !isUnderWay(downloads, added!.id));
+
+    expect(downloads.find(added!.id).failure).toBeNull();
+    expect(await readdir(downloadsFolder())).toEqual(['Held.mp4']);
+  });
+
+  it('remembers a webm it refused to join across a restart (#239)', async () => {
+    const { site, picture, sound } = await pairOf('picture.mp4', 'sound.m4a');
+    const notPicture = await host({ body: await fixture('sound.webm') });
+    let formats = [webmPictureAt(notPicture.url), webmSoundAt(notPicture.url)];
+    const pageReader = reader(() => ({ title: 'Remembered', formats }));
+    const first = await open({ pageReader });
+    const [added] = first.add({ urls: [site.url] });
+    await until(() => !isUnderWay(first, added!.id));
+    expect(first.find(added!.id).failure).toBe(PageFailure.NotJoined);
+    await first.close();
+
+    formats = [...formats, pictureAt(picture.url), soundAt(sound.url)];
+    const downloads = await open({ pageReader });
+    const asked = notPicture.ranges.length;
+    downloads.resume(added!.id);
+    await until(() => !isUnderWay(downloads, added!.id));
+
+    expect(await readdir(downloadsFolder())).toEqual(['Remembered.mp4']);
+    expect(notPicture.ranges.length).toBe(asked);
   });
 
   it('fails as not joined where the page offers nothing but the pair it refused, also at the retry, fetching it once (#806)', async () => {
@@ -563,17 +657,17 @@ describe('DownloadManager and a picture and a sound offered apart (docs/adr/0021
     const [added] = downloads.add({ urls: [site.url] });
     await until(() => !isUnderWay(downloads, added!.id));
     const asked = picture.ranges.length;
-    expect([downloads.find(added!.id).failure, reads]).toEqual([PageFailure.NotJoined, 2]);
+    expect([downloads.find(added!.id).failure, reads]).toEqual([PageFailure.NotJoined, 1]);
     expect(await readdir(downloadsFolder())).toEqual([]);
 
     downloads.resume(added!.id);
     await until(() => !isUnderWay(downloads, added!.id));
 
-    expect([downloads.find(added!.id).failure, reads]).toEqual([PageFailure.NotJoined, 3]);
+    expect([downloads.find(added!.id).failure, reads]).toEqual([PageFailure.NotJoined, 2]);
     expect(picture.ranges.length).toBe(asked);
   });
 
-  it('reads the page again after a join it refused, and fetches its best one file (#241, #806)', async () => {
+  it('chooses again, of what the page said, after a join it refused, and fetches its best one file (#241, #806)', async () => {
     // Two files it does not join: a plain picture beside a fragmented sound.
     const { site, picture, sound } = await pairOf('picture.mp4', 'sound-fragmented.m4a');
     const singleBytes = await fixture('picture.mp4');
@@ -600,12 +694,12 @@ describe('DownloadManager and a picture and a sound offered apart (docs/adr/0021
       const { media, downloadedBytes } = downloads.find(added!.id);
       return media?.height === 32 && downloadedBytes > 0;
     });
-    // A pause keeps the file the page gave, as for any page: the page is not read a third time.
+    // A pause keeps the file the page gave, as for any page: the page is not read again.
     await downloads.pause(added!.id);
     downloads.resume(added!.id);
     await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
 
-    expect(reads).toBe(2);
+    expect(reads).toBe(1);
     expect(downloads.find(added!.id).media).toEqual({ ext: 'mp4', height: 32 });
     expect(await readdir(downloadsFolder())).toEqual(['Fallen back.mp4']);
     expect(
@@ -675,23 +769,20 @@ describe('DownloadManager and a picture and a sound offered apart (docs/adr/0021
     async (_, ext, named) => {
       const refusing = await host({ body: await fixture('picture.mp4'), refusesRanges: 403 });
       const { site, picture, sound } = await pairOf('picture.mp4', 'sound-fragmented.m4a');
-      const webmOfOneFile = { vcodec: 'vp9', acodec: 'opus', height: 32 };
       const lastBytes = Buffer.from(`the page's one ${ext} file, fetched at last`);
       const last = await host({ body: lastBytes });
       let formats: PageFormat[] = [format(refusing.url, { acodec: 'mp4a.40.2', height: 32 })];
-      const downloads = await open({
-        pageReader: reader(() => {
-          const read = { title: 'Stale', formats };
-          if (formats.length > 1) formats = [format(last.url, { ext, ...webmOfOneFile })];
-          return read;
-        }),
-      });
+      const downloads = await open({ pageReader: reader(() => ({ title: 'Stale', formats })) });
 
       const [added] = downloads.add({ urls: [site.url] });
       await until(() => statusOf(downloads, added!.id) === DownloadStatus.Failed);
       expect(await readdir(downloadsFolder())).toEqual(['Stale.mp4.scia']);
 
-      formats = [pictureAt(picture.url), soundAt(sound.url)];
+      formats = [
+        format(last.url, { ext, vcodec: 'vp9', acodec: 'opus', height: 32 }),
+        pictureAt(picture.url),
+        soundAt(sound.url),
+      ];
       downloads.resume(added!.id);
       await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
 
