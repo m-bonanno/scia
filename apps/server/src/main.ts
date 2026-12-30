@@ -24,6 +24,7 @@ import { JsonStateStore } from './state-store.ts';
 import { TorrentFiles } from './torrent-files.ts';
 import { trustTheComputer } from './trusted-certificates.ts';
 import { runPrefixOf, YtDlp } from './yt-dlp.ts';
+import { certificatesForYtDlp } from './yt-dlp-certificates.ts';
 import { YtDlpReleases } from './yt-dlp-releases.ts';
 import { YT_DLP_SIGNING_KEY } from './yt-dlp-signing-key.ts';
 import { openYtDlpUpdates, type YtDlpUpdates } from './yt-dlp-updates.ts';
@@ -70,6 +71,7 @@ export async function pageReaderOf(
   >,
   logger: Logger,
   sessions: SiteSessions,
+  computerCertificates: readonly string[] = [],
 ): Promise<{ pageReader?: PageReader; updates?: YtDlpUpdates }> {
   const shipped = config.ytDlp;
   if (shipped === undefined) return {};
@@ -97,6 +99,7 @@ export async function pageReaderOf(
     timeoutMs: PAGE_READ_LIMIT_MS,
     tempDir: config.tempDir,
     runPrefix: runPrefixOf(config.dataDir),
+    certificates: certificatesForYtDlp({ computer: computerCertificates, logger }),
     logger,
   });
   const userAgent = userAgentOf(config);
@@ -112,7 +115,7 @@ export async function main(
   const logger = createJsonLogger(console.log);
   const config = parseConfig(env);
   // Before anything that may ask a host: a connected service is asked as it is opened.
-  trustTheComputer({ logger });
+  const computerCertificates = trustTheComputer({ logger });
   await mkdir(config.dataDir, { recursive: true });
 
   // Main keeps the keys of the services, where the system protects them. Under plain Node
@@ -128,7 +131,12 @@ export async function main(
     hostsFile: join(config.dataDir, 'alldebrid-hosts.json'),
   });
 
-  const { pageReader, updates } = await pageReaderOf(config, logger, sessions);
+  const { pageReader, updates } = await pageReaderOf(
+    config,
+    logger,
+    sessions,
+    computerCertificates,
+  );
   const userAgent = userAgentOf(config);
   const source = new HttpSource(userAgent);
   const manager = await DownloadManager.open({

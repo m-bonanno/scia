@@ -19,6 +19,7 @@ import {
   scratchProfile,
   until,
 } from './scia.ts';
+import { expectYtDlpTrust } from './yt-dlp-trust.ts';
 
 const run = promisify(execFile);
 
@@ -229,6 +230,10 @@ describe('the installer, installed and started', () => {
     const { stdout } = await run(YT_DLP, ['--version'], { timeout: 60_000 });
 
     expect(stdout.trim()).toBe(YT_DLP_VERSION);
+  });
+
+  it('has yt-dlp trust what the computer trusts, and refuse what a browser refuses (#938)', async () => {
+    await expectYtDlpTrust(YT_DLP, testRoot!.authority);
   });
 
   it('carries the licences of what its bundles are made of (#871)', async () => {

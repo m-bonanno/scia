@@ -470,6 +470,9 @@ export interface YtDlpOptions {
   // left by its runs before.
   readonly runPrefix: string;
   readonly mostOutputBytes?: number;
+  // The list of certificates the program that runs is given in place of its own, which it holds too;
+  // undefined where it keeps its own alone (docs/adr/0043).
+  readonly certificates?: (command: string) => Promise<string | undefined>;
   readonly logger: Logger;
 }
 
@@ -483,15 +486,20 @@ export function runPrefixOf(dataDir: string): string {
   return `scia-yt-dlp-${profile}-`;
 }
 
+const CERTIFICATES = 'certificates.pem';
+
 // yt-dlp's whole environment, built from nothing: the engine's own holds the API's token, which
 // is no business of a program that reads pages. SystemRoot is what Windows' network needs.
-function environmentOf(temp: string): Record<string, string> {
+function environmentOf(temp: string, hasCertificates: boolean): Record<string, string> {
   const systemRoot = process.env.SystemRoot;
   return {
     ...(systemRoot === undefined ? {} : { SystemRoot: systemRoot }),
     TEMP: temp,
     TMP: temp,
     TMPDIR: temp,
+    // By its name alone, from the folder it runs in: yt-dlp opens no path with letters outside
+    // Windows' code page, and the folder is named by the person's account.
+    ...(hasCertificates ? { SSL_CERT_FILE: CERTIFICATES } : {}),
   };
 }
 
@@ -731,13 +739,13 @@ export class YtDlp implements PageReader {
       }
       const command = this.#command();
       try {
-        return await this.#run(command, url, temp, signal, ask, cookieFile);
+        return await this.#runWithCertificates(command, url, temp, signal, ask, cookieFile);
       } catch (error) {
         if (!(error instanceof NotStarted)) throw error;
         this.#options.onNotStarted?.(command);
         const next = this.#command();
         if (next === command) throw error;
-        return await this.#run(next, url, temp, signal, ask, cookieFile);
+        return await this.#runWithCertificates(next, url, temp, signal, ask, cookieFile);
       }
     } finally {
       // By itself and first: the folder may be held, the session does not wait for it.
@@ -746,6 +754,22 @@ export class YtDlp implements PageReader {
       // from it (#174): the read keeps what became of it, and the folder is left to the next start.
       await this.#remove(temp, 'yt_dlp_run_not_removed');
     }
+  }
+
+  async #runWithCertificates(
+    command: string,
+    url: string,
+    temp: string,
+    signal: AbortSignal,
+    ask: Ask,
+    cookieFile: string | undefined,
+  ): Promise<Run> {
+    const certificates = await this.#options.certificates?.(command);
+    if (certificates !== undefined) {
+      await writeFile(join(temp, CERTIFICATES), certificates, { mode: 0o600 });
+    }
+    const hasCertificates = certificates !== undefined;
+    return this.#run(command, url, temp, signal, ask, cookieFile, hasCertificates);
   }
 
   async #remove(path: string, failed: string): Promise<void> {
@@ -768,6 +792,7 @@ export class YtDlp implements PageReader {
     signal: AbortSignal,
     ask: Ask,
     cookieFile: string | undefined,
+    hasCertificates: boolean,
   ): Promise<Run> {
     return new Promise((resolve, reject) => {
       // Stopped while its folder was being made: an abort that has happened is never heard again.
@@ -778,9 +803,12 @@ export class YtDlp implements PageReader {
       const { prefix = [] } = this.#options;
       const { told, timeoutMs, mostOutputBytes } = ask;
       const cookies = cookieFile === undefined ? ['--no-cookies'] : ['--cookies', cookieFile];
+      // Only with the list: alone, it would have yt-dlp take the system's in place of its own.
+      const trusting = hasCertificates ? ['--compat-options', 'no-certifi'] : [];
       const child = started(() =>
-        spawn(command, [...prefix, ...told, ...ALWAYS, ...cookies, '--', url], {
-          env: environmentOf(temp),
+        spawn(command, [...prefix, ...told, ...ALWAYS, ...cookies, ...trusting, '--', url], {
+          ...(hasCertificates ? { cwd: temp } : {}),
+          env: environmentOf(temp, hasCertificates),
           stdio: ['ignore', 'pipe', 'pipe'],
           windowsHide: true,
           detached: APART,

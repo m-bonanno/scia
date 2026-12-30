@@ -95,6 +95,8 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
       env: Record<string, string>;
       pid: number;
       session?: { text: string; mode: number };
+      cwd: string;
+      certificates?: { text: string; mode: number };
     };
   const failureOf = (promise: Promise<unknown>) =>
     promise.then(
@@ -1184,6 +1186,67 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
 
     expect((await updated.read('https://site.example/video/1', never))?.title).toBe('A video');
     expect(failed).toEqual([quarantined]);
+  });
+
+  describe('given the certificates the computer trusts (#938)', () => {
+    const LIST = 'the certificates of both';
+    const isOneOf = (args: readonly string[]) =>
+      args.filter((arg, index) => args[index - 1] === '--compat-options' && arg === 'no-certifi');
+
+    it.each([
+      ['a page', (ytDlp: YtDlp) => ytDlp.read('https://site.example/video/1', never)],
+      ['a title', (ytDlp: YtDlp) => ytDlp.readTitle('https://site.example/video/1', never)],
+    ])('reads %s with them alone, from its own folder, and leaves nothing', async (_what, ask) => {
+      const asked: string[] = [];
+
+      await ask(
+        reader({
+          certificates: (command) => {
+            asked.push(command);
+            return Promise.resolve(LIST);
+          },
+        }),
+      );
+
+      const { args, env, cwd, certificates } = given();
+      expect(isOneOf(args)).toHaveLength(1);
+      expect(args.indexOf('no-certifi')).toBeLessThan(args.indexOf('--'));
+      // By its name alone: yt-dlp opens no path with letters outside Windows' code page.
+      expect(env.SSL_CERT_FILE).toBe('certificates.pem');
+      expect(cwd).toBe(env.TEMP);
+      expect(certificates?.text).toBe(LIST);
+      if (process.platform !== 'win32') expect(certificates?.mode).toBe(0o600);
+      expect(asked).toEqual([process.execPath]);
+      expect(await readdir(tempDir)).toEqual([]);
+    });
+
+    it.each([
+      ['has none', { certificates: () => Promise.resolve(undefined) }],
+      ['is told of none', {}],
+    ])('is told and given what it always was where the computer %s', async (_how, options) => {
+      await reader(options).read('https://site.example/video/1', never);
+
+      const { args, env, cwd } = given();
+      expect(args).not.toContain('--compat-options');
+      expect(Object.keys(env)).not.toContain('SSL_CERT_FILE');
+      expect(cwd).toBe(process.cwd());
+    });
+
+    it('is given the list of the program that runs, the next one too', async () => {
+      const gone = join(folder.path, 'quarantined.exe');
+      let command = gone;
+      const updated = reader({
+        command: () => command,
+        onNotStarted: () => {
+          command = process.execPath;
+        },
+        certificates: (program) => Promise.resolve(`of ${program}`),
+      });
+
+      await updated.read('https://site.example/video/1', never);
+
+      expect(given().certificates?.text).toBe(`of ${process.execPath}`);
+    });
   });
 
   it('blames no program for a link too long to be given to one (#126)', async () => {

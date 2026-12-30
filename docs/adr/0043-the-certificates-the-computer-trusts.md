@@ -33,4 +33,4 @@ On Windows the price is a little higher than the browser's. Node gives the whole
 
 - Both smoke tests install a test authority on CI's runner and see the packaged app download from a host it signed, on Windows and on Linux (Ubuntu).
 - Not seen: a real antivirus, a company's network, and a Linux other than CI's Ubuntu.
-- The pages of videos are read by yt-dlp, which has lists of its own: they are a ticket of their own.
+- The pages of videos are read by yt-dlp, which has lists of its own: they are a ticket of their own. _Amended by #938, 30 December 2026, the owner's:_ yt-dlp trusts its own list and the computer's too, both, in each of the two ways it connects ([ADR 0009](./0009-the-video-of-a-page.md), point 3). It is given the computer's whole list, look-alikes included: it accepts them.
