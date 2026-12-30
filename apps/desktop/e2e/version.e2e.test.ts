@@ -143,13 +143,17 @@ describe('the real app names its version', () => {
     await windowOf(scia, 640, 420);
     await enlarged(scia, 2);
     await sentence.scrollIntoViewIfNeeded();
+    // ViraUI trims a text's box to its letters, so whole words stand a few pixels out of it, above
+    // and below: a line that is cut stands out by its whole height.
     const laid = await sentence.evaluate((element) => ({
-      whole:
-        element.scrollWidth <= element.clientWidth && element.scrollHeight <= element.clientHeight,
+      cutAcross: element.scrollWidth - element.clientWidth,
+      cutDown: element.scrollHeight - element.clientHeight,
+      line: Number.parseFloat(getComputedStyle(element).lineHeight),
       window: window.innerWidth,
       page: document.documentElement.scrollWidth,
     }));
-    expect(laid.whole).toBe(true);
+    expect(laid.cutAcross).toBeLessThanOrEqual(0);
+    expect(laid.cutDown).toBeLessThan(laid.line);
     expect(laid.page).toBeLessThanOrEqual(laid.window);
     for (const each of [sentence, check]) {
       const { left, right } = await each.evaluate((element) => element.getBoundingClientRect());
