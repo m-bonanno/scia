@@ -21,7 +21,7 @@ import {
 } from 'node:fs/promises';
 import { join, parse, sep } from 'node:path';
 import { IntegrationId } from '@scia/contracts';
-import { DownloadFailure, DownloadStatus } from '@scia/core';
+import { DownloadFailure, DownloadStatus, FileKind } from '@scia/core';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import {
   DownloadManager,
@@ -147,6 +147,23 @@ describe('DownloadManager', () => {
   const inDownloads = (name: string) => join(folder.path, 'downloads', name);
   const everyId = (downloads: DownloadManager) =>
     downloads.snapshot().downloads.map(({ id }) => id);
+
+  it('adds an image of Reddit from the link of the page that shows it (#895)', async () => {
+    const image = 'https://preview.redd.it/a-title-v0-fuk9e4atyiai1.jpeg?width=640&s=0a1b2c';
+    const page = 'https://www.reddit.com/r/trains/comments/abc123/a_title/';
+    const downloads = await open();
+
+    const added = downloads.add({
+      urls: [`https://www.reddit.com/media?url=${encodeURIComponent(image)}`, page],
+      start: false,
+    });
+
+    expect(added.map(({ url }) => url)).toEqual([image, page]);
+    expect(added[0]).toMatchObject({
+      fileName: 'a-title-v0-fuk9e4atyiai1.jpeg',
+      kind: FileKind.Image,
+    });
+  });
 
   it('reaches a file only when its host gives Scia what it gives the browser (#207)', async () => {
     const downloads = await open();

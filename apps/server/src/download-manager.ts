@@ -93,6 +93,7 @@ import { isPageOfVideoAlone, Offered, offeredAs } from './offered-links.ts';
 import { type MarkDownloaded, markerFor } from './origin-mark.ts';
 import { type MarkSparse, sparseMarkerFor } from './sparse-file.ts';
 import { isPagePost, type PageMedia, type PagePost, type PageReader } from './page-reader.ts';
+import { redditImageOf } from './reddit.ts';
 import {
   DiskError,
   FileReplaced,
@@ -779,8 +780,9 @@ export class DownloadManager {
     const held = input.start === false;
     // A link that opens into several files is not a download: its files are, once chosen (#181). One
     // not started is opened at its start, as one copied is.
-    const bundled = held ? [] : input.urls.filter((url) => this.#opensIntoSeveral(url));
-    const added = input.urls
+    const urls = input.urls.map((url) => redditImageOf(url) ?? url);
+    const bundled = held ? [] : urls.filter((url) => this.#opensIntoSeveral(url));
+    const added = urls
       .filter((url) => !bundled.includes(url))
       .map((url) => ({
         ...this.#newRecord(
