@@ -16,7 +16,12 @@ import { HttpSource } from './http-source.ts';
 import type { PageFormat } from './media-choice.ts';
 import type { PageMedia, PagePost, PageReader } from './page-reader.ts';
 import { JsonStateStore } from './state-store.ts';
-import { startFolderServer } from './testing/folder-server.ts';
+import { writeApartStream } from './testing/apart-stream.ts';
+import {
+  type FolderServer,
+  type FolderServerOptions,
+  startFolderServer,
+} from './testing/folder-server.ts';
 import { holdFile, letFilesGo } from './testing/held-files.ts';
 import {
   type RangeServer,
@@ -911,6 +916,245 @@ describe('DownloadManager and a picture and a sound offered apart (docs/adr/0021
     expect(Buffer.compare(await readFile(join(downloadsFolder(), 'Paused.mp4')), singleBytes)).toBe(
       0,
     );
+  });
+
+  describe('of a stream, each in a playlist of its own (#877)', () => {
+    let stream: FolderServer | undefined;
+    afterEach(async () => {
+      await stream?.close();
+      stream = undefined;
+    });
+    const PLAYLIST = { protocol: 'm3u8_native', ext: 'mp4' } as const;
+    // The two playlists, the two init segments and three pieces of the six.
+    const THREE_PIECES = { holdAfter: 7 };
+    const threeKept = async () => {
+      const kept = await readdir(downloadsFolder(), { recursive: true }).catch(() => []);
+      return kept.filter((name) => name.endsWith('.piece')).length === 3;
+    };
+    async function streamOf(options: Partial<FolderServerOptions> = {}) {
+      const root = join(folder.path, 'stream');
+      await writeApartStream(root);
+      await cp(join(import.meta.dirname, 'testing', 'hls', 'ts'), join(root, 'ts'), {
+        recursive: true,
+      });
+      stream = await startFolderServer({ root, ...options });
+      return {
+        site: await host({ body: page, contentType: 'text/html' }),
+        picture: format(`${stream.url}/picture.m3u8`, PLAYLIST),
+        sound: format(`${stream.url}/sound.m3u8`, {
+          ...PLAYLIST,
+          vcodec: 'none',
+          acodec: undefined,
+          height: null,
+        }),
+        noFragments: format(`${stream.url}/ts/index.m3u8`, {
+          ...PLAYLIST,
+          vcodec: 'none',
+          acodec: undefined,
+          height: null,
+        }),
+      };
+    }
+
+    it('makes one mp4 of the two, also after a pause and a restart, and keeps no piece', async () => {
+      const { site, picture, sound } = await streamOf(THREE_PIECES);
+      const pageReader = reader(() => ({ title: 'Apart', formats: [sound, picture] }));
+      const first = await open({ pageReader });
+      const [added] = first.add({ urls: [site.url] });
+      await until(threeKept);
+      await first.pause(added!.id);
+      stream?.release();
+      expect(await readdir(downloadsFolder())).not.toContain('Apart.mp4');
+      await first.close();
+      manager = undefined;
+
+      const downloads = await open({ pageReader });
+      downloads.resume(added!.id);
+      await until(() => !isUnderWay(downloads, added!.id));
+
+      const done = downloads.find(added!.id);
+      expect([done.failure, done.fileName]).toEqual([null, 'Apart.mp4']);
+      expect(await readdir(downloadsFolder())).toEqual(['Apart.mp4']);
+      const made = await readFile(join(downloadsFolder(), 'Apart.mp4'));
+      expect(handlersOf(made)).toEqual(['vide', 'soun']);
+      expect(done.totalBytes).toBe(made.byteLength);
+    });
+
+    it('goes on to the two files of the page when it is not joined, and says so when there is nothing else', async () => {
+      const { site, picture, noFragments } = await streamOf();
+      const files = await pairOf('picture.mp4', 'sound.m4a');
+      const more = [{ ...pictureAt(files.picture.url), height: 32 }, soundAt(files.sound.url)];
+      let formats = [noFragments, picture, ...more];
+      const downloads = await open({ pageReader: reader(() => ({ title: 'Refused', formats })) });
+      const [added] = downloads.add({ urls: [site.url] });
+      await until(() => !isUnderWay(downloads, added!.id));
+      expect(downloads.find(added!.id)).toMatchObject({
+        failure: null,
+        media: { ext: 'mp4', height: 32 },
+      });
+
+      formats = [noFragments, picture];
+      const [alone] = downloads.add({ urls: [`${site.url}?alone`] });
+      await until(() => !isUnderWay(downloads, alone!.id));
+      expect(downloads.find(alone!.id).failure).toBe(PageFailure.NotJoined);
+      expect(await readdir(downloadsFolder())).toEqual(['Refused.mp4']);
+    });
+
+    // What a playlist says that no other version of the page is held to.
+    const UNFIT = [
+      [
+        'protected',
+        PageFailure.Drm,
+        (text: string) =>
+          text.replace('#EXTINF', '#EXT-X-KEY:METHOD=SAMPLE-AES,URI="skd://key"\n#EXTINF'),
+      ],
+      ['live', PageFailure.Live, (text: string) => text.replace('#EXT-X-ENDLIST', '')],
+      ['a page of the web', PageFailure.Unreadable, () => '<!doctype html><title>Expired</title>'],
+    ] as const;
+
+    it.each(UNFIT)(
+      'goes on to another version when its sound is %s, says so when there is none, and tries it again at the retry',
+      async (_what, failure, spoilt) => {
+        const { site, picture, sound } = await streamOf();
+        const file = join(folder.path, 'stream', 'sound.m3u8');
+        const whole = await readFile(file, 'utf8');
+        await writeFile(file, spoilt(whole));
+        const single = await host({ body: await fixture('picture.mp4') });
+        const one = format(single.url, { acodec: 'mp4a.40.2', height: 32 });
+        let formats = [one, sound, picture];
+        const downloads = await open({ pageReader: reader(() => ({ title: 'Unfit', formats })) });
+        const [added] = downloads.add({ urls: [site.url] });
+        await until(() => !isUnderWay(downloads, added!.id));
+        expect(downloads.find(added!.id)).toMatchObject({ failure: null, media: { height: 32 } });
+
+        formats = [sound, picture];
+        const [alone] = downloads.add({ urls: [`${site.url}?alone`] });
+        await until(() => !isUnderWay(downloads, alone!.id));
+        expect(downloads.find(alone!.id).failure).toBe(failure);
+
+        await writeFile(file, whole);
+        downloads.resume(alone!.id);
+        await until(() => !isUnderWay(downloads, alone!.id));
+        expect(downloads.find(alone!.id)).toMatchObject({ failure: null, media: { height: 64 } });
+      },
+    );
+
+    it('does not come back to a stream passed over, over the bytes of what it took instead', async () => {
+      const { site, picture, sound } = await streamOf();
+      const file = join(folder.path, 'stream', 'sound.m3u8');
+      await writeFile(file, (await readFile(file, 'utf8')).replace('#EXT-X-ENDLIST', ''));
+      const whole = randomBytes(2 * 1024 * 1024);
+      let isExpired = false;
+      const etag = '"the same file"';
+      const slow = await host({
+        body: whole,
+        etag,
+        holdAfterBytes: 512 * 1024,
+        accepts: () => !isExpired,
+      });
+      let one = format(slow.url, { acodec: 'mp4a.40.2', height: 32 });
+      const downloads = await open({
+        pageReader: reader(() => ({ title: 'Kept', formats: [one, sound, picture] })),
+      });
+      const [added] = downloads.add({ urls: [site.url] });
+      await until(() => downloads.find(added!.id).downloadedBytes >= 256 * 1024);
+      await downloads.pause(added!.id);
+      const kept = downloads.find(added!.id).downloadedBytes;
+
+      isExpired = true;
+      const again = await host({ body: whole, etag });
+      one = format(again.url, { acodec: 'mp4a.40.2', height: 32 });
+      downloads.resume(added!.id);
+      await until(() => !isUnderWay(downloads, added!.id));
+
+      expect(kept).toBeGreaterThan(0);
+      expect(downloads.find(added!.id)).toMatchObject({ failure: null, media: { height: 32 } });
+      const made = await readFile(join(downloadsFolder(), 'Kept.mp4'));
+      expect(made.equals(whole)).toBe(true);
+      // Its first byte alone, to learn what the file is: the rest goes on from what was kept.
+      expect(again.ranges.filter((range) => range?.startsWith('bytes=0-'))).toEqual(['bytes=0-0']);
+    });
+
+    it('keeps its pieces when its playlist reads wrong at its new address too', async () => {
+      const { site, picture, sound } = await streamOf(THREE_PIECES);
+      const single = await host({ body: await fixture('picture.mp4') });
+      const one = format(single.url, { acodec: 'mp4a.40.2', height: 32 });
+      const downloads = await open({
+        pageReader: reader(() => ({ title: 'Broken', formats: [one, sound, picture] })),
+      });
+      const [added] = downloads.add({ urls: [site.url] });
+      await until(threeKept);
+      await downloads.pause(added!.id);
+      stream?.release();
+      const file = join(folder.path, 'stream', 'picture.m3u8');
+      const whole = await readFile(file, 'utf8');
+      await writeFile(file, '<!doctype html><title>Wrong for a moment</title>');
+
+      downloads.resume(added!.id);
+      await until(() => !isUnderWay(downloads, added!.id));
+      expect(downloads.find(added!.id).failure).toBe(PageFailure.Unreadable);
+      expect(await threeKept()).toBe(true);
+
+      await writeFile(file, whole);
+      downloads.resume(added!.id);
+      await until(() => !isUnderWay(downloads, added!.id));
+      expect(downloads.find(added!.id)).toMatchObject({ failure: null, media: { height: 64 } });
+    });
+
+    it('reads the page again when a playlist it kept has expired into a page of the web, and keeps its pieces', async () => {
+      const { site, picture, sound } = await streamOf(THREE_PIECES);
+      const root = join(folder.path, 'stream');
+      const single = await host({ body: await fixture('picture.mp4') });
+      const one = format(single.url, { acodec: 'mp4a.40.2', height: 32 });
+      let at = '';
+      const signedAt = (media: PageFormat, formatId: string) => ({
+        ...media,
+        url: media.url.replace(/([^/]+)$/, `${at}$1`),
+        formatId,
+      });
+      const pageReader = reader(() => ({
+        title: 'Expired',
+        formats: [one, signedAt(sound, 'sound'), signedAt(picture, 'picture')],
+      }));
+      const first = await open({ pageReader });
+      const [added] = first.add({ urls: [site.url] });
+      await until(threeKept);
+      await first.pause(added!.id);
+      stream?.release();
+      const kept = first.find(added!.id).downloadedBytes;
+      await first.close();
+      manager = undefined;
+
+      at = 'again/';
+      await writeApartStream(join(root, 'again'));
+      await writeFile(join(root, 'picture.m3u8'), '<!doctype html><title>Expired</title>');
+      const downloads = await open({ pageReader });
+      const seen: number[] = [];
+      downloads.resume(added!.id);
+      await until(() => {
+        if (isUnderWay(downloads, added!.id)) {
+          seen.push(downloads.find(added!.id).downloadedBytes);
+        }
+        return !isUnderWay(downloads, added!.id);
+      });
+
+      expect(downloads.find(added!.id)).toMatchObject({ failure: null, media: { height: 64 } });
+      expect(kept).toBeGreaterThan(0);
+      expect(Math.min(...seen)).toBeGreaterThanOrEqual(kept);
+    });
+
+    it('leaves nothing when it is removed on its way', async () => {
+      const { site, picture, sound } = await streamOf(THREE_PIECES);
+      const downloads = await open({
+        pageReader: reader(() => ({ title: 'Removed', formats: [sound, picture] })),
+      });
+      const [added] = downloads.add({ urls: [site.url] });
+      await until(threeKept);
+
+      await downloads.remove(added!.id);
+
+      expect(await readdir(downloadsFolder())).toEqual([]);
+    });
   });
 
   it('loads a state written before #241 with no join refused, and keeps one that was', async () => {

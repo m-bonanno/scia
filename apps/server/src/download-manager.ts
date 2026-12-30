@@ -76,8 +76,9 @@ import { makeFolder } from './make-folder.ts';
 import {
   type ChosenMedia,
   chooseMedia,
-  JOINED_CONTAINERS,
-  type JoinedContainer,
+  type Join,
+  joinedInto,
+  JOINS,
   type MediaKind,
   type MediaSource,
   PageError,
@@ -287,6 +288,8 @@ function videoSourceOf(chosen: ChosenMedia): VideoSource {
             url: chosen.sound.url,
             headers: { ...chosen.sound.headers },
             requestBytes: chosen.sound.requestBytes,
+            streamQueries: chosen.sound.streamQueries ?? null,
+            formatId: chosen.sound.formatId ?? null,
           },
   };
 }
@@ -327,9 +330,10 @@ interface Located {
   readonly kind: MediaKind;
   // The most bytes one request asks, as a page's reader names it; null for every other file.
   readonly requestBytes: number | null;
-  // Of a stream alone.
+  // Of a stream alone. `soundApart` is its sound, when it is in a playlist of its own (#877).
   readonly streamQueries?: StreamQueries | null;
   readonly videoSeconds?: number | null;
+  readonly soundApart?: MediaSource | null;
   // Of a pair (docs/adr/0021): where its sound is, and what its host said of it. The rest is the
   // picture's.
   readonly sound?: MediaSource & { readonly remote: RemoteFile };
@@ -350,6 +354,15 @@ class JoinRefused extends PageError {
   }
 }
 
+// What the playlists of a picture and a sound apart may say, and no other version of the page be
+// held to: another reading of the page may find it otherwise.
+const UNFIT: ReadonlySet<PageFailure> = new Set([
+  PageFailure.Drm,
+  PageFailure.Live,
+  PageFailure.VideoUnavailable,
+  PageFailure.Unreadable,
+]);
+
 // What a page offers of one video, and the name its file takes in a container.
 interface OfferedMedia {
   readonly formats: readonly PageFormat[];
@@ -363,7 +376,11 @@ function nameOfKind(record: DownloadRecord): string {
   return record.title === null || record.named || isOfPage ? record.fileName : record.title;
 }
 
-const REFUSAL_OF = { mp4: 'joinRefused', webm: 'webmJoinRefused' } as const;
+const REFUSAL_OF = {
+  mp4: 'joinRefused',
+  webm: 'webmJoinRefused',
+  stream: 'streamJoinRefused',
+} as const;
 
 // The container a named page's video already holds bytes of: what its stored video says, or —
 // that refused at load — what its name ends with.
@@ -371,9 +388,9 @@ function containerOf(record: DownloadRecord): string {
   return record.video?.media.ext ?? record.fileName.slice(record.fileName.lastIndexOf('.') + 1);
 }
 
-// The containers whose join was not refused to it (#241, #239).
-const joinsOf = (record: DownloadRecord): JoinedContainer[] =>
-  JOINED_CONTAINERS.filter((ext) => !record[REFUSAL_OF[ext]]);
+// The joins that were not refused to it (#241, #239, #877).
+const joinsOf = (record: DownloadRecord): Join[] =>
+  JOINS.filter((join) => !record[REFUSAL_OF[join]]);
 
 interface Progress {
   readonly downloadedBytes: number;
@@ -2001,6 +2018,7 @@ export class DownloadManager {
       fromPage: false,
       joinRefused: false,
       webmJoinRefused: false,
+      streamJoinRefused: false,
       timeline: null,
       nameKept: false,
       group: null,
@@ -2452,7 +2470,8 @@ export class DownloadManager {
           continue;
         }
         const replaced = error instanceof FileReplaced;
-        if (locatedAnew || !(replaced || this.#refusedVideo(record, error))) throw error;
+        const isStale = this.#refusedVideo(record, error) || this.#unfitSinceKept(record, error);
+        if (locatedAnew || !(replaced || isStale)) throw error;
         locatedAnew = true;
         if (running.task !== undefined) this.#keepProgress(record, running.task);
         // Its progress is in the record now: the new address may be another file's.
@@ -2478,6 +2497,19 @@ export class DownloadManager {
       error.status !== null &&
       EXPIRED.has(error.status)
     );
+  }
+
+  // The playlists of a picture and a sound apart, kept from an earlier run, say what no page would
+  // have given: an address that expired may answer a page of the web. The page is read again, and
+  // the pieces stay.
+  #unfitSinceKept(record: DownloadRecord, error: unknown): boolean {
+    return record.postItem === null && !this.#offeredBy.has(record) && this.#isUnfit(record, error);
+  }
+
+  #isUnfit(record: DownloadRecord, error: unknown): error is PageError {
+    const source = record.video?.source;
+    const isApart = source?.kind === 'hls' && source.sound !== null;
+    return isApart && error instanceof PageError && UNFIT.has(error.failure);
   }
 
   // The address of a page's video, forgotten: what the video is stays, for the row.
@@ -2690,7 +2722,7 @@ export class DownloadManager {
   async #runStream(
     record: DownloadRecord,
     running: Running,
-    { url, headers, streamQueries, videoSeconds }: Located,
+    { url, headers, streamQueries, videoSeconds, soundApart }: Located,
     signal: AbortSignal,
   ): Promise<void> {
     if (!record.named) {
@@ -2707,6 +2739,7 @@ export class DownloadManager {
       streamQueries: streamQueries ?? null,
       videoSeconds: videoSeconds ?? null,
       headers,
+      sound: soundApart ? { ...soundApart, playlistUrl: soundApart.url } : null,
       partPath: partPathOf(record),
       // Pieces of another quality are not pieces of this one.
       variant: String(record.video?.media.height ?? ''),
@@ -2717,9 +2750,7 @@ export class DownloadManager {
       allowance: (expectedBytes) => this.#allowanceOf(running, expectedBytes),
       ...(this.#deps.retryDelayMs === undefined ? {} : { retryDelayMs: this.#deps.retryDelayMs }),
     });
-    running.task = task;
-    this.#changed();
-    await task.run(signal);
+    await this.#runJoining(record, running, task, 'stream', signal);
     this.#keepProgress(record, task);
     // The mp4's own size: not the pieces', which MPEG-TS weighs more and fMP4 less, its init
     // segment uncounted.
@@ -2782,19 +2813,7 @@ export class DownloadManager {
       markSparse: this.#sparseFor(record),
       ...(this.#deps.retryDelayMs === undefined ? {} : { retryDelayMs: this.#deps.retryDelayMs }),
     });
-    running.task = task;
-    this.#changed();
-    try {
-      await task.run(signal);
-    } catch (error) {
-      if (error instanceof PageError && error.failure === PageFailure.NotJoined) {
-        // Its progress is of nothing: neither a checkpoint nor the end of the run keeps it.
-        running.task = undefined;
-        await this.#refuseJoin(record, isWebm ? 'webm' : 'mp4');
-        throw new JoinRefused(error);
-      }
-      throw error;
-    }
+    await this.#runJoining(record, running, task, isWebm ? 'webm' : 'mp4', signal);
     this.#keepProgress(record, task);
     // The joined file's own size: its movie is made anew, beside the bytes of both.
     record.totalBytes = await stat(partPathOf(record)).then(
@@ -2808,16 +2827,58 @@ export class DownloadManager {
     await this.#finish(record);
   }
 
+  async #runJoining(
+    record: DownloadRecord,
+    running: Running,
+    task: HlsTask | PairTask,
+    join: Join,
+    signal: AbortSignal,
+  ): Promise<void> {
+    running.task = task;
+    this.#changed();
+    try {
+      await task.run(signal);
+    } catch (error) {
+      if (
+        error instanceof PageError &&
+        (error.failure === PageFailure.NotJoined || this.#isPassedOver(record, task, error))
+      ) {
+        // Its progress is of nothing: neither a checkpoint nor the end of the run keeps it.
+        running.task = undefined;
+        await this.#refuseJoin(record, join);
+        throw new JoinRefused(error);
+      }
+      throw error;
+    }
+  }
+
+  // A stream with its sound apart that its playlists make unfit, at the address the page has just
+  // given, and of which nothing is kept: refused as one not joined is, for good, so that no later
+  // run comes back to it over the bytes of what is taken instead. With no other version on the page
+  // it fails with its own cause, and a retry tries it again.
+  #isPassedOver(record: DownloadRecord, task: HlsTask | PairTask, error: unknown): boolean {
+    const offered = this.#offeredBy.get(record);
+    const { downloadedBytes } = coveredOf(task) ?? record;
+    if (offered === undefined || downloadedBytes > 0 || !this.#isUnfit(record, error)) return false;
+    try {
+      const joins = joinsOf(record).filter((join) => join !== 'stream');
+      chooseMedia(offered.formats, undefined, { joins });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   // A join refused is never tried again (#241): the next choice, in this same run, is among one
-  // files, streams and, the first time, a pair of the other container. What the pair fetched is of
+  // files, streams and the joins of another kind not refused yet. What the pair fetched is of
   // nothing now — gone from the disk, and from the row, so that no byte of it is taken for the next
   // file's — and so is the part file, which a run before the pair may have left (a one file that
   // failed on its way) and the join may have begun. Marked first: a file that will not go fails the
   // download for the disk, keeping the name, and its retry removes them, then falls back. Once all
   // are gone the download holds no byte, and its name is no longer final: the next choice takes a
   // file or a stream of any container, and names the download after it.
-  async #refuseJoin(record: DownloadRecord, ext: JoinedContainer): Promise<void> {
-    record[REFUSAL_OF[ext]] = true;
+  async #refuseJoin(record: DownloadRecord, join: Join): Promise<void> {
+    record[REFUSAL_OF[join]] = true;
     record.segments = [];
     record.downloadedBytes = 0;
     record.totalBytes = null;
@@ -3094,10 +3155,13 @@ export class DownloadManager {
   }
 
   async #locateVideo(record: DownloadRecord, signal: AbortSignal): Promise<Located> {
-    // A pair kept from before its join was refused is never fetched again (#241).
+    // A picture and a sound kept from before their join was refused are never fetched again (#241).
     const kept = record.video?.source;
-    const isRefused = !joinsOf(record).some((ext) => ext === containerOf(record));
-    const usable = kept?.kind === 'pair' && isRefused ? undefined : kept;
+    const refused = JOINS.filter((join) => record[REFUSAL_OF[join]]);
+    const keptJoin = kept?.kind === 'hls' ? 'stream' : containerOf(record);
+    const isKeptRefused = kept && kept.sound !== null && refused.some((join) => join === keptJoin);
+    const usable = isKeptRefused ? undefined : kept;
+    const isRefused = refused.some((join) => joinedInto(join) === containerOf(record));
     // What would not go at the refusal, or what a stream taken after it left: the name holds no byte.
     if (!usable && isRefused && record.named && record.downloadedBytes === 0) {
       await this.#letGoOfPair(record);
@@ -3116,6 +3180,7 @@ export class DownloadManager {
         requestBytes: null,
         streamQueries: chosen.streamQueries,
         videoSeconds: chosen.videoSeconds,
+        soundApart: chosen.sound,
       };
     }
     const remote = await this.#askHost(record, chosen.url, chosen.headers, signal);
@@ -3146,7 +3211,7 @@ export class DownloadManager {
   // read now.
   async #chooseAnew(record: DownloadRecord, signal: AbortSignal): Promise<VideoSource | undefined> {
     const offered = this.#offeredBy.get(record);
-    if (offered !== undefined && joinsOf(record).length < JOINED_CONTAINERS.length) {
+    if (offered !== undefined && joinsOf(record).length < JOINS.length) {
       return this.#choose(record, offered);
     }
     // With the line down the reader would say the site is busy, which nobody waits for.
@@ -3291,7 +3356,7 @@ export class DownloadManager {
         !record.named &&
         error instanceof PageError &&
         error.failure === PageFailure.FormatUnsupported &&
-        joins.length < JOINED_CONTAINERS.length;
+        joins.length < JOINS.length;
       if (isAlone) throw new PageError(PageFailure.NotJoined, error.message, { cause: error });
       throw error;
     }

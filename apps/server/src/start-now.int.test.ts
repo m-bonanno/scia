@@ -71,6 +71,7 @@ describe('a queued download started now (#492)', () => {
       fromPage: false,
       joinRefused: false,
       webmJoinRefused: false,
+      streamJoinRefused: false,
       timeline: null,
       nameKept: false,
       group: null,

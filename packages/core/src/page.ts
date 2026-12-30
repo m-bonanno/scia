@@ -20,9 +20,9 @@ export const PageFailure = {
   // sound apart in forms Scia does not join (docs/adr/0021), or a stream that changes partway
   // (#123).
   FormatUnsupported: 'PAGE_FORMAT_UNSUPPORTED',
-  // Its best version was a picture and a sound offered apart, and Scia refused to join the two
-  // files it fetched — a layout it does not join, or boxes that do not hold together — and the page
-  // has no other version Scia downloads (#241, #806, docs/adr/0021).
+  // Its best version was a picture and a sound offered apart, in two files or two streams, and Scia
+  // refused to join them — a layout it does not join, or boxes that do not hold together — and the
+  // page has no other version Scia downloads (#241, #806, #877, docs/adr/0021).
   NotJoined: 'PAGE_NOT_JOINED',
   // The page lists several items — a playlist, a channel, an album, a post of several (#208) — which Scia does not expand
   // yet (#8).

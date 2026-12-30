@@ -39,6 +39,8 @@ export const BOXES_READ: ReadonlySet<string> = new Set(['moov', 'moof']);
 export interface Mp4Source {
   readonly boxes: readonly TopBox[];
   readonly contents: ReadonlyMap<number, Uint8Array>;
+  // Its fragments were each a file, put here one after the other.
+  readonly isOfPieces?: boolean;
 }
 
 // What is written, in order: bytes made here, or a range of one of the two files as it stands.
@@ -119,14 +121,18 @@ export function boxOf(type: string, ...parts: readonly Uint8Array[]): Uint8Array
 // The boxes inside a box that holds boxes (`moov`, `trak`, …), each with its header.
 export function childrenOf(box: Uint8Array): Uint8Array[] {
   const { headerSize, size } = boxHeaderOf(box, box.byteLength);
-  const children: Uint8Array[] = [];
-  let offset = headerSize;
-  while (offset < size) {
-    const child = boxHeaderOf(box.subarray(offset, size), size - offset);
-    children.push(box.subarray(offset, offset + child.size));
-    offset += child.size;
+  return boxesIn(box.subarray(headerSize, size));
+}
+
+function boxesIn(bytes: Uint8Array): Uint8Array[] {
+  const boxes: Uint8Array[] = [];
+  let offset = 0;
+  while (offset < bytes.byteLength) {
+    const { size } = boxHeaderOf(bytes.subarray(offset), bytes.byteLength - offset);
+    boxes.push(bytes.subarray(offset, offset + size));
+    offset += size;
   }
-  return children;
+  return boxes;
 }
 
 const typeOf = (box: Uint8Array) => typeAt(box, 4);
@@ -526,6 +532,10 @@ function fragmentsOf(source: Mp4Source, movie: Movie): Fragment[] {
       if (viewOf(tfhd).getUint32(payloadStart(tfhd) + 4) !== movie.trackId) {
         throw unreadable('A fragment is of another track.');
       }
+      // Counted from the start of the file it was in, which is not here.
+      if (source.isOfPieces === true && (flagsOf(tfhd) & TFHD_BASE_DATA_OFFSET) !== 0) {
+        throw unsupported('A piece says where its data is in a file of its own.');
+      }
       const tfdt = childOf(traf, 'tfdt');
       const decodeTime =
         tfdt === undefined
@@ -689,29 +699,72 @@ function progressivePlan(
   ];
 }
 
-// The joined mp4, as what is written in order: the picture's track first, the sound's second, the
-// media bytes of both as they are.
-export function joinPlan(pictureSource: Mp4Source, soundSource: Mp4Source): Written[] {
+// One picture and one sound, both fragmented or neither.
+function requireJoined(picture: Movie, sound: Movie): void {
+  if (picture.handler !== 'vide') throw unsupported('The picture is not a picture.');
+  if (sound.handler !== 'soun') throw unsupported('The sound is not sound.');
+  if (picture.fragmented !== sound.fragmented) {
+    throw unsupported('One file is fragmented and the other is not.');
+  }
+  // A fragmented movie may keep its first samples in its own tables, before any fragment
+  // (ISO/IEC 14496-12 allows it; ffmpeg writes it without `empty_moov`). The plan copies
+  // fragments only: such a file is not joined, rather than joined without them.
+  if (picture.fragmented && (picture.samples > 0 || sound.samples > 0)) {
+    throw unsupported('A fragmented file keeps samples in its movie.');
+  }
+}
+
+// What the samples of a track are in: the first entry of its sample description.
+function codecOf(movie: Movie): string {
+  const stbl = needChild(needChild(needChild(movie.trak, 'mdia'), 'minf'), 'stbl');
+  const stsd = needChild(stbl, 'stsd');
+  // After the box's version and flags, and its count of entries, the entry's size and type.
+  return typeAt(stsd, payloadStart(stsd) + 12);
+}
+
+const PICTURE_CODECS: ReadonlySet<string> = new Set(['avc1', 'avc3', 'av01']);
+const SOUND_CODEC = 'mp4a';
+
+function movieOfInit(init: Uint8Array): Movie {
+  const moov = boxesIn(init).find((box) => typeOf(box) === 'moov');
+  if (moov === undefined) throw unreadable('An init segment has no movie.');
+  return movieOf(moov);
+}
+
+// Whether a stream's picture and sound are joined, told from their init segments before a piece of
+// either is fetched: throws as `joinPlan` does. Their codecs are read here, for a playlist of sound
+// does not name its own.
+export function requireInitsJoined(pictureInit: Uint8Array, soundInit: Uint8Array): void {
+  readingBoxes(() => {
+    const picture = movieOfInit(pictureInit);
+    const sound = movieOfInit(soundInit);
+    requireJoined(picture, sound);
+    if (!picture.fragmented) throw unsupported('The pieces are no fragments.');
+    if (!PICTURE_CODECS.has(codecOf(picture)) || codecOf(sound) !== SOUND_CODEC) {
+      throw unsupported('The picture or the sound is in a codec Scia does not join.');
+    }
+  });
+}
+
+// A box too short for the fields it must hold is read past its end.
+function readingBoxes<T>(read: () => T): T {
   try {
-    const picture = movieIn(pictureSource);
-    const sound = movieIn(soundSource);
-    if (picture.handler !== 'vide') throw unsupported('The picture is not a picture.');
-    if (sound.handler !== 'soun') throw unsupported('The sound is not sound.');
-    if (picture.fragmented !== sound.fragmented) {
-      throw unsupported('One file is fragmented and the other is not.');
-    }
-    // A fragmented movie may keep its first samples in its own tables, before any fragment
-    // (ISO/IEC 14496-12 allows it; ffmpeg writes it without `empty_moov`). The plan copies
-    // fragments only: such a file is not joined, rather than joined without them.
-    if (picture.fragmented && (picture.samples > 0 || sound.samples > 0)) {
-      throw unsupported('A fragmented file keeps samples in its movie.');
-    }
-    return picture.fragmented
-      ? fragmentedPlan(pictureSource, picture, soundSource, sound)
-      : progressivePlan(pictureSource, picture, soundSource, sound);
+    return read();
   } catch (error) {
-    // A box too short for the fields it must hold is read past its end.
     if (error instanceof RangeError) throw unreadable('A box is too short for what it holds.');
     throw error;
   }
+}
+
+// The joined mp4, as what is written in order: the picture's track first, the sound's second, the
+// media bytes of both as they are.
+export function joinPlan(pictureSource: Mp4Source, soundSource: Mp4Source): Written[] {
+  return readingBoxes(() => {
+    const picture = movieIn(pictureSource);
+    const sound = movieIn(soundSource);
+    requireJoined(picture, sound);
+    return picture.fragmented
+      ? fragmentedPlan(pictureSource, picture, soundSource, sound)
+      : progressivePlan(pictureSource, picture, soundSource, sound);
+  });
 }

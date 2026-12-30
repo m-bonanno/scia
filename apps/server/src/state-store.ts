@@ -26,6 +26,11 @@ import { requestBytesOf } from './media-choice.ts';
 
 // A key a state written before it lacks: `.default` gives none without asking the transform.
 const requestBytes = z.unknown().transform(requestBytesOf).default(null);
+const streamQueries = z
+  .object({ pieces: z.string(), key: z.string() })
+  .nullable()
+  .catch(null)
+  .default(null);
 
 export const recordSchema = z.object({
   id: z.string(),
@@ -70,21 +75,24 @@ export const recordSchema = z.object({
           // before, and none where what is kept is no size, never a reason to drop the video.
           requestBytes,
           // What a stream's pieces and key are asked with (#872): none in a state written before.
-          streamQueries: z
-            .object({ pieces: z.string(), key: z.string() })
-            .nullable()
-            .catch(null)
-            .default(null),
+          streamQueries,
           videoSeconds: z.number().nullable().catch(null).default(null),
-          // The sound of a pair; none for the others. A state written before pairs has none.
+          // The sound of a pair, or of a stream that gives it in a playlist of its own (#877); none
+          // for the others. A state written before pairs has none.
           sound: z
-            .object({ url: z.string(), headers: z.record(z.string(), z.string()), requestBytes })
+            .object({
+              url: z.string(),
+              headers: z.record(z.string(), z.string()),
+              requestBytes,
+              streamQueries,
+              formatId: z.string().nullable().catch(null).default(null),
+            })
             .nullable()
-            .catch(null)
             .default(null),
         })
-        // A pair without its sound would be fetched as a picture alone: the page is read again.
-        .refine((source) => (source.kind === 'pair') === (source.sound !== null))
+        // Without its sound, or with one that cannot be read, a picture would be fetched alone: the
+        // page is read again.
+        .refine(({ kind, sound }) => kind === 'hls' || (kind === 'pair') === (sound !== null))
         .nullable(),
     })
     .nullable()
@@ -98,6 +106,8 @@ export const recordSchema = z.object({
   joinRefused: z.boolean().catch(false),
   // The same of a webm (#239): the page may still offer a pair that is joined into an mp4.
   webmJoinRefused: z.boolean().catch(false),
+  // The same of a picture and a sound in a playlist each (#877).
+  streamJoinRefused: z.boolean().catch(false),
   // How far a stream's pieces are, kept for the row while it does not run. The pieces on disk are
   // the truth: what is there is not asked for again.
   timeline: timelineSchema.nullable().catch(null),

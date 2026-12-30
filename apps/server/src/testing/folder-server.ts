@@ -18,12 +18,16 @@ export interface FolderServerOptions {
   readonly signature?: (path: string) => string;
   // A wait before every answer.
   readonly delayMs?: number;
+  // Requests past this many are counted and not answered until `release()`: a spec acts in the
+  // middle of a stream however slowly the machine runs it.
+  readonly holdAfter?: number;
 }
 
 export interface FolderServer {
   readonly url: string;
   // Every path asked, in order.
   readonly asked: string[];
+  release(): void;
   close(): Promise<void>;
 }
 
@@ -35,6 +39,7 @@ export async function startFolderServer(options: FolderServerOptions): Promise<F
   const failing = new Set(options.failOnce ?? []);
   const cutting = new Set(options.cutOnce ?? []);
   let missing = options.missesRange?.times ?? 0;
+  const holding = Promise.withResolvers<undefined>();
   const server = createServer((request, response) => {
     void (async () => {
       let path: string;
@@ -45,6 +50,9 @@ export async function startFolderServer(options: FolderServerOptions): Promise<F
         return;
       }
       asked.push(path);
+      if (options.holdAfter !== undefined && asked.length > options.holdAfter) {
+        await holding.promise;
+      }
       const query = (request.url ?? '').split('?')[1] ?? '';
       if (options.signature !== undefined && query !== options.signature(path)) {
         response.writeHead(403).end();
@@ -98,6 +106,9 @@ export async function startFolderServer(options: FolderServerOptions): Promise<F
   return {
     url: `http://127.0.0.1:${String(port)}`,
     asked,
+    release: () => {
+      holding.resolve(undefined);
+    },
     close: () =>
       new Promise((resolve) => {
         server.closeAllConnections();

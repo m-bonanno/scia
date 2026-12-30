@@ -1,6 +1,6 @@
 # ADR 0010 — A page's video offered as an HLS stream is made into an mp4 inside Scia
 
-- **Status**: accepted
+- **Status**: accepted; a stream whose sound is in a playlist of its own, amended below, "Amendment — a stream whose sound is apart" (#877)
 - **Date**: 2026-11-20
 
 ## Context
@@ -69,3 +69,16 @@ And on the review of #122 ([their answers](https://github.com/m-bonanno/scia/iss
 - A stream's percentage counts time, not bytes. Pieces of unequal weight make the time left an estimate.
 - What mux.js does not transmux fails as unreadable. Its output was checked with ffprobe and decoded by ffmpeg, on this repository's fixtures, by hand: 30 frames of picture, all the sound, timestamps from zero. Neither tool is shipped or used by a spec. The fixtures under `apps/server/src/testing/hls/` were made with ffmpeg by `generate.mjs`.
 - No site's stream has been seen in the real app. That check is the owner's, on the beta that comes out after the merge ([the owner, 20 November 2026](https://github.com/m-bonanno/scia/issues/98#issuecomment-7050627893)).
+
+## Amendment — a stream whose sound is apart (2026-12-30, #877)
+
+Point 1 left out a stream whose picture and sound are in a playlist each, as SVT Play gives them: the page failed with `PAGE_FORMAT_UNSUPPORTED`, or gave a file of fewer lines. Each part of the answer was already here — the pieces of a playlist, and the join of [ADR 0021](./0021-picture-and-sound-joined-into-one-mp4.md).
+
+1. **It is taken as one more format**, of the picture's lines, an H.264 or AV1 picture and an AAC sound as for two files. At as many lines it comes last, after a stream with both: it asks for the most work. A playlist of sound rarely says its codec, so one that does not is taken too, and its init segment is read for it. Of several sounds it is the last its reader lists, which orders them from worst to best, among those of the picture's own manifest where there is one.
+2. **Only pieces of fragmented mp4 are joined.** mux.js starts each MPEG-TS stream's timestamps at zero, so a picture and a sound transmuxed apart could lose their step. The two init segments are read before a piece is asked, and what the join would refuse of them — a codec, a second track, no fragments — is refused then, with nothing downloaded.
+3. **The pieces of both are asked in the order of time**, over the same connections, each playlist's with its own signature and headers. The sound's wait in the picture's folder, under `sound`: whatever removes the one removes both, and no other name is reserved beside the file. They are labelled by what the reader calls that sound (`format_id`), the same at every read, never by an address, which changes as its site signs it. The line of time the row draws is the picture's, and a piece of it is counted once the sound that plays with it is there.
+4. **The mp4 is joined straight from the pieces**, with no file made of either first, which would take their room once more. The plan and the copy are ADR 0021's.
+5. **What the two hold and Scia does not join is `PAGE_NOT_JOINED`**, a playlist that changes partway included: the same run goes on to the page's next version, as ADR 0021's amendments say. The refusal has a mark of its own, `streamJoinRefused`, so that a page that also offers two files still gives them.
+6. **What only a playlist says never costs a byte kept.** One that is protected, live, a notice or no playlist, at an address the page has just given and with no piece kept, gives way to the page's next version — which the page gave before this — and is refused as in point 5, so that no later run comes back to it over the bytes of that version. With no other version, or with pieces kept, the download fails with that cause, keeps them, and a retry tries it again. At an address kept from an earlier run, it may be the address that expired: the page is read again first, once, but for an item of a post, which its retry reads again. A host that refuses an address fails as it does for any stream (point 7).
+
+Seen on a public video of SVT Play, on Windows, by the engine run under Node: 18 minutes in 1080p, 445 MB in 22 s, played in Chromium with its sound, from its start, its middle and its end.
