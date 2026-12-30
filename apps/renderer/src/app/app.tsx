@@ -43,7 +43,7 @@ import { FilterTabs, type FilterTabsHandle } from '@/features/downloads/filter-t
 import { countByFilter, Filter, matchesEntry } from '@/features/downloads/filters.ts';
 import type { GroupActions } from '@/features/downloads/group-row.tsx';
 import { KindMenu, type KindMenuHandle } from '@/features/downloads/kind-menu.tsx';
-import { entriesOf } from '@/features/downloads/list-entries.ts';
+import { downloadsOf, entriesOf } from '@/features/downloads/list-entries.ts';
 import {
   bundleShown,
   isNarrowed,
@@ -750,7 +750,7 @@ export function App(): ReactNode {
   // The tabs count what the search and the kind leave; "Clear completed" clears every completed
   // download, and counts them all.
   const counts = countByFilter(narrowed, shownMagnets.length + shownBundles.length);
-  const completedAll = countByFilter(entries).completed;
+  const completed = entries.filter((entry) => matchesEntry(Filter.Completed, entry));
   const waitingShown = filter === Filter.Completed ? 0 : shownMagnets.length + shownBundles.length;
   const rowsShown = visible.length + waitingShown;
   const ready = counts.all - counts.active - counts.completed;
@@ -1035,62 +1035,61 @@ export function App(): ReactNode {
                           onChange={setFilter}
                         />
                       )}
-                      {!selecting && (offersStartAll || failed.length > 1 || completedAll > 0) && (
-                        <Stack direction="row" columnGap="xs">
-                          {offersStartAll && (
-                            <Button
-                              size="s"
-                              variant="flat"
-                              addon={<Play aria-hidden="true" />}
-                              className="folds"
-                              data-tip="Start all"
-                              disabled={startingAll}
-                              loading={startSpins}
-                              onClick={() => {
-                                setStartingAll(true);
-                                api
-                                  .startReady()
-                                  .catch(report)
-                                  .finally(() => {
-                                    setStartingAll(false);
-                                  });
-                              }}
-                            >
-                              <span className="word">Start all</span>
-                            </Button>
-                          )}
-                          {/* One row has its own Retry and Remove. */}
-                          {failed.length > 1 && (
-                            <Button
-                              size="s"
-                              variant="flat"
-                              ref={failedHolder}
-                              addon={<ListChecks aria-hidden="true" />}
-                              className="folds select-failed"
-                              data-tip={selectFailed}
-                              onClick={() => {
-                                selection.only(failed);
-                              }}
-                            >
-                              <span className="word">{selectFailed}</span>
-                            </Button>
-                          )}
-                          {/* Last, so that beside the filters it stays put when "Start all" leaves; and
+                      {!selecting &&
+                        (offersStartAll || failed.length > 1 || completed.length > 0) && (
+                          <Stack direction="row" columnGap="xs">
+                            {offersStartAll && (
+                              <Button
+                                size="s"
+                                variant="flat"
+                                addon={<Play aria-hidden="true" />}
+                                className="folds"
+                                data-tip="Start all"
+                                disabled={startingAll}
+                                loading={startSpins}
+                                onClick={() => {
+                                  setStartingAll(true);
+                                  api
+                                    .startReady()
+                                    .catch(report)
+                                    .finally(() => {
+                                      setStartingAll(false);
+                                    });
+                                }}
+                              >
+                                <span className="word">Start all</span>
+                              </Button>
+                            )}
+                            {/* One row has its own Retry and Remove. */}
+                            {failed.length > 1 && (
+                              <Button
+                                size="s"
+                                variant="flat"
+                                ref={failedHolder}
+                                addon={<ListChecks aria-hidden="true" />}
+                                className="folds select-failed"
+                                data-tip={selectFailed}
+                                onClick={() => {
+                                  selection.only(failed);
+                                }}
+                              >
+                                <span className="word">{selectFailed}</span>
+                              </Button>
+                            )}
+                            {/* Last, so that beside the filters it stays put when "Start all" leaves; and
                       the second click of a burst that it slides under only makes it ask. */}
-                          {completedAll > 0 && (
-                            <ClearCompleted
-                              count={completedAll}
-                              onClear={() => {
-                                const completed = live.downloads
-                                  .filter(({ status }) => status === DownloadStatus.Completed)
-                                  .map(({ id }) => id);
-                                removals.removing(completed, api.clearCompleted()).catch(report);
-                              }}
-                              onLeaveFocused={focusFilter}
-                            />
-                          )}
-                        </Stack>
-                      )}
+                            {completed.length > 0 && (
+                              <ClearCompleted
+                                count={completed.length}
+                                onClear={() => {
+                                  const ids = completed.flatMap(downloadsOf).map(({ id }) => id);
+                                  removals.removing(ids, api.clearCompleted(ids)).catch(report);
+                                }}
+                                onLeaveFocused={focusFilter}
+                              />
+                            )}
+                          </Stack>
+                        )}
                       {/* Drawn while rows are selected too: it says why the list is short (#489). */}
                       <Stack
                         className="at-end"

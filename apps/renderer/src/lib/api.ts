@@ -155,9 +155,9 @@ export const api = {
     request('/downloads/pause-all', rowsActedSchema, { method: 'POST' }),
   resumeAll: (): Promise<RowsActed> =>
     request('/downloads/resume-all', rowsActedSchema, { method: 'POST' }),
-  // Every completed download off the list, the files kept (#215); a group's only once all are (#214).
-  clearCompleted: (): Promise<void> =>
-    request('/downloads/clear-completed', null, { method: 'POST' }),
+  // The completed downloads the person counted off the list, the files kept (#215, #329).
+  clearCompleted: (ids: readonly string[]): Promise<void> =>
+    request('/downloads/clear-completed', null, { method: 'POST', body: JSON.stringify({ ids }) }),
   pause: (id: string): Promise<Download> =>
     request(`/downloads/${encodeURIComponent(id)}/pause`, downloadSchema, { method: 'POST' }),
   resume: (id: string): Promise<Download> =>

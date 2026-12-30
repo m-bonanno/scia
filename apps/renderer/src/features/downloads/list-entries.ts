@@ -35,8 +35,8 @@ export function entriesOf(downloads: readonly Download[], groups: readonly Group
   return entries;
 }
 
-export function entryCompleted(entry: ListEntry): boolean {
-  return entry.kind === 'download'
-    ? entry.download.status === DownloadStatus.Completed
-    : entry.files.every((file) => file.status === DownloadStatus.Completed);
-}
+export const downloadsOf = (entry: ListEntry): readonly Download[] =>
+  entry.kind === 'download' ? [entry.download] : entry.files;
+
+export const entryCompleted = (entry: ListEntry): boolean =>
+  downloadsOf(entry).every(({ status }) => status === DownloadStatus.Completed);

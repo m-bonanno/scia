@@ -1,4 +1,4 @@
-import { formatSpeed } from './format.ts';
+import { formatLimit } from './format.ts';
 
 const KIB = 1024;
 const MIB = 1024 * KIB;
@@ -29,6 +29,6 @@ export function limitOptions(current: number | null) {
       : [...READY_LIMITS, current].toSorted((a, b) => a - b);
   return [
     { value: NO_LIMIT, label: 'No limit' },
-    ...limits.map((limit) => ({ value: String(limit), label: formatSpeed(limit) })),
+    ...limits.map((limit) => ({ value: String(limit), label: formatLimit(limit) })),
   ];
 }

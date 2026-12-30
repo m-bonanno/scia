@@ -3,7 +3,7 @@ import { ArrowDown, ArrowLeft, CloudDownload, Pause, Settings } from 'lucide-rea
 import type { ReactNode, Ref } from 'react';
 import { swallowHeldEnter } from '@/components/held-enter.ts';
 import { IconButton } from '@/components/icon-button.tsx';
-import { formatSpeed, SEPARATOR } from '@/lib/format.ts';
+import { formatLimit, formatSpeed, SEPARATOR } from '@/lib/format.ts';
 import { SERVICE_NAME } from '@/lib/messages.ts';
 import { Logo } from './logo.tsx';
 
@@ -84,7 +84,7 @@ export function TitleBar({
               <span>{formatSpeed(bytesPerSecond)}</span>
             </Stack>
             {speedLimitBytesPerSecond !== null && (
-              <span>{`${SEPARATOR}limit ${formatSpeed(speedLimitBytesPerSecond)}`}</span>
+              <span>{`${SEPARATOR}limit ${formatLimit(speedLimitBytesPerSecond)}`}</span>
             )}
           </Text>
         )}

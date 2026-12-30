@@ -3,6 +3,7 @@ import { AlbumFailure, DownloadFailure, DownloadStatus, PageFailure, WaitCause }
 import {
   formatBytes,
   formatDuration,
+  formatLimit,
   formatPercent,
   formatSpeed,
   NBSP,
@@ -224,7 +225,7 @@ export function statusLine(download: Download): string {
         // Why it is slower than the others (#42).
         ...(download.speedLimitBytesPerSecond === null
           ? []
-          : [`limit ${formatSpeed(download.speedLimitBytesPerSecond)}`]),
+          : [`limit ${formatLimit(download.speedLimitBytesPerSecond)}`]),
         ...origin,
       ].join(SEPARATOR);
     }
