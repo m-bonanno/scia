@@ -338,6 +338,7 @@ export async function answerClose(
   const question = page.getByRole('dialog', { name: 'Close Scia?' });
   await question.waitFor();
   if (remember) await question.getByRole('checkbox').click();
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- goes once Playwright never waits
   await question.getByRole('button', { name: choice }).click({ noWaitAfter: true });
 }
 
