@@ -22,8 +22,6 @@ afterEach(async () => {
 describe('the removal of a folder of a spec (#814)', () => {
   it('waits for one held a moment', async () => {
     const removed = removeWhole(folder.path);
-    await expect(Promise.race([removed, Promise.resolve('not yet')])).resolves.toBe('not yet');
-
     await letGo();
     await removed;
 

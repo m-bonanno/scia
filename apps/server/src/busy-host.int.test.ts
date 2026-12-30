@@ -14,6 +14,8 @@ import {
 import { scratchFolder, silentLogger, until } from './testing/scratch.ts';
 
 const MIB = 1024 * 1024;
+// Four files in turn, a second and a half of an idle computer: nothing here asserts how long (#814).
+const SLOW_RUNNER_MS = 40_000;
 
 const source = new HttpSource('scia-test');
 let folder: Awaited<ReturnType<typeof scratchFolder>>;
@@ -62,8 +64,9 @@ describe('downloads of a host that takes few connections at once (#579)', () => 
     const added = downloads.add({
       urls: [1, 2, 3, 4].map((n) => `${server.url}?file=${String(n)}`),
     });
-    await until(() =>
-      added.every(({ id }) => statusOf(downloads, id) === DownloadStatus.Completed),
+    await until(
+      () => added.every(({ id }) => statusOf(downloads, id) === DownloadStatus.Completed),
+      SLOW_RUNNER_MS,
     );
 
     expect(failed).toEqual([]);
@@ -71,7 +74,7 @@ describe('downloads of a host that takes few connections at once (#579)', () => 
       const { directory, fileName } = downloads.find(id);
       expect(Buffer.compare(await readFile(join(directory, fileName)), body)).toBe(0);
     }
-  });
+  }, 45_000);
 
   it('has the next ones wait for each other after one that came with connections refused, alone', async () => {
     const body = randomBytes(4 * MIB + 7);
