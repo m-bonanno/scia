@@ -116,7 +116,7 @@ function refusedText(status: number | null, { via, media }: Download): string {
   if (via !== null) return directLinkFailedMessage(status, via);
   if (media !== null) return siteLinkFailedMessage(status, 'Scia reads the page');
   if (status === null) return 'The server refused the request. Try again later.';
-  if (status === 404) return 'The file is no longer at this address.';
+  if (status === 404 || status === 410) return 'The file is no longer at this address.';
   if (status === 401 || status === 403) return 'The server denies access to this file.';
   return `The server answered with an error (${String(status)}). Try again later.`;
 }
@@ -130,6 +130,8 @@ function failureText(download: Download): string {
       return 'The file could not be written. Check the free space and the folder, then try again.';
     case DownloadFailure.Incomplete:
       return 'The server closed the transfer before the end. Try again.';
+    case DownloadFailure.Certificate:
+      return 'Scia could not verify the server’s security certificate. Check the date of your computer, or try again later.';
     case DownloadFailure.Network:
       return 'Connection interrupted. Try again.';
     case null:
