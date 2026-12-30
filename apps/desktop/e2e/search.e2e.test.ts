@@ -1,10 +1,15 @@
 import { randomBytes } from 'node:crypto';
+import { stat } from 'node:fs/promises';
+import { join } from 'node:path';
+import { DownloadStatus } from '@scia/core';
 import { startRangeServer } from '@scia/server/testing/range-server.ts';
 import type { Page } from 'playwright-core';
 import { describe, expect, it } from 'vitest';
+import { ALBUM, albumOf } from './album.ts';
 import {
   allCompleted,
   chooseKind,
+  downloadsOf,
   drawnCompleted,
   kindMenuOf,
   paste,
@@ -338,6 +343,99 @@ describe('the real app, its list shown from its first row (#544)', () => {
     await paste(page, host.url);
     await rowsShown(page, 31);
     await isAt(0, 'An add');
+  }, 120_000);
+});
+
+describe('the real app, its buttons under a kind (#924)', () => {
+  const run = useRun();
+  const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name });
+  const statusesOf = async (page: Page) =>
+    Object.fromEntries(
+      (await downloadsOf(page)).map((download) => [download.fileName, download.status]),
+    );
+
+  it('pauses and resumes the downloads of the kind alone, and leaves Scia itself running', async () => {
+    const hosts = await Promise.all(
+      ['film.mp4', 'photo.jpg'].map(async (fileName) =>
+        run.keep(
+          await startRangeServer({
+            body: randomBytes(1024 * KIB),
+            fileName,
+            holdAfterBytes: 256 * KIB,
+          }),
+        ),
+      ),
+    );
+    const { page } = await run.launch(await run.profile());
+    await paste(page, ...hosts.map(({ url }) => url));
+    const { Downloading, Paused, Completed } = DownloadStatus;
+    await until(async () =>
+      (await downloadsOf(page)).every(({ downloadedBytes }) => downloadedBytes > 0),
+    );
+
+    await chooseKind(page, 'Video');
+    await button(page, 'Pause matching').click();
+    await button(page, 'Resume matching').waitFor();
+    expect(await statusesOf(page)).toEqual({ 'film.mp4': Paused, 'photo.jpg': Downloading });
+
+    // A link added now starts, and shows the whole list again.
+    const added = run.keep(
+      await startRangeServer({ body: randomBytes(2 * KIB), fileName: 'notes.txt' }),
+    );
+    await paste(page, added.url);
+    await until(async () => (await statusesOf(page))['notes.txt'] === Completed);
+    await button(page, 'Pause all').waitFor();
+    expect(await page.getByRole('banner').getByText('Paused').count()).toBe(0);
+
+    for (const host of hosts) host.release();
+    await chooseKind(page, 'Video');
+    await button(page, 'Resume matching').click();
+    await until(() => allCompleted(page), 60_000);
+  }, 120_000);
+
+  it('clears the videos of a folder of videos and images, and keeps every file on the disk', async () => {
+    const names = ['Day 1.mp4', 'Day 2.mp4', 'Map.jpg', 'Tickets.jpg'];
+    const { site, link } = await albumOf(run, { bytes: 64 * KIB, names });
+    const { page } = await run.launch(await run.profile(), { args: [`--bunkr=${site.url}`] });
+    await paste(page, link);
+    await until(
+      async () => (await downloadsOf(page)).length === names.length && (await allCompleted(page)),
+      60_000,
+    );
+    const paths = (await downloadsOf(page)).map(({ directory, fileName }) =>
+      join(directory, fileName),
+    );
+    const rows = page.getByRole('row').filter({ has: page.getByText(ALBUM, { exact: true }) });
+    await rows.waitFor();
+
+    await chooseKind(page, 'Video');
+    await button(page, 'Clear matching').click();
+    await button(page, 'Clear 2 completed').click();
+
+    await until(async () => (await downloadsOf(page)).length === 2);
+    expect(Object.keys(await statusesOf(page)).sort()).toEqual(['Map.jpg', 'Tickets.jpg']);
+    for (const path of paths) expect((await stat(path)).size, path).toBe(64 * KIB);
+    await chooseKind(page, 'All kinds');
+    await rows.waitFor();
+  }, 120_000);
+
+  it('takes the question of "Clear" back as the kind changes: a press where it was asks again', async () => {
+    const { page } = await aLongList(run, ['film.mp4', 'photo.jpg']);
+    await chooseKind(page, 'Video');
+    const clear = button(page, 'Clear matching');
+    const box = await clear.boundingBox();
+    if (box === null) throw new Error('Not drawn');
+    const press = () => page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await press();
+    await button(page, 'Clear 1 completed').waitFor();
+
+    await chooseKind(page, 'Image');
+    await clear.waitFor();
+    expect(await clear.boundingBox()).toEqual(box);
+    await press();
+    await button(page, 'Clear 1 completed').waitFor();
+
+    expect(await downloadsOf(page)).toHaveLength(2);
   }, 120_000);
 });
 

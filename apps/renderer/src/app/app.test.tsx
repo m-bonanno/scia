@@ -1757,6 +1757,360 @@ describe('App', () => {
     });
   });
 
+  describe('the buttons under a kind or a search (#924)', () => {
+    const { Completed, Downloading, Paused, Queued, Ready } = DownloadStatus;
+    // Kept by "Video" and by "match" alike.
+    const inside = (id: string, status: DownloadStatus, overrides: Partial<Download> = {}) =>
+      aDownload({ id, status, kind: FileKind.Video, fileName: `match-${id}.mkv`, ...overrides });
+    const outside = (id: string, status: DownloadStatus, overrides: Partial<Download> = {}) =>
+      aDownload({ id, status, kind: FileKind.Image, fileName: `${id}.jpg`, ...overrides });
+    const search = async () => {
+      await userEvent.click(screen.getByRole('button', { name: /^Search downloads/ }));
+      await userEvent.keyboard('match');
+    };
+    const button = (name: string | RegExp) => screen.getByRole('button', { name });
+    const noButton = (name: string | RegExp) => {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    };
+
+    describe.each([
+      ['a kind', () => chooseKind('Video')],
+      ['a search', search],
+    ])('%s', (_, narrow) => {
+      it('acts on what it keeps, and says so', async () => {
+        const startMany = vi.spyOn(api, 'startMany').mockResolvedValue({ count: 1 });
+        const pauseMany = vi.spyOn(api, 'pauseMany').mockResolvedValue({ count: 2 });
+        const removeMany = vi
+          .spyOn(api, 'removeMany')
+          .mockResolvedValue({ count: 1, unfinished: 0 });
+        const whole = [
+          vi.spyOn(api, 'startReady').mockResolvedValue([]),
+          vi.spyOn(api, 'pauseAll').mockResolvedValue({ count: 0 }),
+          vi.spyOn(api, 'clearCompleted').mockResolvedValue(),
+        ];
+        live.downloads = [Ready, Downloading, Queued, Completed].flatMap((status) => [
+          inside(`in-${status}`, status),
+          outside(`out-${status}`, status),
+        ]);
+        render(<App />);
+        await narrow();
+
+        for (const word of ['Start matching', 'Pause matching', 'Clear matching']) {
+          expect(button(word)).toHaveAttribute('data-tip', word);
+        }
+        noButton(/ all$/);
+        noButton('Clear completed');
+
+        await userEvent.click(button('Start matching'));
+        expect(startMany).toHaveBeenCalledExactlyOnceWith([`in-${Ready}`]);
+
+        await userEvent.click(button('Pause matching'));
+        expect(pauseMany).toHaveBeenCalledExactlyOnceWith([`in-${Downloading}`, `in-${Queued}`]);
+        await vi.waitFor(() => {
+          expect(screen.getByRole('status')).toHaveTextContent('Paused 2 downloads.');
+        });
+
+        await userEvent.click(button('Clear matching'));
+        expect(removeMany).not.toHaveBeenCalled();
+        await userEvent.click(button('Clear 1 completed'));
+        expect(removeMany).toHaveBeenCalledExactlyOnceWith([`in-${Completed}`]);
+        for (const call of whole) expect(call).not.toHaveBeenCalled();
+      });
+
+      it('resumes what it keeps, Scia paused or not', async () => {
+        const resumeMany = vi.spyOn(api, 'resumeMany').mockResolvedValue({ count: 1 });
+        const resumeAll = vi.spyOn(api, 'resumeAll').mockResolvedValue({ count: 0 });
+        live.downloads = [inside('a', Paused), outside('b', Paused), outside('c', Downloading)];
+        const { rerender } = render(<App />);
+        await narrow();
+
+        await userEvent.click(button('Resume matching'));
+        live.paused = true;
+        rerender(<App />);
+        await userEvent.click(button('Resume matching'));
+
+        expect(resumeMany.mock.calls).toEqual([[['a']], [['a']]]);
+        expect(resumeAll).not.toHaveBeenCalled();
+      });
+
+      it('draws no button with nothing it keeps to act on, though the rest of the list has some', async () => {
+        live.magnets = [{ ...aMagnet, name: 'match' }];
+        live.downloads = [
+          inside('a', DownloadStatus.Failed),
+          ...[Ready, Downloading, Paused, Completed].map((status) => outside(status, status)),
+        ];
+        render(<App />);
+        expect(button('Start all')).toBeInTheDocument();
+        await narrow();
+
+        noButton(/^(Start|Pause|Resume|Clear) (all|matching|completed)$/);
+      });
+
+      it('is the way out of a pause of Scia, with nothing it keeps to pause or resume', async () => {
+        const resumeAll = vi.spyOn(api, 'resumeAll').mockResolvedValue({ count: 3 });
+        live.paused = true;
+        live.downloads = [inside('a', Completed), outside('b', Paused)];
+        render(<App />);
+        await narrow();
+
+        await userEvent.click(button('Resume all'));
+
+        expect(resumeAll).toHaveBeenCalledOnce();
+        await vi.waitFor(() => {
+          expect(screen.getByRole('status')).toHaveTextContent('Resumed 3 downloads.');
+        });
+      });
+
+      it('acts on what the tab hides too, but starts nothing under "Completed"', async () => {
+        const pauseMany = vi.spyOn(api, 'pauseMany').mockResolvedValue({ count: 1 });
+        const removeMany = vi
+          .spyOn(api, 'removeMany')
+          .mockResolvedValue({ count: 1, unfinished: 0 });
+        live.downloads = [
+          inside('ready', Ready),
+          inside('running', Downloading),
+          inside('done', Completed),
+        ];
+        render(<App />);
+        await narrow();
+
+        await userEvent.click(button(/^In progress/));
+        await userEvent.click(button('Clear matching'));
+        await userEvent.click(button('Clear 1 completed'));
+        expect(removeMany).toHaveBeenCalledExactlyOnceWith(['done']);
+
+        await userEvent.click(button(/^Completed/));
+        noButton('Start matching');
+        await userEvent.click(button('Pause matching'));
+        expect(pauseMany).toHaveBeenCalledExactlyOnceWith(['running']);
+      });
+
+      it('says nothing of a press that acted on none', async () => {
+        const pauseMany = vi.spyOn(api, 'pauseMany').mockResolvedValue({ count: 0 });
+        live.downloads = [inside('a', Downloading)];
+        render(<App />);
+        await narrow();
+        await vi.waitFor(() => {
+          expect(screen.getByRole('status')).toHaveTextContent('1 download matches.');
+        });
+
+        await userEvent.click(button('Pause matching'));
+        await vi.waitFor(() => {
+          expect(button('Pause matching')).not.toHaveAttribute('aria-disabled', 'true');
+        });
+
+        expect(pauseMany).toHaveBeenCalledOnce();
+        expect(screen.getByRole('status')).toHaveTextContent('1 download matches.');
+      });
+    });
+
+    it('pauses and clears the videos alone of a folder of videos and images', async () => {
+      const pauseMany = vi.spyOn(api, 'pauseMany').mockResolvedValue({ count: 1 });
+      const removeMany = vi.spyOn(api, 'removeMany').mockResolvedValue({ count: 2, unfinished: 0 });
+      const group = 'g1';
+      live.groups = [{ id: group, name: 'Holiday' }];
+      live.downloads = [
+        inside('v1', Completed, { group }),
+        inside('v2', Completed, { group }),
+        inside('v3', Downloading, { group }),
+        outside('i1', Downloading, { group }),
+      ];
+      render(<App />);
+      await chooseKind('Video');
+
+      await userEvent.click(button('Pause matching'));
+      expect(pauseMany).toHaveBeenCalledExactlyOnceWith(['v3']);
+      await userEvent.click(button('Clear matching'));
+      await userEvent.click(button('Clear 2 completed'));
+      expect(removeMany).toHaveBeenCalledExactlyOnceWith(['v1', 'v2']);
+    });
+
+    it('takes the question of "Clear" back when the kind or the search changes under it', async () => {
+      const removeMany = vi.spyOn(api, 'removeMany').mockResolvedValue({ count: 1, unfinished: 0 });
+      const clearCompleted = vi.spyOn(api, 'clearCompleted').mockResolvedValue();
+      live.downloads = [inside('a', Completed), outside('b', Completed)];
+      render(<App />);
+      const clear = button('Clear completed');
+      // Presses that do not take the focus, as some pointers' do: it is not the blur that answers.
+      fireEvent.click(clear);
+      expect(clear).toHaveAccessibleName('Clear 2 completed');
+
+      fireEvent.click(kindMenu());
+      fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Video' }));
+
+      expect(clear).toHaveAccessibleName('Clear matching');
+      fireEvent.click(clear);
+      expect(clear).toHaveAccessibleName('Clear 1 completed');
+      expect(removeMany).not.toHaveBeenCalled();
+      expect(clearCompleted).not.toHaveBeenCalled();
+    });
+
+    it('ignores for a moment a press on a button that went by itself to the whole list', async () => {
+      const resumeAll = vi.spyOn(api, 'resumeAll').mockResolvedValue({ count: 1 });
+      const now = vi.spyOn(performance, 'now');
+      live.paused = true;
+      live.downloads = [inside('a', Downloading), outside('b', Paused)];
+      const { rerender } = render(<App />);
+      await chooseKind('Video');
+      expect(button('Pause matching')).toBeInTheDocument();
+
+      const at = performance.now();
+      now.mockReturnValue(at);
+      live.downloads = [inside('a', Completed), outside('b', Paused)];
+      rerender(<App />);
+      fireEvent.click(button('Resume all'));
+      expect(resumeAll).not.toHaveBeenCalled();
+      await vi.waitFor(() => {
+        expect(button('Resume all')).not.toHaveAttribute('aria-disabled', 'true');
+      });
+
+      now.mockReturnValue(at + 500);
+      fireEvent.click(button('Resume all'));
+      expect(resumeAll).toHaveBeenCalledOnce();
+    });
+
+    describe('ignored for a moment once something else than the person emptied the scope', () => {
+      const pressedAsItWent = async (went: () => Promise<void>) => {
+        const pauseAll = vi.spyOn(api, 'pauseAll').mockResolvedValue({ count: 2 });
+        const startReady = vi.spyOn(api, 'startReady').mockResolvedValue([]);
+        const now = vi.spyOn(performance, 'now');
+        const at = performance.now();
+        now.mockReturnValue(at);
+        await went();
+        await vi.waitFor(() => {
+          expect(button('Pause all')).toBeInTheDocument();
+        });
+
+        fireEvent.click(button('Start all'));
+        fireEvent.click(button('Pause all'));
+        expect(startReady).not.toHaveBeenCalled();
+        expect(pauseAll).not.toHaveBeenCalled();
+        await vi.waitFor(() => {
+          expect(button('Pause all')).not.toHaveAttribute('aria-disabled', 'true');
+        });
+
+        now.mockReturnValue(at + 500);
+        fireEvent.click(button('Start all'));
+        fireEvent.click(button('Pause all'));
+        expect(startReady).toHaveBeenCalledOnce();
+        expect(pauseAll).toHaveBeenCalledOnce();
+      };
+      const mixed = () => [
+        inside('a', Downloading),
+        inside('b', Ready),
+        outside('c', Downloading),
+        outside('d', Ready),
+      ];
+
+      it('by a magnet opened from the system', async () => {
+        vi.spyOn(api, 'addMagnets').mockResolvedValue([aMagnet]);
+        const waiting: string[] = [];
+        let tell: () => void = () => undefined;
+        aShell({
+          takeOpened: async () => waiting.shift() ?? null,
+          onOpened: (listener) => {
+            tell = listener;
+            return () => undefined;
+          },
+        });
+        live.downloads = mixed();
+        render(<App />);
+        await chooseKind('Video');
+        expect(button('Pause matching')).toBeInTheDocument();
+
+        await pressedAsItWent(async () => {
+          waiting.push('magnet:?xt=urn:one');
+          await act(async () => {
+            tell();
+          });
+        });
+      });
+
+      it('by a notification that leads to a row it hides', async () => {
+        const asked: unknown[] = [];
+        let tell: () => void = () => undefined;
+        aShell({
+          takeRowAsked: async () => asked.shift() ?? null,
+          onRowAsked: (listener) => {
+            tell = listener;
+            return () => undefined;
+          },
+        });
+        live.downloads = mixed();
+        render(<App />);
+        await chooseKind('Video');
+        expect(button('Pause matching')).toBeInTheDocument();
+
+        await pressedAsItWent(async () => {
+          asked.push({ kind: 'download', id: 'c' });
+          await act(async () => {
+            tell();
+          });
+        });
+      });
+    });
+
+    it('takes a press at once after a link added with no scope on', async () => {
+      const pauseAll = vi.spyOn(api, 'pauseAll').mockResolvedValue({ count: 1 });
+      const added = vi.spyOn(api, 'addDownloads').mockResolvedValue([]);
+      live.downloads = [inside('a', Downloading)];
+      render(<App />);
+      const field = screen.getByRole('textbox', { name: 'Links to download' });
+      await userEvent.type(field, 'https://example.com/a.zip{Enter}');
+      await vi.waitFor(() => {
+        expect(added).toHaveBeenCalledOnce();
+        expect(field).toHaveValue('');
+      });
+
+      fireEvent.click(button('Pause all'));
+
+      expect(pauseAll).toHaveBeenCalledOnce();
+    });
+
+    it('leaves the focus on the menu when "Start" leaves with the kind chosen in it', async () => {
+      live.downloads = [inside('a', Completed), outside('b', Ready)];
+      render(<App />);
+      expect(button('Start all')).toBeInTheDocument();
+
+      await chooseKind('Video');
+
+      noButton(/^Start/);
+      await vi.waitFor(() => {
+        expect(kindMenu()).toHaveFocus();
+      });
+    });
+
+    // As the menu leaves it for a moment in a browser, between its close and its button.
+    it('takes no focus left on nothing when "Start" leaves with a scope the person changed', async () => {
+      live.downloads = [inside('a', Ready), outside('b', Completed)];
+      render(<App />);
+      await search();
+      expect(button('Start matching')).toBeInTheDocument();
+      const field = screen.getByRole('searchbox', { name: 'Search downloads' });
+      field.blur();
+
+      fireEvent.change(field, { target: { value: 'jpg' } });
+
+      noButton('Start matching');
+      expect(document.body).toHaveFocus();
+    });
+
+    it('hands the focus to the filter in use when "Start matching" leaves under it', async () => {
+      vi.spyOn(api, 'startMany').mockResolvedValue({ count: 1 });
+      live.downloads = [inside('a', Ready), outside('b', Ready)];
+      const { rerender } = render(<App />);
+      await chooseKind('Video');
+      button('Start matching').focus();
+      await userEvent.keyboard('{Enter}');
+
+      live.downloads = [inside('a', Queued), outside('b', Ready)];
+      rerender(<App />);
+
+      noButton('Start matching');
+      expect(button(/^All/)).toHaveFocus();
+    });
+  });
+
   describe('a group of files (#214)', () => {
     const course: Group = { id: 'g1', name: 'Python course' };
     const file = (id: string, status: DownloadStatus) =>
@@ -5164,11 +5518,13 @@ describe('a search and a kind over the list (#489)', () => {
     expect(keysOf()).toEqual(['download:r1']);
   });
 
-  it('counts every completed download in "Clear completed", whatever the search hides', async () => {
+  it('counts in "Clear" the completed downloads the search keeps, and every one without it (#924)', async () => {
     render(<App />);
-    await search('song');
     await userEvent.click(screen.getByRole('button', { name: 'Clear completed' }));
     expect(screen.getByRole('button', { name: 'Clear 2 completed' })).toBeVisible();
+    await search('song');
+    await userEvent.click(screen.getByRole('button', { name: 'Clear matching' }));
+    expect(screen.getByRole('button', { name: 'Clear 1 completed' })).toBeVisible();
   });
 
   it('walks Tab in the drawn order: tabs, Start all, Clear completed, Pause all, kind, then the search', async () => {

@@ -8,7 +8,16 @@ import { DownloadStatus } from '@scia/core';
 import { startRangeServer } from '@scia/server/testing/range-server.ts';
 import type { Page } from 'playwright-core';
 import { describe, expect, it } from 'vitest';
-import { chooseKind, downloadsOf, paste, type Profile, rowOf, until, useRun } from './scia.ts';
+import {
+  atRest,
+  chooseKind,
+  downloadsOf,
+  paste,
+  type Profile,
+  rowOf,
+  until,
+  useRun,
+} from './scia.ts';
 import { captureTo, viewportOf } from './under-notices.ts';
 
 const MIB = 1024 * 1024;
@@ -135,7 +144,7 @@ describe('the ready row of a video’s page, in the real app (#285)', () => {
       await startRangeServer({ body: randomBytes(64 * 1024), fileName: 'notes.pdf' }),
     );
     await readyRows(profile, [
-      { url: file.url.replace(/[^/]+$/, 'later.zip'), fileName: 'later.zip', title: null },
+      { url: file.url.replace(/[^/]+$/, 'later.pdf'), fileName: 'later.pdf', title: null },
     ]);
     const { page } = await run.launch(profile);
     const endless = run.keep(
@@ -169,18 +178,46 @@ describe('the ready row of a video’s page, in the real app (#285)', () => {
     // The field of ViraUI is taller than its buttons; two lines would be 64 at least.
     const searching = { ...one, height: 40 };
     const search = page.getByRole('searchbox', { name: 'Search downloads' });
+    // Every button there under a kind or a search too, and the question of "Clear" inside the line,
+    // over the point that was pressed (#924).
+    const matching = async (when: string, line: typeof one) => {
+      for (const word of ['Start matching', 'Clear matching', 'Pause matching']) {
+        await page.getByRole('button', { name: word }).waitFor();
+      }
+      expect(await lineOf(), when).toEqual(line);
+
+      const clear = page.getByRole('button', { name: 'Clear matching' });
+      const icon = await clear.boundingBox();
+      if (icon === null) throw new Error('Not drawn');
+      const x = icon.x + icon.width / 2;
+      await page.mouse.click(x, icon.y + icon.height / 2);
+      const question = page.getByRole('button', { name: /^Clear \d+ completed$/ });
+      await question.waitFor();
+      expect(await lineOf(), `${when}, asking`).toEqual(line);
+      await atRest(page);
+      const asked = await question.boundingBox();
+      const room = await page.locator('.filters-line').boundingBox();
+      if (asked === null || room === null) throw new Error('Not drawn');
+      expect(asked.width, `${when}, the question's`).toBeGreaterThan(icon.width);
+      expect(asked.x + asked.width, when).toBeLessThanOrEqual(room.x + room.width + 0.5);
+      expect(asked.x, when).toBeLessThan(x);
+      expect(asked.x + asked.width, when).toBeGreaterThan(x);
+      await page.keyboard.press('Escape');
+      await clear.waitFor();
+    };
     for (const width of [1040, 640]) {
       await viewportOf(page, width, 720);
       expect(await lineOf(), `At rest, ${String(width)}`).toEqual(one);
 
       await chooseKind(page, 'Document');
-      expect(await lineOf(), `A kind, ${String(width)}`).toEqual(one);
+      await matching(`A kind, ${String(width)}`, one);
       await page.keyboard.press('Control+F');
-      await search.fill('notes');
+      // The host of all three.
+      await search.fill('127.0.0.1');
       // The smallest window has no room for a kind, a search and both actions.
-      if (width === 1040) expect(await lineOf(), 'A kind and a search').toEqual(searching);
+      if (width === 1040) await matching('A kind and a search', searching);
       await chooseKind(page, 'All kinds');
-      expect(await lineOf(), `A search, ${String(width)}`).toEqual(searching);
+      await matching(`A search, ${String(width)}`, searching);
 
       await search.fill('');
       await search.press('Escape');

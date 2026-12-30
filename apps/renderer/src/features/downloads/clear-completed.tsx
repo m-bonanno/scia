@@ -1,20 +1,45 @@
 import { X } from 'lucide-react';
 import { type ReactNode, useCallback, useLayoutEffect, useRef } from 'react';
 import { ConfirmButton } from '@/components/confirm-button.tsx';
-import { formatCount } from '@/lib/format.ts';
 
 interface ClearCompletedProps {
-  // How many downloads are completed: one at least, or the button is not drawn.
-  readonly count: number;
+  readonly word: string;
+  readonly question: string;
+  // What it clears: once that changes, a question asked before is taken back.
+  readonly about: string;
   readonly onClear: () => void;
   // It is leaving the page with the focus on it: the focus goes to what is beside it.
   readonly onLeaveFocused: () => void;
 }
 
+// Where the button is an icon its question lies over what is beside it, and a long one would go past
+// the end of the line: it is moved back by as much, before it is painted.
+function keptInLine(asking: HTMLElement | null): (() => void) | undefined {
+  const line = asking?.closest('.filters-line');
+  if (!asking || !line) return undefined;
+  let back = 0;
+  const observer = new ResizeObserver(() => {
+    const end = asking.getBoundingClientRect().right + back;
+    back = Math.max(0, end - line.getBoundingClientRect().right);
+    asking.style.marginInlineStart = back === 0 ? '' : `-${String(back)}px`;
+  });
+  observer.observe(asking);
+  observer.observe(line);
+  return () => {
+    observer.disconnect();
+  };
+}
+
 // The completed downloads it counts off the list, the files kept (#215); a group only once all its files
 // are (#214). It asks once more, whatever the count: rows a press takes away together are not
 // brought back, and a single row's × is there for one.
-export function ClearCompleted({ count, onClear, onLeaveFocused }: ClearCompletedProps): ReactNode {
+export function ClearCompleted({
+  word,
+  question,
+  about,
+  onClear,
+  onLeaveFocused,
+}: ClearCompletedProps): ReactNode {
   // The last one given, read as it leaves: a ref callback made again for a new one would be a
   // leave and a return, and would move the focus from a button still in the page.
   const leave = useRef(onLeaveFocused);
@@ -31,14 +56,15 @@ export function ClearCompleted({ count, onClear, onLeaveFocused }: ClearComplete
   }, []);
   return (
     <span ref={holder} className="contents clear-completed">
-      <span className="contents asks-over">
+      <span ref={keptInLine} className="contents asks-over">
         <ConfirmButton
           shape="word"
-          icon={{ drawn: <X aria-hidden="true" />, tooltip: 'Clear completed' }}
-          confirmLabel={`Clear ${formatCount(count)} completed`}
+          icon={{ drawn: <X aria-hidden="true" />, tooltip: word }}
+          about={about}
+          confirmLabel={question}
           onConfirm={onClear}
         >
-          Clear completed
+          {word}
         </ConfirmButton>
       </span>
     </span>

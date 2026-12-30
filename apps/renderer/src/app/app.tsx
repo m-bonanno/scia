@@ -8,7 +8,7 @@ import {
   type UpdateState,
   isFolderForLinks,
 } from '@scia/contracts/bridge';
-import { AllCommand, allCommand, DownloadStatus, type FileKind, isUnderWay } from '@scia/core';
+import { AllCommand, allCommand, type FileKind, isUnderWay } from '@scia/core';
 import {
   type CSSProperties,
   type ReactNode,
@@ -42,7 +42,7 @@ import { FilterTabs, type FilterTabsHandle } from '@/features/downloads/filter-t
 import { countByFilter, Filter, matchesEntry } from '@/features/downloads/filters.ts';
 import type { GroupActions } from '@/features/downloads/group-row.tsx';
 import { KindMenu, type KindMenuHandle } from '@/features/downloads/kind-menu.tsx';
-import { downloadsOf, entriesOf } from '@/features/downloads/list-entries.ts';
+import { entriesOf } from '@/features/downloads/list-entries.ts';
 import {
   bundleShown,
   isNarrowed,
@@ -50,6 +50,12 @@ import {
   narrowEntry,
   narrowingOf,
 } from '@/features/downloads/narrowing.ts';
+import {
+  ALL_WORDS,
+  MATCHING_WORDS,
+  scopeActions,
+  scopedCommand,
+} from '@/features/downloads/scope.ts';
 import { SearchField, type SearchFieldHandle } from '@/features/downloads/search-field.tsx';
 import { barActions, type ByKind, failedKeys } from '@/features/downloads/bar-actions.ts';
 import type { SelectionBarHandle } from '@/features/downloads/action-bar.tsx';
@@ -106,6 +112,7 @@ import {
 } from '@/lib/messages.ts';
 import { wearFont } from '@/lib/font.ts';
 import { tellMainTheTheme, wearTheme } from '@/lib/theme.ts';
+import { useJustWidened } from './just-widened.ts';
 import { type Trail, useStillRows, type View } from './still-rows.ts';
 import { TitleBar } from './title-bar.tsx';
 
@@ -143,6 +150,13 @@ export function App(): ReactNode {
   // What narrows the list besides the filter (#489): in memory only.
   const [searchText, setSearchText] = useState('');
   const [kind, setKind] = useState<FileKind | null>(null);
+  // How many times something else than the person's own hand on them emptied the two (#924).
+  const [emptied, setEmptied] = useState(0);
+  const emptyScope = useCallback(() => {
+    setSearchText('');
+    setKind(null);
+    setEmptied((times) => times + 1);
+  }, []);
   const trail = useRef<Trail>([]);
   const searchField = useRef<SearchFieldHandle>(null);
   const kindMenu = useRef<KindMenuHandle>(null);
@@ -306,14 +320,13 @@ export function App(): ReactNode {
     (ready = false) => {
       showList();
       setFilter((current) => (ready || current === Filter.Completed ? Filter.All : current));
-      setSearchText('');
-      setKind(null);
+      emptyScope();
       // Nor would it be seen in a list scrolled down, or shown again where it was left: it is the
       // first row (#544, #841).
       trail.current = trail.current.slice(-1);
       if (scroller.current !== null) scroller.current.scrollTop = 0;
     },
-    [showList],
+    [showList, emptyScope],
   );
 
   // Links and magnets are sent apart, each in batches of the most the engine takes in one request,
@@ -741,32 +754,60 @@ export function App(): ReactNode {
   const home = () => field.current;
   const shell = bridge();
   const bytesPerSecond = live.downloads.reduce((sum, download) => sum + download.bytesPerSecond, 0);
-  const hasReady = live.downloads.some((download) => download.status === DownloadStatus.Ready);
+  // While a search or a kind is on, the buttons act on what it keeps, whatever the tab shows of it;
+  // with neither, on the whole list (#924).
+  const scoped = isNarrowed(narrowing);
+  const scopeKey = JSON.stringify([kind, narrowing.words]);
+  const inScope = scopeActions(narrowed);
+  const buttonWords = scoped ? MATCHING_WORDS : ALL_WORDS;
+  const hasReady = inScope.start.length > 0;
   // Not where the rows it starts are never seen (the owner, #134).
   const offersStartAll = hasReady && filter !== Filter.Completed;
   const [startingAll, setStartingAll] = useState(false);
   const startSpins = useSpins(startingAll);
   // "Start all" leaves the page under its own press. Decided when it leaves, from where the focus
   // is then: a focus left on nothing goes to the filter in use, beside it; one that went anywhere
-  // else stays where it is.
+  // else stays where it is. A kind chosen that takes the button away gives the focus back to its
+  // own menu.
   const filterTabs = useRef<FilterTabsHandle>(null);
+  const readyScope = useRef(scopeKey);
   useEffect(() => {
-    if (hasReady) return;
+    const chosen = readyScope.current !== scopeKey;
+    readyScope.current = scopeKey;
+    if (hasReady || chosen) return;
     if (document.activeElement === null || document.activeElement === document.body) {
       filterTabs.current?.focus();
     }
-  }, [hasReady]);
+  }, [hasReady, scopeKey]);
   // And "Clear completed", which says itself whether it held the focus as it left, and the list,
   // whose last row left under it.
   const focusFilter = useCallback(() => {
     filterTabs.current?.focus();
   }, []);
-  const pauseOrResumeAll = allCommand(live);
+  const wholeCommand = allCommand(live);
+  const pauseOrResume = scoped
+    ? scopedCommand(inScope, live.paused)
+    : wholeCommand && { command: wholeCommand, whole: true };
+  const justWidened = useJustWidened(scopeKey, scoped && pauseOrResume?.whole === true, emptied);
+  const onPauseOrResume = ({ command, whole }: NonNullable<typeof pauseOrResume>) => {
+    if (justWidened()) return Promise.resolve();
+    const pausing = command === AllCommand.Pause;
+    const asked = whole
+      ? (pausing ? api.pauseAll() : api.resumeAll()).then(({ count }) =>
+          allSentence(command, count),
+        )
+      : (pausing ? api.pauseMany(inScope.pause) : api.resumeMany(inScope.resume)).then(
+          ({ count }) => actionSentence(command, { count, unfinished: 0 }),
+        );
+    return asked
+      .then((sentence) => {
+        if (sentence !== null) say(sentence);
+      })
+      .catch(report);
+  };
   const allHolder = useFocusHandedOn(focusFilter);
-  // The tabs count what the search and the kind leave; "Clear completed" clears every completed
-  // download, and counts them all.
+  // The tabs count what the search and the kind leave.
   const counts = countByFilter(narrowed, shownMagnets.length + shownBundles.length);
-  const completed = entries.filter((entry) => matchesEntry(Filter.Completed, entry));
   const waitingShown = filter === Filter.Completed ? 0 : shownMagnets.length + shownBundles.length;
   const rowsShown = visible.length + waitingShown;
   const ready = counts.all - counts.active - counts.completed;
@@ -786,16 +827,15 @@ export function App(): ReactNode {
     shownCount.current = rowsShown;
   });
   const { follow } = status;
-  const searched = isNarrowed(narrowing);
   useEffect(() => {
-    if (!searched) return undefined;
+    if (!scoped) return undefined;
     const pause = setTimeout(() => {
       follow(matchSentence(shownCount.current));
     }, SAY_LATER_MS);
     return () => {
       clearTimeout(pause);
     };
-  }, [searchText, kind, searched, follow]);
+  }, [searchText, kind, scoped, follow]);
 
   const liveRows = useMemo(
     () => ({
@@ -843,19 +883,21 @@ export function App(): ReactNode {
   const linksInList = useMemo(() => rowsByLink(live.downloads), [live.downloads]);
   // The list is on the page under it: a row not there is one the filter, the search or the kind
   // leaves out.
-  const showRow = useCallback((key: string) => {
-    const row = () => document.querySelector<HTMLElement>(`[data-row="${CSS.escape(key)}"]`);
-    flushSync(() => {
-      setAccountOpen(false);
-      if (row() !== null) return;
-      setFilter(Filter.All);
-      setSearchText('');
-      setKind(null);
-    });
-    // Under Settings the page takes no focus, which is what scrolls: the row is there as it closes.
-    row()?.scrollIntoView({ block: 'nearest' });
-    row()?.focus();
-  }, []);
+  const showRow = useCallback(
+    (key: string) => {
+      const row = () => document.querySelector<HTMLElement>(`[data-row="${CSS.escape(key)}"]`);
+      flushSync(() => {
+        setAccountOpen(false);
+        if (row() !== null) return;
+        setFilter(Filter.All);
+        emptyScope();
+      });
+      // Under Settings the page takes no focus, which is what scrolls: the row is there as it closes.
+      row()?.scrollIntoView({ block: 'nearest' });
+      row()?.focus();
+    },
+    [emptyScope],
+  );
 
   // A notification clicked leads to its row (#57), also one clicked while the page loaded. A row
   // removed since changes nothing.
@@ -1053,7 +1095,7 @@ export function App(): ReactNode {
                         />
                       )}
                       {!selecting &&
-                        (offersStartAll || failed.length > 1 || completed.length > 0) && (
+                        (offersStartAll || failed.length > 1 || inScope.clear.count > 0) && (
                           <Stack direction="row" columnGap="xs">
                             {offersStartAll && (
                               <Button
@@ -1061,20 +1103,21 @@ export function App(): ReactNode {
                                 variant="flat"
                                 addon={<Play aria-hidden="true" />}
                                 className="folds"
-                                data-tip="Start all"
+                                data-tip={buttonWords.start}
                                 disabled={startingAll}
                                 loading={startSpins}
                                 onClick={() => {
+                                  if (justWidened()) return;
                                   setStartingAll(true);
-                                  api
-                                    .startReady()
-                                    .catch(report)
-                                    .finally(() => {
-                                      setStartingAll(false);
-                                    });
+                                  const asked: Promise<unknown> = scoped
+                                    ? api.startMany(inScope.start)
+                                    : api.startReady();
+                                  asked.catch(report).finally(() => {
+                                    setStartingAll(false);
+                                  });
                                 }}
                               >
-                                <span className="word">Start all</span>
+                                <span className="word">{buttonWords.start}</span>
                               </Button>
                             )}
                             {/* One row has its own Retry and Remove. */}
@@ -1095,12 +1138,19 @@ export function App(): ReactNode {
                             )}
                             {/* Last, so that beside the filters it stays put when "Start all" leaves; and
                       the second click of a burst that it slides under only makes it ask. */}
-                            {completed.length > 0 && (
+                            {inScope.clear.count > 0 && (
                               <ClearCompleted
-                                count={completed.length}
+                                word={buttonWords.clear}
+                                question={buttonWords.question(inScope.clear.count)}
+                                about={scopeKey}
                                 onClear={() => {
-                                  const ids = completed.flatMap(downloadsOf).map(({ id }) => id);
-                                  removals.removing(ids, api.clearCompleted(ids)).catch(report);
+                                  const { ids } = inScope.clear;
+                                  // The engine's own "clear completed" leaves a group it is not
+                                  // given whole.
+                                  const asked: Promise<unknown> = scoped
+                                    ? api.removeMany(ids)
+                                    : api.clearCompleted(ids);
+                                  removals.removing(ids, asked).catch(report);
                                 }}
                                 onLeaveFocused={focusFilter}
                               />
@@ -1117,20 +1167,12 @@ export function App(): ReactNode {
                       >
                         {/* Here and not beside "Start all": it would slide under the pointer as that
                             one leaves, and a double click would pause what it had just started. */}
-                        {!selecting && pauseOrResumeAll !== undefined && (
+                        {!selecting && pauseOrResume !== undefined && (
                           <div ref={allHolder} className="contents">
                             <PauseAll
-                              command={pauseOrResumeAll}
-                              onPress={() =>
-                                (pauseOrResumeAll === AllCommand.Pause
-                                  ? api.pauseAll()
-                                  : api.resumeAll()
-                                )
-                                  .then(({ count }) => {
-                                    say(allSentence(pauseOrResumeAll, count));
-                                  })
-                                  .catch(report)
-                              }
+                              words={(pauseOrResume.whole ? ALL_WORDS : buttonWords).commands}
+                              command={pauseOrResume.command}
+                              onPress={() => onPauseOrResume(pauseOrResume)}
                             />
                           </div>
                         )}
