@@ -9,6 +9,13 @@ import {
 } from '@scia/core';
 import type { RequestHeaders } from './remote-source.ts';
 
+// What the addresses a stream's playlist names are asked with, beside their own query: a site that
+// signs its playlist may name its pieces with no signature (#872).
+export interface StreamQueries {
+  readonly pieces: string;
+  readonly key: string;
+}
+
 // One way a site offers the video of a page, as its reader describes it.
 export interface PageFormat {
   readonly url: string;
@@ -34,9 +41,8 @@ export interface PageFormat {
   // whole range at once. googlevideo holds a longer range to about twice the video's bitrate
   // (#421, docs/adr/0030).
   readonly requestBytes: number | null;
-  // The query each piece of a stream is asked with, beside its own: a site that signs its playlist
-  // may name the pieces with no signature (#872).
-  readonly pieceQuery?: string | null;
+  // Of a stream alone.
+  readonly streamQueries?: StreamQueries | null;
 }
 
 // Below this, a request size is no size: a request per few kilobytes would cost the host more
@@ -68,7 +74,7 @@ export interface ChosenMedia extends MediaSource {
   readonly info: MediaInfo;
   readonly sound?: MediaSource;
   // Of a stream alone.
-  readonly pieceQuery?: string | null;
+  readonly streamQueries?: StreamQueries | null;
 }
 
 export class PageError extends Error {
@@ -202,7 +208,7 @@ function asChosen(format: PageFormat): ChosenMedia {
     headers: format.headers,
     // A stream's pieces are each a request of their own.
     requestBytes: kind === 'file' ? format.requestBytes : null,
-    ...(kind === 'hls' && { pieceQuery: format.pieceQuery ?? null }),
+    ...(kind === 'hls' && { streamQueries: format.streamQueries ?? null }),
     kind,
     // A container of a video: isOneVideoWithSound took no other.
     info: { ext: containerOf(format) as VideoContainer, height: format.height },

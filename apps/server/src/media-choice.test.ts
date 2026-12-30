@@ -179,7 +179,7 @@ describe('chooseMedia', () => {
         url: 'https://cdn.example/1080/index.m3u8',
         protocol: 'm3u8_native',
         height: 1080,
-        pieceQuery: 'Signature=s',
+        streamQueries: { pieces: 'Signature=s', key: 'Signature=k' },
       }),
       file({ url: 'https://cdn.example/dash', protocol: 'http_dash_segments', height: 2160 }),
     ]);
@@ -188,7 +188,7 @@ describe('chooseMedia', () => {
       url: 'https://cdn.example/1080/index.m3u8',
       headers: {},
       requestBytes: null,
-      pieceQuery: 'Signature=s',
+      streamQueries: { pieces: 'Signature=s', key: 'Signature=k' },
       kind: 'hls',
       info: { ext: 'mp4', height: 1080 },
     });
@@ -322,7 +322,7 @@ describe('chooseMedia', () => {
         url: 'https://cdn.example/1080/index.m3u8',
         protocol: 'm3u8_native',
         height: 1080,
-        pieceQuery: 'Signature=s',
+        streamQueries: { pieces: 'Signature=s', key: 'Signature=k' },
       }),
       picture({ height: 1080 }),
       sound(),

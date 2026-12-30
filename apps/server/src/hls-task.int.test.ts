@@ -132,21 +132,42 @@ describe('HlsTask against a real HTTP host', () => {
   });
 
   // As Loom's are: the playlist signed in its address, and its pieces named with no signature.
-  it.each([
-    ['its pieces', 'ts'],
-    ['its init segment', 'fmp4'],
-    ['its key', 'aes'],
-  ])('asks for %s with the query its reader gave (#872)', async (_part, stream) => {
-    const signature = { Policy: 'a+b/c=~_', Signature: 's&1' };
-    const host = await serve({ signature });
-    const pieceQuery = new URLSearchParams(signature).toString();
+  it.each(['ts', 'fmp4', 'aes'])(
+    'asks for the pieces of a signed stream, its init segment and its key as its site signs them: %s (#872)',
+    async (stream) => {
+      const streamQueries = { pieces: 'Policy=a~b%2Bc_&Signature=s~1', key: 'Signature=k~1' };
+      const host = await serve({
+        signature: (path) => (path.endsWith('key.bin') ? streamQueries.key : streamQueries.pieces),
+      });
 
-    await task(`${host.url}/${stream}/index.m3u8?${pieceQuery}`, { pieceQuery }).run(
-      new AbortController().signal,
+      await task(`${host.url}/${stream}/index.m3u8?${streamQueries.pieces}`, {
+        streamQueries,
+      }).run(new AbortController().signal);
+
+      expect((await output()).length).toBeGreaterThan(0);
+      expect(await readdir(folder.path)).toEqual(['video.mp4.scia']);
+    },
+  );
+
+  it('keeps what a piece is named with, but for what its site signs again (#872)', async () => {
+    const root = join(folder.path, 'site');
+    await cp(join(FIXTURES, 'ts'), root, { recursive: true });
+    const playlist = await readFile(join(root, 'index.m3u8'), 'utf8');
+    await writeFile(
+      join(root, 'index.m3u8'),
+      playlist.replaceAll('.mpegts', '.mpegts?part=a~b&Signature=old'),
     );
+    const host = await startFolderServer({
+      root,
+      signature: (path) => (path.endsWith('.m3u8') ? '' : 'part=a~b&Signature=new'),
+    });
+    server = host;
 
-    expect((await output()).length).toBeGreaterThan(0);
-    expect(await readdir(folder.path)).toEqual(['video.mp4.scia']);
+    await task(`${host.url}/index.m3u8`, {
+      streamQueries: { pieces: 'Signature=new', key: '' },
+    }).run(new AbortController().signal);
+
+    expectAnMp4Of(await output(), 3);
   });
 
   it('opens pieces encrypted with AES-128 with the key the playlist names', async () => {

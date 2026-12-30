@@ -1311,15 +1311,14 @@ describe('DownloadManager and a link that is a page', () => {
 
     it('asks for its pieces with the signature the page gave, in no answer of the API, also after a restart (#872)', async () => {
       const site = await host({ body: page, contentType: 'text/html' });
-      const signature = { Signature: 'signed-by-the-site' };
-      streams = await startFolderServer({ root: FIXTURES, signature, delayMs: 50 });
-      const pieceQuery = new URLSearchParams(signature).toString();
+      const query = 'Signature=signed-by-the-site';
+      streams = await startFolderServer({ root: FIXTURES, signature: () => query, delayMs: 50 });
       const { reader, asked } = aReader(async () => ({
         title: 'A stream',
         formats: [
-          formatAt(`${streams!.url}/ts/index.m3u8?${pieceQuery}`, {
+          formatAt(`${streams!.url}/ts/index.m3u8?${query}`, {
             protocol: 'm3u8_native',
-            pieceQuery,
+            streamQueries: { pieces: query, key: query },
           }),
         ],
       }));

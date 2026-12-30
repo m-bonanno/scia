@@ -14,7 +14,7 @@ import {
   whenFree,
   type Segment,
 } from '@scia/core';
-import { PageError } from './media-choice.ts';
+import { PageError, type StreamQueries } from './media-choice.ts';
 import {
   DiskError,
   RemoteError,
@@ -33,8 +33,7 @@ const MOST_PIECE_BYTES = 256 * 1024 * 1024;
 export interface HlsTaskOptions {
   readonly source: RemoteSource;
   readonly playlistUrl: string;
-  // The query its pieces, their init segment and their key are asked with, as yt-dlp asks for them.
-  readonly pieceQuery?: string | null;
+  readonly streamQueries?: StreamQueries | null;
   readonly headers: RequestHeaders;
   // Where the mp4 is made; its pieces wait beside it, in a folder of their own, until then.
   readonly partPath: string;
@@ -236,14 +235,22 @@ export class HlsTask {
     });
   }
 
-  // Where the playlist names `uri`, with the query its site asks of what the playlist names. A key
-  // may be held in its own address, which takes none.
-  #addressOf(uri: string): string {
+  // Where the playlist names `uri`, with what its site asks beside. A signature goes as it was
+  // written, never encoded again: a host may compare its letters. A key held in its own address
+  // takes none.
+  #addressOf(uri: string, of: keyof StreamQueries = 'pieces'): string {
     const address = new URL(uri, this.#options.playlistUrl);
-    if (address.protocol !== 'data:') {
-      for (const [name, value] of new URLSearchParams(this.#options.pieceQuery ?? ''))
-        address.searchParams.set(name, value);
-    }
+    const query = this.#options.streamQueries?.[of] ?? '';
+    if (query === '' || address.protocol === 'data:') return address.href;
+    const given = new URLSearchParams(query);
+    const own = address.search
+      .slice(1)
+      .split('&')
+      .filter(
+        (part) =>
+          part !== '' && ![...new URLSearchParams(part).keys()].some((name) => given.has(name)),
+      );
+    address.search = [...own, query].join('&');
     return address.href;
   }
 
@@ -255,7 +262,7 @@ export class HlsTask {
         : { start: byteRange.offset, end: byteRange.offset + byteRange.length };
     let bytes = await this.#fetch(piece.url, range, signal, MOST_PIECE_BYTES, true);
     if (key !== null) {
-      const secret = await this.#key(this.#addressOf(key.uri), signal);
+      const secret = await this.#key(this.#addressOf(key.uri, 'key'), signal);
       const decipher = createDecipheriv(
         'aes-128-cbc',
         secret,

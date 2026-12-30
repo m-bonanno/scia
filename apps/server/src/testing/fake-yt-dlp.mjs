@@ -124,8 +124,6 @@ const video = {
       url: 'https://cdn.example/low.mp4',
       height: 360,
       http_headers: { 'User-Agent': 'Agent/1' },
-      // The query of each piece of a stream, as the shipped build gives Loom's (#872).
-      extra_param_to_segment_url: 'Policy=p&Signature=s',
     }),
     format({
       format_id: 'high',
@@ -321,7 +319,26 @@ else if (url.includes('/thumbnail-alone'))
     }),
   );
 else if (url.includes('/video')) process.stdout.write(JSON.stringify(video));
-else if (url.includes('/one-url')) {
+// Streams whose pieces are signed (#872): in a format, as Loom's, with a key signed apart, as
+// SproutVideo's, or once for the page, as Screencastify's.
+else if (url.includes('/signed')) {
+  process.stdout.write(
+    JSON.stringify({
+      ...video,
+      extra_param_to_segment_url: 'page=1',
+      formats: [
+        format({ url: 'https://cdn.example/a.m3u8', extra_param_to_segment_url: 'a=1' }),
+        format({
+          url: 'https://cdn.example/b.m3u8',
+          extra_param_to_segment_url: 'b=1',
+          extra_param_to_key_url: 'key=1',
+        }),
+        format({ url: 'https://cdn.example/c.m3u8' }),
+        format({ url: 'https://cdn.example/d.m3u8', extra_param_to_segment_url: 7 }),
+      ],
+    }),
+  );
+} else if (url.includes('/one-url')) {
   process.stdout.write(
     JSON.stringify({
       _type: 'video',

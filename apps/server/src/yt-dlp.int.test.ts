@@ -137,10 +137,17 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
     expect(media?.formats[1]?.hasDrm).toBe(false);
     // The size it asks each request of a format in, when it names one (#421).
     expect(media?.formats.map((format) => format.requestBytes)).toEqual([null, 10485760]);
-    // The query its stream's pieces are asked with, when it names one (#872).
-    expect(media?.formats.map((format) => format.pieceQuery)).toEqual([
-      'Policy=p&Signature=s',
-      null,
+    expect(media?.formats.map((format) => format.streamQueries)).toEqual([null, null]);
+  });
+
+  it('reads what the pieces of a stream and its key are asked with (#872)', async () => {
+    const media = one(await reader().read('https://site.example/signed', never));
+
+    expect(media?.formats.map((format) => format.streamQueries)).toEqual([
+      { pieces: 'a=1', key: 'a=1' },
+      { pieces: 'b=1', key: 'key=1' },
+      { pieces: 'page=1', key: 'page=1' },
+      { pieces: 'page=1', key: 'page=1' },
     ]);
   });
 
