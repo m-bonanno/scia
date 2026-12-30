@@ -47,7 +47,11 @@ const filtersOf = (page: Page) => page.getByRole('group', { name: 'Filter downlo
 const labelsOf = (page: Page) =>
   barOf(page)
     .getByRole('button')
-    .evaluateAll((buttons) => buttons.map((button) => (button as HTMLElement).innerText.trim()));
+    .evaluateAll((buttons) =>
+      buttons.map(
+        (button) => (button as HTMLElement).innerText.trim() || button.getAttribute('aria-label'),
+      ),
+    );
 
 // The region that says what is selected and what an action did, read by a screen reader only.
 const statusOf = (page: Page) => page.locator('main p[role="status"]');
@@ -247,16 +251,16 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
       notes,
     ]);
     expect(await labelsOf(page)).toEqual([
-      'Pause 2 of 4',
-      'Retry 1 of 4',
-      'Move to trash 1 of 4',
+      'Pause 2',
+      'Retry 1',
       'Remove',
+      'More actions',
       'Select none',
     ]);
 
     // Its host still answers 404: the row fails again at once, and its host was asked again.
     const askedBefore = gone.asked.length;
-    await barOf(page).getByRole('button', { name: 'Retry 1 of 4', exact: true }).click();
+    await barOf(page).getByRole('button', { name: 'Retry 1', exact: true }).click();
     await until(async () => (await statusOf(page).textContent()) === 'Retrying 1 download.').catch(
       async () => {
         throw new Error(
@@ -331,9 +335,11 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
 
     // Back over the search and the menu of kinds, to the bar's first button.
     for (let step = 0; step < 3; step += 1) await page.keyboard.press('Shift+Tab');
-    expect(await focused('Move to trash')).toBe(true);
+    expect(await focused('Remove')).toBe(true);
     await page.keyboard.press('End');
     expect(await focused('Select none')).toBe(true);
+    await page.keyboard.press('ArrowLeft');
+    expect(await focused('More actions')).toBe(true);
     await page.keyboard.press('ArrowLeft');
     expect(await focused('Remove')).toBe(true);
     // Each press of a key not let go is a repeat of it.
@@ -344,6 +350,27 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
     expect(await rowsOf(page).count()).toBe(2);
     await page.keyboard.press('Tab');
     expect(await barOf(page).evaluate((bar) => bar.contains(document.activeElement))).toBe(false);
+  });
+
+  it('asks in the menu of what is seldom done before the trash, and Escape is a no (#888)', async () => {
+    const { scia } = await completedRows(run, 2);
+    const { page } = scia;
+    await rowsOf(page).first().focus();
+    await page.keyboard.press('Control+A');
+    const more = barOf(page).getByRole('button', { name: 'More actions', exact: true });
+    await more.focus();
+    await page.keyboard.press('Enter');
+    await page.getByRole('menuitem', { name: 'Move to trash', exact: true }).waitFor();
+
+    await page.keyboard.press('Enter');
+    const question = page.getByRole('menuitem', { name: 'Move 2 to trash', exact: true });
+    await question.waitFor();
+    await page.keyboard.press('Escape');
+
+    await question.waitFor({ state: 'detached' });
+    await until(() => more.evaluate((button) => button === document.activeElement));
+    expect(await rowsOf(page).count()).toBe(2);
+    expect(await selectedOf(page)).toHaveLength(2);
   });
 
   it('pauses, resumes and removes a selection, asking first, keeping the completed file and deleting the unfinished ones', async () => {
@@ -510,12 +537,13 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
 
   it.each([
     // A list shorter than its area, one longer than it, and the smallest window.
-    [1040, 720],
-    [1040, 420],
-    [640, 420],
+    [1040, 720, 1],
+    [1040, 420, 1],
+    [640, 720, 2],
+    [640, 420, 2],
   ])(
-    'moves no row as the bar takes one line or two, comes and goes, at %i × %i (#525)',
-    async (width, height) => {
+    'moves no row as the bar comes and goes, at %i × %i, where every action takes %i of its lines (#525, #888)',
+    async (width, height, lines) => {
       const profile = await run.profile();
       const done = run.keep(await startRangeServer({ body: randomBytes(256 * KIB) }));
       const gone = run.keep(await startRangeServer({ body: Buffer.alloc(0), status: 404 }));
@@ -549,7 +577,7 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
 
       await page.keyboard.press('Control+A');
       await barOf(page).getByText('4 selected', { exact: true }).waitFor();
-      expect(await barHeight(), 'The bar takes a second line').toBeGreaterThan(oneLine);
+      expect((await barHeight()) > oneLine, 'The bar takes a second line').toBe(lines === 2);
       expect(await topOf(), 'Every row selected').toBe(atRest);
       await toTheEnd();
       expect(await topOf(), 'Every row selected, from the end of the list').toBe(atRest);
@@ -710,14 +738,7 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
         .map((other) => [one, other]),
     );
 
-    expect(labels).toEqual([
-      'Start 1 of 4',
-      'Pause 1 of 4',
-      'Resume 1 of 4',
-      'Retry 1 of 4',
-      'Remove',
-      'Select none',
-    ]);
+    expect(labels).toEqual(['Start 1', 'Pause 1', 'Resume 1', 'Retry 1', 'Remove', 'Select none']);
     expect(laid.children, printed).toHaveLength(7);
     expect(inside, `Every child inside the bar: ${printed}`).toBe(true);
     expect(overlapping, `No two children overlap: ${printed}`).toEqual([]);
@@ -727,7 +748,7 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
     // Pressed once the bar is measured, whose labels it changes: the ready row leaves "Ready".
     const readyNow = async () =>
       (await downloadsOf(page)).find((download) => download.fileName === 'ready.zip')?.status;
-    await barOf(page).getByRole('button', { name: 'Start 1 of 4', exact: true }).click();
+    await barOf(page).getByRole('button', { name: 'Start 1', exact: true }).click();
     await until(async () => (await statusOf(page).textContent()) === 'Started 1 download.').catch(
       async () => {
         throw new Error(
@@ -795,10 +816,10 @@ describe('the real app, its rows selected and acted on at once (#411)', () => {
       await pressName(page, FILES[0], ['Control']);
       await barOf(page).getByText('4 selected', { exact: true }).waitFor();
       expect(await labelsOf(page)).toEqual([
-        'Pause 2 of 4',
-        'Resume 1 of 4',
-        'Move to trash 1 of 4',
+        'Pause 2',
+        'Resume 1',
         'Remove',
+        'More actions',
         'Select none',
       ]);
       expect(await group.getAttribute('aria-selected')).toBe('false');

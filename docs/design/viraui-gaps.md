@@ -112,6 +112,14 @@ An entry is not deleted. Once a version answers it, **Answered** names that vers
 - **Meanwhile**: the icon is left out.
 - **Asked**: a `startAddon`, or a `tone`.
 
+### 17. A `ToggleGroup` does not go on more lines
+
+- **Version**: 2026.21.0 · **Kind**: missing · **Checked**: in the package, and in use
+- **What happens**: `ToggleGroup` draws its own `Stack` in one row, and takes neither `wrap` nor another `render` for it. Where its buttons do not fit, the last goes past the edge of the window.
+- **Where**: the filters over the list, "All", "In progress" and "Completed" with their counts: at 320px, the smallest window enlarged to 200 %, the last is cut from about 200 downloads (#888).
+- **Meanwhile**: `ToggleTextButton`s in a `Stack` with `wrap`: three Tab stops, with no arrows between them.
+- **Asked**: `wrap` on `ToggleGroup`.
+
 ## Colour and contrast
 
 ### 13. The main button under the pointer, in light

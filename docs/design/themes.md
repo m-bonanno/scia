@@ -14,6 +14,8 @@ What is not held as the other tokens are is said here, so that the next theme do
 
 The interface is being built with ViraUI (#548), whose components draw with variables of their own. `apps/renderer/src/vira-theme.css` gives them the tokens of this page, once, so a theme's colours are still these fifteen and nothing more: the grounds are `surface`, `surface-hover` and `tonal`, a switch, a check box and a primary button are `accent`, a placeholder `muted-foreground`, the focus outline `ring`. One is made, `--global-contrast`, the ink of a button at rest and of a menu's highlighted item: `foreground` at 11 %. ViraUI paints it at an alpha of its own for a button at rest in light (10 %); the 11 % is what a highlighted item, a button at rest in dark and one under the pointer are drawn from. So it is `foreground` and not `border`, which thinned to 10 % is 1.04:1 on the page in light. With it a button at rest is 1.18:1 to 1.38:1 on the page, and a highlighted item 1.21:1 to 1.37:1 in its menu. The text of a button, `foreground`, is held by the spec at 4.5:1 on every ground a button lies on, with the most ink a button takes: 5.63:1 at the lowest, on `tonal` in Road Trip dark; the other controls' pairs come with them. What ViraUI draws by itself is not changed (the owner, #759), and some of it is under WCAG 2.2 AA with these colours: its `destructive` button writes the red on the same red at 12 %, under 4.5:1 on the page in seven light themes; an empty check box and a switch that is off are under 3:1, as is the thumb of its scroll bar; a primary button is read at 4.5:1 or more at rest, which the spec holds, and at 3.7:1 at the lowest under the pointer, in Ice light. They are asked of ViraUI's author. What opens above the page — Settings, a menu, a tooltip — is opaque: ViraUI lets a fifth of the page through, and over a button of the accent the secondary text falls to 3.7:1, over a bright text to 3.5:1 (`--effect-vibrancy`, #556).
 
+`surface-hover` is the ground of a selected row, and of a card of Settings. On dark it is lighter than `surface`; on light it is darker than `surface` and than the page (#888). Between the two, where it was, a selected row was told from the others by 1.04:1 to 1.12:1, and in a light theme by its check alone. Now it is 1.15:1 or more against the row beside it, and never the page's own tone, which the spec holds. It is no darker than that in most themes, because the red of a failure is written on it and has to keep 4.5:1.
+
 Selected text is not a token: ViraUI writes it in black or white, whichever is read better, on `accent`, and the same spec holds that at 4.5:1.
 
 A paused bar has a tone of its own, `paused` (the owner, #58). In 17 of the 20 variants it is the hue of the secondary text, darkened until it is darker than the accent and still 3:1 or more on its track: about 3.2:1 on the dark tracks, and 1.8:1 under the accent on the light ones, 1.5:1 in Corallo. Black Tie light, Earth dark and Wood Floor dark keep the paused bar they had, the secondary text's own tone, lighter than the accent: there, a tone darker than the accent could differ from it by 1.29:1, 1.16:1 and 1.34:1 at most, less than the lighter one does (1.62:1, 1.60:1 and 1.46:1). The row's "Paused" says the rest. The spec holds the tone at 3:1 on the track, and its order against the accent in each variant, the three exceptions written as a list. A ready or a queued bar stays `muted-foreground`.
@@ -32,7 +34,7 @@ The accent is never the colour of words: on the page in light it is 4.23:1. Beca
 | ------------------------ | --------- | --------- |
 | `background`             | `#070707` | `#f3f3f3` |
 | `surface`                | `#161616` | `#fbfbfb` |
-| `surface-hover`          | `#1f1f1f` | `#f6f6f6` |
+| `surface-hover`          | `#1f1f1f` | `#e8e8e8` |
 | `tonal`                  | `#2a2a2a` | `#e0e0e0` |
 | `foreground`             | `#fff9f5` | `#473729` |
 | `muted-foreground`       | `#9c9c9c` | `#5c5c5c` |
@@ -60,7 +62,7 @@ Monochrome, by the owner’s decision, and the default until Corallo: the accent
 | ------------------------ | ------------- | ------------- |
 | `background`             | **`#111111`** | **`#e3e3e3`** |
 | `surface`                | **`#202020`** | `#f3f3f3`     |
-| `surface-hover`          | `#282828`     | `#ebebeb`     |
+| `surface-hover`          | `#282828`     | `#dddddd`     |
 | `tonal`                  | `#333333`     | `#d3d3d3`     |
 | `foreground`             | **`#e3e3e3`** | **`#111111`** |
 | `muted-foreground`       | `#9e9e9e`     | **`#424242`** |
@@ -72,7 +74,7 @@ Monochrome, by the owner’s decision, and the default until Corallo: the accent
 | `border`                 | **`#424242`** | `#bdbdbd`     |
 | `ring`                   | **`#e3e3e3`** | **`#202020`** |
 
-Lowest contrast — text: 4.72:1 dark, 5.00:1 light; marks: 3.20:1 dark (the paused bar on its track), 4.28:1 light.
+Lowest contrast — text: 4.72:1 dark, 4.72:1 light; marks: 3.20:1 dark (the paused bar on its track), 4.28:1 light.
 
 ## Brick
 
@@ -84,7 +86,7 @@ The accent is the palette’s brick red, lightened on dark, where `#bf390b` is t
 | ------------------------ | ------------- | ------------- |
 | `background`             | `#190804`     | **`#dfccaf`** |
 | `surface`                | `#26100a`     | `#f2e4d0`     |
-| `surface-hover`          | `#2e1711`     | `#e9d8c0`     |
+| `surface-hover`          | `#2e1711`     | `#e3d2b9`     |
 | `tonal`                  | `#3e231c`     | `#d3c0a1`     |
 | `foreground`             | **`#dfccaf`** | **`#511301`** |
 | `muted-foreground`       | **`#b4a389`** | `#5f3f35`     |
@@ -108,7 +110,7 @@ The asphalt greys are the dark variant as they are. The palette has no light col
 | ------------------------ | ------------- | ------------- |
 | `background`             | **`#2f2f2f`** | `#f2f2f2`     |
 | `surface`                | `#383838`     | `#ffffff`     |
-| `surface-hover`          | `#3e3e3e`     | `#f6f6f6`     |
+| `surface-hover`          | `#3e3e3e`     | `#efefef`     |
 | `tonal`                  | **`#474747`** | `#e8e8e8`     |
 | `foreground`             | `#f0f0f0`     | **`#2f2f2f`** |
 | `muted-foreground`       | `#b6b6b6`     | **`#565656`** |
@@ -120,7 +122,7 @@ The asphalt greys are the dark variant as they are. The palette has no light col
 | `border`                 | **`#565656`** | `#cfcfcf`     |
 | `ring`                   | **`#d2b746`** | `#756207`     |
 
-Lowest contrast — text: 4.58:1 dark, 4.87:1 light; marks: 3.18:1 dark (the paused bar on its track), 4.45:1 light.
+Lowest contrast — text: 4.58:1 dark, 4.75:1 light; marks: 3.18:1 dark (the paused bar on its track), 4.45:1 light.
 
 ## Earth
 
@@ -132,7 +134,7 @@ No two colours of this palette reach 4.5:1 against each other (the best pair is 
 | ------------------------ | ------------- | ------------- |
 | `background`             | `#120e05`     | `#f1f2e2`     |
 | `surface`                | `#1c180e`     | `#fcfcf6`     |
-| `surface-hover`          | `#231f15`     | `#f4f5e8`     |
+| `surface-hover`          | `#231f15`     | `#ebecdd`     |
 | `tonal`                  | `#322c20`     | `#e0e2cc`     |
 | `foreground`             | `#e9ead7`     | `#2b2005`     |
 | `muted-foreground`       | `#aca48e`     | **`#544218`** |
@@ -144,7 +146,7 @@ No two colours of this palette reach 4.5:1 against each other (the best pair is 
 | `border`                 | `#463f30`     | `#cccdb4`     |
 | `ring`                   | **`#828345`** | **`#2b5a23`** |
 
-Lowest contrast — text: 4.84:1 dark, 4.82:1 light; marks: 3.48:1 dark, 4.14:1 light.
+Lowest contrast — text: 4.84:1 dark, 4.57:1 light; marks: 3.48:1 dark, 4.14:1 light.
 
 ## Bookstore
 
@@ -156,7 +158,7 @@ The dark variant is the palette as it is: four browns for the grounds and the go
 | ------------------------ | ------------- | ------------- |
 | `background`             | **`#3e1000`** | `#f6f0dc`     |
 | `surface`                | **`#45230c`** | `#fefcf4`     |
-| `surface-hover`          | `#502d16`     | `#f8f4e4`     |
+| `surface-hover`          | `#502d16`     | `#f1ebd5`     |
 | `tonal`                  | **`#653719`** | `#e8e0c1`     |
 | `foreground`             | `#f6efd5`     | **`#3e1000`** |
 | `muted-foreground`       | `#d3b7a7`     | **`#653719`** |
@@ -168,7 +170,7 @@ The dark variant is the palette as it is: four browns for the grounds and the go
 | `border`                 | `#7d4d30`     | `#d4cba7`     |
 | `ring`                   | **`#ceb035`** | `#766206`     |
 
-Lowest contrast — text: 5.25:1 dark, 4.78:1 light; marks: 3.20:1 dark (the paused bar on its track), 4.12:1 light.
+Lowest contrast — text: 5.25:1 dark, 4.57:1 light; marks: 3.20:1 dark (the paused bar on its track), 4.12:1 light.
 
 ## New Car
 
@@ -180,7 +182,7 @@ The light variant uses the palette’s blue and two of its silvers; `#a7a7a7` is
 | ------------------------ | ------------- | ------------- |
 | `background`             | `#08101a`     | `#f2f2f2`     |
 | `surface`                | `#111a25`     | `#ffffff`     |
-| `surface-hover`          | `#18212d`     | `#f6f6f6`     |
+| `surface-hover`          | `#18212d`     | `#efefef`     |
 | `tonal`                  | `#242f3c`     | `#e8e8e8`     |
 | `foreground`             | `#ececec`     | `#1c1c1c`     |
 | `muted-foreground`       | **`#a7a7a7`** | **`#676767`** |
@@ -204,7 +206,7 @@ No two colours of this palette reach 4.5:1 against each other (the best pair is 
 | ------------------------ | ------------- | ------------- |
 | `background`             | `#180904`     | `#fbede3`     |
 | `surface`                | `#23120a`     | `#fffbf8`     |
-| `surface-hover`          | `#2b1911`     | `#fbf1ea`     |
+| `surface-hover`          | `#2b1911`     | `#f4e5db`     |
 | `tonal`                  | `#3b261c`     | `#efdcce`     |
 | `foreground`             | `#f7e4d6`     | `#391605`     |
 | `muted-foreground`       | `#b9a392`     | `#684b3e`     |
@@ -228,7 +230,7 @@ The light variant is the palette’s lavender, sky blue, mid blue and navy. On d
 | ------------------------ | ------------- | ------------- |
 | `background`             | `#011021`     | `#ebedfc`     |
 | `surface`                | `#031c32`     | `#f9faff`     |
-| `surface-hover`          | `#07233c`     | `#eff1fd`     |
+| `surface-hover`          | `#07233c`     | `#e7e9f8`     |
 | `tonal`                  | `#103251`     | **`#d5d8f0`** |
 | `foreground`             | **`#d5d8f0`** | **`#003d6b`** |
 | `muted-foreground`       | `#9cadbd`     | `#40586f`     |
@@ -240,7 +242,7 @@ The light variant is the palette’s lavender, sky blue, mid blue and navy. On d
 | `border`                 | **`#003d6b`** | **`#aacdee`** |
 | `ring`                   | **`#7997d6`** | **`#5b73b4`** |
 
-Lowest contrast — text: 5.71:1 dark, 4.61:1 light; marks: 3.21:1 dark (the paused bar on its track), 3.27:1 light.
+Lowest contrast — text: 5.71:1 dark, 4.52:1 light; marks: 3.21:1 dark (the paused bar on its track), 3.27:1 light.
 
 ## Space
 
@@ -252,7 +254,7 @@ No two colours of this palette reach 4.5:1 against each other (the best pair is 
 | ------------------------ | ------------- | ------------- |
 | `background`             | **`#000000`** | `#f1eef9`     |
 | `surface`                | **`#1c1936`** | `#fcfbff`     |
-| `surface-hover`          | `#23213e`     | `#f4f2fa`     |
+| `surface-hover`          | `#23213e`     | `#e9e6f2`     |
 | `tonal`                  | **`#2f3069`** | `#e1dded`     |
 | `foreground`             | `#ece9f6`     | **`#1c1936`** |
 | `muted-foreground`       | `#ada6c0`     | `#59586d`     |

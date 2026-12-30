@@ -108,12 +108,13 @@ export function barActions(
   };
 }
 
-// "Start 3 of 5 now": "Start now 3 of 5" reads as broken English.
+// "Start 3 now": "Start now 3" reads as broken English.
 export function nowLabel(n: number, total: number): string {
-  return n === total ? 'Start now' : `Start ${formatCount(n)} of ${formatCount(total)} now`;
+  return n === total ? 'Start now' : `Start ${formatCount(n)} now`;
 }
 
-// "Pause 3 of 5" before the press, when the action leaves some of the selected rows out.
+// "Pause 3" when the action leaves some of the selected rows out: how many are selected is said
+// beside it (#888).
 export function actionLabel(word: string, n: number, total: number): string {
-  return n === total ? word : `${word} ${formatCount(n)} of ${formatCount(total)}`;
+  return n === total ? word : `${word} ${formatCount(n)}`;
 }

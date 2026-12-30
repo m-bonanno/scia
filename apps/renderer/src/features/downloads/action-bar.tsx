@@ -1,6 +1,7 @@
 import { Toolbar } from '@base-ui/react/toolbar';
 import { Button, Stack, Text } from '@viraui/react';
 import {
+  type KeyboardEvent,
   type ReactNode,
   type Ref,
   useCallback,
@@ -13,6 +14,7 @@ import { useOnePress } from '@/components/one-press.ts';
 import { usePressSpins } from '@/components/press-spins.ts';
 import { formatCount } from '@/lib/format.ts';
 import { copyNames } from './copied-names.ts';
+import { SeldomMenu } from './seldom-menu.tsx';
 
 export interface SelectionBarHandle {
   // Its last action takes the focus and asks; it never answers a question already asked.
@@ -30,6 +32,8 @@ export interface BarAct {
   // What it asks before it acts; an action without it acts at the first press.
   readonly question?: string;
   readonly destructive?: boolean;
+  // Asked too seldom for a button: it is in the menu after the others.
+  readonly seldom?: boolean;
 }
 
 interface ActionBarProps {
@@ -47,6 +51,14 @@ interface ActionBarProps {
   readonly names: () => readonly string[];
   readonly onCopied: (lines: number) => void;
   readonly ref?: Ref<SelectionBarHandle>;
+}
+
+// What the menu of the seldom actions holds, as the others are held by their names.
+const MENU = 'seldom';
+
+// React hands the bar the keys of its menu too, which is drawn elsewhere in the page.
+function inAMenu({ currentTarget, target }: KeyboardEvent<HTMLElement>): boolean {
+  return target instanceof Node && !currentTarget.contains(target);
 }
 
 function Word({
@@ -110,10 +122,18 @@ export function ActionBar({
   const holder = useCallback((node: HTMLSpanElement | null) => {
     if (node === null) return undefined;
     return () => {
-      if (node.contains(document.activeElement)) left.current = node.dataset.holds ?? null;
+      const held = document.activeElement;
+      // Its open menu is drawn elsewhere in the page.
+      const inMenu =
+        node.querySelector('[aria-expanded="true"]') !== null &&
+        held instanceof Element &&
+        held.closest('[role="menu"]') !== null;
+      if (node.contains(held) || inMenu) left.current = node.dataset.holds ?? null;
     };
   }, []);
-  const order = [...acts.map(({ name }) => name), last.name, 'none'];
+  const buttons = acts.filter(({ seldom }) => seldom !== true);
+  const seldom = acts.filter((act) => act.seldom === true && act.count > 0);
+  const order = [...buttons.map(({ name }) => name), last.name, MENU, 'none'];
   useLayoutEffect(() => {
     const action = left.current;
     left.current = null;
@@ -160,18 +180,20 @@ export function ActionBar({
         />
       }
       aria-label={label}
-      // A button presses once, as Space is let go; in a toolbar Base UI presses at each keydown.
+      // A button presses once, as Space is let go; in a toolbar Base UI presses at each keydown, and
+      // so in its menu, which the same Space opened.
       onKeyDownCapture={(event) => {
         if (event.repeat && event.key === ' ') event.stopPropagation();
       }}
       onKeyDown={(event) => {
+        if (inAMenu(event)) return;
         if (event.key === 'Escape') onSelectNone();
         else if (event.key === 'Delete' && !event.repeat) lastButton.current?.press();
         // Base UI's toolbar walks with the arrows alone.
         else if (event.key === 'Home' || event.key === 'End') {
           event.preventDefault();
-          const buttons = [...event.currentTarget.querySelectorAll('button')];
-          buttons.at(event.key === 'Home' ? 0 : -1)?.focus();
+          const all = [...event.currentTarget.querySelectorAll('button')];
+          all.at(event.key === 'Home' ? 0 : -1)?.focus();
         }
       }}
       onCopy={(event) => {
@@ -181,7 +203,12 @@ export function ActionBar({
       <Text size="s" weight={500}>
         {`${formatCount(total)} selected`}
       </Text>
-      {[...acts, last].map(drawn)}
+      {[...buttons, last].map(drawn)}
+      {seldom.length > 0 && (
+        <span className="contents" data-holds={MENU} ref={holder}>
+          <SeldomMenu acts={seldom} />
+        </span>
+      )}
       <span className="contents" data-holds="none">
         <Toolbar.Button
           render={<Button size="s" variant="flat" className="at-end" />}
