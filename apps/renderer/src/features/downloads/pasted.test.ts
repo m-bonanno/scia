@@ -13,6 +13,7 @@ describe('pastedIn', () => {
     ]);
     expect(linksIn('www.example.com')).toEqual(['https://www.example.com']);
     expect(linksIn('Bücher.example/a.pdf')).toEqual(['https://Bücher.example/a.pdf']);
+    expect(linksIn('a.xn--p1ai/a.pdf')).toEqual(['https://a.xn--p1ai/a.pdf']);
   });
 
   it('takes each of a line of addresses, and of the lines around a text', () => {
@@ -31,6 +32,7 @@ describe('pastedIn', () => {
       'see www.example.com/file.zip',
       'example.com',
       'www...',
+      'Show.S01.1080p.WEB.x264-GRP/show.s01e01.mkv',
       'setup.exe',
       'and/or',
       '2.5/3.0',
@@ -48,6 +50,9 @@ describe('pastedIn', () => {
     const cut = 'https://a.example/dl/Some Show.Name.S01/ep1.mkv';
     expect(pastedIn(cut)).toEqual({ links: ['https://a.example/dl/Some'], magnets: [], cut: true });
     expect(pastedIn(`${MAGNET}&dn=Some Show.S01/ep1`).links).toEqual([]);
+    expect(pastedIn('www.b.example:https://a.example/1.zip').links).toEqual([
+      'https://a.example/1.zip',
+    ]);
   });
 
   it('reads a long text once', () => {
