@@ -5,7 +5,7 @@ The rules of the engine are in [`apps/server/CLAUDE.md`](../../apps/server/CLAUD
 - **Ports where there is a seam.** `RemoteSource` (probe + open a range) is what HLS and any future source implement; `LinkResolver` is the step before it, which a debrid service plugs into; `StateStore` is what a database would replace. Do not add a port without a second implementation or a test that needs the seam.
 - **The part file is the truth about bytes; `state.json` never claims more than the disk holds.** The record keeps a task's `covered()`, never its `progress()` (#347):
   - **What `covered()` is:** what `progress()` said when the newest sync that has ended began. The newest begun wins, whichever ends last. For a stream it is the bytes of its whole pieces: a resume reads the one on its way again (#794).
-  - **When it stops moving:** once one sync of the task has failed, no later sync moves it. A write the system could not keep is said once, to the sync that met it, and a later sync can land over what was lost.
+  - **When it stops moving:** once one sync of the task has failed, no later sync moves it. A write the system could not keep is said once, to the sync that met it, and a later sync can land over what was lost. The run ends there, `DISK`, rather than fetch to its end what a retry would fetch again (#811).
   - **What the run does then:** it never completes. It fails `DISK`, keeping what was covered, and a retry fetches again from there.
   - **When it is reset:** when the part file is gone, it is reset with the segments.
   - **Who syncs:** a checkpoint syncs each running task, then keeps what that sync covered. A run that ends early (a pause, a failure, a quit) syncs its part file before it lets it go, as one that ends whole does.
