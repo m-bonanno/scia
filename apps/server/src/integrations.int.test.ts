@@ -1,6 +1,6 @@
-import { IntegrationCodeStatus, IntegrationId } from '@scia/contracts';
+import { type IntegrationAccount, IntegrationCodeStatus, IntegrationId } from '@scia/contracts';
 import { CodeFailure, ServiceFailure } from '@scia/core';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AllDebrid } from './alldebrid.ts';
 import { CodeConflictError, Integrations, KeyNotKeptError } from './integrations.ts';
 import { type KeyVault, MemoryVault } from './key-vault.ts';
@@ -190,6 +190,76 @@ describe('Integrations', () => {
       },
     ]);
     expect(await vault.read(IntegrationId.AllDebrid)).toBe(REVOKED);
+  });
+
+  it('asks the service again whose account it is once it refused the key for a link (#852)', async () => {
+    const integrations = await open();
+    await integrations.connect(IntegrationId.AllDebrid, KEY);
+    service.misbehave({ error: 'AUTH_BAD_APIKEY' });
+
+    await expect(
+      integrations.unlock(
+        IntegrationId.AllDebrid,
+        'https://hoster.example/film.mkv',
+        new AbortController().signal,
+      ),
+    ).rejects.toMatchObject({ failure: ServiceFailure.KeyRefused });
+
+    expect(await integrations.list()).toMatchObject([
+      { connected: true, account: null, failure: ServiceFailure.KeyRefused },
+    ]);
+  });
+
+  it('says the refusal it heard while the service is slow to say whose account it is', async () => {
+    const vault = new MemoryVault();
+    const integrations = await Integrations.open({
+      vault,
+      alldebrid: new AllDebrid({ api: service.api, userAgent: 'Scia/spec' }),
+      logger,
+      listWaitMs: 5,
+    });
+    await integrations.connect(IntegrationId.AllDebrid, KEY);
+    service.misbehave({ error: 'AUTH_BAD_APIKEY' });
+    await expect(integrations.savedLinks()).rejects.toThrow();
+    service.misbehave({ silent: true });
+
+    expect(await integrations.list()).toMatchObject([
+      { connected: true, account: null, failure: ServiceFailure.KeyRefused },
+    ]);
+  });
+
+  it('keeps a refusal over an answer about the account asked before it', async () => {
+    const alldebrid = new AllDebrid({ api: service.api, userAgent: 'Scia/spec' });
+    const vault = new MemoryVault();
+    await vault.write(IntegrationId.AllDebrid, KEY);
+    const integrations = await Integrations.open({ vault, alldebrid, logger, listWaitMs: 5 });
+    let answer = (_: IntegrationAccount): void => undefined;
+    vi.spyOn(alldebrid, 'account').mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    await integrations.list();
+    service.misbehave({ error: 'AUTH_BAD_APIKEY' });
+    await expect(integrations.savedLinks()).rejects.toThrow();
+    answer(ada);
+
+    expect(await integrations.list()).toMatchObject([
+      { account: null, failure: ServiceFailure.KeyRefused },
+    ]);
+  });
+
+  it('believes what it knows of the account when the service only did not answer', async () => {
+    const integrations = await open();
+    await integrations.connect(IntegrationId.AllDebrid, KEY);
+    service.misbehave({ status: 503 });
+    await expect(integrations.savedLinks()).rejects.toMatchObject({
+      failure: ServiceFailure.Unavailable,
+    });
+    const asked = service.requests.length;
+
+    expect(await integrations.list()).toMatchObject([{ account: ada, failure: null }]);
+    expect(service.requests).toHaveLength(asked);
   });
 
   it('forgets what the service said of a key when another is connected, and when it is disconnected', async () => {

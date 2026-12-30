@@ -36,6 +36,8 @@ export type DownloadFailure = (typeof DownloadFailure)[keyof typeof DownloadFail
 
 // What Scia is at for a running download while no byte of it comes (#817).
 export const DownloadWork = {
+  // A connected service is asked for the direct link (#852).
+  Unlocking: 'unlocking',
   // Of a video: which file or stream its page plays.
   ReadingPage: 'reading_page',
   // The pieces of a stream, or a picture and its sound, made into the file.

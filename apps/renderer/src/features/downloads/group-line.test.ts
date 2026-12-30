@@ -80,9 +80,12 @@ describe('groupLine', () => {
 
   it('says the service unlocks the files of a group that goes through it', () => {
     const via = 'alldebrid' as const;
-    expect(lineOf([running({ downloadedBytes: 0, totalBytes: null, via }), queued({ via })])).toBe(
-      '0/2 · Unlocking through AllDebrid…',
-    );
+    const nothingYet = { downloadedBytes: 0, totalBytes: null, via };
+    const unlocking = running({ ...nothingYet, work: DownloadWork.Unlocking });
+    expect(lineOf([unlocking, queued({ via })])).toBe('0/2 · Unlocking through AllDebrid…');
+    expect(lineOf([running(nothingYet), queued({ via })])).toBe('0/2 · Connecting…');
+    // Named once, beside a file that is there.
+    expect(lineOf([completed({ via }), unlocking])).toMatch(/B · Unlocking through AllDebrid…$/);
   });
 
   it('counts the paused and the failed beside a file that connects', () => {

@@ -157,6 +157,9 @@ export class Integrations implements LinkResolver, MagnetService {
   #account: IntegrationAccount | null = null;
   #failure: ServiceFailure | null = null;
   #askedAt: number | undefined;
+  // How many times the key was refused for something: an answer about the account asked before the
+  // last of them is older news.
+  #refusals = 0;
   #asking: Promise<void> | undefined;
   // The domains the service unlocks links of, when they were read, and the reading under way.
   #hosts: HostList | undefined;
@@ -464,7 +467,7 @@ export class Integrations implements LinkResolver, MagnetService {
   async left(id: IntegrationId): Promise<IntegrationLeft> {
     const key = this.#connectedKey();
     const [account, limits] = await Promise.all([
-      this.#deps.alldebrid.account(key),
+      this.#withKey(key, () => this.#deps.alldebrid.account(key)),
       this.#deps.alldebrid.limits(key).catch((error: unknown) => {
         this.#deps.logger.warn('service_limits_not_read', {
           service: id,
@@ -477,15 +480,17 @@ export class Integrations implements LinkResolver, MagnetService {
   }
 
   async savedLinks(): Promise<SavedLink[]> {
-    return this.#deps.alldebrid.savedLinks(this.#connectedKey());
+    return this.#withKey(this.#connectedKey(), (key) => this.#deps.alldebrid.savedLinks(key));
   }
 
   async saveLink(link: string): Promise<void> {
-    return this.#deps.alldebrid.saveLink(this.#connectedKey(), link);
+    return this.#withKey(this.#connectedKey(), (key) => this.#deps.alldebrid.saveLink(key, link));
   }
 
   async deleteSavedLinks(links: readonly string[]): Promise<void> {
-    return this.#deps.alldebrid.deleteSavedLinks(this.#connectedKey(), links);
+    return this.#withKey(this.#connectedKey(), (key) =>
+      this.#deps.alldebrid.deleteSavedLinks(key, links),
+    );
   }
 
   hasService(): boolean {
@@ -493,7 +498,9 @@ export class Integrations implements LinkResolver, MagnetService {
   }
 
   async send(magnets: readonly string[], signal?: AbortSignal): Promise<SentMagnet[]> {
-    return this.#deps.alldebrid.uploadMagnets(this.#connectedKey(), magnets, signal);
+    return this.#withKey(this.#connectedKey(), (key) =>
+      this.#deps.alldebrid.uploadMagnets(key, magnets, signal),
+    );
   }
 
   async sendTorrent(
@@ -501,26 +508,57 @@ export class Integrations implements LinkResolver, MagnetService {
     bytes: Uint8Array<ArrayBuffer>,
     signal?: AbortSignal,
   ): Promise<Sent> {
-    return this.#deps.alldebrid.uploadTorrent(this.#connectedKey(), hash, bytes, signal);
+    return this.#withKey(this.#connectedKey(), (key) =>
+      this.#deps.alldebrid.uploadTorrent(key, hash, bytes, signal),
+    );
   }
 
   async states(signal?: AbortSignal): Promise<MagnetState[]> {
-    return this.#deps.alldebrid.magnetStates(this.#connectedKey(), signal);
+    return this.#withKey(this.#connectedKey(), (key) =>
+      this.#deps.alldebrid.magnetStates(key, signal),
+    );
   }
 
   async files(
     ids: readonly number[],
     signal?: AbortSignal,
   ): Promise<Map<number, MagnetFile[] | MagnetFailure>> {
-    return this.#deps.alldebrid.magnetFiles(this.#connectedKey(), ids, signal);
+    return this.#withKey(this.#connectedKey(), (key) =>
+      this.#deps.alldebrid.magnetFiles(key, ids, signal),
+    );
   }
 
   async deleteMagnet(id: number): Promise<AccountMagnetRefusal | null> {
-    return this.#deps.alldebrid.changeMagnet(this.#connectedKey(), 'delete', id);
+    return this.#withKey(this.#connectedKey(), (key) =>
+      this.#deps.alldebrid.changeMagnet(key, 'delete', id),
+    );
   }
 
   async restartMagnet(id: number): Promise<AccountMagnetRefusal | null> {
-    return this.#deps.alldebrid.changeMagnet(this.#connectedKey(), 'restart', id);
+    return this.#withKey(this.#connectedKey(), (key) =>
+      this.#deps.alldebrid.changeMagnet(key, 'restart', id),
+    );
+  }
+
+  // A key refused for anything is news of the account: it takes the place of what the service said
+  // before, and the next listing asks whether it still holds (#852).
+  async #withKey<T>(key: string, ask: (key: string) => Promise<T>): Promise<T> {
+    try {
+      return await ask(key);
+    } catch (error) {
+      if (
+        this.#key === key &&
+        error instanceof ServiceError &&
+        isServiceFailure(error.failure) &&
+        error.failure !== ServiceFailure.Unavailable
+      ) {
+        this.#account = null;
+        this.#failure = error.failure;
+        this.#askedAt = undefined;
+        this.#refusals += 1;
+      }
+      throw error;
+    }
   }
 
   // What is on the account is asked with its key, and a magnet goes through a service or nowhere:
@@ -538,7 +576,9 @@ export class Integrations implements LinkResolver, MagnetService {
   }
 
   async unlock(service: IntegrationId, url: string, signal: AbortSignal): Promise<UnlockedLink> {
-    return this.#deps.alldebrid.unlock(this.#keyOf(service), url, signal);
+    return this.#withKey(this.#keyOf(service), (key) =>
+      this.#deps.alldebrid.unlock(key, url, signal),
+    );
   }
 
   #keyOf(service: IntegrationId): string {
@@ -553,7 +593,9 @@ export class Integrations implements LinkResolver, MagnetService {
     url: string,
     signal: AbortSignal,
   ): Promise<string | undefined> {
-    return this.#deps.alldebrid.nameOf(this.#keyOf(service), url, signal);
+    return this.#withKey(this.#keyOf(service), (key) =>
+      this.#deps.alldebrid.nameOf(key, url, signal),
+    );
   }
 
   async open(
@@ -566,7 +608,7 @@ export class Integrations implements LinkResolver, MagnetService {
     if (key === undefined) {
       throw new ServiceError(service, UnlockFailure.NeedsService, 'No service is connected.');
     }
-    return this.#deps.alldebrid.openLink(key, url, signal);
+    return this.#withKey(key, () => this.#deps.alldebrid.openLink(key, url, signal));
   }
 
   // One reading at a time, for every download that waits for it. A list that cannot be read
@@ -578,8 +620,7 @@ export class Integrations implements LinkResolver, MagnetService {
       return Promise.resolve(known.domains);
     }
     if (this.#readingHosts !== undefined) return this.#readingHosts;
-    const reading = this.#deps.alldebrid
-      .domains(key)
+    const reading = this.#withKey(key, () => this.#deps.alldebrid.domains(key))
       .then(
         async (domains) => {
           // In turn with connecting and disconnecting, which forget the list: a list written
@@ -709,6 +750,7 @@ export class Integrations implements LinkResolver, MagnetService {
   }
 
   async #ask(key: string): Promise<void> {
+    const refusals = this.#refusals;
     let account: IntegrationAccount | null = null;
     let failure: ServiceFailure | null = null;
     try {
@@ -726,7 +768,7 @@ export class Integrations implements LinkResolver, MagnetService {
     }
     // Disconnected, or connected with another key, while the service was asked: this answer
     // is about a key that is gone.
-    if (this.#key !== key) return;
+    if (this.#key !== key || this.#refusals !== refusals) return;
     // A service that does not answer says nothing new of the account: what was known stays.
     this.#account = failure === ServiceFailure.Unavailable ? this.#account : account;
     this.#failure = failure;
