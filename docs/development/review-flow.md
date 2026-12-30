@@ -9,7 +9,7 @@ Every issue is worked with the skills of [eai-org/agent-toolkit](https://github.
 | When                                          | Skill                                                         | Started by  |
 | --------------------------------------------- | ------------------------------------------------------------- | ----------- |
 | An issue is taken                             | `fetch-ticket <N>`, into its folder of the planning directory | the session |
-| Its PR will be standard or heavy              | those of the plan phase, below                                | the owner   |
+| Its PR needs the plan phase, below            | those of the plan phase                                       | the owner   |
 | A rule or a runbook is written                | `compact-docs-writer`                                         | the session |
 | The PR's body is written                      | `handover`, which calls `use-conversational-language`         | the session |
 | The owner corrects how a session works        | `self-improve`                                                | the session |
@@ -20,7 +20,9 @@ Every issue is worked with the skills of [eai-org/agent-toolkit](https://github.
 
 ## Before the code: the plan phase
 
-The owner's decision of 27 November 2026 (#413): a phase before the code, on the skills of [eai-org/agent-toolkit](https://github.com/eai-org/agent-toolkit), used as the toolkit gives them (the owner, 30 December 2026, #889), so that a reader with a fresh context checks the requirements and the plan before any code is written, and the work lands in small PRs.
+The owner's decision of 27 November 2026 (#413): a phase before the code, on the skills of [eai-org/agent-toolkit](https://github.com/eai-org/agent-toolkit), used as the toolkit gives them (the owner, 30 December 2026, #889), so that a reader with a fresh context checks the requirements and the plan before any code is written, and the work lands in small PRs. It is for an issue whose PR will be standard or heavy.
+
+**A small fix of the engine skips it** (the owner, 30 December 2026, #903), though its PR is heavy at any size: `fetch-ticket`, the failing test first, `/code-review`. A new feature and a large change keep it.
 
 ```text
 issue → requirements, hardened → plan, hardened → tasks, grouped by PR → one task per session → code-review → PR
