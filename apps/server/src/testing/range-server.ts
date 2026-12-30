@@ -59,6 +59,9 @@ export interface RangeServerOptions {
   }) => { readonly start: number; readonly end: number; readonly said?: string | null } | undefined;
   // The Content-Type of every answer with a body: a page is `text/html`.
   readonly contentType?: string;
+  // Answers a web page to whoever asks as a browser, by a name that begins with "Mozilla/", as
+  // SourceForge does (#867).
+  readonly pageForBrowsers?: boolean;
   // The ETag of every answer with a body; `"v1"` if absent.
   readonly etag?: string;
   // A port of its own, for a host that comes back where it was; a free one if absent.
@@ -174,7 +177,9 @@ export async function startRangeServer(options: RangeServerOptions): Promise<Ran
     });
     const firstByte = request.headers.range === 'bytes=0-0';
     const refused = options.accepts === undefined || options.accepts(link) ? undefined : 403;
+    const isBrowser = request.headers['user-agent']?.startsWith('Mozilla/') === true;
     const status =
+      (options.pageForBrowsers === true && isBrowser ? 'page' : undefined) ??
       options.status ??
       refused ??
       expired.get(link) ??

@@ -52,9 +52,11 @@ async function extensionCodeIn(dataDir: string): Promise<string> {
 // waits up to 30 s on a silent site itself (`--socket-timeout`), and may ask a site several times.
 const PAGE_READ_LIMIT_MS = 90_000;
 
+const programNameOf = ({ version }: Pick<ServerConfig, 'version'>) => `Scia/${version}`;
+
 // What the hosts of files and pages are told Scia is.
-const userAgentOf = ({ version }: Pick<ServerConfig, 'version'>) =>
-  `Mozilla/5.0 (compatible; Scia/${version})`;
+const userAgentOf = (config: Pick<ServerConfig, 'version'>) =>
+  `Mozilla/5.0 (compatible; ${programNameOf(config)})`;
 
 // A yt-dlp that is named and missing reads no page: pages are fetched as they stand, as without
 // one, rather than every page failing for a program that is not there. One that main says the
@@ -82,7 +84,7 @@ export async function pageReaderOf(
           folder: join(config.dataDir, 'yt-dlp'),
           releases: new YtDlpReleases({
             address: config.ytDlpReleases,
-            userAgent: `Scia/${config.version}`,
+            userAgent: programNameOf(config),
           }),
           signingKey: signingKeyOf(YT_DLP_SIGNING_KEY),
           logger,
@@ -115,7 +117,7 @@ export async function main(
   const sessions = await SiteSessions.open({ vault, code: extensionCode, logger });
   const integrations = await Integrations.open({
     vault,
-    alldebrid: new AllDebrid({ api: config.alldebridApi, userAgent: `Scia/${config.version}` }),
+    alldebrid: new AllDebrid({ api: config.alldebridApi, userAgent: programNameOf(config) }),
     logger,
     hostsFile: join(config.dataDir, 'alldebrid-hosts.json'),
   });
@@ -125,6 +127,7 @@ export async function main(
   const source = new HttpSource(userAgent);
   const manager = await DownloadManager.open({
     source,
+    programName: programNameOf(config),
     bunkr: new Bunkr({ userAgent, ...(config.bunkr === undefined ? {} : { site: config.bunkr }) }),
     store: new JsonStateStore(join(config.dataDir, 'state.json')),
     defaultDirectory: config.downloadDir,

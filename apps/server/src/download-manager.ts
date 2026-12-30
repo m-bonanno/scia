@@ -197,6 +197,9 @@ export interface ManagerDeps {
   // What finds the video a page plays, when a link is a page. Without it every page is fetched
   // as it stands.
   readonly pageReader?: PageReader;
+  // Scia's own name, bare: how a host that shows browsers a page is asked for its file (#867).
+  // Without it none is asked again.
+  readonly programName?: string;
   // What reads Bunkr's albums and its files' pages (docs/adr/0024). Without it, their links are
   // fetched as they stand.
   readonly bunkr?: Bunkr;
@@ -2992,10 +2995,31 @@ export class DownloadManager {
       remote = await this.#probe(record, url, headers, signal, url === kept);
     }
     const asItStands = { url, headers, remote, kind: 'file', requestBytes: null } as const;
-    if (!remote.isPage || record.named || record.via !== null) return asItStands;
-    const chosen = await this.#readPage(record, signal);
-    if (chosen === undefined) return asItStands;
-    return this.#locateVideo(record, signal);
+    if (!remote.isPage || record.via !== null) return asItStands;
+    // Read once: a page with a name is one that plays no video.
+    if (!record.named && (await this.#readPage(record, signal)) !== undefined) {
+      return this.#locateVideo(record, signal);
+    }
+    return (await this.#fileForPrograms(url, headers, signal)) ?? asItStands;
+  }
+
+  // SourceForge and VideoLAN answer a page to a name that begins with "Mozilla/", as Scia's does,
+  // and the file to a program's; other hosts refuse a bare name, so it is not the first one said.
+  async #fileForPrograms(
+    url: string,
+    asked: RequestHeaders,
+    signal: AbortSignal,
+  ): Promise<Located | undefined> {
+    const { programName, source } = this.#deps;
+    if (programName === undefined) return undefined;
+    const headers = { ...asked, 'user-agent': programName };
+    try {
+      const remote = await source.probe(url, headers, signal);
+      return remote.isPage ? undefined : { url, headers, remote, kind: 'file', requestBytes: null };
+    } catch (error) {
+      if (signal.aborted || !(error instanceof RemoteError)) throw error;
+      return undefined;
+    }
   }
 
   // A file of Bunkr (docs/adr/0024): its page and Bunkr's API are asked at every run for its
