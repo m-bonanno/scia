@@ -1,13 +1,13 @@
 # Review flow
 
-Every pull request is reviewed by its author before it is opened, and merged on the owner's approval once CI is green. The team's review of every PR is retired (the owner, 21 December 2026, #502). The reviews run in Claude Code with the skills of `.claude/skills/`; the author's review is written on the PR, so the history of what was changed and why stays with it.
+Every pull request is reviewed by its author before it is opened, and merged on the owner's approval once CI is green. The team's review of every PR is retired (the owner, 21 December 2026, #502). The reviews run in Claude Code with the skills each computer installs ([`.claude/skills/README.md`](../../.claude/skills/README.md)); the author's review is written on the PR, so the history of what was changed and why stays with it.
 
 ## Before the code: the plan phase
 
-The owner's decision of 27 November 2026 (#413): a phase before the code, from the skills of [eai-org/agent-toolkit](https://github.com/eai-org/agent-toolkit) vendored in `.claude/skills/`, so that a reader with a fresh context checks the requirements and the plan before any code is written, and the work lands in small PRs.
+The owner's decision of 27 November 2026 (#413): a phase before the code, on the skills of [eai-org/agent-toolkit](https://github.com/eai-org/agent-toolkit), used as the toolkit gives them (the owner, 30 December 2026, #889), so that a reader with a fresh context checks the requirements and the plan before any code is written, and the work lands in small PRs.
 
 ```text
-issue → requirements, hardened → plan, hardened → tasks, grouped by PR → one task per session → PR → fresh-eyes-review
+issue → requirements, hardened → plan, hardened → tasks, grouped by PR → one task per session → code-review → PR
 ```
 
 1. **Requirements**: `/refine-ticket <N>` reads the issue and the code, asks what neither settles, and writes the "what".
@@ -16,11 +16,24 @@ issue → requirements, hardened → plan, hardened → tasks, grouped by PR →
 4. **Tasks**: `/split-plan-tasks <path>` groups the plan's steps into tasks, each group one PR, so one issue and one branch ([`git-flow.md`](./git-flow.md)).
 5. **Built**: `/execute-plan-tasks <path>`, one task per session, committed on the group's branch once the gates are green; at the end of a group, `handover` writes the PR body.
 
-Requirements, plans and their decisions logs live in `.claude/plans/<N>-<slug>/` in the main checkout, which every worktree shares and git ignores: nothing of them is committed or pasted into an issue, a PR or a comment. What a skill changes for Scia, and the skills left out with their reasons: [`.claude/skills/README.md`](../../.claude/skills/README.md).
+### What the skills are told here
+
+The skills are generic, and read a project's own documents for what they leave open. This is Scia's answer, and it wins over their text.
+
+- **The ticket is the GitHub issue**, read with `gh issue view <N> --comments`, and nothing is written on it. Related tickets are the issues and PRs it links.
+- **The planning directory** is `.claude/plans/` of the main checkout, one folder for each issue, `<N>-<slug>/`: every worktree shares it and git ignores it. It holds the requirements, the plan, their decisions logs and the reviews. Nothing of it is committed or pasted into an issue, a PR or a comment, a private link above all: what they have to say is written there in its own words.
+- **A decision that is the owner's is never settled by a session**: what Scia does for whoever uses it, an exception to a rule of a `CLAUDE.md`, anything "Respect the hosts" decides. It is a blocking open question, with a recommended answer. The owner's answer is quoted in their own words and language, and logged in [`decisions.md`](../product/decisions.md) by the PR that delivers it.
+- **Test first**, in every layer a change touches: each step or task that changes behaviour writes its failing test before the code, and holds it. Never a task of tests alone, after the code they cover.
+- **A group of tasks is one PR**, so one issue and one branch cut from `develop`; the plan names the issue, or says that one is opened first.
+- **The validation** is `SCIA_TEST_WORKERS=2 npm run gates`, one run at a time on the machine. The E2E suite and the smoke tests run in CI alone; a run of the real app is made as [`testing.md`](./testing.md), "Proving the real app", says.
+- **The session that builds commits**, on its group's branch and once the gates are green, and opens the PR as [`git-flow.md`](./git-flow.md) says. The sessions that plan commit nothing.
+- **The hand-over is the PR's body**, written from `.github/PULL_REQUEST_TEMPLATE.md` to `.claude/pr-bodies/<branch>.md`: the template wins over a skill's sections and length.
+- **A lesson** goes to the rule, the runbook or the gotcha that governs it, in the PR that learned it.
+- **A key is never read**: of a settings file or a `.mcp.json` a skill reads the names it needs, never a value under `env` or `headers`.
 
 ## The author's review
 
-Before opening the PR, the author runs `fresh-eyes-review` on the diff, in a session that did not write it, and fixes what it finds. A blocking finding ("What is blocking") is fixed before the PR is opened; a non-blocking one is fixed in the PR when it takes ten lines or fewer, and tracked otherwise ("Non-blocking findings").
+Before opening the PR, the author runs `/code-review high <branch>` on the pushed branch, and fixes what it finds. It is Claude Code's own review, which a session starts by itself (the owner, 30 December 2026, #889: "Sì, usa /code-review"); the toolkit's `/fresh-eyes-review`, which only a person can start, had this place until then, and is there for a second reading by a session that did not write the change. A blocking finding ("What is blocking") is fixed before the PR is opened; a non-blocking one is fixed in the PR when it takes ten lines or fewer, and tracked otherwise ("Non-blocking findings").
 
 ## The gates
 

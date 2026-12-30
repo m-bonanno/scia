@@ -35,7 +35,7 @@ Thumbs.db
 .claude/settings.local.json
 .claude/worktrees/
 
-# Requirements, plans and decisions logs of the plan phase, kept off the public repository (.claude/skills/README.md)
+# Requirements, plans and decisions logs of the plan phase, kept off the public repository (docs/development/review-flow.md)
 .claude/plans/
 
 # PR bodies are per-branch scratch files
