@@ -1320,7 +1320,7 @@ describe('AccountPage', () => {
       );
     const openField = async (region: HTMLElement) => {
       await userEvent.click(within(region).getByRole('button', { name: 'Save links' }));
-      return within(region).getByRole('textbox', { name: 'Links to save on AllDebrid' });
+      return screen.findByRole('textbox', { name: 'Links to save on AllDebrid' });
     };
     beforeEach(() => {
       vi.spyOn(api, 'accountMagnets').mockResolvedValue([]);
@@ -1499,13 +1499,15 @@ describe('AccountPage', () => {
       await userEvent.paste('https://a.example/1 https://a.example/2');
       read.mockResolvedValue([archive]);
 
-      await userEvent.click(within(region()).getByRole('button', { name: 'Save 2 links' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Save 2 links' }));
 
       expect(await rows(region())).toHaveLength(1);
       expect(save.mock.calls).toEqual([['https://a.example/1'], ['https://a.example/2']]);
       expect(add).not.toHaveBeenCalled();
       expect(field).not.toBeInTheDocument();
-      expect(within(region()).getByRole('button', { name: 'Save links' })).toHaveFocus();
+      await vi.waitFor(() => {
+        expect(within(region()).getByRole('button', { name: 'Save links' })).toHaveFocus();
+      });
       expect(say).toHaveBeenCalledExactlyOnceWith('Saved 2 links on AllDebrid.');
     });
 
@@ -1522,7 +1524,7 @@ describe('AccountPage', () => {
       await userEvent.paste('https://a.example/1 https://a.example/2 https://a.example/3');
       await userEvent.keyboard('{Enter}');
 
-      expect(await within(region()).findByText('AllDebrid did not save the link.')).toBeVisible();
+      expect(await screen.findByText('AllDebrid did not save the link.')).toBeVisible();
       expect(field).toHaveValue('https://a.example/2');
       expect(say).toHaveBeenCalledExactlyOnceWith('Saved 2 links on AllDebrid.');
     });
@@ -1554,7 +1556,7 @@ describe('AccountPage', () => {
       await userEvent.keyboard('{Enter}');
 
       expect(
-        await within(region()).findByText(
+        await screen.findByText(
           '3 links were not saved. AllDebrid could not be asked just now. Try again in a moment.',
         ),
       ).toBeVisible();
@@ -1599,7 +1601,7 @@ describe('AccountPage', () => {
       });
       // The first field closes in the turn after.
       await act(() => new Promise((done) => setTimeout(done, 0)));
-      expect(within(region()).getByRole('textbox')).toHaveValue('https://a.example/2');
+      expect(screen.getByRole('textbox')).toHaveValue('https://a.example/2');
     });
 
     it('not saved once their field is closed are said in a notice', async () => {
@@ -1642,11 +1644,46 @@ describe('AccountPage', () => {
 
       await userEvent.keyboard('{Escape}');
 
-      expect(within(region()).queryByRole('textbox')).not.toBeInTheDocument();
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
       expect(onBack).not.toHaveBeenCalled();
-      expect(within(region()).getByRole('button', { name: 'Save links' })).toHaveFocus();
+      await vi.waitFor(() => {
+        expect(within(region()).getByRole('button', { name: 'Save links' })).toHaveFocus();
+      });
       await userEvent.keyboard('{Escape}');
       expect(onBack).toHaveBeenCalledOnce();
+    });
+
+    it('are asked for under a title that says where they go', async () => {
+      saved();
+      const { region } = page();
+      await openField(region());
+
+      const window = screen.getByRole('dialog', { name: 'Save links' });
+      expect(window).toHaveAccessibleDescription('They are kept on AllDebrid, and not downloaded.');
+    });
+
+    it('are still in the field after a press beside it closed it, and not after Escape', async () => {
+      saved(archive);
+      const { region } = page();
+      await rows(region());
+      await userEvent.type(await openField(region()), 'https://a.example/1');
+      await userEvent.click(within(region()).getByRole('heading', { level: 1 }));
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+
+      expect(await openField(region())).toHaveValue('https://a.example/1');
+      await userEvent.keyboard('{Escape}');
+
+      expect(await openField(region())).toHaveValue('');
+    });
+
+    it('are not offered again while they are on their way', async () => {
+      saved();
+      vi.spyOn(api, 'saveLink').mockReturnValue(new Promise(() => undefined));
+      const { region } = page();
+      await userEvent.type(await openField(region()), 'https://a.example/1{Enter}');
+      await userEvent.click(within(region()).getByRole('heading', { level: 1 }));
+
+      expect(await openField(region())).toHaveValue('');
     });
 
     it('leave a magnet in the field, which says where it goes', async () => {
@@ -1659,15 +1696,15 @@ describe('AccountPage', () => {
       await userEvent.paste(`https://a.example/1 ${magnet}`);
       await userEvent.keyboard('{Enter}');
 
-      expect(await within(region()).findByText(/^Magnets are not saved/)).toBeVisible();
+      expect(await screen.findByText(/^Magnets are not saved/)).toBeVisible();
       expect(field).toHaveValue(magnet);
 
       await userEvent.clear(field);
       await userEvent.paste(magnet);
-      expect(within(region()).queryByText(/^Magnets are not saved/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/^Magnets are not saved/)).not.toBeInTheDocument();
       await userEvent.keyboard('{Enter}');
 
-      expect(await within(region()).findByText(/^Magnets are not saved/)).toBeVisible();
+      expect(await screen.findByText(/^Magnets are not saved/)).toBeVisible();
     });
   });
 
@@ -1917,11 +1954,11 @@ describe('AccountPage', () => {
       row('Lost').focus();
       await userEvent.keyboard('{Control>}a{/Control}');
 
-      await press('Start again 1 of 5');
+      await press('Start again 1');
       await vi.waitFor(() => {
         expect(say).toHaveBeenCalledWith('Started 1 again on AllDebrid.');
       });
-      await press('Download 3 of 5');
+      await press('Download 3');
       await vi.waitFor(() => {
         expect(say).toHaveBeenCalledWith('Added 3 to Scia’s list.');
       });
@@ -1969,7 +2006,7 @@ describe('AccountPage', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Start again Lost' }));
       row('archive').focus();
       await userEvent.keyboard('{Control>}a{/Control}');
-      await press('Delete 2 of 3');
+      await press('Delete 2');
       await press('Delete 2 from AllDebrid');
 
       expect(remove).toHaveBeenCalledExactlyOnceWith([11]);

@@ -106,8 +106,8 @@ describe('nowLabel', () => {
   });
 
   it('says how many of the selected rows start when it leaves some out', () => {
-    expect(nowLabel(3, 5)).toBe('Start 3 of 5 now');
-    expect(nowLabel(1000, 2000)).toBe('Start 1,000 of 2,000 now');
+    expect(nowLabel(3, 5)).toBe('Start 3 now');
+    expect(nowLabel(1000, 2000)).toBe('Start 1,000 now');
   });
 });
 
@@ -117,7 +117,7 @@ describe('actionLabel', () => {
   });
 
   it('says how many of the selected rows it applies to when it leaves some out', () => {
-    expect(actionLabel('Pause', 3, 5)).toBe('Pause 3 of 5');
-    expect(actionLabel('Retry', 1000, 2000)).toBe('Retry 1,000 of 2,000');
+    expect(actionLabel('Pause', 3, 5)).toBe('Pause 3');
+    expect(actionLabel('Retry', 1000, 2000)).toBe('Retry 1,000');
   });
 });

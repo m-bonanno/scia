@@ -117,8 +117,7 @@ export function AccountPage({
   const { left, asking } = useAccountLeft(again, read);
   const saved = useSavedLinks(again, read, say);
   const { take: takeLinks, remove: removeLinks } = saved;
-  const [saving, setSaving] = useState(false);
-  const saveButton = useRef<HTMLButtonElement>(null);
+  const [linksDraft, setLinksDraft] = useState('');
   const addPress = useOnePress();
   const [adding, setAdding] = useState(false);
   const addSpins = useSpins(adding);
@@ -321,7 +320,10 @@ export function AccountPage({
       render={<section aria-labelledby={headingId} />}
       {...focus}
       onKeyDown={(event) => {
-        if (event.key !== 'Escape') return;
+        // What opens over the page is drawn elsewhere, and closes alone.
+        const { currentTarget, target } = event;
+        const over = target instanceof Node && !currentTarget.contains(target);
+        if (event.key !== 'Escape' || over) return;
         if (selecting) selection.none();
         else onBack();
       }}
@@ -394,17 +396,12 @@ export function AccountPage({
                 >
                   Add .torrent files
                 </Button>
-                <Button
-                  ref={saveButton}
-                  size="s"
-                  variant="secondary"
-                  aria-expanded={saving}
-                  onClick={() => {
-                    setSaving(!saving);
-                  }}
-                >
-                  Save links
-                </Button>
+                <SaveLinks
+                  onSave={saved.save}
+                  tell={tell}
+                  draft={linksDraft}
+                  onDraft={setLinksDraft}
+                />
               </Stack>
             </>
           )}
@@ -412,16 +409,6 @@ export function AccountPage({
         <Text size="s" tone="muted" trim={false} render={<p role="status" />}>
           {unanswered && slow ? `Asking ${SERVICE}…` : stateOf(read)}
         </Text>
-        {saving && (
-          <SaveLinks
-            onSave={saved.save}
-            tell={tell}
-            opener={saveButton}
-            onClose={() => {
-              setSaving(false);
-            }}
-          />
-        )}
       </Stack>
       <ScrollRoom
         areaRef={scroller}
@@ -438,14 +425,14 @@ export function AccountPage({
             maxWidth="48rem"
             hPadding="l"
             vPadding={['xs', 'xl']}
-            rowGap="l"
+            rowGap="xl"
             {...gestures}
             onCopy={(event) => {
               copyNames(event, names(), onCopied);
             }}
           >
             {limits === null && !asking && read.trouble === null && (
-              <Text size="s" tone="muted" hPadding="m" trim={false} render={<p />}>
+              <Text size="s" tone="muted" trim={false} render={<p />}>
                 {SERVICE} did not say what the account has left today. Scia asks again soon.
               </Text>
             )}
@@ -500,7 +487,7 @@ export function AccountPage({
               </Group>
             ))}
             {saved.failed && read.trouble === null && (
-              <Text size="s" tone="muted" hPadding="m" trim={false} render={<p />}>
+              <Text size="s" tone="muted" trim={false} render={<p />}>
                 {SERVICE} did not say which links are saved there. Scia asks again soon.
               </Text>
             )}
@@ -541,9 +528,9 @@ function stateOf({ magnets, trouble }: AccountRead): string {
 
 function GroupTitle({ id, children }: { readonly id: string; readonly children: string }) {
   return (
-    <Text size="s" weight="semibold" tone="muted" hPadding="m" render={<h2 id={id} />}>
+    <Title size="6" render={<h2 id={id} />}>
       {children}
-    </Text>
+    </Title>
   );
 }
 
@@ -564,7 +551,7 @@ function LeftToday({ limits }: { readonly limits: readonly HostLimit[] }): React
   const titleId = useId();
   const sorted = nearestItsEndFirst(limits);
   return (
-    <Stack rowGap="s">
+    <Stack rowGap="m">
       <GroupTitle id={titleId}>Left today</GroupTitle>
       <Stack
         ref={list}
@@ -572,7 +559,6 @@ function LeftToday({ limits }: { readonly limits: readonly HostLimit[] }): React
         wrap
         columnGap="l"
         rowGap="xs"
-        hPadding="m"
         render={<ul aria-labelledby={titleId} />}
       >
         {(all ? sorted : sorted.slice(0, LIMITS_DRAWN)).map((limit) => (
@@ -616,7 +602,7 @@ function Group({ title, count, drawn, onShowAll, children }: GroupProps): ReactN
   const list = useRef<HTMLElement>(null);
   const titleId = useId();
   return (
-    <Stack rowGap="s">
+    <Stack rowGap="m">
       <GroupTitle id={titleId}>{`${title} ${formatCount(count)}`}</GroupTitle>
       <InGrid value={true}>
         <Stack

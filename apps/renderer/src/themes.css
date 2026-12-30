@@ -207,7 +207,7 @@
     color-scheme: light;
     --background: #f3f3f3;
     --surface: #fbfbfb;
-    --surface-hover: #f6f6f6;
+    --surface-hover: #e8e8e8;
     --tonal: #e0e0e0;
     --foreground: #473729;
     --muted-foreground: #5c5c5c;
@@ -225,7 +225,7 @@
   :root[data-theme='black-tie'] {
     --background: #e3e3e3;
     --surface: #f3f3f3;
-    --surface-hover: #ebebeb;
+    --surface-hover: #dddddd;
     --tonal: #d3d3d3;
     --foreground: #111111;
     --muted-foreground: #424242;
@@ -243,7 +243,7 @@
   :root[data-theme='brick'] {
     --background: #dfccaf;
     --surface: #f2e4d0;
-    --surface-hover: #e9d8c0;
+    --surface-hover: #e3d2b9;
     --tonal: #d3c0a1;
     --foreground: #511301;
     --muted-foreground: #5f3f35;
@@ -261,7 +261,7 @@
   :root[data-theme='road-trip'] {
     --background: #f2f2f2;
     --surface: #ffffff;
-    --surface-hover: #f6f6f6;
+    --surface-hover: #efefef;
     --tonal: #e8e8e8;
     --foreground: #2f2f2f;
     --muted-foreground: #565656;
@@ -279,7 +279,7 @@
   :root[data-theme='earth'] {
     --background: #f1f2e2;
     --surface: #fcfcf6;
-    --surface-hover: #f4f5e8;
+    --surface-hover: #ebecdd;
     --tonal: #e0e2cc;
     --foreground: #2b2005;
     --muted-foreground: #544218;
@@ -297,7 +297,7 @@
   :root[data-theme='bookstore'] {
     --background: #f6f0dc;
     --surface: #fefcf4;
-    --surface-hover: #f8f4e4;
+    --surface-hover: #f1ebd5;
     --tonal: #e8e0c1;
     --foreground: #3e1000;
     --muted-foreground: #653719;
@@ -315,7 +315,7 @@
   :root[data-theme='new-car'] {
     --background: #f2f2f2;
     --surface: #ffffff;
-    --surface-hover: #f6f6f6;
+    --surface-hover: #efefef;
     --tonal: #e8e8e8;
     --foreground: #1c1c1c;
     --muted-foreground: #676767;
@@ -333,7 +333,7 @@
   :root[data-theme='wood-floor'] {
     --background: #fbede3;
     --surface: #fffbf8;
-    --surface-hover: #fbf1ea;
+    --surface-hover: #f4e5db;
     --tonal: #efdcce;
     --foreground: #391605;
     --muted-foreground: #684b3e;
@@ -351,7 +351,7 @@
   :root[data-theme='ice'] {
     --background: #ebedfc;
     --surface: #f9faff;
-    --surface-hover: #eff1fd;
+    --surface-hover: #e7e9f8;
     --tonal: #d5d8f0;
     --foreground: #003d6b;
     --muted-foreground: #40586f;
@@ -369,7 +369,7 @@
   :root[data-theme='space'] {
     --background: #f1eef9;
     --surface: #fcfbff;
-    --surface-hover: #f4f2fa;
+    --surface-hover: #e9e6f2;
     --tonal: #e1dded;
     --foreground: #1c1936;
     --muted-foreground: #59586d;
