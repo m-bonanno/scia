@@ -439,6 +439,14 @@ describe('JsonStateStore against a real folder', () => {
       });
     });
 
+    it("keeps how long a stream's page says its video lasts, none in a state before (#876)", async () => {
+      const kept = await loaded(videoWith({ videoSeconds: 895 }));
+      const before = await loaded(videoWith({}));
+
+      expect(kept?.video?.source?.videoSeconds).toBe(895);
+      expect(before?.video?.source?.videoSeconds).toBeNull();
+    });
+
     it('loads a request size it cannot take as none, and keeps the video and its download', async () => {
       const record = await loaded(
         videoWith({

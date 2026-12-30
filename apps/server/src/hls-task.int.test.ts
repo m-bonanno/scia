@@ -175,9 +175,14 @@ describe('HlsTask against a real HTTP host', () => {
     const lasting = (videoSeconds: number | null) =>
       task(`${host.url}/ts/index.m3u8`, { videoSeconds }).run(new AbortController().signal);
 
-    await expect(lasting(6.5)).rejects.toMatchObject({ failure: PageFailure.VideoUnavailable });
-    expect(host.asked).toEqual(['/ts/index.m3u8']);
-    for (const videoSeconds of [6, 3, 1, null]) await lasting(videoSeconds);
+    for (const videoSeconds of [6.5, 895, 5000]) {
+      await expect(lasting(videoSeconds)).rejects.toMatchObject({
+        failure: PageFailure.VideoUnavailable,
+      });
+    }
+    expect(host.asked).toEqual(Array(3).fill('/ts/index.m3u8'));
+    // Some of yt-dlp's readers give the milliseconds: 3000 is this stream's own length.
+    for (const videoSeconds of [6, 3, 1, null, 3000, 3200]) await lasting(videoSeconds);
     expectAnMp4Of(await output(), 3);
   });
 
