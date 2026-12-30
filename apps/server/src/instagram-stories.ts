@@ -4,15 +4,13 @@ import { z } from 'zod';
 import { cookieHeader } from './cookies.ts';
 import { oneFileOf, PageError } from './media-choice.ts';
 import type { PageMedia, PagePost, PageReader, PostItem } from './page-reader.ts';
+import { readSitePage, refusalOfStatus } from './site-page.ts';
 
 // Instagram's stories (docs/adr/0034, point 12), which yt-dlp reads without their pictures. The
 // story's own page holds what it shows, as seen on 28 December 2026: it is the one request made.
 const SITE = 'https://www.instagram.com';
 const HOSTS = new Set(['instagram.com', 'www.instagram.com']);
 const STORY = /^\/stories\/(?!highlights(?:\/|$))([\w.]+)(?:\/(\d+))?\/?$/;
-const READ_LIMIT_MS = 30_000;
-// The page was half a megabyte.
-const MOST_PAGE_BYTES = 16 * 1024 * 1024;
 
 export interface Story {
   readonly name: string;
@@ -127,12 +125,9 @@ function refusalOfRedirect(location: string | null): PageError {
 }
 
 function refusalOf({ status, headers }: Response): PageError | undefined {
-  if (status === 200) return undefined;
-  if (status >= 300 && status < 400) return refusalOfRedirect(headers.get('location'));
-  if (status === 429 || status >= 500) return new PageError(PageFailure.SiteBusy, 'Busy.');
-  return status === 404 || status === 410
-    ? new PageError(PageFailure.VideoUnavailable, 'No such page.')
-    : new PageError(PageFailure.Unreadable, `The site answered ${String(status)}.`);
+  return status >= 300 && status < 400
+    ? refusalOfRedirect(headers.get('location'))
+    : refusalOfStatus(status);
 }
 
 export interface StoriesOptions {
@@ -193,43 +188,17 @@ export class InstagramStories implements PageReader {
       : Promise.resolve(undefined);
   }
 
-  async #page({ name, id }: Story, signal: AbortSignal, session: readonly SessionCookie[]) {
+  #page({ name, id }: Story, signal: AbortSignal, session: readonly SessionCookie[]) {
     const path = `/stories/${name}/${id === undefined ? '' : `${id}/`}`;
-    const limit = AbortSignal.timeout(this.#options.timeoutMs ?? READ_LIMIT_MS);
-    try {
-      const response = await fetch(new URL(path, this.#options.site ?? SITE), {
-        headers: {
-          accept: 'text/html',
-          cookie: cookieHeader(session, new URL(path, SITE)),
-          'user-agent': this.#options.userAgent,
-        },
-        redirect: 'manual',
-        signal: AbortSignal.any([signal, limit]),
-      });
-      const refusal = refusalOf(response);
-      if (refusal !== undefined) {
-        await response.body?.cancel();
-        throw refusal;
-      }
-      const chunks: Uint8Array[] = [];
-      let size = 0;
-      const body = response.body as AsyncIterable<Uint8Array> | null;
-      for await (const chunk of body ?? []) {
-        size += chunk.byteLength;
-        if (size > MOST_PAGE_BYTES) {
-          throw new PageError(
-            PageFailure.FormatUnsupported,
-            'The page is larger than any Scia reads.',
-          );
-        }
-        chunks.push(chunk);
-      }
-      return Buffer.concat(chunks).toString('utf8');
-    } catch (error) {
-      if (signal.aborted) throw signal.reason;
-      if (error instanceof PageError) throw error;
-      // No cause: it is of a request that carried the session.
-      throw new PageError(PageFailure.SiteBusy, 'The site did not answer.');
-    }
+    return readSitePage(new URL(path, this.#options.site ?? SITE), {
+      headers: {
+        cookie: cookieHeader(session, new URL(path, SITE)),
+        'user-agent': this.#options.userAgent,
+      },
+      redirect: 'manual',
+      signal,
+      timeoutMs: this.#options.timeoutMs,
+      refusalOf,
+    });
   }
 }

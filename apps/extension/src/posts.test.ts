@@ -62,6 +62,9 @@ describe('listsFiles', () => {
     'https://www.tiktok.com/@a/live',
     'https://x.com/i/broadcasts/1abc',
     'https://www.facebook.com/stories/12',
+    'https://www.linkedin.com/learning/boats/knots',
+    'https://www.linkedin.com/video/live/urn:li:ugcPost:7000000000000000001/',
+    'https://www.linkedin.com/messaging/thread/2/',
   ])('lists what is played at %s', (address) => {
     expect(listsFiles(address)).toBe(true);
   });
@@ -72,6 +75,9 @@ describe('listsFiles', () => {
     `${IG}/someone/`,
     `${IG}/p/Dx1/`,
     'https://x.com/home',
+    'https://www.linkedin.com/feed/',
+    'https://www.linkedin.com/in/learning/',
+    'https://www.linkedin.com/feed/update/urn:li:ugcPost:7000000000000000001',
   ])('lists no pieces at %s', (address) => {
     expect(listsFiles(address)).toBe(false);
   });
