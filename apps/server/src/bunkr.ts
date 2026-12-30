@@ -177,7 +177,8 @@ export class Bunkr {
       url: `${origin}/f/${encodeURIComponent(file.slug)}`,
       name: file.name,
     }));
-    // A slug the address parser makes into another path (`/f/..` is `/`) would leave Bunkr's road:
+    // A slug that is empty, or that the address parser makes into another path (`/f/..` is `/`),
+    // would leave Bunkr's road:
     // its row would be asked of a service, and a page saved as the file.
     if (files.some(({ url }) => bunkrLinkOf(url, this.#domains)?.kind !== 'file')) {
       throw unreadable('The album names a file Scia cannot address.');

@@ -170,7 +170,7 @@ export function readAlbumPage(html: string): AlbumPage | undefined {
   const files: AlbumPage['files'][number][] = [];
   for (const object of objects) {
     const slug = scriptString(object.get('slug') ?? '');
-    if (slug === undefined || slug === '') return undefined;
+    if (slug === undefined) return undefined;
     const named = object.get('original') ?? object.get('name');
     const name = named === undefined ? undefined : scriptString(named);
     if (named !== undefined && name === undefined) return undefined;
