@@ -11,7 +11,7 @@ import {
 } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { DownloadFailure, isComplete, planSegments, type Segment } from '@scia/core';
+import { DownloadFailure, isComplete, type Segment } from '@scia/core';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { DownloadTask, type TaskOptions } from './download-task.ts';
 import { joinIntoMp4 } from './mp4-join.ts';
@@ -19,6 +19,7 @@ import { PairTask } from './pair-task.ts';
 import { HttpSource } from './http-source.ts';
 import { DiskError, RemoteError, type RemoteSource } from './remote-source.ts';
 import { sparseMarkerFor } from './sparse-file.ts';
+import { countingSource, EVERY_STEP, inParts } from './testing/growth.ts';
 import {
   type RangeServer,
   type RangeServerOptions,
@@ -67,9 +68,10 @@ describe('DownloadTask against a real HTTP host', () => {
       totalBytes: body.length,
       resumable: true,
       connections: 4,
-      segments: planSegments(body.length, 4, MIB),
+      segments: inParts(body.length, 4),
       onBytes: () => undefined,
       retryDelayMs: () => 1,
+      growthRule: EVERY_STEP,
       ...overrides,
     });
   }
@@ -98,19 +100,23 @@ describe('DownloadTask against a real HTTP host', () => {
     expect(Buffer.compare(await readFile(partPath), body)).toBe(0);
   });
 
-  // The other connection had nothing to take when it ended its own range: the last one of the file
-  // was in the hands of the refused connection, asking for it for the last time (#579).
+  // The second connection had nothing to take when it ended its own range: the last one of the file
+  // was in the hands of the first, served before and refused now, asking for it for the last time
+  // (#579).
   it('brings a range left by a connection out of its attempts once its own are done', async () => {
     const { url } = await host();
     const own = 5 * MIB;
     let brought = 0;
     let asks = 0;
+    // Each held after its first chunk: one held before it would be a trial still, and its range
+    // taken back (#870).
+    const secondServed = Promise.withResolvers<undefined>();
     const lastAsk = Promise.withResolvers<undefined>();
     const crowded: RemoteSource = {
       probe: (...asked) => source.probe(...asked),
       open: async (...asked) => {
-        if (asked[2]!.start < own) await lastAsk.promise;
-        else if ((asks += 1) <= 5) {
+        const { start } = asked[2]!;
+        if (start >= own && (asks += 1) <= 5) {
           if (asks === 5) {
             lastAsk.resolve(undefined);
             await until(() => brought === own);
@@ -119,7 +125,17 @@ describe('DownloadTask against a real HTTP host', () => {
           }
           throw new RemoteError(DownloadFailure.HttpStatus, true, 'busy', { status: 503 });
         }
-        return source.open(...asked);
+        const answer = await source.open(...asked);
+        return (async function* () {
+          for await (const chunk of answer) {
+            yield chunk;
+            if (start === 0) await secondServed.promise;
+            else if (start === MIB) {
+              secondServed.resolve(undefined);
+              await lastAsk.promise;
+            }
+          }
+        })();
       },
     };
 
@@ -127,7 +143,8 @@ describe('DownloadTask against a real HTTP host', () => {
       source: crowded,
       connections: 2,
       segments: [
-        { start: 0, end: own, downloaded: 0 },
+        { start: 0, end: MIB, downloaded: 0 },
+        { start: MIB, end: own, downloaded: 0 },
         { start: own, end: body.length, downloaded: 0 },
       ],
       onBytes: (count) => {
@@ -135,18 +152,19 @@ describe('DownloadTask against a real HTTP host', () => {
       },
     }).run(new AbortController().signal);
 
+    expect(asks).toBe(6);
     expect(Buffer.compare(await readFile(partPath), body)).toBe(0);
   });
 
-  it('fails with what the host answered when it refuses every connection', async () => {
+  it('fails with what the host answered when it refuses the only connection', async () => {
     const { url, ranges } = await host({ status: 503 });
 
     await expect(task(url).run(new AbortController().signal)).rejects.toMatchObject({
       failure: DownloadFailure.HttpStatus,
       status: 503,
     });
-    // Five attempts of each of the four connections, at most.
-    expect(ranges.length).toBeLessThanOrEqual(20);
+    // Its five attempts: no other is added before the first is served.
+    expect(ranges).toHaveLength(5);
   });
 
   it('asks a host that serves nobody no more for the connections that had no range', async () => {
@@ -174,17 +192,21 @@ describe('DownloadTask against a real HTTP host', () => {
   });
 
   it('keeps every connection busy by splitting the range with the most left', async () => {
-    const { url, ranges } = await host({ chunkDelayMs: 2 });
+    const large = randomBytes(32 * MIB);
+    const { url } = await host({ body: large, chunkDelayMs: 2 });
+    const counting = countingSource(source);
     // One range for eight connections: seven of them have to take a share of it.
     const download = task(url, {
+      source: counting,
       connections: 8,
-      segments: [{ start: 0, end: body.length, downloaded: 0 }],
+      totalBytes: large.length,
+      segments: [{ start: 0, end: large.length, downloaded: 0 }],
     });
 
     await download.run(new AbortController().signal);
 
-    expect(Buffer.compare(await readFile(partPath), body)).toBe(0);
-    expect(ranges.length).toBeGreaterThan(1);
+    expect(Buffer.compare(await readFile(partPath), large)).toBe(0);
+    expect(counting.most).toBe(8);
   });
 
   it('goes on after a pause from the bytes it already has', async () => {
@@ -369,7 +391,8 @@ describe('DownloadTask against a real HTTP host', () => {
     it('asks a file with no size given one range per segment, as before', async () => {
       const { url, ranges } = await host();
 
-      await task(url).run(new AbortController().signal);
+      // One connection: of several, one that ends its range may take another's before its first byte.
+      await task(url, { connections: 1 }).run(new AbortController().signal);
 
       expect(rangesOf(ranges)).toHaveLength(4);
     });
@@ -412,7 +435,7 @@ describe('DownloadTask against a real HTTP host', () => {
       syncs.mockRestore();
     });
 
-    // A host that does not end before the pause: 16 KiB every 100 ms on each of four connections.
+    // A host that does not end before the pause: 16 KiB every 100 ms on each connection.
     const { url } = await host({ chunkBytes: 16 * 1024, chunkDelayMs: 100 });
     const stopped = task(url);
     const pause = new AbortController();
@@ -470,7 +493,7 @@ describe('DownloadTask against a real HTTP host', () => {
   it('covers nothing of a part file that is gone, when the run then fails for room (#347)', async () => {
     const { url } = await host();
     // Bytes the record remembers, of a part file removed while the download was paused.
-    const remembered = planSegments(body.length, 4, MIB).map((segment) => ({
+    const remembered = inParts(body.length, 4).map((segment) => ({
       ...segment,
       downloaded: 256 * 1024,
     }));
@@ -487,7 +510,7 @@ describe('DownloadTask against a real HTTP host', () => {
     await refuseEverySync();
     const { url } = await host({ chunkBytes: 16 * 1024, chunkDelayMs: 100 });
     // Kept by an earlier run, half of each segment; their part file is gone since.
-    const kept = planSegments(body.length, 4, MIB).map((segment) => ({
+    const kept = inParts(body.length, 4).map((segment) => ({
       ...segment,
       downloaded: Math.floor((segment.end - segment.start) / 2),
     }));
@@ -531,9 +554,10 @@ describe('DownloadTask against a real HTTP host', () => {
       partPath,
       join: joinIntoMp4,
       connections: 4,
-      segments: planSegments(body.length + MIB, 4, MIB),
+      segments: inParts(body.length + MIB, 4),
       onBytes: () => undefined,
       retryDelayMs: () => 1,
+      growthRule: EVERY_STEP,
     });
     const pause = new AbortController();
     const running = pair.run(pause.signal);
@@ -698,13 +722,14 @@ describe('DownloadTask against a real HTTP host', () => {
   });
 
   it('waits for a host that has no content yet for some ranges, and takes them when it has', async () => {
-    const { url, ranges } = await host({ noContent: 6 });
+    // One less than the attempts of the one connection.
+    const { url, ranges } = await host({ noContent: 4 });
 
-    await task(url).run(new AbortController().signal);
+    await task(url, { connections: 1 }).run(new AbortController().signal);
 
     expect(Buffer.compare(await readFile(partPath), body)).toBe(0);
-    // Each range refused was asked again: four connections, six refusals.
-    expect(ranges.length).toBeGreaterThanOrEqual(4 + 6);
+    // Four ranges, and four refusals asked again.
+    expect(ranges).toHaveLength(4 + 4);
   });
 
   it('asks again for a range its host answered with another, and gets the file byte for byte', async () => {
@@ -756,8 +781,7 @@ describe('DownloadTask against a real HTTP host', () => {
     expect(failure).toBeInstanceOf(RemoteError);
     expect((failure as RemoteError).failure).toBe(DownloadFailure.HttpStatus);
     expect((failure as RemoteError).status).toBe(404);
-    // One request per connection, none repeated.
-    expect(ranges.length).toBeLessThanOrEqual(4);
+    expect(ranges).toHaveLength(1);
   });
 
   describe('the part file on its disk (#182)', () => {
@@ -800,7 +824,7 @@ describe('DownloadTask against a real HTTP host', () => {
 
       const failure = await task(url, {
         totalBytes,
-        segments: planSegments(totalBytes, 4, MIB),
+        segments: inParts(totalBytes, 4),
         markSparse: sparseMarkerFor(process.platform),
       })
         .run(new AbortController().signal)

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DownloadManager } from './download-manager.ts';
 import { HttpSource } from './http-source.ts';
 import { JsonStateStore } from './state-store.ts';
+import { EVERY_STEP } from './testing/growth.ts';
 import {
   type RangeServer,
   type RangeServerOptions,
@@ -47,6 +48,7 @@ async function open(retryDelayMs = () => 1) {
     defaultDirectory: join(folder.path, 'downloads'),
     logger: { ...silentLogger, warn: (event) => failed.push(event) },
     retryDelayMs,
+    growthRule: EVERY_STEP,
   });
   return manager;
 }
@@ -154,6 +156,7 @@ describe('downloads of a host that takes few connections at once (#579)', () => 
 describe('a busy host that says when to come back', () => {
   it.each([
     ['what the file is', {}],
+    // Its one connection is refused, and asks again: none is added before it is served.
     ['its ranges', { firstByteWhileBusy: true }],
     ['the file in one piece', { firstByteWhileBusy: true, ranges: false }],
   ])('is asked again then for %s, and the file comes whole', async (_, refusing) => {

@@ -9,6 +9,7 @@ import { HttpSource } from './http-source.ts';
 import { PageError, type PageFormat } from './media-choice.ts';
 import type { PageMedia, PagePost, PageReader } from './page-reader.ts';
 import { JsonStateStore } from './state-store.ts';
+import { EVERY_STEP } from './testing/growth.ts';
 import {
   type RangeServer,
   type RangeServerOptions,
@@ -103,6 +104,7 @@ describe('DownloadManager and a link that is a page', () => {
       defaultDirectory: join(folder.path, 'downloads'),
       logger: silentLogger,
       retryDelayMs: () => 1,
+      growthRule: EVERY_STEP,
       ...overrides,
     });
     return manager;
@@ -635,16 +637,16 @@ describe('DownloadManager and a link that is a page', () => {
     expect(read).toBeGreaterThan(0);
   });
 
-  it('asks a file that is no page’s video one range per segment, as before (#421)', async () => {
+  it('does not ask a file that is no page’s video in ranges of a size (#421)', async () => {
     const files = await host({ body: video, fileName: 'plain.bin' });
     const downloads = await open();
+    downloads.updateSettings({ connectionsPerDownload: 1 });
 
     const [added] = downloads.add({ urls: [files.url] });
     await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
 
     const asked = rangesOf(files).filter(([start, end]) => !(start === 0 && end === 1));
-    expect(asked).toHaveLength(3);
-    expect(covered(asked)).toBe(video.length);
+    expect(asked).toEqual([[0, video.length]]);
   });
 
   it('fetches a page of a site the reader does not know as it stands, as before', async () => {
@@ -689,6 +691,8 @@ describe('DownloadManager and a link that is a page', () => {
         programName: 'scia-test',
         pageReader: reader,
       });
+      // A host sends some past where a range is cut for another connection, which nobody reads.
+      downloads.updateSettings({ connectionsPerDownload: 1 });
       const [added] = downloads.add({ urls: [site.url] });
       await until(() => downloads.find(added!.id).downloadedBytes > 0);
       await downloads.pause(added!.id);

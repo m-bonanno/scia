@@ -92,6 +92,44 @@ describe('SegmentBar', () => {
         { start: 400, end: 800, downloaded: 390 },
       ],
     ],
+    [
+      'a second connection takes half of what is left of the only stretch (#870)',
+      800,
+      [{ start: 0, end: 800, downloaded: 200 }],
+      [
+        { start: 0, end: 500, downloaded: 200 },
+        { start: 500, end: 800, downloaded: 0 },
+      ],
+    ],
+    [
+      'two connections become four (#870)',
+      800,
+      [
+        { start: 0, end: 500, downloaded: 300 },
+        { start: 500, end: 800, downloaded: 100 },
+      ],
+      [
+        { start: 0, end: 400, downloaded: 300 },
+        { start: 400, end: 500, downloaded: 0 },
+        { start: 500, end: 700, downloaded: 100 },
+        { start: 700, end: 800, downloaded: 0 },
+      ],
+    ],
+    [
+      'the range of an added connection the host refused goes back to its neighbour (#870)',
+      800,
+      [
+        { start: 0, end: 400, downloaded: 300 },
+        { start: 400, end: 500, downloaded: 0 },
+        { start: 500, end: 700, downloaded: 100 },
+        { start: 700, end: 800, downloaded: 20 },
+      ],
+      [
+        { start: 0, end: 500, downloaded: 300 },
+        { start: 500, end: 700, downloaded: 100 },
+        { start: 700, end: 800, downloaded: 20 },
+      ],
+    ],
   ])('never goes back when %s', (_, totalBytes, before, after) => {
     const { container, rerender } = render(<SegmentBar download={aFile(totalBytes, before)} />);
     const drawn = stretchesOf(container);
@@ -107,6 +145,14 @@ describe('SegmentBar', () => {
     );
     expect(missingFrom(atFirst, filled([...drawn.values()].map(spanOf)))).toEqual([]);
     expect(missingFrom(filled([...now.values()].map(spanOf)), atFirst)).toEqual([]);
+  });
+
+  it('draws one stretch for a download with one range', () => {
+    const { container } = render(
+      <SegmentBar download={aFile(800, [{ start: 0, end: 800, downloaded: 200 }])} />,
+    );
+
+    expect([...stretchesOf(container).values()]).toEqual([{ left: 0, width: 25 }]);
   });
 
   // The 300 ms of a width are how a stretch is seen filling.

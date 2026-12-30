@@ -6,7 +6,7 @@ import { FILL } from './bar-fill.ts';
 import { Stretches } from './stretches.tsx';
 
 // The file as a line, each connection filling its own stretch of it where that stretch is: the
-// picture of what "eight connections" means.
+// picture of what its connections do, however many they are.
 export function SegmentBar({ download }: { readonly download: Download }): ReactNode {
   // A stream is measured in time: its pieces on the line of how long it lasts.
   const measure =

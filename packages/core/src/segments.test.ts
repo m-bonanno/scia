@@ -3,13 +3,11 @@ import {
   compactSegments,
   downloadedBytes,
   isComplete,
-  planSegments,
+  positionOf,
   remainingBytes,
   type Segment,
   splitLargest,
 } from './segments.ts';
-
-const MIB = 1024 * 1024;
 
 function covers(segments: readonly Segment[], totalBytes: number): boolean {
   let expectedStart = 0;
@@ -19,30 +17,6 @@ function covers(segments: readonly Segment[], totalBytes: number): boolean {
   }
   return expectedStart === totalBytes;
 }
-
-describe('planSegments', () => {
-  it('gives each connection a contiguous range that together cover the file', () => {
-    const segments = planSegments(100 * MIB + 3, 8, MIB);
-    expect(segments).toHaveLength(8);
-    expect(covers(segments, 100 * MIB + 3)).toBe(true);
-  });
-
-  it('uses fewer connections for a file too small to be worth splitting', () => {
-    expect(planSegments(3 * MIB, 8, MIB)).toHaveLength(3);
-    expect(planSegments(100, 8, MIB)).toEqual([{ start: 0, end: 100, downloaded: 0 }]);
-  });
-
-  it('never leaves an empty range when the size does not divide evenly', () => {
-    const segments = planSegments(5, 4, 1);
-    expect(covers(segments, 5)).toBe(true);
-    expect(segments.map(remainingBytes)).toEqual([2, 1, 1, 1]);
-  });
-
-  it('plans nothing for an empty file and one range for a nonsensical connection count', () => {
-    expect(planSegments(0, 8, MIB)).toEqual([]);
-    expect(planSegments(10 * MIB, 0, MIB)).toHaveLength(1);
-  });
-});
 
 describe('splitLargest', () => {
   it('hands over the second half of what the busiest range still has to fetch', () => {
@@ -58,7 +32,10 @@ describe('splitLargest', () => {
   });
 
   it('keeps every byte of the file in exactly one range', () => {
-    const segments = planSegments(1000, 2, 1);
+    const segments: Segment[] = [
+      { start: 0, end: 500, downloaded: 0 },
+      { start: 500, end: 1000, downloaded: 0 },
+    ];
     const split = splitLargest(segments, 1);
     expect(split).toBeDefined();
     const after = segments
@@ -91,9 +68,29 @@ describe('compactSegments', () => {
     ];
     expect(compactSegments(segments)).toEqual(segments);
   });
+
+  // What is left of a range that went back to the one it was cut from (#870).
+  it('leaves out an empty range, at the end of the file or where another starts', () => {
+    const whole = { start: 0, end: 300, downloaded: 40 };
+    const atTheEnd = { start: 300, end: 300, downloaded: 0 };
+    expect(compactSegments([whole, atTheEnd])).toEqual([whole]);
+    expect(compactSegments([atTheEnd, whole])).toEqual([whole]);
+
+    const first = { start: 0, end: 100, downloaded: 40 };
+    const second = { start: 100, end: 300, downloaded: 10 };
+    const between = { start: 100, end: 100, downloaded: 0 };
+    expect(compactSegments([first, between, second])).toEqual([first, second]);
+    expect(compactSegments([first, second, between])).toEqual([first, second]);
+  });
 });
 
 describe('progress of a set of segments', () => {
+  it('says what a segment still needs, and from which byte', () => {
+    const segment: Segment = { start: 10, end: 20, downloaded: 4 };
+    expect(remainingBytes(segment)).toBe(6);
+    expect(positionOf(segment)).toBe(14);
+  });
+
   it('sums what is on disk and knows when nothing is left', () => {
     const segments: Segment[] = [
       { start: 0, end: 10, downloaded: 10 },

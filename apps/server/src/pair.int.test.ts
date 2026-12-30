@@ -9,6 +9,7 @@ import {
   DownloadStatus,
   DownloadWork,
   PageFailure,
+  positionOf,
 } from '@scia/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DownloadManager, type ManagerDeps } from './download-manager.ts';
@@ -23,6 +24,7 @@ import {
   startFolderServer,
 } from './testing/folder-server.ts';
 import { holdFile, letFilesGo } from './testing/held-files.ts';
+import { EVERY_STEP } from './testing/growth.ts';
 import {
   type RangeServer,
   type RangeServerOptions,
@@ -129,6 +131,7 @@ describe('DownloadManager and a picture and a sound offered apart (docs/adr/0021
       defaultDirectory: join(folder.path, 'downloads'),
       logger: silentLogger,
       retryDelayMs: () => 1,
+      growthRule: EVERY_STEP,
       ...overrides,
     });
     return manager;
@@ -400,8 +403,7 @@ describe('DownloadManager and a picture and a sound offered apart (docs/adr/0021
     }));
     let downloads = await open({ pageReader });
     const [added] = downloads.add({ urls: [site.url] });
-    // Every segment of the picture holds bytes when the pause comes: one that held none would be
-    // asked again from where it began, as it should be, and the spec reads no range twice.
+    // Every segment of the picture holds bytes when the pause comes, for each to go on from its own.
     await until(() => {
       const ofPicture = downloads
         .find(added!.id)
@@ -410,8 +412,12 @@ describe('DownloadManager and a picture and a sound offered apart (docs/adr/0021
     });
     await downloads.pause(added!.id);
     await until(() => statusOf(downloads, added!.id) === DownloadStatus.Paused);
-    const kept = downloads.find(added!.id).downloadedBytes;
+    const { downloadedBytes: kept, segments } = downloads.find(added!.id);
     expect(kept).toBeGreaterThan(0);
+    const goesOnFrom = segments
+      .filter(({ start }) => start < pictureBytes.byteLength)
+      .map((segment) => positionOf(segment));
+    const askedBefore = picture.ranges.length;
     expect(downloads.find(added!.id).totalBytes).toBe(
       pictureBytes.byteLength + (await fixture('sound.m4a')).byteLength,
     );
@@ -430,11 +436,13 @@ describe('DownloadManager and a picture and a sound offered apart (docs/adr/0021
       'vide',
       'soun',
     ]);
-    // Asked again from where it stood: past the probes (`bytes=0-0`), no range starts at the
-    // first byte twice, and every segment goes on from what it kept.
-    const fetched = picture.ranges.filter((range) => range !== 'bytes=0-0');
-    expect(fetched.filter((range) => range?.startsWith('bytes=0-'))).toHaveLength(1);
-    expect(new Set(fetched).size).toBe(fetched.length);
+    // Past the probe (`bytes=0-0`), every segment is asked from what it kept. One may be asked twice
+    // from there: a connection given up before its first byte leaves it to another (#870).
+    const startsAfter = picture.ranges
+      .slice(askedBefore)
+      .filter((range) => range !== 'bytes=0-0')
+      .map((range) => Number(/^bytes=(\d+)-/.exec(range ?? '')?.[1]));
+    expect(new Set(startsAfter)).toEqual(new Set(goesOnFrom));
   }, 60_000);
 
   it('asks the picture and the sound each in ranges no longer than its own size, also after a pause and a restart (#421)', async () => {

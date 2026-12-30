@@ -79,6 +79,36 @@ The menu worked with the mouse and the keys, in the packaged app, and the title 
 
 **A limit is written whole** (the owner, #43): "1 MB/s", "50 MB/s", with a decimal only where one is needed, "1.5 MB/s", in the menus, on the row and in the title bar; a speed measured keeps its decimal. Written, covered by specs.
 
+### A download that begins with one connection
+
+#870. A download begins with one connection, and has two, four and eight, up to the most in Settings, only while each step makes it a quarter faster ([`engine.md`](../development/engine.md), "A download begins with one connection"; [decisions](./decisions.md#30-december-2026)).
+
+**Written, covered by specs** — the rule alone, on numbers (`growth.test.ts`); the engine against local hosts (`growth.int.test.ts`): one that holds each connection to a speed, one that holds them all to one speed, one that serves two bodies at once, one that serves a single request and refuses, drops or never answers the others; eighty downloads whose second request fails at a moment of chance or is never answered, each right byte for byte; the limits; a pause, a second file, a link given again, a picture and its sound. The bar, for one range, two, four, and one that goes back (`segment-bar.test.tsx`).
+
+**Measured on Windows against local hosts** (30 December 2026, the engine's `DownloadTask` under Node, eight connections in Settings, one run each, all eight at the same time; "all at once" is the same task given eight ranges and every connection from the start, as before):
+
+| Host                                | From one | All at once |
+| ----------------------------------- | -------- | ----------- |
+| 64 MiB, each connection at 2 MiB/s  | 7.4 s    | 4.2 s       |
+| 64 MiB, all of them at 8 MiB/s      | 8.0 s    | 8.0 s       |
+| 64 MiB, no speed held               | 0.8 s    | 0.5 s       |
+| 8 MiB, each connection at 200 KiB/s | 12.4 s   | 5.5 s       |
+
+So a host that holds each connection costs about three seconds more, and a small file from a slow one about seven, as the owner was told. One that holds them together costs nothing, and was asked twice in place of eight times.
+
+**Seen in the built app by CI's E2E files on Windows** (30 December 2026, run 52788269983): a pasted link asked in more than one range from a host that holds each connection to a speed, and a download with two ranges begun taken up after a restart, each from the bytes it had. The README's loop, taken by the same suite, shows its bars go from one stretch to two, four and eight.
+
+**Tried on real hosts from Windows** (30 December 2026, the same task under Node, eight connections in Settings, one file and one run each, on hosts the owner approved; no host refused a request):
+
+| Host                              | From one                              | All at once              |
+| --------------------------------- | ------------------------------------- | ------------------------ |
+| `archive.org`, 317 MiB            | 19.7 s; one, two, four, then eight    | 29.2 s; eight throughout |
+| `fsn1-speed.hetzner.com`, 100 MiB | 4.0 s; one connection and one request | not tried, as agreed     |
+
+`archive.org` gave more with each step: about 10 MiB/s over two, 15 over four, 25 to 35 over eight, reached nine seconds after the first request. The two files were the same byte for byte. **Its two times do not show the new rule to be faster**: the other run, ten minutes later, had nearly the whole file at 19 seconds and waited ten more for its last connection, at 0.1 MiB/s. `speedtest.tele2.net`, the third host, was not tried: it accepted no connection from here in four tries over http and one over https, so no file was asked of it, and no other host took its place.
+
+**Not seen**: a real host that refuses an added connection; the owner's hand; Linux.
+
 ### The notification when a download ends
 
 A notification when a download ends (#45); "Open" and "Show in folder" are already there. Only while the window is not in front — read in review as "not the window in use"; one for each file, shared by those that end together; a click opens the window, and leads to the row (#57); no switch in Settings for now. For the last download of a Scia put away in the tray — completed or failed — it also says that nothing else is downloading and that Scia is still in the system tray, where it stays until it is quit from its menu.

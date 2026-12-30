@@ -31,6 +31,7 @@ import {
   type SimulatedLink,
   startAllDebridServer,
 } from './testing/alldebrid-server.ts';
+import { EVERY_STEP } from './testing/growth.ts';
 import {
   type RangeServer,
   type RangeServerOptions,
@@ -130,6 +131,7 @@ describe('a link that goes through a service', () => {
       defaultDirectory: join(folder.path, 'downloads'),
       logger,
       retryDelayMs,
+      growthRule: EVERY_STEP,
       ...(resolver === undefined ? {} : { resolver }),
       ...(waitMs === undefined ? {} : { waitMs }),
       ...(pageReader === undefined ? {} : { pageReader }),
@@ -146,7 +148,8 @@ describe('a link that goes through a service', () => {
   }
 
   it('is unlocked and downloaded as a direct link would be, and says which service it went through', async () => {
-    const host = await fileHost({ fileName: 'Film.mkv' });
+    // Slowed, for a second connection to open before the first has the whole file (#870).
+    const host = await fileHost({ fileName: 'Film.mkv', chunkDelayMs: 2 });
     const alldebrid = await serviceWith({ links: { [LINK]: { direct: host.url } } });
     const downloads = await open(await connected(alldebrid));
 

@@ -22,35 +22,13 @@ export function isComplete(segments: readonly Segment[]): boolean {
   return segments.every((segment) => remainingBytes(segment) === 0);
 }
 
-// One segment per connection, none smaller than `minSegmentBytes`: a small file is not worth
-// eight handshakes.
-export function planSegments(
-  totalBytes: number,
-  connections: number,
-  minSegmentBytes: number,
-): Segment[] {
-  if (totalBytes <= 0) return [];
-  const count = Math.max(
-    1,
-    Math.min(Math.floor(connections), Math.floor(totalBytes / minSegmentBytes)),
-  );
-  const base = Math.floor(totalBytes / count);
-  const extra = totalBytes % count;
-  const segments: Segment[] = [];
-  let start = 0;
-  for (let index = 0; index < count; index += 1) {
-    const end = start + base + (index < extra ? 1 : 0);
-    segments.push({ start, end, downloaded: 0 });
-    start = end;
-  }
-  return segments;
-}
-
 // The same bytes in as few ranges as say it: a finished range joins the one that follows it.
 // What is on disk of a range is counted from its start, so the union is still one range.
 export function compactSegments(segments: readonly Segment[]): Segment[] {
   const compact: Segment[] = [];
   for (const segment of [...segments].sort((a, b) => a.start - b.start)) {
+    // Nothing is left of a range that went back to the one it was cut from.
+    if (segment.end === segment.start) continue;
     const previous = compact.at(-1);
     if (previous?.end === segment.start && remainingBytes(previous) === 0) {
       compact[compact.length - 1] = {

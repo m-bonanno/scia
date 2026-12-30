@@ -41,6 +41,7 @@ import type * as FsPromises from 'node:fs/promises';
 import type { LinkResolver } from './link-resolver.ts';
 import { holdFile, letFilesGo } from './testing/held-files.ts';
 import { neverAnswers } from './testing/never-answers.ts';
+import { countingSource, EVERY_STEP } from './testing/growth.ts';
 import {
   type RangeServer,
   type RangeServerOptions,
@@ -94,14 +95,14 @@ vi.mock('node:fs/promises', async (original) => {
 const MIB = 1024 * 1024;
 const ENDED: readonly string[] = [DownloadStatus.Completed, DownloadStatus.Failed];
 const body = randomBytes(4 * MIB + 7);
-// A download a spec keeps unfinished while it acts: the body takes about six seconds, 1 MiB on each
-// of the four connections a body of 4 MiB is given, far past the turn a busy machine takes to pause
-// or clear. At 64 KiB every 5 ms it ended 80 ms after its first byte, and a pause that came late
+// A download a spec keeps unfinished while it acts: the body takes six seconds or more, over
+// the two to four connections a body of 4 MiB comes to, far past the turn a busy machine takes to
+// pause or clear. At 64 KiB every 5 ms it ended 80 ms after its first byte, and a pause that came late
 // came after its last (#302).
 const UNFINISHED = { chunkBytes: 16 * 1024, chunkDelayMs: 100, fileName: 'slow.bin' } as const;
 // A download that stays unfinished until the spec lets its host go on: a host that sent 64 KiB every
-// 5 ms completed before a loaded spec paused or removed it (#311). Half of each connection's MiB is
-// sent, past the 256 KiB a task gathers before it counts them.
+// 5 ms completed before a loaded spec paused or removed it (#311). Half a MiB of each
+// connection's range is sent, past the 256 KiB a task gathers before it counts them.
 const HELD = { holdAfterBytes: 512 * 1024 } as const;
 
 describe('DownloadManager', () => {
@@ -138,6 +139,7 @@ describe('DownloadManager', () => {
       defaultDirectory: join(folder.path, 'downloads'),
       logger: silentLogger,
       retryDelayMs: () => 1,
+      growthRule: EVERY_STEP,
       ...overrides,
     });
     return manager;
@@ -959,49 +961,63 @@ describe('DownloadManager', () => {
     }
   });
 
-  it('frees every connection at once when the limit is lifted, without stopping the download', async () => {
-    const { url } = await host({ fileName: 'Film.mkv' });
-    const downloads = await open();
-    // Four megabytes are four ranges, a connection each, two seconds apart: three of them are
-    // waiting to open when the limit is lifted, the last for six seconds. The bound is a third of
-    // that: it tells "at once" from "a turn of the limit", and leaves the rest of the download, its
-    // last sync and its rename, room on a loaded runner, where 1.5 s of a 3 s turn read 1757 (#311).
-    downloads.updateSettings({ speedLimitBytesPerSecond: 32 * 1024 });
+  // A download that has its connections, every one waiting for its next read under the limit set
+  // since: few are added under one (#870).
+  async function waitingUnder(bytesPerSecond: number, connections: number, body: Buffer) {
+    const film = await host({ body, fileName: 'Film.mkv', holdAfterBytes: 64 * 1024 });
+    const counting = countingSource(source);
+    const downloads = await open({ source: counting });
+    downloads.updateSettings({
+      connectionsPerDownload: connections,
+      speedLimitBytesPerSecond: null,
+    });
+    limit.waits = [];
+    limit.watching = true;
+    onTestFinished(() => {
+      limit.watching = false;
+    });
+    const [added] = downloads.add({ urls: [film.url] });
+    await until(() => counting.now === connections);
+    downloads.updateSettings({ speedLimitBytesPerSecond: bytesPerSecond });
+    film.release();
+    await until(() => limit.waits.filter((ms) => ms > 0).length >= connections);
+    return { downloads, id: added!.id };
+  }
 
-    const [added] = downloads.add({ urls: [url] });
-    await until(() => downloads.find(added!.id).downloadedBytes > 0);
+  it('frees every connection at once when the limit is lifted, without stopping the download', async () => {
+    const film = randomBytes(16 * MIB);
+    // Four connections wait for their next read, two seconds apart, the last for eight seconds. The
+    // bound is a quarter of that: it tells "at once" from "a turn of the limit", and leaves the rest
+    // of the download, its last sync and its rename, room on a loaded runner, where 1.5 s of a 3 s
+    // turn read 1757 (#311).
+    const { downloads, id } = await waitingUnder(32 * 1024, 4, film);
     const liftedAt = performance.now();
     expect(downloads.updateSettings({ speedLimitBytesPerSecond: null })).toMatchObject({
       speedLimitBytesPerSecond: null,
     });
-    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
+    await until(() => statusOf(downloads, id) === DownloadStatus.Completed);
 
     expect(performance.now() - liftedAt).toBeLessThan(2000);
-    expect(Buffer.compare(await readFile(inDownloads('Film.mkv')), body)).toBe(0);
+    expect(Buffer.compare(await readFile(inDownloads('Film.mkv')), film)).toBe(0);
   });
 
   it('does not keep a paused download waiting on the limit, and resumes it byte for byte', async () => {
-    const { url } = await host({ fileName: 'Film.mkv' });
-    const downloads = await open();
-    // Four connections, two seconds apart: three are waiting to open when the pause comes, the
-    // last for six seconds, and the first for the eight seconds before its next read. The bound is
-    // a third of the shortest of those: it tells a pause that waits on none from one that waits on
-    // the limit, and leaves the pause's own work — the sync of the part file, its close — room on
-    // a loaded runner, where it took 634 ms against a bound of 500 (#311).
-    downloads.updateSettings({ speedLimitBytesPerSecond: 32 * 1024 });
-
-    const [added] = downloads.add({ urls: [url] });
-    await until(() => downloads.find(added!.id).downloadedBytes > 0);
+    const film = randomBytes(16 * MIB);
+    // Four connections wait for their next read, two seconds apart, the last for eight seconds. The
+    // bound is a quarter of that: it tells a pause that waits on none from one that waits on the
+    // limit, and leaves the pause's own work — the sync of the part file, its close — room on a
+    // loaded runner, where it took 634 ms against a bound of 500 (#311).
+    const { downloads, id } = await waitingUnder(32 * 1024, 4, film);
     const askedAt = performance.now();
-    await downloads.pause(added!.id);
+    await downloads.pause(id);
 
-    expect(statusOf(downloads, added!.id)).toBe(DownloadStatus.Paused);
+    expect(statusOf(downloads, id)).toBe(DownloadStatus.Paused);
     expect(performance.now() - askedAt).toBeLessThan(2000);
 
     downloads.updateSettings({ speedLimitBytesPerSecond: null });
-    downloads.resume(added!.id);
-    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
-    expect(Buffer.compare(await readFile(inDownloads('Film.mkv')), body)).toBe(0);
+    downloads.resume(id);
+    await until(() => statusOf(downloads, id) === DownloadStatus.Completed);
+    expect(Buffer.compare(await readFile(inDownloads('Film.mkv')), film)).toBe(0);
   });
 
   it('reaches a high limit on one connection: a wait that ends late is made up', async () => {
@@ -1040,8 +1056,8 @@ describe('DownloadManager', () => {
 
     const startedAt = Date.now();
     const [added] = downloads.add({ urls: [url] });
-    // The two seconds in which the eight connections open, a quarter of a second apart: the
-    // wait is the stretch that is measured.
+    // The two seconds in which its connections open, one after the other: four of the eight, by the
+    // reads the limit gives. The wait is the stretch that is measured.
     await until(() => Date.now() - startedAt >= 2000);
     const read = downloads.find(added!.id).downloadedBytes;
     const given = (limit * (Date.now() - startedAt)) / 1000;
@@ -1068,12 +1084,13 @@ describe('DownloadManager', () => {
         })();
       },
     };
-    const downloads = await open({ source: counting });
+    const connections = countingSource(counting);
+    const downloads = await open({ source: connections });
     const limit = 256 * 1024;
     const aRead = 64 * 1024;
 
     downloads.add({ urls: [url] });
-    await until(() => read > 2 * MIB);
+    await until(() => connections.now === 8);
     downloads.updateSettings({ speedLimitBytesPerSecond: limit });
     const setAt = Date.now();
     const readAtSet = read;
@@ -1092,21 +1109,17 @@ describe('DownloadManager', () => {
     expect(late.bytes).toBeGreaterThan(late.given * 0.7);
   });
 
-  it('leaves nothing owed by a download paused in its stride, or while its connections wait their turn', async () => {
-    const film = await host({ body: randomBytes(8 * MIB), fileName: 'Film.mkv' });
+  it('leaves nothing owed by a download paused in its stride, over one connection or many', async () => {
+    const film = randomBytes(16 * MIB);
     const cover = randomBytes(60_000);
     const image = await host({ body: cover, fileName: 'cover.jpg' });
-    onTestFinished(() => {
-      limit.watching = false;
-    });
-    const downloads = await open();
-    downloads.updateSettings({ speedLimitBytesPerSecond: 256 * 1024 });
-    for (const reads of [1, 12]) {
-      // After one read the other seven connections have booked and not read; after twelve,
-      // every connection has read and waits its turn again.
-      const [paused] = downloads.add({ urls: [film.url] });
-      await until(() => downloads.find(paused!.id).downloadedBytes >= reads * 60_000);
-      await downloads.pause(paused!.id);
+    for (const connections of [1, 8]) {
+      const { downloads, id } = await waitingUnder(256 * 1024, connections, film);
+      // Ten reads later, the reads under way when the limit was set are paid for, and every
+      // connection has booked its next and waits for its turn.
+      const { downloadedBytes } = downloads.find(id);
+      await until(() => downloads.find(id).downloadedBytes >= downloadedBytes + 10 * 64 * 1024);
+      await downloads.pause(id);
 
       limit.waits = [];
       limit.watching = true;
@@ -1119,10 +1132,11 @@ describe('DownloadManager', () => {
       // waits out: the time the image took to arrive also counted the machine's load, and a loaded
       // run read a quarter of a second as two (#165). Load only shortens a wait handed out later.
       const waited = Math.round(limit.waits.reduce((sum, ms) => sum + ms, 0));
-      expect(limit.waits.length, `paused after ${String(reads)} reads`).toBeGreaterThan(0);
-      expect(waited, `paused after ${String(reads)} reads`).toBeLessThanOrEqual(250);
-      await downloads.remove(paused!.id);
+      expect(limit.waits.length, `over ${String(connections)}`).toBeGreaterThan(0);
+      expect(waited, `over ${String(connections)}`).toBeLessThanOrEqual(250);
+      await downloads.remove(id);
       await downloads.remove(added!.id);
+      await downloads.close();
     }
     expect(Buffer.compare(await readFile(inDownloads('cover.jpg')), cover)).toBe(0);
   });
@@ -2992,6 +3006,40 @@ describe('DownloadManager', () => {
       expect(Buffer.compare(await readFile(inDownloads('sample.bin')), next)).toBe(0);
       expect(downloads.find(added!.id).totalBytes).toBe(next.length);
       expect(logger.lines.filter((line) => line.includes('"file_replaced"'))).toHaveLength(1);
+    });
+
+    // News of the file, whichever connection meets it: not the failure of a trial (#870).
+    it('starts again at once when an added connection is answered with the new one', async () => {
+      const large = randomBytes(8 * MIB);
+      const server = await host({ body: large, holdAfterBytes: 64 * 1024 });
+      let asks = 0;
+      let asksAtReplaced: number | undefined;
+      const downloads = await open({
+        logger: {
+          ...silentLogger,
+          // Counted here: a look from outside may come once the new run has asked too.
+          info: (event) => {
+            if (event === 'file_replaced') asksAtReplaced = asks;
+          },
+        },
+        source: {
+          probe: (...asked) => source.probe(...asked),
+          open: (...asked) => {
+            asks += 1;
+            if (asks === 2) server.replaceWith(other, '"v2"');
+            return source.open(...asked);
+          },
+        },
+      });
+      const [added] = downloads.add({ urls: [server.url] });
+
+      // The first connection is still being served the old file, and held.
+      await until(() => asksAtReplaced !== undefined);
+      expect(asksAtReplaced).toBe(2);
+      server.release();
+      await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
+
+      expect(Buffer.compare(await readFile(inDownloads('sample.bin')), other)).toBe(0);
     });
 
     it('starts again once in a run: a file that goes on changing fails, and Retry downloads it', async () => {
