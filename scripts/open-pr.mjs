@@ -35,19 +35,11 @@ const AREAS = [
     label: 'area:ci',
     holds: (file) =>
       isRootTooling(file) ||
-      under(
-        '.github/',
-        '.husky/',
-        'scripts/',
-        'docs/development/',
-        '.claude/agents/',
-        '.claude/commands/',
-        '.claude/settings.json',
-      )(file),
+      under('.github/', '.husky/', 'scripts/', 'docs/development/', '.claude/settings.json')(file),
   },
 ];
 
-export const typeOf = (title) => /^(\w+)/.exec(title)?.[1] ?? '';
+const typeOf = (title) => /^(\w+)/.exec(title)?.[1] ?? '';
 
 export function labelsOf({ title, paths, extra = [] }) {
   const type = TYPE_LABELS[typeOf(title)] ?? OTHER_TYPE_LABEL;

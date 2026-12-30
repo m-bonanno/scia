@@ -1,6 +1,6 @@
 # Review flow
 
-Every pull request is reviewed by its author before it is opened, and merged on the owner's approval once CI is green. The team's review of every PR is retired (the owner, 21 December 2026, #502). The reviews run in Claude Code with the skills each computer installs ([`.claude/skills/README.md`](../../.claude/skills/README.md)); the author's review is written on the PR, so the history of what was changed and why stays with it.
+Every pull request is reviewed by its author before it is opened, and merged on the owner's approval once CI is green. The team's review of every PR is retired (the owner, 21 December 2026, #502), and what ran it is out of the repository (#944). The reviews run in Claude Code with the skills each computer installs ([`.claude/skills/README.md`](../../.claude/skills/README.md)); the author's review is written on the PR, so the history of what was changed and why stays with it.
 
 ## The toolkit's skills in every issue
 
@@ -20,7 +20,7 @@ Every issue is worked with the skills of [eai-org/agent-toolkit](https://github.
 
 ## Before the code: the plan phase
 
-The owner's decision of 27 November 2026 (#413): a phase before the code, on the skills of [eai-org/agent-toolkit](https://github.com/eai-org/agent-toolkit), used as the toolkit gives them (the owner, 30 December 2026, #889), so that a reader with a fresh context checks the requirements and the plan before any code is written, and the work lands in small PRs. It is for an issue whose PR will be standard or heavy.
+The owner's decision of 27 November 2026 (#413): a phase before the code, on the skills of [eai-org/agent-toolkit](https://github.com/eai-org/agent-toolkit), used as the toolkit gives them (the owner, 30 December 2026, #889), so that a reader with a fresh context checks the requirements and the plan before any code is written, and the work lands in small PRs. It is for an issue whose PR will be standard or heavy ("The tier of a PR").
 
 **A small fix of the engine skips it** (the owner, 30 December 2026, #903), though its PR is heavy at any size: `fetch-ticket`, the failing test first, `/code-review`. A new feature and a large change keep it.
 
@@ -33,6 +33,14 @@ issue → requirements, hardened → plan, hardened → tasks, grouped by PR →
 3. **Plan**: `/create-implementation-plan <path>` writes the "how", test first in every step, and is hardened the same way.
 4. **Tasks**: `/split-plan-tasks <path>` groups the plan's steps into tasks, each group one PR, so one issue and one branch ([`git-flow.md`](./git-flow.md)).
 5. **Built**: `/execute-plan-tasks <path>`, one task per session, committed on the group's branch once the gates are green; at the end of a group, `handover` writes the PR body.
+
+### The tier of a PR
+
+By the risk of what it changes, never by its size (the owner, 26 November 2026, #377):
+
+- **Heavy**: code, not specs, of the engine, the domain or the contracts (`apps/server/src`, `packages/core/src`, `packages/contracts/src`), or of the desktop's main and preload (`apps/desktop/src`); the extension's manifest; the release config (`.releaserc.json`, `apps/desktop/electron-builder.yml`, `apps/desktop/build/`); what the installer packs (`apps/desktop/package.json`, `apps/desktop/scripts/fetch-tools.ts`, or a lockfile that moves a package needed at run time); a workflow; a release.
+- **Light**: docs, Markdown, `.claude/` and specs alone, or a `chore` or `ci` that touches no runtime path (`apps/`, `packages/`, the lockfile).
+- **Standard**: the rest.
 
 ### What the skills are told here
 

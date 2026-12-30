@@ -29,11 +29,10 @@ const REASONS = {
   'owner-tag':
     'a tag is deleted by hand only when semantic-release pushed it and never released it, on the owner\'s word (release-flow.md, "A tag pushed without its notes").',
   'merge-head':
-    'merge only the head the team approved, squashed: gh pr merge <n> --squash --admin --match-head-commit <head> (review-flow.md, "Merging").',
+    'merge only the head that was approved, squashed: gh pr merge <n> --squash --admin --match-head-commit <head> (review-flow.md, "Merging").',
   'owner-merge':
     "a merge commit is a release into main or main back into develop, and --auto merges unseen: the owner's word (review-flow.md).",
-  'pr-review':
-    'the owner approves a pull request by their own hand (#76); the team posts its reviews as comments.',
+  'pr-review': 'the owner approves a pull request by their own hand (#76).',
   'owner-close': "closing or reopening a pull request is the owner's call.",
   folder:
     'the guard cannot tell which folder this cd, pushd or popd leaves the shell in: cd <folder>, pushd <folder>, pushd and popd bare or with +N or -N, it follows.',
