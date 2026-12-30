@@ -1,5 +1,5 @@
 import type { Download } from '@scia/contracts';
-import { DownloadStatus, DownloadWork, leftSeconds } from '@scia/core';
+import { DownloadStatus, leftSeconds } from '@scia/core';
 import {
   formatBytes,
   formatCount,
@@ -100,10 +100,13 @@ export function groupLine(files: readonly Download[]): GroupLine {
     };
   }
 
+  // What every running one is at, if they are all at the same.
+  const [work, ...more] = new Set(
+    files.filter((file) => file.status === DownloadStatus.Downloading).map((file) => file.work),
+  );
+  const isAt = work !== undefined && work !== null && more.length === 0 ? WORK[work] : undefined;
   if (downloading > 0 && files.every((file) => file.downloadedBytes === 0)) {
-    const running = files.filter((file) => file.status === DownloadStatus.Downloading);
-    const isReading = running.every((file) => file.work === DownloadWork.ReadingPage);
-    const connecting = isReading ? WORK[DownloadWork.ReadingPage] : 'Connecting…';
+    const connecting = isAt ?? 'Connecting…';
     const waiting = service === undefined ? connecting : `Unlocking through ${service}…`;
     return { parts: [count, ...others, text(waiting)], wraps: false };
   }
@@ -111,14 +114,15 @@ export function groupLine(files: readonly Download[]): GroupLine {
   if (downloading > 0) {
     const speed = files.reduce((sum, file) => sum + file.bytesPerSecond, 0);
     const left = sizesKnown ? groupTimeLeft(files) : undefined;
-    const measured = sizesKnown
-      ? [
-          text(formatPercent(bytesDone, bytesTotal)),
-          text(progress),
-          text(formatSpeed(speed)),
-          ...(left === undefined ? [] : [text(left)]),
-        ]
-      : [text(progress), text(formatSpeed(speed))];
+    const pace =
+      isAt === undefined
+        ? [text(formatSpeed(speed)), ...(left === undefined ? [] : [text(left)])]
+        : [text(isAt)];
+    const measured = [
+      ...(sizesKnown ? [text(formatPercent(bytesDone, bytesTotal))] : []),
+      text(progress),
+      ...pace,
+    ];
     return { parts: [count, ...others, ...measured, ...via], wraps: false };
   }
 

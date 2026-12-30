@@ -140,19 +140,24 @@ describe('HlsTask against a real HTTP host', () => {
     expect(host.asked.filter((path) => path === '/aes/key.bin')).toHaveLength(1);
   });
 
-  it('says when the pieces are all here and the file is made of them (#817)', async () => {
+  it('says that it makes the file from the first byte written of it (#817)', async () => {
     const host = await serve();
-    const stream = task(`${host.url}/ts/index.m3u8`);
-    const held = Promise.withResolvers<boolean>();
-    const asked = holdFile(piecesOf(join(folder.path, 'video.mp4.scia')), () => held.promise, 'rm');
-    expect(stream.isMaking).toBe(false);
+    const during: (readonly [string, boolean])[] = [];
+    // The init segment is asked for as the file is begun, once every piece is here.
+    const stream: HlsTask = task(`${host.url}/fmp4/index.m3u8`, {
+      source: {
+        probe: (...asked) => source.probe(...asked),
+        open: (url, ...asked) => {
+          during.push([url.split('/').at(-1) ?? '', stream.isMaking]);
+          return source.open(url, ...asked);
+        },
+      },
+    });
 
-    const run = stream.run(new AbortController().signal);
-    await until(() => asked() > 0);
-    expect(stream.isMaking).toBe(true);
+    await stream.run(new AbortController().signal);
 
-    held.resolve(false);
-    await run;
+    expect(during.at(-1)).toEqual(['init.mp4', true]);
+    expect(during.slice(0, -1).every(([, isMaking]) => !isMaking)).toBe(true);
   });
 
   it('says how far it is by the pieces and how long each lasts', async () => {

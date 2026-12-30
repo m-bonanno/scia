@@ -174,14 +174,14 @@ const restartsOnResume = (download: Download): boolean =>
 export const statusLineWraps = (download: Download): boolean =>
   download.status === DownloadStatus.Failed || restartsOnResume(download);
 
-// The one line under a file's name: where it is, how fast, how long. Facts first; that it
-// goes through a service comes last, and stays when the file is there.
 // What Scia is at while no byte comes, in place of a speed that would read as stuck (#817).
 export const WORK: Record<DownloadWork, string> = {
   [DownloadWork.ReadingPage]: 'Reading the page…',
   [DownloadWork.MakingFile]: 'Putting the file together…',
 };
 
+// The one line under a file's name: where it is, how fast, how long. Facts first; that it
+// goes through a service comes last, and stays when the file is there.
 export function statusLine(download: Download): string {
   const service = download.via === null ? undefined : SERVICE_NAME[download.via];
   // Which video of a page and the site, then the service: all say where the bytes come from.

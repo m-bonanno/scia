@@ -63,6 +63,21 @@ describe('groupLine', () => {
     expect(lineOf([running(reading), running(connecting)])).toBe('0/2 · Connecting…');
   });
 
+  it('says that a file is put together in place of the speed, while no other comes (#817)', () => {
+    const making = running({
+      totalBytes: 5 * MIB,
+      downloadedBytes: 5 * MIB,
+      bytesPerSecond: 0,
+      etaSeconds: null,
+      stalled: true,
+      work: DownloadWork.MakingFile,
+    });
+    expect(lineOf([making])).toBe(
+      '0/1 · 100% · 5.0\u00a0MB of 5.0\u00a0MB · Putting the file together…',
+    );
+    expect(lineOf([making, running()])).toMatch(/MB\/s/);
+  });
+
   it('says the service unlocks the files of a group that goes through it', () => {
     const via = 'alldebrid' as const;
     expect(lineOf([running({ downloadedBytes: 0, totalBytes: null, via }), queued({ via })])).toBe(
