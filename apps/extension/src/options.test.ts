@@ -18,6 +18,14 @@ async function open(token: string, status: number, chosen: object = {}): Promise
 }
 
 describe('the options page', () => {
+  it('says what the number on the icon counts (#767)', async () => {
+    await open('code', 204);
+
+    expect(document.querySelector('label:has(#count)')?.textContent.trim()).toBe(
+      'Show how many videos and audio files a page has loaded on the icon',
+    );
+  });
+
   it('says as it opens how the saved code stands', async () => {
     await open('old', 401);
     await vi.waitFor(() => {

@@ -1,6 +1,6 @@
 # ADR 0035 — On a site of posts, the extension sends the post, and reads the page to find it
 
-- **Status**: accepted; amended by [ADR 0042](./0042-the-posts-of-linkedin.md): on LinkedIn, whose feed links to no post, its number is read among the page's own scripts, by the permission `scripting`
+- **Status**: accepted; amended by [ADR 0042](./0042-the-posts-of-linkedin.md): on LinkedIn, whose feed links to no post, its number is read among the page's own scripts, by the permission `scripting`; and by [ADR 0044](./0044-the-files-a-page-links-to.md), point 2: on any other page a function of the extension reads the links, as the popup opens
 - **Date**: 2026-12-28
 
 ## Context

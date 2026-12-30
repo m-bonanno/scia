@@ -6,6 +6,7 @@ import { matchesWords, searchWords } from '@scia/core';
 import { askPage, POSTS_HERE } from './ask-page.ts';
 import type { MediaItem } from './media.ts';
 import { folderNameOf } from './page-folder.ts';
+import { linkedFiles, type LinkedFile, linksHere, type PageLink } from './page-links.ts';
 import { askScia, sciaAnswers, showPresence } from './presence.ts';
 import { believed, listsFiles, ownOf, readerOf } from './posts.ts';
 import {
@@ -24,7 +25,13 @@ wearLastTheme();
 
 // How often a closed Scia is looked for while the popup is open.
 const LOOK_AGAIN_MS = 1000;
-const KIND_LABEL: Readonly<Record<MediaItem['kind'], string>> = { video: 'Video', audio: 'Audio' };
+// How long a page may take to give its links before it is said to have none.
+const PAGE_ANSWERS_MS = 2000;
+const KIND_LABEL: Readonly<Record<LinkedFile['kind'], string>> = {
+  image: 'Picture',
+  video: 'Video',
+  audio: 'Audio',
+};
 
 function element<T extends HTMLElement>(id: string, type: new () => T): T {
   const found = document.getElementById(id);
@@ -176,10 +183,10 @@ type Thing = 'file' | 'post';
 const countText = (count: number, thing: Thing): string =>
   `${String(count)} ${thing}${count === 1 ? '' : 's'} on this page`;
 
-// One line of the list: a file the page loaded, or a post it shows.
+// One line of the list: a file the page loaded or links to, or a post it shows.
 interface Entry {
   readonly link: string;
-  readonly title: string;
+  title: string;
   readonly details: string;
   readonly hint: string;
   readonly kind: string;
@@ -189,16 +196,18 @@ interface Entry {
 interface Row {
   readonly entry: Entry;
   readonly row: HTMLLIElement;
+  readonly name: HTMLElement;
+  readonly button: HTMLButtonElement;
 }
 
 // What the page is called, which says more than the name its site gives a file.
 function titleOf(
   tab: chrome.tabs.Tab | undefined,
-  item: MediaItem,
+  fileName: string,
   place: number | undefined,
 ): string {
   const page = tab?.title?.trim() ?? '';
-  if (page === '') return item.fileName;
+  if (page === '') return fileName;
   return place === undefined ? page : `${String(place)}. ${page}`;
 }
 
@@ -224,9 +233,9 @@ function frameOf(item: MediaItem): HTMLVideoElement {
   return picture;
 }
 
-// The picture the page shows of a post. Fetched and drawn from memory: Instagram's host lets no
-// other page draw it by its address.
-function pictureOf({ picture: address }: PagePost): HTMLElement {
+// The picture the page shows of a post, or in a link to a file. Fetched and drawn from memory:
+// Instagram's host lets no other page draw it by its address.
+function pictureOf(address: string | undefined): HTMLElement {
   if (address === undefined) {
     const none = document.createElement('div');
     none.className = 'picture';
@@ -249,7 +258,7 @@ function pictureOf({ picture: address }: PagePost): HTMLElement {
 function fileEntries(media: readonly MediaItem[], tab: chrome.tabs.Tab | undefined): Entry[] {
   // Latest first: what just started playing is what the person came for.
   return media.toReversed().map((item, at): Entry => {
-    const title = titleOf(tab, item, media.length > 1 ? at + 1 : undefined);
+    const title = titleOf(tab, item.fileName, media.length > 1 ? at + 1 : undefined);
     return {
       link: item.url,
       title,
@@ -265,14 +274,34 @@ function fileEntries(media: readonly MediaItem[], tab: chrome.tabs.Tab | undefin
   });
 }
 
+// `before` is how many files stand above them.
+function linkedEntries(
+  files: readonly LinkedFile[],
+  tab: chrome.tabs.Tab | undefined,
+  before: number,
+): Entry[] {
+  const several = before + files.length > 1;
+  return files.map(({ url, kind, fileName, picture }, at): Entry => {
+    const title = titleOf(tab, fileName, several ? before + at + 1 : undefined);
+    return {
+      link: url,
+      title,
+      details: [KIND_LABEL[kind], ...(title === fileName ? [] : [fileName])].join(' · '),
+      hint: fileName,
+      kind,
+      picture: tab?.incognito === true ? undefined : pictureOf(picture),
+    };
+  });
+}
+
 function postEntries(posts: readonly PagePost[], tab: chrome.tabs.Tab | undefined): Entry[] {
   return posts.map((post) => ({
     link: post.link,
     title: post.title,
-    details: post.video ? KIND_LABEL.video : 'Picture',
+    details: post.video ? KIND_LABEL.video : KIND_LABEL.image,
     hint: post.link,
     kind: '',
-    picture: tab?.incognito === true ? undefined : pictureOf(post),
+    picture: tab?.incognito === true ? undefined : pictureOf(post.picture),
   }));
 }
 
@@ -286,22 +315,44 @@ async function postsOf(tab: chrome.tabs.Tab | undefined): Promise<PagePost[]> {
   }
 }
 
-function rowOf(entry: Entry, button: HTMLButtonElement): HTMLLIElement {
-  const row = document.createElement('li');
+// The links of the page in front, as it stands: one that never ends loading answers too. None on a
+// site of posts, nor where the browser lets nothing run, as on a page of its own.
+async function linksOf(tab: chrome.tabs.Tab | undefined): Promise<PageLink[]> {
+  if (tab?.id === undefined || readerOf(tab.url) !== undefined) return [];
+  try {
+    const [main] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: linksHere,
+      injectImmediately: true,
+    });
+    return main?.result ?? [];
+  } catch {
+    return [];
+  }
+}
+
+function entitle({ entry, name, button }: Row, title: string): void {
+  entry.title = title;
+  name.textContent = title;
+  name.title = title;
+  button.ariaLabel = `Download ${title}`;
+}
+
+function rowOf(entry: Entry, button: HTMLButtonElement): Row {
+  const line = document.createElement('li');
   const text = document.createElement('div');
   text.className = 'text';
   const name = document.createElement('p');
   name.className = 'name';
-  name.textContent = entry.title;
-  name.title = entry.title;
   const details = document.createElement('p');
   details.className = 'muted details';
   details.textContent = entry.details;
   details.title = entry.hint;
   text.append(name, details);
-  button.ariaLabel = `Download ${entry.title}`;
-  if (entry.picture !== undefined) row.append(entry.picture);
-  row.append(text, button);
+  if (entry.picture !== undefined) line.append(entry.picture);
+  line.append(text, button);
+  const row: Row = { entry, row: line, name, button };
+  entitle(row, entry.title);
   return row;
 }
 
@@ -312,6 +363,7 @@ async function start(): Promise<void> {
     tab?.id === undefined || (tab.url !== undefined && !listsFiles(tab.url))
       ? []
       : await mediaOfTab(tab.id);
+  const links = linksOf(tab);
 
   const deliver = (urls: readonly string[], pageFolder?: PageFolder): Promise<SendOutcome> =>
     (tab?.incognito === true ? sendToScia : sendLinks)(settings, urls, {
@@ -422,35 +474,29 @@ async function start(): Promise<void> {
   // On a live or a highlight, the files; in a feed, its posts.
   const thing: Thing = site === undefined || media.length > 0 ? 'file' : 'post';
   const entries = thing === 'file' ? fileEntries(media, tab) : postEntries(await postsOf(tab), tab);
-  if (entries.length === 0) {
+  const sayNone = (): void => {
     say(
       site === undefined
         ? 'No video or audio on this page. For a link, right-click it: “Download with Scia”.'
         : `Open a post of ${site}, or right-click one: “Download this post with Scia”.`,
     );
-    return;
-  }
-  const rows = entries.map((entry): Row => {
-    const button = document.createElement('button');
-    button.textContent = 'Download';
-    button.addEventListener('click', () => {
-      void send([entry]);
-    });
-    unsent.set(entry, button);
-    return { entry, row: rowOf(entry, button) };
-  });
-  list.append(...rows.map(({ row }) => row));
+  };
+  const rows: Row[] = [];
+  // Whether the page links to more files than are listed.
+  let more = false;
 
   const narrow = (): void => {
     const words = searchWords(search.value);
-    shown = rows.filter(
-      ({ entry }) =>
-        (kind === '' || kind === entry.kind) && matchesWords([entry.title, entry.hint], words),
-    );
-    for (const each of rows) each.row.hidden = !shown.includes(each);
+    const isShown = ({ entry }: Row): boolean =>
+      (kind === '' || kind === entry.kind) && matchesWords([entry.title, entry.hint], words);
+    shown = rows.filter((each) => {
+      each.row.hidden = !isShown(each);
+      return !each.row.hidden;
+    });
     const narrowed = shown.length < rows.length;
     const count = countText(rows.length, thing);
-    rest(narrowed ? `${String(shown.length)} of ${count}` : count);
+    if (narrowed) rest(`${String(shown.length)} of ${more ? 'the first ' : ''}${count}`);
+    else rest(more ? `The first ${count}` : count);
     all.textContent = narrowed ? 'Download these' : 'Download all';
     all.hidden = shown.length < 2;
     offerAll();
@@ -463,15 +509,43 @@ async function start(): Promise<void> {
       narrow();
     });
   }
-  narrowing.hidden = settings.searchOver === null || rows.length <= settings.searchOver;
   // Told apart by their sound and picture: posts have no such kinds.
   element('kinds', HTMLDivElement).hidden = thing === 'post';
-  narrow();
+  const add = (added: readonly Entry[]): void => {
+    const news = added.map((entry): Row => {
+      const button = document.createElement('button');
+      button.textContent = 'Download';
+      button.addEventListener('click', () => {
+        void send([entry]);
+      });
+      unsent.set(entry, button);
+      return rowOf(entry, button);
+    });
+    rows.push(...news);
+    list.append(...news.map(({ row }) => row));
+    narrowing.hidden = settings.searchOver === null || rows.length <= settings.searchOver;
+    narrow();
+  };
 
   all.addEventListener('click', () => {
     const left = shown.map(({ entry }) => entry).filter((entry) => unsent.has(entry));
     void send(left, thing === 'file' ? folderOf(left) : undefined);
   });
+
+  if (entries.length > 0) add(entries);
+  const unanswered = entries.length > 0 ? undefined : setTimeout(sayNone, PAGE_ANSWERS_MS);
+  const linked = linkedFiles(
+    await links,
+    media.map(({ url }) => url),
+  );
+  clearTimeout(unanswered);
+  more = linked.more;
+  if (linked.files.length > 0) {
+    const [first] = rows;
+    // It was alone, and named as such.
+    if (first !== undefined && rows.length === 1) entitle(first, titleOf(tab, first.entry.hint, 1));
+    add(linkedEntries(linked.files, tab, entries.length));
+  } else if (entries.length === 0) sayNone();
 }
 
 void start();
