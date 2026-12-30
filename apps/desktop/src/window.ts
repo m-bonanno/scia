@@ -3,6 +3,7 @@ import { ColourScheme, type Theme, WINDOW_COLOURS } from '@scia/contracts/theme'
 import { BrowserWindow, dialog, type IpcMainInvokeEvent, ipcMain, nativeTheme } from 'electron';
 import { guardPermissions } from './engine/page-permissions.ts';
 import type { SessionEndReason } from './engine/quit.ts';
+import { PageLoads } from './engine/page-loads.ts';
 import { startingPage } from './engine/starting-page.ts';
 import { keepSizeWhenShown } from './engine/kept-size.ts';
 import { hasIntegratedTitleBar, titleBarOverlay, windowFrameOptions } from './engine/title-bar.ts';
@@ -34,7 +35,6 @@ export interface MainWindowOptions {
 
 // Chromium's own number for it, which Electron hands on.
 const ERR_ABORTED = -3;
-const LOAD_AGAIN_MS = 1000;
 
 export function appOrigin(port: number): string {
   return `http://127.0.0.1:${String(port)}`;
@@ -51,7 +51,21 @@ export class MainWindow {
   readonly #platform: string;
   readonly #answered: string[] = [];
   #port = 0;
-  #again: NodeJS.Timeout | undefined;
+  readonly #loads = new PageLoads({
+    showStarting: () => {
+      this.#showStarting();
+    },
+    loadPage: () => {
+      this.#load();
+    },
+    now: () => performance.now(),
+    wait: (run, ms) => {
+      const timer = setTimeout(run, ms);
+      return () => {
+        clearTimeout(timer);
+      };
+    },
+  });
   #shownOnce = false;
   #theme: Theme;
   readonly #log: WindowLog;
@@ -95,12 +109,12 @@ export class MainWindow {
         // A load another one took the place of has failed nothing.
         if (!isMainFrame || errorCode === ERR_ABORTED) return;
         options.log.warn('window_load_failed', { errorCode, errorDescription, url });
-        this.#loadAgain();
+        this.#loads.lost();
       },
     );
     this.#window.webContents.on('render-process-gone', (_event, { reason, exitCode }) => {
       options.log.warn('window_page_gone', { reason, exitCode });
-      this.#loadAgain();
+      this.#loads.lost();
     });
     this.#window.once('show', () => {
       this.#shownOnce = true;
@@ -121,11 +135,12 @@ export class MainWindow {
       options.onSessionEnd(event.reasons);
     });
     this.#window.once('closed', () => {
+      this.#loads.stop();
       for (const channel of this.#answered) ipcMain.removeHandler(channel);
     });
     // Shown now, in the theme's background, rather than once a page has loaded: the engine's
     // page comes when the engine is ready, which a cold start takes a minute to be.
-    this.#window.loadURL(startingPage(this.#theme)).catch(() => undefined);
+    this.#showStarting();
     this.#window.show();
   }
 
@@ -154,7 +169,7 @@ export class MainWindow {
   // The engine is ready, or came back after a restart, perhaps on another port.
   followServer(port: number): void {
     this.#port = port;
-    if (!this.#window.isDestroyed()) this.#load();
+    if (!this.#window.isDestroyed()) this.#loads.follow();
   }
 
   // The theme the person chose: the window's background and the symbols of its own
@@ -231,23 +246,15 @@ export class MainWindow {
     this.#window.focus();
   }
 
-  // A window with no page would stay empty for good (#813): it says that Scia is starting, and the
-  // engine's page is asked for again. An engine that is gone is main's to say (giveUp).
-  #loadAgain(): void {
-    if (this.#window.isDestroyed()) return;
+  #showStarting(): void {
     this.#window.loadURL(startingPage(this.#theme)).catch(() => undefined);
-    clearTimeout(this.#again);
-    // No engine yet: its page is loaded once there is one.
-    if (this.#port === 0) return;
-    this.#again = setTimeout(() => {
-      if (!this.#window.isDestroyed()) this.#load();
-    }, LOAD_AGAIN_MS);
   }
 
   #load(): void {
-    clearTimeout(this.#again);
-    // did-fail-load reports a failed load; the rejection would only report it a second time.
-    this.#window.loadURL(`${appOrigin(this.#port)}/`).catch(() => undefined);
+    this.#window.loadURL(`${appOrigin(this.#port)}/`).catch((error: unknown) => {
+      // did-fail-load says it too, but for a process that ended before its page was there.
+      if ((error as { errno?: number }).errno !== ERR_ABORTED) this.#loads.lost();
+    });
   }
 
   #paint(): void {

@@ -308,7 +308,6 @@ describe('the real app, in the colours of the system', () => {
 describe('the window of the real app', () => {
   const run = useRun();
 
-  // Past ten Node warns of a leak at every start, and a real one would hide behind that line.
   it('loads its page again by itself when it did not load, saying meanwhile that Scia is starting (#813)', async () => {
     const { app, origin } = await run.launch(await run.profile());
 
@@ -343,6 +342,7 @@ describe('the window of the real app', () => {
     await until(() => showsTheField(app));
   });
 
+  // Past ten Node warns of a leak at every start, and a real one would hide behind that line.
   it('listens for its closing once, however many requests the bridge has (#694)', async () => {
     const { app } = await run.launch(await run.profile());
 
