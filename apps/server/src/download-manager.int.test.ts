@@ -142,6 +142,8 @@ describe('DownloadManager', () => {
 
   const statusOf = (downloads: DownloadManager, id: string) => downloads.find(id).status;
   const inDownloads = (name: string) => join(folder.path, 'downloads', name);
+  const everyId = (downloads: DownloadManager) =>
+    downloads.snapshot().downloads.map(({ id }) => id);
 
   it('reaches a file only when its host gives Scia what it gives the browser (#207)', async () => {
     const downloads = await open();
@@ -1233,7 +1235,7 @@ describe('DownloadManager', () => {
     expect(downloads.snapshot().groups.map((group) => group.id)).toEqual(['films', 'tunes']);
     await downloads.remove('b');
     expect(downloads.snapshot().groups.map((group) => group.id)).toEqual(['tunes']);
-    downloads.clearCompleted();
+    downloads.clearCompleted(everyId(downloads));
     expect(downloads.snapshot().groups).toEqual([]);
     await until(() => saved.at(-1)!.downloads.length === 0);
     expect(saved.at(-1)!.groups).toEqual([]);
@@ -2546,12 +2548,34 @@ describe('DownloadManager', () => {
       const removing = downloads.removeMany(['running', 'done', 'paused']);
       // While it stops the running one, "Clear completed" takes the finished one, and the paused
       // one's own × takes it.
-      downloads.clearCompleted();
+      downloads.clearCompleted(everyId(downloads));
       await downloads.remove('paused');
 
       expect(await removing).toEqual({ count: 1, unfinished: 1 });
       expect(downloads.snapshot().downloads.map((download) => download.id)).toEqual(['kept']);
       expect(saved.at(-1)).toEqual({ kept: DownloadStatus.Paused });
+    });
+
+    it('clears the completed downloads it is given alone, and a group only when given all of it (#329)', async () => {
+      const done = { status: DownloadStatus.Completed, completedAt: '2026-11-30T10:01:00.000Z' };
+      const downloads = await openWithGroup(
+        [
+          { id: 'counted', group: null, ...done },
+          { id: 'just-ended', group: null, ...done },
+          { id: 'paused', group: null, status: DownloadStatus.Paused },
+          { id: 'album-1', group: 'album', ...done },
+          { id: 'album-2', group: 'album', ...done },
+        ],
+        {},
+        [{ id: 'album', name: 'Album' }],
+      );
+
+      downloads.clearCompleted(['counted', 'paused', 'album-1', 'gone']);
+
+      expect(everyId(downloads)).toEqual(['just-ended', 'paused', 'album-1', 'album-2']);
+      downloads.clearCompleted(['album-1', 'album-2']);
+      expect(everyId(downloads)).toEqual(['just-ended', 'paused']);
+      expect(downloads.snapshot().groups).toEqual([]);
     });
 
     it('clears a group only whole: the completed files of a group not yet finished stay, with their group', async () => {
@@ -2573,7 +2597,7 @@ describe('DownloadManager', () => {
       );
       await until(() => statusOf(downloads, 'lesson-1') === DownloadStatus.Completed);
 
-      downloads.clearCompleted();
+      downloads.clearCompleted(everyId(downloads));
 
       expect(statusesOf(downloads)).toEqual({
         'lesson-1': DownloadStatus.Completed,
@@ -2720,7 +2744,7 @@ describe('DownloadManager', () => {
     const version = await downloads.nextChange(-1);
     const savesBefore = saved.length;
 
-    downloads.clearCompleted();
+    downloads.clearCompleted(everyId(downloads));
 
     expect(downloads.snapshot().downloads.map((download) => download.id)).toEqual([
       failed!.id,
@@ -2749,7 +2773,7 @@ describe('DownloadManager', () => {
     const [ready] = await downloads.offer([new URL('ready.iso', finished.url).href]);
     await until(() => downloads.find(running!.id).downloadedBytes > 0);
 
-    downloads.clearCompleted();
+    downloads.clearCompleted(everyId(downloads));
 
     expect(
       downloads.snapshot().downloads.map((download) => [download.id, download.status]),
@@ -2788,7 +2812,7 @@ describe('DownloadManager', () => {
 
     // The removal waits on the disk for its part file; the clear lands meanwhile.
     const removing = downloads.remove(paused!.id);
-    downloads.clearCompleted();
+    downloads.clearCompleted(everyId(downloads));
     await removing;
 
     expect(downloads.snapshot().downloads).toEqual([]);
@@ -2815,7 +2839,7 @@ describe('DownloadManager', () => {
     const version = await downloads.nextChange(-1);
     const savesBefore = saves;
 
-    downloads.clearCompleted();
+    downloads.clearCompleted(everyId(downloads));
 
     expect(downloads.snapshot().downloads.map((download) => download.id)).toEqual([failed!.id]);
     expect(await downloads.nextChange(-1)).toBe(version);

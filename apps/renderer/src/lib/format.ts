@@ -14,7 +14,7 @@ const oneDecimal = new Intl.NumberFormat(LOCALE, {
 });
 
 // 1024-based, as Windows and every download dialog count.
-export function formatBytes(bytes: number): string {
+export function formatBytes(bytes: number, short = oneDecimal): string {
   let value = Math.max(0, bytes);
   let unit = 0;
   while (value >= 1024 && unit < UNITS.length - 1) {
@@ -22,7 +22,7 @@ export function formatBytes(bytes: number): string {
     unit += 1;
   }
   // "1.2 GB" but "340 MB" and "12 KB": a decimal only where it says something.
-  const text = unit >= 2 && value < 100 ? oneDecimal.format(value) : whole.format(value);
+  const text = unit >= 2 && value < 100 ? short.format(value) : whole.format(value);
   return `${text}${NBSP}${UNITS[unit] ?? 'B'}`;
 }
 
@@ -33,6 +33,13 @@ export function formatCount(count: number): string {
 
 export function formatSpeed(bytesPerSecond: number): string {
   return `${formatBytes(bytesPerSecond)}/s`;
+}
+
+const neededDecimal = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 });
+
+// A limit, which a person chose: "1 MB/s", its decimal only where one is needed (the owner, #43).
+export function formatLimit(bytesPerSecond: number): string {
+  return `${formatBytes(bytesPerSecond, neededDecimal)}/s`;
 }
 
 export function formatDuration(seconds: number): string {
