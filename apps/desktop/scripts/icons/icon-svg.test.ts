@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import type { Mark } from '@scia/contracts/mark';
 import { iconSvg } from './icon-svg.ts';
 
-// Every field differs from Scia's own mark, whose value written in the drawing would pass unseen.
+// Every field that can differ does: a value of Scia's own mark written in the drawing would show.
 const OTHER: Mark = {
   size: 48,
   fill: 'none',
