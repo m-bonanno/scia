@@ -3004,7 +3004,8 @@ export class DownloadManager {
   }
 
   // SourceForge and VideoLAN answer a page to a name that begins with "Mozilla/", as Scia's does,
-  // and the file to a program's; other hosts refuse a bare name, so it is not the first one said.
+  // and the file to a program's. The bare name is not the first one said: what the hosts nobody
+  // tried make of it is not known.
   async #fileForPrograms(
     url: string,
     asked: RequestHeaders,
