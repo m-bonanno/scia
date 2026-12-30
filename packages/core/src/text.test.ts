@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cutBeforeItsEnd, utf8Length, withoutTrailing } from './text.ts';
+import { cutBeforeItsEnd, utf8Length, withoutTrailing, drawnCharactersOf } from './text.ts';
 
 describe('cutBeforeItsEnd', () => {
   const FAMILY = '\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67';
@@ -48,5 +48,12 @@ describe('withoutTrailing', () => {
   it('leaves nothing of a text made of them alone, and an empty text empty', () => {
     expect(withoutTrailing(' .. ', '. ')).toBe('');
     expect(withoutTrailing('', '. ')).toBe('');
+  });
+});
+
+describe('drawnCharactersOf', () => {
+  it('gives each character as a person sees it, however many code units it takes', () => {
+    const family = '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}';
+    expect([...drawnCharactersOf(`ae\u0301${family}`)]).toEqual(['a', 'e\u0301', family]);
   });
 });

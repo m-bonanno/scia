@@ -25,7 +25,8 @@ export interface TextRoom {
 
 const characters = new Intl.Segmenter('en', { granularity: 'grapheme' });
 
-function* drawnCharactersOf(text: string): Generator<string> {
+// The characters of a text as a person sees them, the same in every language.
+export function* drawnCharactersOf(text: string): Generator<string> {
   for (const { segment } of characters.segment(text)) yield segment;
 }
 
