@@ -16,9 +16,9 @@ describe('pastedIn', () => {
   });
 
   it('takes each of a line of addresses, and of the lines around a text', () => {
-    expect(pastedIn('a.example/1.zip http://b.example/2.zip').links).toEqual([
+    expect(pastedIn('a.example/1.zip www.b.example/2.zip').links).toEqual([
       'https://a.example/1.zip',
-      'http://b.example/2.zip',
+      'https://www.b.example/2.zip',
     ]);
     expect(pastedIn(`Two files:\r\na.example/1.zip\r\n${MAGNET}`)).toEqual({
       links: ['https://a.example/1.zip'],
@@ -30,6 +30,7 @@ describe('pastedIn', () => {
     for (const text of [
       'see www.example.com/file.zip',
       'example.com',
+      'www...',
       'setup.exe',
       'and/or',
       '2.5/3.0',
@@ -43,9 +44,15 @@ describe('pastedIn', () => {
     }
   });
 
+  it('leaves what stands beside a whole link, which may be the rest of its name', () => {
+    const cut = 'https://a.example/dl/Some Show.Name.S01/ep1.mkv';
+    expect(pastedIn(cut)).toEqual({ links: ['https://a.example/dl/Some'], magnets: [], cut: true });
+    expect(pastedIn(`${MAGNET}&dn=Some Show.S01/ep1`).links).toEqual([]);
+  });
+
   it('reads a long text once', () => {
     const began = performance.now();
-    for (const run of ['a.', 'a', 'www.', 'a.example/ ', '- ']) pastedIn(run.repeat(100_000));
+    for (const run of ['a.', 'a', 'www.', 'a.example/b ', '- ']) pastedIn(run.repeat(100_000));
     expect(performance.now() - began).toBeLessThan(1000);
   });
 });
