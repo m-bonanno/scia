@@ -25,6 +25,8 @@ interface SavedLinks {
   readonly take: ActOn<string>;
   readonly remove: ActOn<string>;
   readonly save: (pasted: Pasted) => Promise<Added>;
+  // Those the last "Save links" saved, once an answer lists them.
+  readonly arrived: ReadonlySet<string>;
 }
 
 const NONE: ReadonlySet<string> = new Set();
@@ -40,15 +42,28 @@ export function useSavedLinks(
   read: AccountRead,
   say: (text: string) => void,
 ): SavedLinks {
-  const { answer, failed, askAgain } = useAsked(askForTheLinks, again, read);
+  const { answer, asking, failed, askAgain } = useAsked(askForTheLinks, again, read);
   const [busy, setBusy] = useState(NONE);
   const [taken, setTaken] = useState(NONE);
   // Deleted since the last answer: the next, asked for at once, says it.
   const [gone, setGone] = useState(NONE);
+  const [justSaved, setJustSaved] = useState(NONE);
+  const [arrived, setArrived] = useState(NONE);
   const [since, setSince] = useState(answer);
   if (since !== answer) {
     setSince(answer);
     setGone(NONE);
+    if (justSaved.size > 0) {
+      setArrived(justSaved);
+      setJustSaved(NONE);
+    }
+  }
+  // Not listed by the answer that followed: a later one would move the page under a person who has
+  // gone on.
+  const [wasAsking, setWasAsking] = useState(asking);
+  if (wasAsking !== asking) {
+    setWasAsking(asking);
+    if (!asking) setJustSaved(NONE);
   }
 
   // Without an answer about some, the rest are not asked for.
@@ -129,6 +144,8 @@ export function useSavedLinks(
       if (links.length > 0) askAgain();
       const saved = links.length - left.length;
       if (saved > 0) {
+        const refused = new Set(left);
+        setJustSaved(new Set(links.filter((link) => !refused.has(link))));
         say(`Saved ${countOf(saved, 'link')} on ${SERVICE_NAME.alldebrid}.`);
       }
       refusal ??=
@@ -147,5 +164,6 @@ export function useSavedLinks(
     take,
     remove,
     save,
+    arrived,
   };
 }
