@@ -25,10 +25,16 @@ let chosen: object = {};
 const button = (name: string) =>
   [...document.querySelectorAll('button')].filter((one) => !one.hidden && one.textContent === name);
 const sendMessage = vi.fn(async () => posts);
-const sent = () =>
+interface Body {
+  readonly urls: string[];
+  readonly pageFolder?: { readonly name: string; readonly press: string };
+}
+const bodies = () =>
   fetchFn.mock.calls.flatMap(([, init]) =>
-    typeof init?.body === 'string' ? [(JSON.parse(init.body) as { urls: string[] }).urls] : [],
+    typeof init?.body === 'string' ? [JSON.parse(init.body) as Body] : [],
   );
+const sent = () => bodies().map(({ urls }) => urls);
+const folders = () => bodies().map(({ pageFolder }) => pageFolder?.name);
 
 // Every row is in sight.
 class Seen {
@@ -181,6 +187,108 @@ describe('the popup', () => {
     search.dispatchEvent(new Event('input'));
     expect(names()).toEqual([]);
     expect(status()).toBe('0 of 7 files on this page');
+  });
+
+  describe('sending the files of a page together (#940)', () => {
+    const three = ['a.mp4', 'b.mp4', 'c.mp4'].map(item);
+    const pressAll = async (requests = 1, name = 'Download all') => {
+      button(name)[0]!.click();
+      await vi.waitFor(() => {
+        expect(bodies()).toHaveLength(requests);
+        expect(status()).toBe('Sent to Scia.');
+      });
+    };
+
+    it('names their folder after the page', async () => {
+      await open(three);
+      await pressAll();
+
+      expect(sent()[0]).toHaveLength(3);
+      expect(bodies()[0]?.pageFolder).toEqual({
+        name: 'A trip to the lake',
+        press: expect.stringMatching(/^[\da-f]{8}-[\da-f-]{27}$/) as string,
+      });
+    });
+
+    it('does so for those that a kind leaves, and in a private window', async () => {
+      chosen = { searchOver: 0 };
+      await open([...three, { ...item('song.mp3'), kind: 'audio' }], 204, undefined, true);
+      button('Video')[0]!.click();
+      await pressAll(1, 'Download these');
+
+      expect(sent()[0]).toHaveLength(3);
+      expect(sent()[0]).not.toContain('https://a.test/song.mp3');
+      expect(folders()).toEqual(['A trip to the lake']);
+    });
+
+    it('names it after the site where the page has no title', async () => {
+      await open(three, 204, 'https://a.test/a%20b/caf%C3%A9?t=1', false, 'a.test/a b/café?t=1');
+      await pressAll();
+
+      expect(folders()).toEqual(['a.test']);
+    });
+
+    it('asks for none for one file, by its button or the only one left', async () => {
+      await open([item('a.mp4'), item('b.mp4')]);
+      button('Download')[0]!.click();
+      await vi.waitFor(() => {
+        expect(status()).toBe('Sent to Scia.');
+      });
+      await pressAll(2);
+
+      expect(folders()).toEqual([undefined, undefined]);
+    });
+
+    it('asks for none for the posts of a feed', async () => {
+      posts = ['a', 'b'].map((name) => ({
+        link: `https://i.redd.it/${name}.jpeg`,
+        title: name,
+        video: false,
+      }));
+      await open([], 204, 'https://www.reddit.com/');
+      await pressAll();
+
+      expect(sent()[0]).toHaveLength(2);
+      expect(folders()).toEqual([undefined]);
+    });
+
+    it('names it for the files of a site of posts, where the popup lists them', async () => {
+      await open(three, 204, 'https://www.instagram.com/stories/highlights/1/');
+      await pressAll();
+
+      expect(folders()).toEqual(['A trip to the lake']);
+    });
+
+    it('sends more than one request holds as one press', async () => {
+      await open(Array.from({ length: 201 }, (_, at) => item(`${String(at)}.mp4`)));
+      await pressAll(2);
+
+      expect(sent().map((urls) => urls.length)).toEqual([200, 1]);
+      expect(new Set(sent().flat()).size).toBe(201);
+      const [first, second] = bodies();
+      expect(first?.pageFolder).toBeDefined();
+      expect(second?.pageFolder).toEqual(first?.pageFolder);
+      expect(button('Download').every((one) => one.disabled)).toBe(true);
+    });
+
+    it('leaves to send again only what Scia did not take', async () => {
+      await open(Array.from({ length: 201 }, (_, at) => item(`${String(at)}.mp4`)));
+      fetchFn.mockImplementation(async (_url, init) => {
+        const refused = init?.method === 'POST' && bodies().length > 1;
+        return new Response(null, { status: refused ? 400 : 201 });
+      });
+      button('Download all')[0]!.click();
+      await vi.waitFor(() => {
+        expect(status()).toBe('Scia refused the request.');
+      });
+
+      const left = button('Download').flatMap((one, at) => (one.disabled ? [] : [at]));
+      expect(left).toEqual([200]);
+      fetchFn.mockImplementation(async () => new Response(null, { status: 201 }));
+      await pressAll(3);
+      expect(sent()[2]).toEqual(['https://a.test/0.mp4']);
+      expect(folders()[2]).toBeUndefined();
+    });
   });
 
   it.each([

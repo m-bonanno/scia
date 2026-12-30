@@ -10,6 +10,7 @@ import {
   WaitCause,
 } from '@scia/core';
 import { z } from 'zod';
+import { MAX_URLS_PER_REQUEST } from './batches.ts';
 import { codeConnectFailedSchema, IntegrationCodeFailure, IntegrationId } from './integrations.ts';
 import { bundleSchema } from './bundles.ts';
 import { groupSchema } from './groups.ts';
@@ -19,6 +20,7 @@ import { WindowClose } from './bridge.ts';
 import { Font } from './font.ts';
 import { Theme } from './theme.ts';
 
+export { inBatches, MAX_URLS_PER_REQUEST } from './batches.ts';
 export { API_PREFIX, DEFAULT_API_PORT } from './endpoint.ts';
 export * from './bundles.ts';
 export * from './groups.ts';
@@ -121,7 +123,8 @@ export const downloadSchema = z.object({
   // A video fetched as the pieces of a stream: how long it lasts and how far it is, in
   // milliseconds, each piece a segment of that line — its size in bytes is not known before.
   timeline: timelineSchema.nullable(),
-  // The id of the group of files its link opened into (#214); null for a download added alone.
+  // The id of its group (#214): the files its link opened into, or that one press of "Download all"
+  // sent from a page (#940); null for a download added alone.
   group: z.string().nullable(),
   // The magnet of the service's account it is a file of, by the service's id (#592).
   accountMagnet: z.number().int().positive().nullable(),
@@ -136,17 +139,6 @@ export const downloadSchema = z.object({
   speedLimitBytesPerSecond: byteCount.nullable(),
 });
 export type Download = z.infer<typeof downloadSchema>;
-
-export const MAX_URLS_PER_REQUEST = 200;
-
-// Links or magnets, as many a request as the engine takes in one.
-export function inBatches(items: readonly string[]): string[][] {
-  const batches: string[][] = [];
-  for (let at = 0; at < items.length; at += MAX_URLS_PER_REQUEST) {
-    batches.push(items.slice(at, at + MAX_URLS_PER_REQUEST));
-  }
-  return batches;
-}
 
 // The folder main chose with the person for what is added next (#757): the page sends its id, and
 // never learns where it is.
@@ -163,8 +155,12 @@ export const addDownloadsSchema = z.object({
   folder: z.string().optional(),
   // False to add them ready, for the person to start.
   start: z.boolean().optional(),
+  // The folder of the page they were on, made inside the other one, and one group (#940). The name is
+  // any text, never a path: the engine makes it safe. The requests of one press carry one `press`.
+  pageFolder: z.object({ name: z.string(), press: z.uuid() }).optional(),
 });
 export type AddDownloads = z.infer<typeof addDownloadsSchema>;
+export type PageFolder = NonNullable<AddDownloads['pageFolder']>;
 
 // A download the browser has begun, of the size its host told the browser (#207). Scia takes it only
 // when the host gives Scia the same file: one behind a login stays the browser's. A route of its

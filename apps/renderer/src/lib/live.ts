@@ -23,7 +23,7 @@ export interface LiveState {
   readonly magnets: readonly Magnet[];
   // The links that open into several files, until their files are chosen (#181).
   readonly bundles: readonly Bundle[];
-  // The files one link opened into, each drawn as one row (#214).
+  // The files one link opened into, or one press sent from a page, each drawn as one row (#214).
   readonly groups: readonly Group[];
   // The services Scia holds a key for: one connected with Settings closed is heard here (#146).
   readonly connectedServices: readonly IntegrationId[];

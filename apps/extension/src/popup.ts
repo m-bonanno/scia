@@ -1,8 +1,11 @@
+import type { PageFolder } from '@scia/contracts';
+import { inBatches } from '@scia/contracts/batches';
 import { LOCALE } from '@scia/contracts/locale';
 import { SessionIntent, SITE_NAME, type SiteId, siteOfLink } from '@scia/contracts/site-sessions';
 import { matchesWords, searchWords } from '@scia/core';
 import { askPage, POSTS_HERE } from './ask-page.ts';
 import type { MediaItem } from './media.ts';
+import { folderNameOf } from './page-folder.ts';
 import { askScia, sciaAnswers, showPresence } from './presence.ts';
 import { believed, listsFiles, ownOf, readerOf } from './posts.ts';
 import {
@@ -310,8 +313,11 @@ async function start(): Promise<void> {
       ? []
       : await mediaOfTab(tab.id);
 
-  const deliver = (urls: readonly string[]): Promise<SendOutcome> =>
-    (tab?.incognito === true ? sendToScia : sendLinks)(settings, urls, tab?.url);
+  const deliver = (urls: readonly string[], pageFolder?: PageFolder): Promise<SendOutcome> =>
+    (tab?.incognito === true ? sendToScia : sendLinks)(settings, urls, {
+      referrer: tab?.url,
+      pageFolder,
+    });
 
   // What Scia has not taken yet, each with its button.
   const unsent = new Map<Entry, HTMLButtonElement>();
@@ -374,12 +380,25 @@ async function start(): Promise<void> {
     offerOptions(outcome);
   };
 
-  const send = async (entries: readonly Entry[]): Promise<void> => {
+  // The folder of the page is for several of its files (#940): one alone goes loose, as by its own button.
+  const folderOf = (entries: readonly Entry[]): PageFolder | undefined => {
+    const name = entries.length < 2 ? undefined : folderNameOf(tab?.title, tab?.url);
+    return name === undefined ? undefined : { name, press: crypto.randomUUID() };
+  };
+
+  const send = async (entries: readonly Entry[], pageFolder?: PageFolder): Promise<void> => {
     sending = true;
     // One send at a time: its answer says which files are left.
     for (const button of [all, ...unsent.values()]) button.disabled = true;
-    const outcome = await deliver(entries.map(({ link }) => link));
-    if (outcome === SendOutcome.Sent) for (const entry of entries) unsent.delete(entry);
+    let outcome: SendOutcome = SendOutcome.Sent;
+    for (const batch of inBatches(entries)) {
+      outcome = await deliver(
+        batch.map(({ link }) => link),
+        pageFolder,
+      );
+      if (outcome !== SendOutcome.Sent) break;
+      for (const entry of batch) unsent.delete(entry);
+    }
     sending = false;
     offerAll();
     after(outcome);
@@ -450,7 +469,8 @@ async function start(): Promise<void> {
   narrow();
 
   all.addEventListener('click', () => {
-    void send(shown.map(({ entry }) => entry).filter((entry) => unsent.has(entry)));
+    const left = shown.map(({ entry }) => entry).filter((entry) => unsent.has(entry));
+    void send(left, thing === 'file' ? folderOf(left) : undefined);
   });
 }
 

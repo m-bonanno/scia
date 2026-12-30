@@ -211,16 +211,16 @@ describe('what the list says of its changes (#336)', () => {
       ).toBe('Added 3 links.');
     });
 
-    it('does not count the files of a group that arrive', () => {
-      expect(
-        said(
-          lists(),
-          lists({
-            downloads: [file('a', { group: 'g' }), file('b', { group: 'g' })],
-            groups: [{ id: 'g', name: 'Holiday' }],
-          }),
-        ),
-      ).toBeNull();
+    it('counts the files that arrive together from a page (#940), and not those of a magnet', () => {
+      const group = { id: 'g', name: 'Holiday' };
+      const arriving = (accountMagnet: number | null) =>
+        lists({
+          downloads: ['a', 'b'].map((id) => file(id, { group: 'g', accountMagnet })),
+          groups: [group],
+        });
+
+      expect(said(lists(), arriving(null))).toBe('Added 2 links.');
+      expect(said(lists(), arriving(1))).toBeNull();
     });
 
     it('says a row that arrives failed as failed only, not also as added', () => {

@@ -12,6 +12,7 @@ import {
   type Download,
   IntegrationId,
   type Magnet,
+  type PageFolder,
   type Settings,
   type SettingsPatch,
   type Snapshot,
@@ -596,7 +597,8 @@ export class DownloadManager {
   readonly #magnetWatch: MagnetWatch;
   // The links that open into several files, until the person starts the ones they chose (#181).
   #bundles: BundleRecord[];
-  // The groups of files a link opened into (#214), each while a file of it is in the list.
+  // The groups of files a link opened into (#214), or a page's (#940), each while a file of it is in
+  // the list.
   #groups: GroupRecord[];
   // Those the service is being asked about, each with what stops the question.
   readonly #opening = new Map<string, AbortController>();
@@ -638,6 +640,10 @@ export class DownloadManager {
   #openings: Promise<void> = Promise.resolve();
   #settings: Settings;
   #chosenFolder: { readonly id: string; readonly directory: string } | undefined;
+  // The last press of "Download all" in the extension: its links may come in several requests, one
+  // after the other, and are one group (#940).
+  #lastPress:
+    { readonly press: string; readonly group: GroupRecord; readonly addedAt: string } | undefined;
   readonly #running = new Map<string, Running>();
   #version = 0;
   #waiters: (() => void)[] = [];
@@ -838,9 +844,13 @@ export class DownloadManager {
     readonly folder?: string | undefined;
     // False for links the person will start.
     readonly start?: boolean | undefined;
+    // The page's folder, inside the other (#940).
+    readonly pageFolder?: PageFolder | undefined;
   }): Download[] {
     const given = input.fileName === undefined ? undefined : fileNameFromHost(input.fileName);
-    const directory = this.#folderFor(input.folder);
+    const base = this.#folderFor(input.folder);
+    const page = input.pageFolder && this.#placeOfPage(base, input.pageFolder);
+    const directory = page?.directory ?? base;
     const held = input.start === false;
     // A link that opens into several files is not a download: its files are, once chosen (#181). One
     // not started is opened at its start, as one copied is.
@@ -857,13 +867,45 @@ export class DownloadManager {
         directory,
         ...(given !== undefined && { fileName: given, nameKept: true }),
       }));
-    this.#records.push(...added);
+    if (page === undefined) this.#records.push(...added);
+    else page.take(added);
     for (const url of bundled) this.#addBundle(url, input.referrer ?? null, directory);
     if (bundled.length > 0) this.#deps.logger.info('bundles_added', { links: bundled.length });
     this.#changed();
     if (held) this.#nameReady(added);
     this.#schedule();
     return added.map((record) => this.#view(record));
+  }
+
+  // Where the files of a page go, and how they become a group: a new one, or that of the same press.
+  #placeOfPage(
+    base: string,
+    { name, press }: PageFolder,
+  ): { readonly directory: string; take(added: DownloadRecord[]): void } {
+    const last = this.#lastPress;
+    if (last?.press === press && this.#groups.includes(last.group)) {
+      const { group, addedAt } = last;
+      return {
+        directory: group.directory,
+        take: (added) => {
+          for (const file of added) file.group = group.id;
+          this.#standAt(added, addedAt);
+        },
+      };
+    }
+    const folder = this.#freeFolder(base, sanitizeFolderName(name));
+    const directory = join(base, folder);
+    return {
+      directory,
+      take: (added) => {
+        const [first] = added;
+        // Each was a link that opens into several, which has a row of its own.
+        if (first === undefined) return;
+        const group = this.#newGroup(folder, directory, added);
+        this.#lastPress = { press, group, addedAt: first.createdAt };
+        this.#standAt(added, first.createdAt);
+      },
+    };
   }
 
   // The files the person chose, by their place in the list, become downloads in the link's folder;
@@ -1531,12 +1573,14 @@ export class DownloadManager {
     this.#changed();
   }
 
-  // The files of one link that opened into several, in the folder made for them (#214). Made once
-  // the files are, so that their ids come first; each paste its own, though two may share a folder.
-  #newGroup(name: string, directory: string, files: readonly DownloadRecord[]): void {
+  // The files of one link that opened into several, or of a page, in the folder made for them (#214,
+  // #940). Made once the files are, so that their ids come first; each paste its own, though two may
+  // share a folder.
+  #newGroup(name: string, directory: string, files: readonly DownloadRecord[]): GroupRecord {
     const group = { id: (this.#deps.newId ?? randomUUID)(), name, directory };
     this.#groups.push(group);
     for (const file of files) file.group = group.id;
+    return group;
   }
 
   // A group's files stand where its link was added, in the list and so in the queue (the owner,
@@ -1547,6 +1591,10 @@ export class DownloadManager {
       return;
     }
     this.#newGroup(folder, root, added);
+    this.#standAt(added, addedAt);
+  }
+
+  #standAt(added: DownloadRecord[], addedAt: string): void {
     for (const file of added) file.createdAt = addedAt;
     this.#records.splice(this.#placeOf(addedAt), 0, ...added);
   }

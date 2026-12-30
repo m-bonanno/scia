@@ -123,7 +123,7 @@ export const recordSchema = z.object({
   // Its name came with it — a file of a magnet (#137), one the browser named (#756) — and goes
   // before the one its link's host gives.
   nameKept: z.boolean().catch(false),
-  // The group of files its link opened into (#214). A state written before groups has none.
+  // Its group (#214, #940). A state written before groups has none.
   group: z.string().nullable().catch(null),
   // The service's id of the magnet it is a file of (#592). A state written before has none.
   accountMagnet: z.number().int().positive().nullable().catch(null).default(null),
@@ -207,7 +207,7 @@ export const bundleRecordSchema = z.object({
 });
 export type BundleRecord = z.infer<typeof bundleRecordSchema>;
 
-// The files one link opened into (#214). Its folder is kept because a magnet's files can sit in
+// The files one link opened into (#214), or one press sent from a page (#940). Its folder is kept because a magnet's files can sit in
 // sub-folders of it, so no download's `directory` is the group's.
 export const groupRecordSchema = z.object({
   id: z.string(),
