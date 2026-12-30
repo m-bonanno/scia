@@ -7,10 +7,12 @@ None is in the repository: each computer installs them as their author gives the
 [eai-org/agent-toolkit](https://github.com/eai-org/agent-toolkit) (MIT) refines an issue, plans it and hands the change over. Until 30 December 2026 Scia kept copies of fourteen of its skills, adapted (#413); the owner asked for the originals (#889). They are installed for the person, by the toolkit's own installer, from a clone that stays where it is:
 
 ```bash
-git clone https://github.com/eai-org/agent-toolkit.git && cd agent-toolkit && ./install.sh --no-auto-update
+git clone https://github.com/eai-org/agent-toolkit.git && cd agent-toolkit
+git checkout 03361312b6c7b2e65e82ea04149956648260cd03
+./install.sh --no-auto-update
 ```
 
-- **To update**: `git pull && ./install.sh` in the clone, once what changed is read. A skill is a prompt that runs with the session's permissions, so Scia's sessions do not turn on the toolkit's daily update by themselves: `--auto-update` is the person's choice.
+- **The commit is named, and changed here**: a skill is a prompt that runs with the session's permissions, so a newer one is taken once what changed is read (`git fetch`, then `git diff` between the two), by `git checkout <commit> && ./install.sh` in the clone. For the same reason Scia's sessions do not turn on the toolkit's daily update by themselves: `--auto-update` is the person's choice.
 - **On Windows** the skills are linked by junctions, which need no privilege.
 - **Which one, and when**: [`review-flow.md`](../../docs/development/review-flow.md), "Before the code: the plan phase" and "What the skills are told here". A skill with `disable-model-invocation` in its frontmatter is started by a person alone, who types its name: `/fresh-eyes-review`, `/harden-artifact`, `/split-plan-tasks` and `/execute-plan-tasks` are among them. A session asks for it.
 - **Not for Scia**: `run-nx-checks`, as Scia has no Nx; `agentify-project`, as its rules stay in `CLAUDE.md` (#413).
