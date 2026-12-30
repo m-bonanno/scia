@@ -1083,6 +1083,32 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
     }
   });
 
+  it.each([
+    ['crash', {}, PageFailure.Unreadable],
+    ['anything', { command: join(import.meta.dirname, 'no-such-reader') }, PageFailure.Unreadable],
+    ['slow', { timeoutMs: 700 }, PageFailure.SiteBusy],
+  ])('says that it learnt nothing of the page: %s (#869)', async (path, options, failure) => {
+    await expect(reader(options).read(`https://site.example/${path}`, never)).rejects.toMatchObject(
+      {
+        failure,
+        saidNothing: true,
+      },
+    );
+  });
+
+  it('says that the site answered, where it did (#869)', async () => {
+    for (const path of ['blocked', 'warned', 'busy', 'too-many']) {
+      await expect(
+        reader().read(`https://site.example/${path}`, never),
+        path,
+      ).rejects.toMatchObject({ saidNothing: false });
+    }
+    await expect(reader().read('https://site.example/blocked', never)).rejects.toMatchObject({
+      failure: PageFailure.Unreadable,
+      cause: expect.stringContaining('Request is blocked by server (412)') as unknown,
+    });
+  });
+
   it('reads the error yt-dlp stopped with, not its warnings', async () => {
     expect(await failureOf(reader().read('https://site.example/warned', never))).toBe(
       PageFailure.Unreadable,

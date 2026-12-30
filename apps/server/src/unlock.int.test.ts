@@ -23,6 +23,7 @@ import { HttpSource } from './http-source.ts';
 import { Integrations } from './integrations.ts';
 import { type KeyVault, MemoryVault } from './key-vault.ts';
 import type { Logger } from './logger.ts';
+import type { PageReader } from './page-reader.ts';
 import { JsonStateStore, type PersistedState } from './state-store.ts';
 import {
   type AllDebridServer,
@@ -121,6 +122,7 @@ describe('a link that goes through a service', () => {
     resolver: Integrations | undefined,
     waitMs?: () => number,
     retryDelayMs = () => 1,
+    pageReader?: PageReader,
   ): Promise<DownloadManager> {
     manager = await DownloadManager.open({
       source,
@@ -130,6 +132,7 @@ describe('a link that goes through a service', () => {
       retryDelayMs,
       ...(resolver === undefined ? {} : { resolver }),
       ...(waitMs === undefined ? {} : { waitMs }),
+      ...(pageReader === undefined ? {} : { pageReader }),
     });
     return manager;
   }
@@ -158,6 +161,22 @@ describe('a link that goes through a service', () => {
     expect(unlocks(alldebrid).map((request) => request.form)).toEqual([{ link: LINK }]);
     // Over several connections, like any file whose host serves ranges.
     expect(new Set(host.ranges).size).toBeGreaterThan(2);
+  });
+
+  it('never has the page reader asked about a link the service gave, refused by its host (#869)', async () => {
+    const host = await fileHost({ status: 403 });
+    const alldebrid = await serviceWith({ links: { [LINK]: { direct: host.url } } });
+    const read = vi.fn(() => Promise.resolve(undefined));
+    const downloads = await open(await connected(alldebrid), undefined, undefined, {
+      read,
+      readTitle: () => Promise.resolve(undefined),
+    });
+
+    const [added] = downloads.add({ urls: [LINK] });
+    await finished(downloads, added!.id, DownloadStatus.Failed);
+
+    expect(downloads.find(added!.id).failureStatus).toBe(403);
+    expect(read).not.toHaveBeenCalled();
   });
 
   it('says it is being unlocked while the service is asked, and not while its host is (#852)', async () => {

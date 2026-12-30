@@ -102,6 +102,9 @@ export class PageError extends Error {
   // The site may show the page to a signed-in person: worth one more read with the session of the
   // site, where the person handed one over (docs/adr/0034).
   mendable = false;
+  // The reader itself said nothing of the page: it did not start, ended with no word of its own, or
+  // ran out of its time (#869).
+  saidNothing = false;
 
   constructor(failure: PageFailure, message: string, options?: ErrorOptions) {
     super(message, options);

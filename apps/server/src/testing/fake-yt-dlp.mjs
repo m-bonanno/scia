@@ -699,6 +699,11 @@ else if (url.includes('/busy'))
   );
 else if (url.includes('/too-many'))
   fail('[Example] v1: Unable to download webpage: HTTP Error 429: Too Many Requests');
+// From a real run, 30 December 2026, yt-dlp 2026.10.26.
+else if (url.includes('/blocked'))
+  fail(
+    '[BilibiliSpaceVideo] 3985676: Request is blocked by server (412), please wait and try later.',
+  );
 else if (url.includes('/warned')) {
   // A warning that names a cause, before an error that names another.
   process.stderr.write('WARNING: [Example] v1: some formats are DRM protected and not available\n');

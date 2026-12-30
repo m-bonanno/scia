@@ -24,6 +24,10 @@ export interface RangeServerOptions {
   readonly dropAfterBytes?: number;
   // Answers every request with this status and no body.
   readonly status?: number;
+  // Answers its first requests with these statuses and no body, one each.
+  readonly refusals?: readonly number[];
+  // The `Location` of every answer with a status.
+  readonly location?: string;
   // Sends this many bodies at once, and answers any other request with a 503, as Bunkr's file
   // servers do (#579).
   readonly atOnce?: number;
@@ -140,6 +144,7 @@ export async function startRangeServer(options: RangeServerOptions): Promise<Ran
     return true;
   };
 
+  const refusals = [...(options.refusals ?? [])];
   let noContent = options.noContent ?? 0;
   let firstByteAs200 = options.firstByteAs200 ?? 0;
   const expired = new Map<string, number | 'page' | 'json'>();
@@ -184,6 +189,7 @@ export async function startRangeServer(options: RangeServerOptions): Promise<Ran
     const isBrowser = request.headers['user-agent']?.startsWith('Mozilla/') === true;
     const status =
       (options.pageForBrowsers === true && isBrowser ? 'page' : undefined) ??
+      refusals.shift() ??
       options.status ??
       refused ??
       expired.get(link) ??
@@ -208,12 +214,11 @@ export async function startRangeServer(options: RangeServerOptions): Promise<Ran
     }
     if (status !== undefined) {
       response
-        .writeHead(
-          status,
-          status === 503 && options.retryAfter !== undefined
-            ? { 'retry-after': options.retryAfter }
-            : {},
-        )
+        .writeHead(status, {
+          ...(status === 503 &&
+            options.retryAfter !== undefined && { 'retry-after': options.retryAfter }),
+          ...(options.location !== undefined && { location: options.location }),
+        })
         .end();
       return;
     }
