@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { expect } from 'vitest';
 
 // A library of each bundle, whose licence its build wrote (scripts/bundled-notices.ts).
-const ONE_OF_EACH = { engine: 'hono', shell: 'electron-updater', page: 'react' };
+const ONE_OF_EACH = { engine: 'hono', shell: 'koffi', page: 'react' };
 
 export async function expectLicences(resources: string): Promise<void> {
   for (const [bundle, library] of Object.entries(ONE_OF_EACH)) {

@@ -66,12 +66,16 @@ describe('noticesOf', () => {
     expect(noticesOf([outer, inner])).toMatch(/semver 6\.0\.0\n\nOld[^]*semver 7\.0\.0\n\nNew/);
   });
 
-  it('says what a package with no licence text says of itself, and stops at one that says nothing', () => {
+  it('gives the text of MIT for a package that names it alone, and stops at one whose text it cannot know', () => {
     const said = { name: 'lazy', version: '1.0.0', license: 'MIT', author: { name: 'A. Person' } };
-    expect(noticesOf([aPackage('lazy', said)])).toContain('It says: MIT, by A. Person.');
+    expect(noticesOf([aPackage('lazy', said)])).toMatch(
+      /Copyright \(c\) A\. Person\n\nPermission is hereby granted/,
+    );
 
-    const silent = aPackage('silent', { name: 'silent', version: '1.0.0' });
-    expect(() => noticesOf([silent])).toThrow('silent 1.0.0 is bundled with no licence.');
+    for (const license of [undefined, 'Apache-2.0']) {
+      const silent = aPackage('silent', { name: 'silent', version: '1.0.0', license });
+      expect(() => noticesOf([silent])).toThrow('silent 1.0.0 is bundled with no licence text.');
+    }
   });
 });
 
