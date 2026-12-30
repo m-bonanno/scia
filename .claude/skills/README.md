@@ -14,7 +14,7 @@ git checkout 03361312b6c7b2e65e82ea04149956648260cd03
 
 - **The commit is named, and changed here**: a skill is a prompt that runs with the session's permissions, so a newer one is taken once what changed is read (`git fetch`, then `git diff` between the two), by `git checkout <commit> && ./install.sh` in the clone. For the same reason Scia's sessions do not turn on the toolkit's daily update by themselves: `--auto-update` is the person's choice.
 - **On Windows** the skills are linked by junctions, which need no privilege.
-- **Which one, and when**: [`review-flow.md`](../../docs/development/review-flow.md), "Before the code: the plan phase" and "What the skills are told here". A skill with `disable-model-invocation` in its frontmatter is started by a person alone, who types its name: `/fresh-eyes-review`, `/harden-artifact`, `/split-plan-tasks` and `/execute-plan-tasks` are among them. A session asks for it.
+- **Which one, and when**: [`review-flow.md`](../../docs/development/review-flow.md), "The toolkit's skills in every issue", "Before the code: the plan phase" and "What the skills are told here". A skill with `disable-model-invocation` in its frontmatter is started by a person alone, who types its name: `/fresh-eyes-review`, `/harden-artifact`, `/split-plan-tasks` and `/execute-plan-tasks` are among them. A session asks for it.
 - **Not for Scia**: `run-nx-checks`, as Scia has no Nx; `agentify-project`, as its rules stay in `CLAUDE.md` (#413).
 - **The toolkit's rules**, a second installer's, are not installed: they load into every session of every project.
 
