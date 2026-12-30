@@ -69,6 +69,21 @@ describe('BundleRow', () => {
     expect(actions.start).toHaveBeenCalledExactlyOnceWith('b1', [0, 1, 2]);
   });
 
+  it('has no box for every file over the only one it lists (#864)', async () => {
+    const { actions, item } = row({
+      ...choosing,
+      files: choosing.files.slice(0, 1),
+      unavailable: 2,
+    });
+
+    expect(item.getAllByRole('checkbox')).toEqual([
+      item.getByRole('checkbox', { name: /Day 1\.mkv/ }),
+    ]);
+    await userEvent.click(item.getByRole('button', { name: 'Download 1 file' }));
+
+    expect(actions.start).toHaveBeenCalledExactlyOnceWith('b1', [0]);
+  });
+
   it('downloads only the files left ticked', async () => {
     const { actions, item } = row(choosing);
 

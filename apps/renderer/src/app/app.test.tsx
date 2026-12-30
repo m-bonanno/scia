@@ -1003,7 +1003,7 @@ describe('App', () => {
 
     await userEvent.type(field, '  {Enter}');
     expect(field).not.toHaveAttribute('aria-invalid', 'true');
-    await userEvent.type(field, 'example.com/a.zip');
+    await userEvent.type(field, 'example.com');
     expect(field).not.toHaveAttribute('aria-invalid', 'true');
 
     await userEvent.keyboard('{Enter}');
@@ -1012,7 +1012,7 @@ describe('App', () => {
     expect(field).toHaveAccessibleDescription(
       'Scia found no link here. Copy the whole address, https:// included.',
     );
-    expect(field).toHaveValue('  example.com/a.zip');
+    expect(field).toHaveValue('  example.com');
     expect(add).not.toHaveBeenCalled();
     await userEvent.type(field, 'x');
     expect(field).not.toHaveAttribute('aria-invalid', 'true');

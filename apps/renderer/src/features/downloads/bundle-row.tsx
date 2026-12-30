@@ -154,18 +154,20 @@ function FileChoice({
         to.closest('[data-line]')?.scrollIntoView({ block: 'nearest' });
       }}
     >
-      <CheckBox
-        checked={all}
-        mixed={!all && !none}
-        held={sent}
-        onChange={(on) => {
-          setTicked(on ? new Set(bundle.files.map((_, index) => index)) : new Set());
-        }}
-      >
-        <Text size="s" weight="semibold">
-          All files
-        </Text>
-      </CheckBox>
+      {bundle.files.length > 1 && (
+        <CheckBox
+          checked={all}
+          mixed={!all && !none}
+          held={sent}
+          onChange={(on) => {
+            setTicked(on ? new Set(bundle.files.map((_, index) => index)) : new Set());
+          }}
+        >
+          <Text size="s" weight="semibold">
+            All files
+          </Text>
+        </CheckBox>
+      )}
       {/* Room on every side for the boxes' focus outline, which the scroller would cut. */}
       <Bleed amount="xs">
         <ScrollRoom
