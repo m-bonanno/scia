@@ -166,6 +166,7 @@ describe('chooseFolderOf (#39)', () => {
     failureStatus: null,
     failures: 0,
     waiting: null,
+    work: null,
     via: null,
     media: null,
     timeline: null,

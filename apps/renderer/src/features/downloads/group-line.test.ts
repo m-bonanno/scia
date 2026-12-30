@@ -1,5 +1,5 @@
 import type { Download } from '@scia/contracts';
-import { DownloadFailure, DownloadStatus, WaitCause } from '@scia/core';
+import { DownloadFailure, DownloadStatus, DownloadWork, WaitCause } from '@scia/core';
 import { describe, expect, it } from 'vitest';
 import { SEPARATOR } from '@/lib/format.ts';
 import { aDownload } from '@/test/a-download.ts';
@@ -54,6 +54,13 @@ describe('groupLine', () => {
     expect(lineOf([running({ downloadedBytes: 0, totalBytes: null }), queued(), queued()])).toBe(
       '0/3 · Connecting…',
     );
+  });
+
+  it('says the page is read, while that is all its files wait for (#817)', () => {
+    const connecting = { downloadedBytes: 0, totalBytes: null };
+    const reading = { ...connecting, work: DownloadWork.ReadingPage };
+    expect(lineOf([running(reading), queued()])).toBe('0/2 · Reading the page…');
+    expect(lineOf([running(reading), running(connecting)])).toBe('0/2 · Connecting…');
   });
 
   it('says the service unlocks the files of a group that goes through it', () => {

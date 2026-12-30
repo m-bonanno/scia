@@ -80,9 +80,15 @@ export class HlsTask {
   readonly #done = new Map<number, number>();
   #inFlight = 0;
   readonly #keys = new Map<string, Promise<Buffer>>();
+  #isMaking = false;
 
   constructor(options: HlsTaskOptions) {
     this.#options = options;
+  }
+
+  // Every piece is here, and the file is being made of them.
+  get isMaking(): boolean {
+    return this.#isMaking;
   }
 
   // What is on the disk whole: a resume reads the piece on its way again from its first byte.
@@ -156,6 +162,7 @@ export class HlsTask {
     // rejection is the piece that failed.
     const first = ended.find((outcome) => outcome.status === 'rejected');
     if (first !== undefined) throw first.reason;
+    this.#isMaking = true;
     await this.#assemble(folder, signal);
     await disk(() => rm(folder, { recursive: true, force: true }));
   }

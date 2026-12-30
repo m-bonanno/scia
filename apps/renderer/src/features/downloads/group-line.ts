@@ -1,5 +1,5 @@
 import type { Download } from '@scia/contracts';
-import { DownloadStatus, leftSeconds } from '@scia/core';
+import { DownloadStatus, DownloadWork, leftSeconds } from '@scia/core';
 import {
   formatBytes,
   formatCount,
@@ -9,7 +9,7 @@ import {
 } from '@/lib/format.ts';
 import { SERVICE_NAME } from '@/lib/messages.ts';
 import { countOf } from './selection-status.ts';
-import { statusLine } from './status-line.ts';
+import { statusLine, WORK } from './status-line.ts';
 
 export type LinePart =
   | { kind: 'count'; done: number; of: number }
@@ -101,7 +101,10 @@ export function groupLine(files: readonly Download[]): GroupLine {
   }
 
   if (downloading > 0 && files.every((file) => file.downloadedBytes === 0)) {
-    const waiting = service === undefined ? 'Connecting…' : `Unlocking through ${service}…`;
+    const running = files.filter((file) => file.status === DownloadStatus.Downloading);
+    const isReading = running.every((file) => file.work === DownloadWork.ReadingPage);
+    const connecting = isReading ? WORK[DownloadWork.ReadingPage] : 'Connecting…';
+    const waiting = service === undefined ? connecting : `Unlocking through ${service}…`;
     return { parts: [count, ...others, text(waiting)], wraps: false };
   }
 

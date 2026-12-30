@@ -1,6 +1,7 @@
 import {
   DownloadFailure,
   DownloadStatus,
+  DownloadWork,
   FileKind,
   ServiceFailure,
   UnlockFailure,
@@ -108,6 +109,9 @@ export const downloadSchema = z.object({
   // Whom a queued download waits for, that does not answer: it starts by itself once it does (#724).
   // Null for one that waits for its turn alone, and in any other status.
   waiting: z.enum(WaitCause).nullable(),
+  // What Scia is at while no byte comes (#817); null while bytes do, or are waited for, and in any
+  // status but Downloading.
+  work: z.enum(DownloadWork).nullable(),
   // The service the link goes through, or went through: it was not fetched as it stands.
   via: z.enum(IntegrationId).nullable(),
   // The video of a page, as the site offers it: the link was a page, and this is what is

@@ -3,6 +3,7 @@ import {
   AlbumFailure,
   DownloadFailure,
   DownloadStatus,
+  DownloadWork,
   WaitCause,
   PageFailure,
   ServiceFailure,
@@ -38,6 +39,30 @@ describe('statusLine', () => {
       statusLine(aDownload({ totalBytes: null, etaSeconds: null, downloadedBytes: 5 * MIB })),
     ).toBe('5.0\u00a0MB · 10.0\u00a0MB/s');
     expect(statusLine(aDownload({ totalBytes: null, downloadedBytes: 0 }))).toBe('Connecting…');
+  });
+
+  it('says what Scia is at while no byte comes, in place of a speed (#817)', () => {
+    const nothingYet = {
+      totalBytes: null,
+      downloadedBytes: 0,
+      etaSeconds: null,
+      bytesPerSecond: 0,
+    };
+    expect(statusLine(aDownload({ ...nothingYet, work: DownloadWork.ReadingPage }))).toBe(
+      'Reading the page…',
+    );
+    expect(
+      statusLine(
+        aDownload({
+          totalBytes: 5 * MIB,
+          downloadedBytes: 5 * MIB,
+          etaSeconds: null,
+          stalled: true,
+          bytesPerSecond: 0,
+          work: DownloadWork.MakingFile,
+        }),
+      ),
+    ).toBe('100% · 5.0\u00a0MB of 5.0\u00a0MB · Putting the file together…');
   });
 
   it('says a link taken from the clipboard is ready, and nothing it does not know yet', () => {
