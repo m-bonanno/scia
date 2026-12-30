@@ -1673,10 +1673,11 @@ describe('DownloadManager', () => {
     expect(statusOf(downloads, added!.id)).toBe(DownloadStatus.Failed);
   });
 
-  it('keeps in the state none of what it fetched when no sync of the part file lands (#347)', async () => {
+  it('keeps in the state none of what it fetched when the sync at its pause does not land (#347)', async () => {
     const slow = await host(UNFINISHED);
     const partPath = inDownloads(`slow.bin${PART_SUFFIX}`);
-    // Every sync of the part file refused, from its first: at the checkpoints and at the pause.
+    // Every sync of the part file refused. No checkpoint comes before the pause: one would fail
+    // the download (above).
     // The state's own file still syncs, told apart by what it is on the disk.
     const probe = await openFile(join(folder.path, 'probe'), 'w');
     await probe.close();
@@ -1692,7 +1693,7 @@ describe('DownloadManager', () => {
     onTestFinished(() => {
       refused.mockRestore();
     });
-    const downloads = await open({ checkpointMs: 5 });
+    const downloads = await open({ checkpointMs: 60_000 });
     const [added] = downloads.add({ urls: [slow.url] });
     await until(() => downloads.find(added!.id).downloadedBytes > 128 * 1024);
 
