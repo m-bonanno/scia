@@ -678,7 +678,7 @@ A link that unlocks into several files shows the list before downloading (#181):
   - a folder named beside a file of its name, and a service's name that tries to climb out of it, listed under the name the file gets;
   - the service's name kept over the one the file's host gives, and the host's taken when the service gave none;
   - a folder of 1,002 files offering 1,000 and saying 2 left out;
-  - a shortener's link refused by the redirector, and one opened into nothing the service can get, fetched as they stand with the page they were added from; one whose service left while it waited, into the folder it was added for; a folder whose service left failing `SERVICE_NEEDED`;
+  - a shortener's link refused by the redirector, and one opened into nothing the service can get, fetched as they stand with the page they were added from; one whose service left while it waited, into the folder it was added for; one whose service refuses the key, is not premium or does not answer, fetched at once as it stands (#823); a folder whose service left failing `SERVICE_NEEDED`;
   - a folder with no service connected failing `SERVICE_NEEDED`, then opened at Retry once connected;
   - a shortener's link fetched as it stands with no service connected;
   - each refusal;

@@ -448,15 +448,6 @@ function bundleFailureOf(error: unknown): BundleFailure {
   return BundleFailure.Refused;
 }
 
-// What leaves a protector's or a shortener's link to be fetched as it stands, as it was before
-// #181 (the owner, #181): the service does not open it, opens it into nothing it can get, or is no
-// longer there to ask. A file host's folder fails with it instead.
-const AS_IT_STANDS: ReadonlySet<BundleFailure> = new Set([
-  BundleFailure.Refused,
-  BundleFailure.Empty,
-  BundleFailure.NeedsService,
-]);
-
 // A refusal from the address a site gave a file at this run (docs/adr/0024): the row says that
 // address stopped working, not the link the person pasted, and that a retry asks for a new one.
 // Only a refusal that cannot heal, a 4xx: a busy server (5xx, 429, 408, 425, a 204 — what
@@ -1820,9 +1811,12 @@ export class DownloadManager {
     }
   }
 
+  // A protector's or a shortener's link is fetched as it stands whatever the service failed for, as
+  // it was before #181 (the owner, #181, #282). A file host's folder, whose address is a web page,
+  // fails with the cause.
   #notOpened(record: BundleRecord, failure: BundleFailure): void {
-    if (bundleKindOf(record.url) === BundleKind.Opener && AS_IT_STANDS.has(failure)) {
-      this.#asItStands(record);
+    if (bundleKindOf(record.url) === BundleKind.Opener) {
+      this.#asItStands(record, failure);
       return;
     }
     record.status = BundleStatus.Failed;
@@ -1833,12 +1827,12 @@ export class DownloadManager {
 
   // A protector's or a shortener's link the service gave nothing for is a download of the link
   // itself, from the page it was added from, into the folder it was added for.
-  #asItStands(record: BundleRecord): void {
+  #asItStands(record: BundleRecord, failure: BundleFailure): void {
     this.#bundles = this.#bundles.filter((other) => other !== record);
     const download = this.#newRecord(record.url, record.referrer, this.#statusOfAdded());
     download.directory = record.directory;
     this.#records.push(download);
-    this.#deps.logger.info('bundle_fetched_as_it_stands', { id: record.id });
+    this.#deps.logger.info('bundle_fetched_as_it_stands', { id: record.id, failure });
     this.#changed();
     this.#schedule();
   }
@@ -3221,7 +3215,11 @@ export class DownloadManager {
     if (resolver === undefined) return record.url;
     if (record.unlockedUrl !== null) return record.unlockedUrl;
     // A link that was a service's stays that service's: it is never fetched as it stands.
-    const service = record.via ?? (await resolver.serviceFor(record.url, signal));
+    // A protector's or a shortener's link is no file host's: a service that says nothing is not
+    // waited for (#823).
+    const isOpener = bundleKindOf(record.url) === BundleKind.Opener;
+    const service =
+      record.via ?? (isOpener ? undefined : await resolver.serviceFor(record.url, signal));
     if (service === undefined) return record.url;
     if (record.via === null) {
       record.via = service;
