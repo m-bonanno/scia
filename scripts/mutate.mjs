@@ -130,11 +130,12 @@ export async function mutate({ args, stryker, run, log = console.log }) {
 }
 
 // Node runs each tool's own script: no shell between git's file names and the command.
-export function runIn(root) {
+export function runIn(root, env = process.env) {
   return (step) =>
     new Promise((resolve) => {
       const child = spawn(process.execPath, [path.join(root, step.bin), ...step.args], {
         cwd: root,
+        env,
         stdio: 'inherit',
       });
       child.on('close', (code) => resolve(code ?? 1));

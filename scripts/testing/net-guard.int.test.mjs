@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, expect, it } from 'vitest';
+import { guardedEnv } from '../../vitest.guard.ts';
 import { PROBE, runIn } from '../mutate.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
@@ -13,7 +14,8 @@ afterEach(() => {
 });
 
 // The probe `npm run mutate` starts with, run as it runs it: by Vitest, through the configuration of
-// a mutation run, which alone loads the guard. Its own Vitest starts, and a case of it may wait on a
+// a mutation run, which loads the guard by itself: what this spec's own run was given of it is taken
+// away, or the probe would pass with a configuration that gives none (#847). Its own Vitest starts, and a case of it may wait on a
 // program to its limit (`PROGRAM_LIMIT_MS`, 10 s): the room is for a slow start, not a bound (#402).
 it(
   "refuses every road to a host outside this computer under a mutation run's configuration",
@@ -23,7 +25,13 @@ it(
     folders.push(folder);
     const report = path.join(folder, 'probe.json');
 
-    const code = await runIn(root)({
+    const own = Object.entries(process.env).filter(
+      ([name]) => !Object.keys(guardedEnv).some((of) => of.toLowerCase() === name.toLowerCase()),
+    );
+    const code = await runIn(
+      root,
+      Object.fromEntries(own),
+    )({
       ...PROBE,
       args: [...PROBE.args, '--reporter=json', `--outputFile=${report}`],
     });

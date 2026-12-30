@@ -1,11 +1,11 @@
 import { execFile, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { access, readFile, rm, writeFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
 import { join, win32 } from 'node:path';
 import { promisify } from 'node:util';
 import { scratchFolder, until } from '@scia/server/testing/scratch.ts';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { makensis } from './makensis.ts';
 
 const run = promisify(execFile);
 
@@ -13,21 +13,6 @@ const INCLUDE = join(import.meta.dirname, 'installer.nsh');
 const BUILDER_CONFIG = join(import.meta.dirname, '..', 'electron-builder.yml');
 // Windows' ERROR_PRODUCT_VERSION, which a refused install ends with.
 const REFUSED = 1638;
-
-interface MakeNsis {
-  readonly path: string;
-  readonly env?: Record<string, string>;
-}
-
-// The makensis electron-builder packs the installer with, at the version and checksum it pins:
-// fetched once into its cache, as `npm run dist` does.
-const makensis = async (): Promise<MakeNsis> => {
-  const builder = createRequire(createRequire(import.meta.url).resolve('electron-builder'));
-  const toolsets = builder('app-builder-lib/out/toolsets/windows.js') as {
-    getMakeNsisPath: (nsis?: string, custom?: unknown) => Promise<MakeNsis>;
-  };
-  return toolsets.getMakeNsisPath(undefined, undefined);
-};
 
 // A program made of the installer's own include, which answers for one pair of versions what the
 // installer decides: their order, the words of a refusal, and what is left on NSIS's stack, which

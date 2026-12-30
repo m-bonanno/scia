@@ -156,6 +156,7 @@ export default tseslint.config(
         projectService: {
           allowDefaultProject: [
             'vitest.config.ts',
+            'vitest.guard.ts',
             'vitest.workers.ts',
             'vitest.stryker.config.ts',
             'apps/renderer/vite.config.ts',
