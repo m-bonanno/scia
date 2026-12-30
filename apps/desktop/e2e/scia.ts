@@ -69,8 +69,8 @@ export interface Scia {
 
 export interface LaunchOptions {
   readonly args?: readonly string[];
-  // Run as soon as main answers, before the engine is waited for.
-  readonly starting?: (app: ElectronApplication) => Promise<void>;
+  // A script Electron requires before main.
+  readonly required?: string;
 }
 
 export const within = <T>(promise: Promise<T>, ms: number, what: string): Promise<T> =>
@@ -185,7 +185,14 @@ export async function launchScia(profile: Profile, options: LaunchOptions = {}):
   const hosts = () => local.close();
   const app = await _electron
     .launch({
-      args: [APP_DIR, `--user-data-dir=${profile.path}`, '--port=0', ...local.args, ...args],
+      args: [
+        ...(options.required === undefined ? [] : ['-r', options.required]),
+        APP_DIR,
+        `--user-data-dir=${profile.path}`,
+        '--port=0',
+        ...local.args,
+        ...args,
+      ],
       timeout: START_LIMIT_MS,
       // playwright-core tells the page that the system asks for light unless told otherwise,
       // while main reads the system: a light page under the dark buttons main painted (#155).
@@ -220,7 +227,6 @@ export async function launchScia(profile: Profile, options: LaunchOptions = {}):
     await hosts();
   };
   try {
-    await options.starting?.(app);
     const page = await app.firstWindow({ timeout: START_LIMIT_MS });
     // The window exists before it has a page: it follows the engine once the engine is ready.
     await page.waitForURL(/^http:\/\/127\.0\.0\.1:\d+\//, { timeout: START_LIMIT_MS });

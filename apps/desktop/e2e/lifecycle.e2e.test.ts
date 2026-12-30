@@ -86,20 +86,7 @@ const unfinishedOf = (download: KeptDownload | undefined) =>
   (download?.segments ?? []).filter(({ start, downloaded, end }) => start + downloaded < end);
 
 // The X pressed while the window still says that Scia is starting.
-const closeAsItStarts = (app: ElectronApplication) =>
-  app.evaluate(({ app: electron, BrowserWindow }) => {
-    const [made] = BrowserWindow.getAllWindows();
-    if (made !== undefined) {
-      made.close();
-      return;
-    }
-    // Not as it is made: main listens for its close a moment later.
-    electron.once('browser-window-created', (_event, window) => {
-      setTimeout(() => {
-        window.close();
-      });
-    });
-  });
+const CLOSE_AS_IT_STARTS = join(import.meta.dirname, 'close-as-it-starts.cjs');
 
 describe('the real app, from start to quit', () => {
   const run = useRun();
@@ -207,7 +194,7 @@ describe('the real app, from start to quit', () => {
     await first.quit();
     const ended = (await profile.log()).length;
 
-    const again = await run.launch(profile, { starting: closeAsItStarts });
+    const again = await run.launch(profile, { required: CLOSE_AS_IT_STARTS });
 
     const log = async () => (await profile.log()).slice(ended);
     await until(async () => (await log()).includes('window_hidden_to_tray'));
@@ -233,7 +220,7 @@ describe('the real app, from start to quit', () => {
     await first.quit();
     const ended = (await profile.log()).length;
 
-    const again = await run.launch(profile, { starting: closeAsItStarts });
+    const again = await run.launch(profile, { required: CLOSE_AS_IT_STARTS });
 
     const log = async () => (await profile.log()).slice(ended);
     await until(async () => (await log()).includes('window_hidden_to_tray'));
