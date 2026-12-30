@@ -152,12 +152,12 @@ const whomItNeeds = (record: DownloadRecord) => [
 // names no code of its own for it.
 const EXPIRED = new Set([403, 410]);
 
-// A web page where the file of a service's direct link was (docs/adr/0022). Its failure is the
+// Something else where the file of a service's direct link was (docs/adr/0022). Its failure is the
 // one of a host that refuses the link, with no status: the row says the link the service gave
 // no longer works, and that "Retry" asks for a new one.
 class NotTheFile extends RemoteError {
   constructor() {
-    super(DownloadFailure.HttpStatus, false, 'The link the service gave answered a web page.');
+    super(DownloadFailure.HttpStatus, false, 'The link the service gave did not answer the file.');
   }
 }
 
@@ -2399,7 +2399,7 @@ export class DownloadManager {
   async #downloadPastRefusals(record: DownloadRecord, running: Running): Promise<void> {
     for (let locatedAnew = false; ;) {
       try {
-        await this.#download(record, running);
+        await this.#download(record, running, locatedAnew);
         return;
       } catch (error) {
         if (running.controller.signal.aborted) throw error;
@@ -2445,7 +2445,8 @@ export class DownloadManager {
     if (record.video !== null) record.video = { ...record.video, source: null };
   }
 
-  async #download(record: DownloadRecord, running: Running): Promise<void> {
+  // `isAnew`: this run was at its link already.
+  async #download(record: DownloadRecord, running: Running, isAnew: boolean): Promise<void> {
     const { signal } = running.controller;
     const kept = record.unlockedUrl;
     const { bunkr } = this.#deps;
@@ -2455,7 +2456,7 @@ export class DownloadManager {
     }
     let located: Located;
     try {
-      located = await this.#locate(record, signal);
+      located = await this.#locate(record, signal, isAnew);
     } catch (error) {
       if (!(error instanceof PostRead)) throw error;
       // A pause, a removal or a shutdown while the post was read: nothing is added. A reader may
@@ -2606,17 +2607,19 @@ export class DownloadManager {
   // download keeps bytes of another file, is not the file: most likely what is answered for a
   // link that has expired, and never saved over the bytes. A page that is the file those bytes
   // are of — a host that labels the file a page — goes on, and so does a page with no bytes kept:
-  // the file the service unlocked may be one.
+  // the file the service unlocked may be one. From a link kept over a pause or a restart (`isKept`)
+  // anything else is no more the file than a page is: a link just given says whether it changed (#824).
   async #probe(
     record: DownloadRecord,
     url: string,
     headers: RequestHeaders,
     signal: AbortSignal,
+    isKept = false,
   ): Promise<RemoteFile> {
     const remote = await this.#askHost(record, url, headers, signal);
     if (
       record.via !== null &&
-      remote.isPage &&
+      (remote.isPage || isKept) &&
       record.downloadedBytes > 0 &&
       isAnotherFile(record, remote)
     ) {
@@ -2936,7 +2939,7 @@ export class DownloadManager {
   // when the download first starts; the video it chose is used again after a pause or a
   // restart, and the page is read again after a failure, as a service's link is asked for
   // again. A link that went through a service is not read: the service said what it is.
-  async #locate(record: DownloadRecord, signal: AbortSignal): Promise<Located> {
+  async #locate(record: DownloadRecord, signal: AbortSignal, isAnew: boolean): Promise<Located> {
     const drive = driveAddressOf(record.url);
     // One an earlier Scia began, as a page's video or through a service, finishes that way.
     if (drive !== undefined && record.video === null && record.via === null) {
@@ -2950,13 +2953,15 @@ export class DownloadManager {
     const headers = headersOf(record);
     let remote: RemoteFile;
     try {
-      remote = await this.#probe(record, url, headers, signal);
+      // Said to be replaced by its host in this run (#628), the file is another one for sure.
+      remote = await this.#probe(record, url, headers, signal, url === kept && !isAnew);
     } catch (error) {
       // A direct link kept from before — a pause, a restart — that expired meanwhile. One the
       // service has just given has brought nothing: it is not asked for again.
       if (url !== kept || !this.#expired(record, error)) throw error;
       url = await this.#unlockAgain(record, signal);
-      remote = await this.#probe(record, url, headers, signal);
+      // The same link once more says nothing new: it is not taken for a changed file.
+      remote = await this.#probe(record, url, headers, signal, url === kept);
     }
     const asItStands = { url, headers, remote, kind: 'file', requestBytes: null } as const;
     if (!remote.isPage || record.named || record.via !== null) return asItStands;

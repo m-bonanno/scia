@@ -1,6 +1,6 @@
 # ADR 0022 — A direct link that expires is asked for again by the manager, keeping the bytes
 
-- **Status**: accepted; a Bunkr file's link is asked for again the same way since #646 ([ADR 0024](./0024-a-bunkr-album-read-by-scia.md), its last amendment)
+- **Status**: accepted; point 5 widened below for a kept link, "Amendment — a kept link that answers anything else" (#824); a Bunkr file's link is asked for again the same way since #646 ([ADR 0024](./0024-a-bunkr-album-read-by-scia.md), its last amendment)
 - **Date**: 2026-11-23
 
 ## Context
@@ -40,3 +40,12 @@ ADR 0001 foresaw "a `RemoteSource` decorator that re-resolves an expired link"; 
 - A first link that answers the service's page for an expired or broken link is saved as the file, as before: no bytes are lost, and the row reads Completed over a page.
 - A host whose two links of one file carry different validators (two servers of the service, each with its own ETag) is taken for a different file: the download starts again, and fails if that link expires too.
 - A download on one connection — a host that does not serve ranges — starts again from its first byte on the new link, as it does after any cut, and fails if that link expires too.
+
+## Amendment — a kept link that answers anything else (2026-12-30, #824)
+
+Point 5 took a web page alone for "not the file". A link kept over a pause or a restart that answers something else — a code of the service written as JSON, say, with a 200 — was taken for a changed file: the bytes on the disk were thrown away and the answer was saved under the file's name (the consequence above that says so, noted in #248).
+
+- At the first probe of a **kept** link, whatever is not the file whose bytes are kept (`isAnotherFile`) is asked for again, once, as a page is.
+- What the **new** link answers decides: the file, and the download goes on from its bytes; another file, and it starts again from the first byte, as a changed file does; a page, and it fails as in point 5. The **same** link given again says nothing new: what is not the file fails as a page does, and "Retry" takes the changed file.
+- A file that did change costs one more question to the service. It is asked at a pause or a restart alone: a file replaced on the way (#628) starts again on the link the run has.
+- Something else than a page behind a link just given is still taken for the file: nothing tells it from one.
