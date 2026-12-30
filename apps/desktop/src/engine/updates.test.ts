@@ -1,4 +1,4 @@
-import { UpdateRestart } from '@scia/contracts/bridge';
+import { UpdateCheck, UpdateRestart, UpdateStage } from '@scia/contracts/bridge';
 import { describe, expect, it } from 'vitest';
 import {
   INSTALL_AND_RESTART,
@@ -1104,5 +1104,539 @@ describe('Updates, an install that failed (#455)', () => {
     answerBetas(true);
 
     expect(await shown).toBeUndefined();
+  });
+});
+
+describe('Updates, a check the person asks for (#916)', () => {
+  const waiting = (timers: Timer[]) =>
+    timers.filter((timer) => !timer.calledOff).map((timer) => timer.ms);
+
+  // Checks the spec answers by hand, in the order they were made.
+  function byHand() {
+    const asked: {
+      readonly betas: boolean;
+      readonly answer: (version?: string) => void;
+      readonly fail: () => void;
+    }[] = [];
+    const check = (betas: boolean) =>
+      new Promise<string | undefined>((resolve, reject) => {
+        asked.push({
+          betas,
+          answer: resolve,
+          fail: () => {
+            reject(new Error('net::ERR_INTERNET_DISCONNECTED'));
+          },
+        });
+      });
+    return { asked, check };
+  }
+
+  it('checks at once, and calls off the check that waited: the next is six hours later', async () => {
+    const { updates, timers, checks, answering } = updating();
+    answering(undefined);
+    updates.start();
+    await settle();
+
+    expect(await updates.check()).toBe(UpdateCheck.UpToDate);
+
+    expect(checks).toHaveLength(2);
+    expect(timers[0]!.calledOff).toBe(true);
+    expect(waiting(timers)).toEqual([UPDATE_CHECK_EVERY_MS]);
+  });
+
+  it('says that a version was found', async () => {
+    const { updates, timers } = updating();
+
+    expect(await updates.check()).toBe(UpdateCheck.Found);
+    expect(waiting(timers)).toEqual([UPDATE_CHECK_EVERY_MS]);
+  });
+
+  it('says that it failed, and the next check is an hour later', async () => {
+    let fails = false;
+    const { updates, timers } = updating({
+      check: async () => {
+        if (fails) throw new Error('net::ERR_INTERNET_DISCONNECTED');
+        return undefined;
+      },
+    });
+    updates.start();
+    await settle();
+    fails = true;
+
+    expect(await updates.check()).toBe(UpdateCheck.Failed);
+    expect(waiting(timers)).toEqual([UPDATE_RETRY_MS]);
+  });
+
+  it('says that it failed when the engine does not say the setting', async () => {
+    let silent = false;
+    const { updates, timers, checks } = updating({
+      betas: async () => {
+        if (silent) throw new Error('no answer in time');
+        return false;
+      },
+    });
+    updates.start();
+    await settle();
+    silent = true;
+
+    expect(await updates.check()).toBe(UpdateCheck.Failed);
+    expect(checks).toHaveLength(1);
+    expect(waiting(timers)).toEqual([UPDATE_RETRY_MS]);
+  });
+
+  it('makes one check of two presses in a row, and answers both', async () => {
+    const { asked, check } = byHand();
+    const { updates, timers } = updating({ check });
+
+    const presses = [updates.check(), updates.check()];
+    await settle();
+    expect(asked).toHaveLength(1);
+    asked[0]!.answer('1.1.0');
+
+    expect(await Promise.all(presses)).toEqual([UpdateCheck.Found, UpdateCheck.Found]);
+    expect(asked).toHaveLength(1);
+    expect(waiting(timers)).toEqual([UPDATE_CHECK_EVERY_MS]);
+  });
+
+  it('joins the check Scia makes at its start', async () => {
+    const { asked, check } = byHand();
+    const { updates, timers } = updating({ check });
+    updates.start();
+
+    const press = updates.check();
+    await settle();
+    expect(asked).toHaveLength(1);
+    asked[0]!.answer();
+
+    expect(await press).toBe(UpdateCheck.UpToDate);
+    expect(waiting(timers)).toEqual([UPDATE_CHECK_EVERY_MS]);
+  });
+
+  it('joins a check Scia makes by itself later', async () => {
+    const { asked, check } = byHand();
+    const { updates, timers } = updating({ check });
+    updates.start();
+    await settle();
+    asked[0]!.answer();
+    await settle();
+    await elapse(timers);
+    expect(asked).toHaveLength(2);
+
+    const press = updates.check();
+    await settle();
+    expect(asked).toHaveLength(2);
+    asked[1]!.fail();
+
+    expect(await press).toBe(UpdateCheck.Failed);
+    expect(waiting(timers)).toEqual([UPDATE_RETRY_MS]);
+  });
+
+  it('gives a press the answer of the check under way, though the switch changed since', async () => {
+    const { asked, check } = byHand();
+    let betas = false;
+    const { updates, timers } = updating({ check, betas: async () => betas });
+    updates.start();
+    await settle();
+    betas = true;
+
+    const press = updates.check();
+    asked[0]!.answer();
+    expect(await press).toBe(UpdateCheck.UpToDate);
+    await settle();
+    expect(asked.map((each) => each.betas)).toEqual([false]);
+    expect(waiting(timers)).toEqual([UPDATE_CHECK_EVERY_MS]);
+
+    void updates.check();
+    await settle();
+    expect(asked.map((each) => each.betas)).toEqual([false, true]);
+  });
+
+  it('reads the switch at the press', async () => {
+    let betas = false;
+    const { updates, checks } = updating({ betas: async () => betas });
+    updates.start();
+    await settle();
+    betas = true;
+
+    await updates.check();
+
+    expect(checks).toEqual([false, true]);
+  });
+
+  it('leaves alone the download of the version it finds again', async () => {
+    const { updates, fetches } = updating();
+    updates.engineSays({ idle: true });
+    updates.start();
+    await settle();
+
+    expect(await updates.check()).toBe(UpdateCheck.Found);
+    await settle();
+
+    expect(fetches).toHaveLength(1);
+    expect(fetches[0]!.signal.aborted).toBe(false);
+  });
+
+  it('checks nothing once the quit has begun', async () => {
+    const { updates, checks, timers } = updating();
+    await updates.atQuit({ askedByPerson: true });
+
+    expect(await updates.check()).toBe(UpdateCheck.Nothing);
+    expect(checks).toEqual([]);
+    expect(waiting(timers)).toEqual([]);
+  });
+
+  it('says nothing came of a check the quit met', async () => {
+    const { asked, check } = byHand();
+    const { updates, timers } = updating({ check });
+    const press = updates.check();
+    await settle();
+    await updates.atQuit({ askedByPerson: true });
+    asked[0]!.answer('1.1.0');
+
+    expect(await press).toBe(UpdateCheck.Nothing);
+    expect(waiting(timers)).toEqual([]);
+  });
+
+  it('downloads nothing it finds until the downloads of the person end', async () => {
+    const { updates, fetches } = updating();
+    updates.engineSays({ idle: false });
+
+    expect(await updates.check()).toBe(UpdateCheck.Found);
+    expect(fetches).toHaveLength(0);
+
+    updates.engineSays({ idle: true });
+    expect(fetches).toHaveLength(1);
+  });
+});
+
+describe('Updates, what is true of a version on its way (#916)', () => {
+  // What was said at each change: the state as the page would then read it.
+  function telling(overrides: Partial<UpdatesOptions> = {}) {
+    const said: Promise<unknown>[] = [];
+    const run = updating({
+      ...overrides,
+      onComing: () => {
+        said.push(run.updates.state().then((state) => state.coming));
+      },
+    });
+    return { ...run, said: () => Promise.all(said) };
+  }
+  const waits = (version: string) => ({ version, stage: UpdateStage.Waiting });
+  const downloads = (version: string) => ({ version, stage: UpdateStage.Downloading });
+  const failed = (version: string) => ({ version, stage: UpdateStage.Failed });
+
+  it('is nothing before a check, and after one that finds nothing', async () => {
+    const { updates, answering, said } = telling();
+    answering(undefined);
+    expect(await updates.state()).toEqual({ offered: null, coming: null });
+
+    await updates.check();
+
+    expect(await updates.state()).toEqual({ offered: null, coming: null });
+    expect(await said()).toEqual([]);
+  });
+
+  it('waits also before the engine first said whether anything runs', async () => {
+    const { updates, said } = telling();
+
+    await updates.check();
+
+    expect(await updates.state()).toEqual({ offered: null, coming: waits('1.1.0') });
+    expect(await said()).toEqual([waits('1.1.0')]);
+  });
+
+  it('goes from waiting to being downloaded to ready, each told', async () => {
+    const { updates, fetches, said } = telling();
+    updates.engineSays({ idle: false });
+    await updates.check();
+
+    updates.engineSays({ idle: true });
+    expect(await updates.state()).toEqual({ offered: null, coming: downloads('1.1.0') });
+    fetches[0]!.finish();
+    await settle();
+
+    expect(await updates.state()).toEqual({ offered: '1.1.0', coming: null });
+    expect(await said()).toEqual([waits('1.1.0'), downloads('1.1.0'), null]);
+  });
+
+  it('waits again once a download of the person starts, though the one of the update has not stopped yet', async () => {
+    let stop: () => void = () => undefined;
+    const { updates, said } = telling({
+      fetch: () =>
+        new Promise<void>((_resolve, reject) => {
+          stop = () => {
+            reject(new Error('cancelled'));
+          };
+        }),
+    });
+    updates.engineSays({ idle: true });
+    await updates.check();
+
+    updates.engineSays({ idle: false });
+    expect((await updates.state()).coming).toEqual(waits('1.1.0'));
+    stop();
+    await settle();
+
+    expect((await updates.state()).coming).toEqual(waits('1.1.0'));
+    expect(await said()).toEqual([downloads('1.1.0'), waits('1.1.0')]);
+  });
+
+  it('says a download that failed, until a check answers', async () => {
+    const { updates, fetches, answering, said } = telling();
+    updates.engineSays({ idle: true });
+    await updates.check();
+    fetches[0]!.fail(new Error('sha512 checksum mismatch'));
+    await settle();
+    expect(await updates.state()).toEqual({ offered: null, coming: failed('1.1.0') });
+
+    answering(undefined);
+    await updates.check();
+
+    expect((await updates.state()).coming).toBeNull();
+    expect(await said()).toEqual([downloads('1.1.0'), failed('1.1.0'), null]);
+  });
+
+  it('downloads again, at a press, the version whose download failed', async () => {
+    const { updates, fetches, said } = telling();
+    updates.engineSays({ idle: true });
+    await updates.check();
+    fetches[0]!.fail(new Error('sha512 checksum mismatch'));
+    await settle();
+
+    await updates.check();
+
+    expect((await updates.state()).coming).toEqual(downloads('1.1.0'));
+    expect(await said()).toEqual([downloads('1.1.0'), failed('1.1.0'), downloads('1.1.0')]);
+  });
+
+  it('keeps a download that failed over a check that fails', async () => {
+    let fails = false;
+    const { updates, fetches } = telling({
+      check: async () => {
+        if (fails) throw new Error('net::ERR_INTERNET_DISCONNECTED');
+        return '1.1.0';
+      },
+    });
+    updates.engineSays({ idle: true });
+    await updates.check();
+    fetches[0]!.fail(new Error('sha512 checksum mismatch'));
+    await settle();
+    fails = true;
+
+    await updates.check();
+
+    expect((await updates.state()).coming).toEqual(failed('1.1.0'));
+  });
+
+  it('is told once for a version that goes on waiting', async () => {
+    const { updates, said } = telling();
+    updates.engineSays({ idle: false });
+    await updates.check();
+    updates.engineSays({ idle: false });
+    await updates.check();
+
+    expect(await said()).toEqual([waits('1.1.0')]);
+  });
+
+  it('names a newer version that waits, and still offers the one that is ready', async () => {
+    const { updates, fetches, answering } = telling();
+    answering('1.3.0');
+    updates.engineSays({ idle: true });
+    await updates.check();
+    fetches[0]!.finish();
+    await settle();
+    updates.engineSays({ idle: false });
+    answering('1.4.0');
+
+    await updates.check();
+
+    expect(await updates.state()).toEqual({ offered: '1.3.0', coming: waits('1.4.0') });
+    expect(await updates.offered()).toBe('1.3.0');
+  });
+
+  describe('with the betas turned off', () => {
+    it('names no beta that waits', async () => {
+      let betas = true;
+      const { updates, answering } = telling({ betas: async () => betas });
+      answering('1.1.0-beta.2');
+      await updates.check();
+      expect((await updates.state()).coming).toEqual(waits('1.1.0-beta.2'));
+
+      betas = false;
+
+      expect(await updates.state()).toEqual({ offered: null, coming: null });
+    });
+
+    it('names no beta that is being downloaded, and does not stop its download', async () => {
+      let betas = true;
+      const { updates, answering, fetches } = telling({ betas: async () => betas });
+      answering('1.1.0-beta.2');
+      updates.engineSays({ idle: true });
+      await updates.check();
+      expect((await updates.state()).coming).toEqual(downloads('1.1.0-beta.2'));
+
+      betas = false;
+
+      expect(await updates.state()).toEqual({ offered: null, coming: null });
+      expect(fetches[0]!.signal.aborted).toBe(false);
+    });
+
+    it('names no beta that is ready, and a press that finds nothing says so', async () => {
+      let betas = true;
+      const { updates, answering, fetches } = telling({ betas: async () => betas });
+      answering('1.1.0-beta.2');
+      updates.engineSays({ idle: true });
+      await updates.check();
+      fetches[0]!.finish();
+      await settle();
+      expect(await updates.state()).toEqual({ offered: '1.1.0-beta.2', coming: null });
+
+      betas = false;
+      answering(undefined);
+
+      expect(await updates.state()).toEqual({ offered: null, coming: null });
+      expect(await updates.check()).toBe(UpdateCheck.UpToDate);
+    });
+
+    it('still names a stable that is ready while a beta waits', async () => {
+      let betas = true;
+      const { updates, answering, fetches } = telling({ betas: async () => betas });
+      updates.engineSays({ idle: true });
+      await updates.check();
+      fetches[0]!.finish();
+      await settle();
+      updates.engineSays({ idle: false });
+      answering('1.2.0-beta.1');
+      await updates.check();
+      expect(await updates.state()).toEqual({ offered: '1.1.0', coming: waits('1.2.0-beta.1') });
+
+      betas = false;
+
+      expect(await updates.state()).toEqual({ offered: '1.1.0', coming: null });
+    });
+
+    it('names no beta found by a check that began before', async () => {
+      let betas = true;
+      let answer: (version: string) => void = () => undefined;
+      const { updates } = telling({
+        betas: async () => betas,
+        check: () =>
+          new Promise<string>((resolve) => {
+            answer = resolve;
+          }),
+      });
+      const press = updates.check();
+      await settle();
+      betas = false;
+      answer('1.1.0-beta.2');
+
+      expect(await press).toBe(UpdateCheck.Found);
+      expect(await updates.state()).toEqual({ offered: null, coming: null });
+    });
+  });
+
+  it('names no beta when the engine does not say the setting', async () => {
+    let silent = false;
+    const { updates, answering } = telling({
+      betas: async () => {
+        if (silent) throw new Error('no answer in time');
+        return true;
+      },
+    });
+    answering('1.1.0-beta.2');
+    await updates.check();
+    silent = true;
+
+    expect(await updates.state()).toEqual({ offered: null, coming: null });
+  });
+
+  it('asks the switch once, and only for a beta', async () => {
+    let asked = 0;
+    const { updates, answering, fetches } = telling({
+      betas: async () => {
+        asked += 1;
+        return true;
+      },
+    });
+    answering('1.1.0-beta.2');
+    updates.engineSays({ idle: true });
+    await updates.check();
+    fetches[0]!.finish();
+    await settle();
+    updates.engineSays({ idle: false });
+    answering('1.1.0-beta.3');
+    await updates.check();
+    asked = 0;
+
+    await updates.state();
+    expect(asked).toBe(1);
+
+    const stable = telling({
+      betas: async () => {
+        asked += 1;
+        return true;
+      },
+    });
+    await stable.updates.check();
+    asked = 0;
+    await stable.updates.state();
+    expect(asked).toBe(0);
+  });
+
+  it('says what is true once the switch was read, not what was before', async () => {
+    let say: (betas: boolean) => void = () => undefined;
+    let held = false;
+    const { updates, answering, fetches } = updating({
+      betas: () =>
+        held
+          ? new Promise<boolean>((resolve) => {
+              say = resolve;
+            })
+          : Promise.resolve(true),
+    });
+    answering('1.1.0-beta.2');
+    updates.engineSays({ idle: true });
+    await updates.check();
+    held = true;
+
+    const state = updates.state();
+    fetches[0]!.finish();
+    await settle();
+    say(true);
+
+    expect(await state).toEqual({ offered: '1.1.0-beta.2', coming: null });
+  });
+
+  it('is nothing once the quit has begun, and nothing more is told', async () => {
+    const { updates, fetches, said } = telling();
+    updates.engineSays({ idle: true });
+    await updates.check();
+
+    await updates.atQuit({ askedByPerson: true });
+    fetches[0]!.fail(new Error('cancelled'));
+    await settle();
+
+    expect(await updates.state()).toEqual({ offered: null, coming: null });
+    expect(await said()).toHaveLength(1);
+  });
+
+  it('goes on when whoever listens fails', async () => {
+    const { updates, fetches, lines } = updating({
+      onComing: () => {
+        throw new Error('the window is gone');
+      },
+    });
+    updates.engineSays({ idle: true });
+
+    expect(await updates.check()).toBe(UpdateCheck.Found);
+    fetches[0]!.finish();
+    await settle();
+
+    expect(await updates.offered()).toBe('1.1.0');
+    expect(lines).toContainEqual({
+      level: 'warn',
+      event: 'update_offer_not_told',
+      data: { error: 'Error: the window is gone' },
+    });
   });
 });

@@ -32,16 +32,10 @@ export interface Made {
   readonly relaunched: string[];
 }
 
-// An updater of a kind, set up as main sets it up, serving a fake of electron-updater's own seam:
-// every updater takes the app it serves as its second argument. Its profile and cache are in
-// `folder`.
-export function madeUpdater(kind: UpdaterKind, folder: string): Made {
-  const lines: Made['lines'] = [];
-  const relaunched: string[] = [];
-  const record = (event: string, details?: object) => {
-    lines.push(details === undefined ? { event } : { event, details });
-  };
-  const app: AppAdapter = {
+// A fake of electron-updater's own seam: every updater takes the app it serves as its second
+// argument. Its profile and cache are in `folder`.
+export function servedApp(folder: string, relaunch: () => void = () => undefined): AppAdapter {
+  return {
     version: '1.0.0',
     name: 'Scia',
     isPackaged: true,
@@ -49,12 +43,22 @@ export function madeUpdater(kind: UpdaterKind, folder: string): Made {
     userDataPath: join(folder, 'user-data'),
     baseCachePath: join(folder, 'cache'),
     whenReady: () => Promise.resolve(),
-    relaunch: () => {
-      relaunched.push('app');
-    },
+    relaunch,
     quit: () => undefined,
     onQuit: () => undefined,
   };
+}
+
+// An updater of a kind, set up as main sets it up.
+export function madeUpdater(kind: UpdaterKind, folder: string): Made {
+  const lines: Made['lines'] = [];
+  const relaunched: string[] = [];
+  const record = (event: string, details?: object) => {
+    lines.push(details === undefined ? { event } : { event, details });
+  };
+  const app = servedApp(folder, () => {
+    relaunched.push('app');
+  });
   const updater = configuredUpdater({ info: record, warn: record }, kind, {
     app,
     relaunch: () => {

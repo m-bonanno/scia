@@ -557,3 +557,30 @@ export function updateFileNotShown(version: string): string {
 export function updateNotRestarted(version: string): string {
   return `Scia could not restart now. ${unbroken(version)} installs when you quit Scia.`;
 }
+
+// What Settings says of the update, in the row of its check (#916).
+export const CHECKING_FOR_UPDATES = 'Checking for updates…';
+export const UP_TO_DATE = 'Scia is up to date.';
+export const UPDATES_NOT_CHECKED =
+  'Scia could not check for updates. It tries again later by itself.';
+
+export function updateFound(version: string): string {
+  return `Scia found ${unbroken(version)}. It downloads it once your downloads end.`;
+}
+
+export function updateDownloading(version: string): string {
+  return `Scia is downloading ${unbroken(version)}.`;
+}
+
+// True also while downloads run, when the title bar's button says to pause them.
+export function updateReady(version: string): string {
+  return `${unbroken(version)} is ready. It installs when you quit Scia. To restart sooner, use the button in the title bar.`;
+}
+
+export function updateReadyNotInstalled(version: string): string {
+  return `Scia could not install ${unbroken(version)}. The title bar shows its file.`;
+}
+
+export function updateNotDownloaded(version: string): string {
+  return `Scia could not download ${unbroken(version)}. It tries again later by itself.`;
+}

@@ -8,6 +8,7 @@ import {
   type CloseChoice,
   isCloseChoice,
   type RowAsked,
+  UpdateCheck,
   UpdateRestart,
   type UpdateState,
   WindowClose,
@@ -639,36 +640,30 @@ async function boot(): Promise<void> {
       log.info('updates_off', { ...updating, kind: 'none' });
       return undefined;
     }
+    const wait = (ms: number, run: () => void) => {
+      const timer = setTimeout(run, ms);
+      return () => {
+        clearTimeout(timer);
+      };
+    };
+    const tellUpdateChanged = () => {
+      window.tell(BridgeChannel.UpdateChanged);
+    };
     try {
       return new Updates({
         version: updating.version,
         isFile,
         ...(notInstalled === undefined ? {} : { notInstalled }),
         // Waited for by the quit whose install failed, within its bound.
-        keep: (record) =>
-          keepNotInstalled(updateRecord, record, {
-            wait: (ms, run) => {
-              const timer = setTimeout(run, ms);
-              return () => {
-                clearTimeout(timer);
-              };
-            },
-            log,
-          }),
+        keep: (record) => keepNotInstalled(updateRecord, record, { wait, log }),
         betas: () => betasOfEngine(engine(), ENGINE_ANSWER_LIMIT_MS),
         // The AppImage replaced in place is started once this process has ended: started now,
         // it would meet this Scia's single-instance lock.
-        ...createUpdater(log.scope('updater'), kind, { relaunch }),
-        // The page asks what it may offer; main only says that it changed.
-        onOffer: () => {
-          window.tell(BridgeChannel.UpdateChanged);
-        },
-        wait: (ms, run) => {
-          const timer = setTimeout(run, ms);
-          return () => {
-            clearTimeout(timer);
-          };
-        },
+        ...createUpdater(log.scope('updater'), kind, { relaunch, wait }),
+        // The page asks what is true of the update; main only says that it changed.
+        onOffer: tellUpdateChanged,
+        onComing: tellUpdateChanged,
+        wait,
         log,
       });
     } catch (error) {
@@ -842,12 +837,18 @@ async function boot(): Promise<void> {
 
   window.answer(BridgeChannel.ThemeChanged, wearTheme);
 
-  // The version a quit would install, for the page to offer beside the name (#133), and the one a
-  // quit before could not install (#455).
+  // The version a quit would install, for the page to offer beside the name (#133), the one a quit
+  // before could not install (#455), and the one on its way, for Settings (#916).
   window.answer(BridgeChannel.UpdateOffered, async (): Promise<UpdateState> => ({
-    offered: (await updates?.offered()) ?? null,
+    selfUpdating: updates !== undefined,
     notInstalled: notInstalled ?? null,
+    ...((await updates?.state()) ?? { offered: null, coming: null }),
   }));
+  window.answer(BridgeChannel.CheckForUpdates, async (): Promise<UpdateCheck> => {
+    const answer = (await updates?.check()) ?? UpdateCheck.Nothing;
+    log.info('update_check_asked', { answer });
+    return answer;
+  });
   // The person installs by hand what a quit could not: main shows the updater's own file, never a
   // path from the page. True once the file manager was asked; it says nothing of what it then did.
   window.answer(BridgeChannel.UpdateShowFile, async () => {

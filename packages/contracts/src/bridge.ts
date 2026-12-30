@@ -15,8 +15,10 @@ export const BridgeChannel = {
   ThemeChanged: 'settings.themeChanged',
   // What main says of the update: `UpdateState`.
   UpdateOffered: 'updates.offered',
-  // Sent by main to the page, with nothing in it: what may be offered changed; the page asks.
+  // Sent by main to the page, with nothing in it: what it says of the update changed; the page asks.
   UpdateChanged: 'updates.changed',
+  // Looks for a new version now: `UpdateCheck`. The page names nothing.
+  CheckForUpdates: 'updates.check',
   RestartToUpdate: 'updates.restart',
   // Shows the downloaded file of an update that was not installed in the system's file manager;
   // the page names nothing. Answers true when main asked the file manager to show it.
@@ -156,11 +158,58 @@ export const UpdateRestart = {
 } as const;
 export type UpdateRestart = (typeof UpdateRestart)[keyof typeof UpdateRestart];
 
-// What main answers to `updateOffered`: the version the next quit would install, and the version
-// whose install failed at the last quit (#455) — each a version, or null.
+// What main answers to a check for a new version the person asked for (#916). What was found is in
+// `UpdateState`.
+export const UpdateCheck = {
+  // There is no version to take.
+  UpToDate: 'up-to-date',
+  Found: 'found',
+  // It is tried again later by itself.
+  Failed: 'failed',
+  // Nothing was asked: a quit has begun, or this Scia does not update itself.
+  Nothing: 'nothing',
+} as const;
+export type UpdateCheck = (typeof UpdateCheck)[keyof typeof UpdateCheck];
+
+export function isUpdateCheck(value: unknown): value is UpdateCheck {
+  return Object.values(UpdateCheck).some((answer) => answer === value);
+}
+
+// Where a version Scia found, and has not downloaded yet, stands.
+export const UpdateStage = {
+  // Downloads of the person's run or wait: it is downloaded once they end.
+  Waiting: 'waiting',
+  Downloading: 'downloading',
+  // Its download failed: the next check finds it again.
+  Failed: 'failed',
+} as const;
+export type UpdateStage = (typeof UpdateStage)[keyof typeof UpdateStage];
+
+export interface ComingUpdate {
+  readonly version: string;
+  readonly stage: UpdateStage;
+}
+
+function isComingUpdate(value: unknown): value is ComingUpdate {
+  if (typeof value !== 'object' || value === null) return false;
+  const { version, stage } = value as Record<string, unknown>;
+  return (
+    typeof version === 'string' &&
+    version !== '' &&
+    Object.values(UpdateStage).some((each) => each === stage)
+  );
+}
+
+// What main answers to `updateOffered`.
 export interface UpdateState {
+  // Whether this Scia updates itself: an installed release does, and no other build.
+  readonly selfUpdating: boolean;
+  // The version the next quit would install.
   readonly offered: string | null;
+  // The version whose install failed at the last quit (#455).
   readonly notInstalled: string | null;
+  // The version found and not downloaded yet, also while an older one is offered (#916).
+  readonly coming: ComingUpdate | null;
 }
 
 function isVersionOrNull(value: unknown): value is string | null {
@@ -170,7 +219,12 @@ function isVersionOrNull(value: unknown): value is string | null {
 export function isUpdateState(value: unknown): value is UpdateState {
   if (typeof value !== 'object' || value === null) return false;
   const state = value as Record<string, unknown>;
-  return isVersionOrNull(state.offered) && isVersionOrNull(state.notInstalled);
+  return (
+    typeof state.selfUpdating === 'boolean' &&
+    isVersionOrNull(state.offered) &&
+    isVersionOrNull(state.notInstalled) &&
+    (state.coming === null || isComingUpdate(state.coming))
+  );
 }
 
 export function isFolderChange(value: unknown): value is FolderChange {

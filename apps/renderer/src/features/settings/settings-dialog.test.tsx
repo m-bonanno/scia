@@ -1,10 +1,12 @@
 import { type Settings, SETTINGS_LIMITS, settingsPatchSchema } from '@scia/contracts';
+import { UpdateCheck, UpdateStage } from '@scia/contracts/bridge';
 import type { ComponentProps } from 'react';
 import { cleanup, act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '@/lib/api.ts';
 import { choose } from '@/test/choose.ts';
+import { updateState } from '@/test/update-state.ts';
 import { SettingsDialog } from './settings-dialog.tsx';
 import { useLearnedSettings } from './use-learned-settings.ts';
 
@@ -26,12 +28,26 @@ const ignore = () => undefined;
 // Settings as the page holds it: the settings learned and the series of asks are the page's.
 function Dialog({
   onSettings = ignore,
+  update = updateState({ selfUpdating: false }),
+  checkForUpdates = async () => ({ answer: UpdateCheck.Nothing, update }),
   ...props
-}: Omit<ComponentProps<typeof SettingsDialog>, 'settings' | 'learn'> & {
-  readonly onSettings?: (learned: Settings) => void;
-}) {
+}: Omit<
+  ComponentProps<typeof SettingsDialog>,
+  'settings' | 'learn' | 'update' | 'checkForUpdates'
+> &
+  Partial<Pick<ComponentProps<typeof SettingsDialog>, 'update' | 'checkForUpdates'>> & {
+    readonly onSettings?: (learned: Settings) => void;
+  }) {
   const learned = useLearnedSettings(onSettings);
-  return <SettingsDialog {...props} settings={learned.settings} learn={learned.learn} />;
+  return (
+    <SettingsDialog
+      {...props}
+      update={update}
+      checkForUpdates={checkForUpdates}
+      settings={learned.settings}
+      learn={learned.learn}
+    />
+  );
 }
 
 describe('SettingsDialog', () => {
@@ -62,6 +78,7 @@ describe('SettingsDialog', () => {
       themeChanged: vi.fn(async () => undefined),
       updateOffered: vi.fn(async () => null),
       onUpdateChanged: vi.fn(() => () => undefined),
+      checkForUpdates: vi.fn(async (): Promise<unknown> => 'nothing'),
       restartToUpdate: vi.fn(async () => 'nothing'),
       showUpdateFile: vi.fn(async (): Promise<unknown> => false),
       openCodePage: vi.fn(async () => undefined),
@@ -327,6 +344,87 @@ describe('SettingsDialog', () => {
       render(<Dialog open onClose={ignore} onError={ignore} onSettings={ignore} tell={ignore} />);
       await screen.findByText('Simultaneous downloads');
       expect(screen.queryByRole('switch', { name: 'Beta versions' })).not.toBeInTheDocument();
+    });
+  });
+
+  // Main says whether this Scia updates itself: the system's name alone does not (#916).
+  describe('the check for updates', () => {
+    const theApp = async () => within(await screen.findByRole('region', { name: 'App' }));
+
+    it('is right after the beta versions, and says what main answered', async () => {
+      aShell(async () => 'kept');
+      const update = updateState();
+      const checkForUpdates = vi.fn(async () => ({ answer: UpdateCheck.UpToDate, update }));
+      render(
+        <Dialog
+          open
+          onClose={ignore}
+          onError={ignore}
+          tell={ignore}
+          update={update}
+          checkForUpdates={checkForUpdates}
+        />,
+      );
+      const app = await theApp();
+      expect(
+        app.getAllByText(/^(Theme|Beta versions|Updates)$/).map((row) => row.textContent),
+      ).toEqual(['Theme', 'Beta versions', 'Updates']);
+      app.getByRole('switch', { name: 'Beta versions' }).focus();
+      await userEvent.tab();
+      expect(app.getByRole('button', { name: 'Check for updates' })).toHaveFocus();
+
+      await userEvent.keyboard('{Enter}');
+
+      expect(await app.findByText('Scia is up to date.')).toBeVisible();
+      expect(checkForUpdates).toHaveBeenCalledOnce();
+      expect(screen.queryByRole('button', { name: /restart/i })).not.toBeInTheDocument();
+    });
+
+    it('has no restart of its own for a version that is ready', async () => {
+      aShell(async () => 'kept');
+      render(
+        <Dialog
+          open
+          onClose={ignore}
+          onError={ignore}
+          tell={ignore}
+          update={updateState({ offered: '1.3.0' })}
+        />,
+      );
+
+      expect(await screen.findByText(/^1\.3\.0 is ready\./)).toBeVisible();
+      expect(screen.queryByRole('button', { name: /restart/i })).not.toBeInTheDocument();
+    });
+
+    it.each(['win32', 'linux'])(
+      'is not there on %s in a build that does not update itself, and the betas are',
+      async (platform) => {
+        aShell(async () => 'kept');
+        window.scia = { ...window.scia!, platform };
+        render(
+          <Dialog
+            open
+            onClose={ignore}
+            onError={ignore}
+            tell={ignore}
+            update={updateState({
+              selfUpdating: false,
+              coming: { version: '1.3.0', stage: UpdateStage.Waiting },
+            })}
+          />,
+        );
+
+        expect(await screen.findByRole('switch', { name: 'Beta versions' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Check for updates' })).not.toBeInTheDocument();
+        expect(screen.queryByText(/1\.3\.0/)).not.toBeInTheDocument();
+      },
+    );
+
+    it('is not there in a plain browser', async () => {
+      render(<Dialog open onClose={ignore} onError={ignore} tell={ignore} />);
+      await screen.findByText('Theme');
+
+      expect(screen.queryByRole('button', { name: 'Check for updates' })).not.toBeInTheDocument();
     });
   });
 

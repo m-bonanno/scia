@@ -46,7 +46,7 @@ describe('the real app names its version', () => {
     });
 
     expect(answers).toEqual({
-      offered: { offered: null, notInstalled: null },
+      offered: { selfUpdating: false, offered: null, notInstalled: null, coming: null },
       restart: 'nothing',
       shown: false,
     });
@@ -62,7 +62,12 @@ describe('the real app names its version', () => {
     await app.evaluate(
       ({ BrowserWindow, ipcMain }, { offered, changed }) => {
         ipcMain.removeHandler(offered);
-        ipcMain.handle(offered, () => ({ offered: '1.0.0-beta.70', notInstalled: null }));
+        ipcMain.handle(offered, () => ({
+          selfUpdating: true,
+          offered: '1.0.0-beta.70',
+          notInstalled: null,
+          coming: null,
+        }));
         BrowserWindow.getAllWindows()[0]?.webContents.send(changed);
       },
       { offered: BridgeChannel.UpdateOffered, changed: BridgeChannel.UpdateChanged },
@@ -93,6 +98,66 @@ describe('the real app names its version', () => {
     );
   });
 
+  it('has no check for updates in Settings, in a build that does not update itself (#916)', async () => {
+    const { page } = await run.launch(await run.profile());
+    await page.getByRole('button', { name: 'Settings' }).click();
+    const settings = page.getByRole('dialog', { name: 'Settings' });
+    await settings.getByRole('switch', { name: 'Beta versions' }).waitFor();
+
+    expect(await settings.getByRole('button', { name: 'Check for updates' }).count()).toBe(0);
+  });
+
+  // Main is made to answer as an installed release does: no build of this suite updates itself.
+  it('says in Settings what a check came to, whole in the smallest window enlarged (#916)', async () => {
+    const scia = await run.launch(await run.profile());
+    const { app, page } = scia;
+    await page.getByRole('banner').waitFor();
+    const mainSays = (offered: string | null) =>
+      app.evaluate(
+        ({ BrowserWindow, ipcMain }, { channel, version }) => {
+          ipcMain.removeHandler(channel.UpdateOffered);
+          ipcMain.handle(channel.UpdateOffered, () => ({
+            selfUpdating: true,
+            offered: version,
+            notInstalled: null,
+            coming: null,
+          }));
+          ipcMain.removeHandler(channel.CheckForUpdates);
+          ipcMain.handle(channel.CheckForUpdates, () => 'up-to-date');
+          BrowserWindow.getAllWindows()[0]?.webContents.send(channel.UpdateChanged);
+        },
+        { channel: BridgeChannel, version: offered },
+      );
+    await mainSays(null);
+    await page.getByRole('button', { name: 'Settings' }).click();
+    const settings = page.getByRole('dialog', { name: 'Settings' });
+    const check = settings.getByRole('button', { name: 'Check for updates' });
+
+    await check.click();
+    await settings.getByText('Scia is up to date.', { exact: true }).waitFor();
+
+    // The longest of its sentences, with a long version: a word joiner follows its hyphen.
+    await mainSays('1.10.0-beta.123');
+    const sentence = settings.getByText(/^1\.10\.0-.?beta\.123 is ready\. .* in the title bar\.$/);
+    await sentence.waitFor();
+    await windowOf(scia, 640, 420);
+    await enlarged(scia, 2);
+    await sentence.scrollIntoViewIfNeeded();
+    const laid = await sentence.evaluate((element) => ({
+      whole:
+        element.scrollWidth <= element.clientWidth && element.scrollHeight <= element.clientHeight,
+      window: window.innerWidth,
+      page: document.documentElement.scrollWidth,
+    }));
+    expect(laid.whole).toBe(true);
+    expect(laid.page).toBeLessThanOrEqual(laid.window);
+    for (const each of [sentence, check]) {
+      const { left, right } = await each.evaluate((element) => element.getBoundingClientRect());
+      expect(left).toBeGreaterThanOrEqual(0);
+      expect(right).toBeLessThanOrEqual(laid.window);
+    }
+  });
+
   // A quit whose install failed keeps it (#455): the next start of the same version says so, once.
   it('says at the start that a quit before could not install an update, and only then', async () => {
     const profile = await run.profile();
@@ -108,7 +173,12 @@ describe('the real app names its version', () => {
     const answer = await scia.page.evaluate(() =>
       (window as unknown as { scia: { updateOffered(): Promise<unknown> } }).scia.updateOffered(),
     );
-    expect(answer).toEqual({ offered: null, notInstalled: '1.0.0-beta.70' });
+    expect(answer).toEqual({
+      selfUpdating: false,
+      offered: null,
+      notInstalled: '1.0.0-beta.70',
+      coming: null,
+    });
     // Cleared once read, without the start waiting for it: the start after says nothing of it.
     // Main's log says so; the file is not read meanwhile, which a rename onto it would meet (#346).
     await until(async () => (await profile.log()).includes('update_record_cleared'));
@@ -120,6 +190,6 @@ describe('the real app names its version', () => {
       await again.page.evaluate(() =>
         (window as unknown as { scia: { updateOffered(): Promise<unknown> } }).scia.updateOffered(),
       ),
-    ).toEqual({ offered: null, notInstalled: null });
+    ).toEqual({ selfUpdating: false, offered: null, notInstalled: null, coming: null });
   });
 });

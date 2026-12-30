@@ -1,5 +1,10 @@
 import { SERVICE_NAME, type Settings, SETTINGS_LIMITS, type SettingsPatch } from '@scia/contracts';
-import { FolderChange, isFolderChange, SELF_UPDATING_PLATFORMS } from '@scia/contracts/bridge';
+import {
+  FolderChange,
+  isFolderChange,
+  SELF_UPDATING_PLATFORMS,
+  type UpdateState,
+} from '@scia/contracts/bridge';
 import { BreakpointsProvider, Button, Dialog, Stack, Text, useBreakpoints } from '@viraui/react';
 import {
   type CSSProperties,
@@ -30,6 +35,7 @@ import { ReportProblem } from './report-problem.tsx';
 import { SupportScia } from './support-scia.tsx';
 import { FontChoice } from './font-choice.tsx';
 import { ThemeChoice } from './theme-choice.tsx';
+import { type CheckedUpdate, UpdateRow } from './update-row.tsx';
 import { type KeptServices, useKeptServices } from './use-kept-services.ts';
 
 // The title bar's 40 px stay the window's, whose own buttons are there on Windows: the sheet ends
@@ -48,6 +54,9 @@ interface SettingsContentProps {
   // How tall the notices at the window's bottom are: 0 while none is shown.
   readonly noticesHeight?: number;
   readonly engineAway?: boolean;
+  // What main says of the update, which the title bar shows too, and a check for a new one.
+  readonly update: UpdateState;
+  readonly checkForUpdates: () => Promise<CheckedUpdate>;
   readonly ref?: Ref<SettingsLayer | null>;
 }
 
@@ -132,6 +141,8 @@ function SettingsContent({
   learn,
   noticesHeight = 0,
   engineAway = false,
+  update,
+  checkForUpdates,
   ref,
   body,
   services,
@@ -331,6 +342,13 @@ function SettingsContent({
                   onChange={(betaUpdates) => {
                     void change('betaUpdates', betaUpdates);
                   }}
+                />
+              )}
+              {update.selfUpdating && (
+                <UpdateRow
+                  update={update}
+                  betaUpdates={settings.betaUpdates}
+                  check={checkForUpdates}
                 />
               )}
             </SettingsSection>
