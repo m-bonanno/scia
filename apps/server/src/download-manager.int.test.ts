@@ -34,7 +34,7 @@ import { HttpSource } from './http-source.ts';
 import { piecesOf } from './hls-task.ts';
 import { markerFor } from './origin-mark.ts';
 import { FileReplaced } from './remote-source.ts';
-import { sparseMarkerFor } from './sparse-file.ts';
+import { runProgram, sparseMarkerFor } from './sparse-file.ts';
 import { type DownloadRecord, JsonStateStore, type PersistedState } from './state-store.ts';
 import type * as Throttles from './throttle.ts';
 import type * as FsPromises from 'node:fs/promises';
@@ -113,9 +113,12 @@ describe('DownloadManager', () => {
   beforeEach(async () => {
     folder = await scratchFolder();
     servers = [];
+    // As Windows says it: the specs of its sparse marker run on Linux too.
+    vi.stubEnv('SystemRoot', process.env.SystemRoot ?? 'C:\\Windows');
   });
   afterEach(async () => {
     await manager?.close();
+    vi.unstubAllEnvs();
     manager = undefined;
     await Promise.all(servers.map((server) => server.close()));
     await folder.remove();
@@ -368,9 +371,8 @@ describe('DownloadManager', () => {
           warned.push({ event, details });
         },
       },
-      markDownloaded: async () => {
-        throw new Error('This disk has no streams.');
-      },
+      // The disk's own refusal, whose message names the file.
+      markDownloaded: (path) => writeFile(join(path, 'a-stream'), ''),
     });
 
     const [added] = downloads.add({ urls: [url] });
@@ -379,7 +381,7 @@ describe('DownloadManager', () => {
     expect(Buffer.compare(await readFile(inDownloads('Film.mkv')), body)).toBe(0);
     // Named by its id, as every other event of a download: the engine adds no path of its own.
     expect(warned.map((warning) => warning.event)).toEqual(['mark_refused']);
-    expect(warned[0]?.details).toMatchObject({ id: added!.id });
+    expect(warned[0]?.details).toMatchObject({ id: added!.id, error: { syscall: 'open' } });
     expect(JSON.stringify(warned)).not.toContain('Film.mkv');
     // Its row says it, also after a restart (#34).
     expect(downloads.find(added!.id).unmarked).toBe(true);
@@ -427,9 +429,11 @@ describe('DownloadManager', () => {
           warned.push({ event, details });
         },
       },
-      markSparse: async () => {
-        throw new Error('fsutil did not answer.');
-      },
+      // A program's own failure, whose message names its command, the file with it.
+      markSparse: sparseMarkerFor('win32', {
+        run: (_file, args, options) =>
+          runProgram(process.execPath, ['-e', 'process.exit(3)', ...args], options),
+      }),
     });
 
     const [added] = downloads.add({ urls: [url] });
@@ -437,7 +441,7 @@ describe('DownloadManager', () => {
 
     expect(Buffer.compare(await readFile(inDownloads('Film.mkv')), body)).toBe(0);
     expect(warned.map((warning) => warning.event)).toEqual(['part_file_not_sparse']);
-    expect(warned[0]?.details).toMatchObject({ id: added!.id });
+    expect(warned[0]?.details).toMatchObject({ id: added!.id, error: { code: 3 } });
     expect(JSON.stringify(warned)).not.toContain('Film.mkv');
   });
 

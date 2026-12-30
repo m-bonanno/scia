@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
-import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { windowsProgram } from './windows-program.ts';
 
 // Makes a new, empty part file sparse before its size is set (docs/adr/0026). Its download's signal
 // ends it: a pause or a quit does not wait for the system's program (#267).
@@ -31,22 +31,19 @@ export const SPARSE_LIMIT_MS = 5000;
 // On NTFS a file whose size is set ahead of its bytes is filled with zeros up to wherever a
 // write lands, while that write waits: a write far into a large file waited half a minute
 // (#182). A sparse file is not filled. Node has no call for the flag, so the system's own fsutil
-// sets it — by its full path, with an environment built from nothing: the engine's has no PATH,
-// and holds the API's token. Elsewhere a size set with `truncate` is a hole already, and nothing
-// is asked.
+// sets it. Elsewhere a size set with `truncate` is a hole already, and nothing is asked.
 export function sparseMarkerFor(
   platform: NodeJS.Platform,
   { run = runProgram, limitMs = SPARSE_LIMIT_MS }: { run?: RunProgram; limitMs?: number } = {},
 ): MarkSparse {
   if (platform !== 'win32') return () => Promise.resolve();
   return async (path, signal) => {
-    const systemRoot = process.env.SystemRoot;
-    const fsutil =
-      systemRoot === undefined ? 'fsutil.exe' : join(systemRoot, 'System32', 'fsutil.exe');
-    await run(fsutil, ['sparse', 'setflag', path], {
+    const fsutil = windowsProgram('fsutil.exe');
+    if (fsutil === undefined) throw new Error('No fsutil without SystemRoot.');
+    await run(fsutil.file, ['sparse', 'setflag', path], {
       timeout: limitMs,
       windowsHide: true,
-      env: systemRoot === undefined ? {} : { SystemRoot: systemRoot },
+      env: { ...fsutil.env },
       signal,
     });
   };
