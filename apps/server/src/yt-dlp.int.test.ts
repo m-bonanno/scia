@@ -115,6 +115,7 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
         // eslint-disable-next-line scia/no-fixed-sleep -- the case itself: the reader's grace
         await sleep(50);
       }
+      // On the real clock: what is left settles as the reader's process closes.
       await until(hasSettled);
       return await failure;
     } finally {
