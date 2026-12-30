@@ -1,4 +1,4 @@
-import { ApiErrorCode, type Settings } from '@scia/contracts';
+import { ApiErrorCode, inBatches, type Settings } from '@scia/contracts';
 import {
   FolderChange,
   isFolderChange,
@@ -38,7 +38,6 @@ import { DownloadList } from '@/features/downloads/download-list.tsx';
 import type { RowActions } from '@/features/downloads/download-row.tsx';
 import type { BundleActions } from '@/features/downloads/bundle-row.tsx';
 import type { MagnetActions } from '@/features/downloads/magnet-row.tsx';
-import { inBatches } from '@/features/downloads/in-batches.ts';
 import { FilterTabs, type FilterTabsHandle } from '@/features/downloads/filter-tabs.tsx';
 import { countByFilter, Filter, matchesEntry } from '@/features/downloads/filters.ts';
 import type { GroupActions } from '@/features/downloads/group-row.tsx';
@@ -318,9 +317,9 @@ export function App(): ReactNode {
   // Links and magnets are sent apart, each in batches of the most the engine takes in one request,
   // one after the other (#142): what is refused, the field keeps, and the rest is taken. From the
   // field, a refusal of what was sent is the field's to say, once, whatever batches were refused;
-  // anything else is a notice. A paste on the page is told once for each kind the engine refused,
-  // saying whether some of it was taken: counted from everything of that kind not taken, whatever
-  // the cause.
+  // anything else is a notice. A paste on the page, and what the field no longer holds, is told once
+  // for each kind the engine refused, saying whether some of it was taken: counted from everything
+  // of that kind not taken, whatever the cause.
   const add = useCallback(
     async ({ links, magnets, cut }: Pasted, fromField: boolean, how?: HowAdded): Promise<Added> => {
       const batches = [
@@ -348,14 +347,16 @@ export function App(): ReactNode {
           refusedByEngine[sent] += batch.length;
         }
       }
-      let refusal: string | null = null;
-      for (const [sent, pasted] of [
+      const notices: string[] = [];
+      for (const [sent, given] of [
         ['links', links],
         ['magnets', magnets],
       ] as const) {
         if (refusedByEngine[sent] === 0) continue;
-        if (fromField) refusal = fieldNotTakenMessage(refused.length);
-        else tell(pastedNotTakenMessage(sent, notTaken[sent], pasted.length));
+        const how = fromField ? 'sent' : 'pasted';
+        const notice = pastedNotTakenMessage(sent, notTaken[sent], given.length, how);
+        if (fromField) notices.push(notice);
+        else tell(notice);
       }
       const all = links.length + magnets.length;
       if (refused.length < all) showAdded(how?.start === false);
@@ -363,7 +364,12 @@ export function App(): ReactNode {
         if (cut) tell(LINK_CUT_AT_SPACE);
         return { taken: true };
       }
-      return { taken: false, refusal, left: refused.length < all ? refused.join(' ') : null };
+      return {
+        taken: false,
+        refusal: notices.length === 0 ? null : fieldNotTakenMessage(refused.length),
+        notices,
+        left: refused.length < all ? refused.join(' ') : null,
+      };
     },
     [report, tell, showAdded],
   );
@@ -948,6 +954,7 @@ export function App(): ReactNode {
             <Stack enableContainer fullWidth maxWidth="48rem" rowGap="m" hPadding="l" vPadding="m">
               <AddBar
                 onAdd={(pasted, how) => add(pasted, true, how)}
+                tell={tell}
                 chooseFolder={bridge() === undefined ? undefined : chooseFolder}
                 inputRef={field}
                 takesMagnets={connected}

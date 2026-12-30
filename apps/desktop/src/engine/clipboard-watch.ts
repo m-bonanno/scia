@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { MAX_URLS_PER_REQUEST } from '@scia/contracts';
+import { inBatches } from '@scia/contracts';
 import { extractLinks, extractMagnets } from '@scia/contracts/links';
 
 // How often main reads the clipboard while the switch is on. Electron has no event for a change
@@ -158,8 +158,8 @@ export class ClipboardWatch {
   async #offerMagnets(turn: number, magnets: readonly string[]): Promise<void> {
     let sent = 0;
     try {
-      for (let at = 0; at < magnets.length; at += MAX_URLS_PER_REQUEST) {
-        sent += await this.#deps.offerMagnets(magnets.slice(at, at + MAX_URLS_PER_REQUEST));
+      for (const batch of inBatches(magnets)) {
+        sent += await this.#deps.offerMagnets(batch);
         // Turned off meanwhile: the rest of the copy is not sent, and what was is not said.
         if (turn !== this.#turn) return;
       }
@@ -176,8 +176,8 @@ export class ClipboardWatch {
   async #offer(turn: number, links: readonly string[]): Promise<void> {
     let added = 0;
     try {
-      for (let at = 0; at < links.length; at += MAX_URLS_PER_REQUEST) {
-        added += await this.#deps.offer(links.slice(at, at + MAX_URLS_PER_REQUEST));
+      for (const batch of inBatches(links)) {
+        added += await this.#deps.offer(batch);
         // Turned off meanwhile: the rest of the copy is not this turn's to hand over or to say.
         if (turn !== this.#turn) return;
       }

@@ -136,6 +136,15 @@ export type Download = z.infer<typeof downloadSchema>;
 
 export const MAX_URLS_PER_REQUEST = 200;
 
+// Links or magnets, as many a request as the engine takes in one.
+export function inBatches(items: readonly string[]): string[][] {
+  const batches: string[][] = [];
+  for (let at = 0; at < items.length; at += MAX_URLS_PER_REQUEST) {
+    batches.push(items.slice(at, at + MAX_URLS_PER_REQUEST));
+  }
+  return batches;
+}
+
 // The folder main chose with the person for what is added next (#757): the page sends its id, and
 // never learns where it is.
 export const chosenFolderSchema = z.object({ id: z.string().min(1) });

@@ -6,7 +6,7 @@ import { LINK_CUT_AT_SPACE, SERVICE_NAME } from '@/lib/messages.ts';
 
 interface SaveLinksProps {
   readonly onSave: (pasted: Pasted) => Promise<Added>;
-  // Says what was not saved once this field, which would say it, is gone.
+  // Says what was not saved once this field, which would say it, is gone or holds something else.
   readonly tell: (text: string) => void;
   // The button that opened it, which takes the focus back.
   readonly opener: RefObject<HTMLElement | null>;
@@ -42,14 +42,13 @@ export function SaveLinks({ onSave, tell, opener, onClose }: SaveLinksProps): Re
           const sent = input.current?.value;
           const saved = await onSave(pasted);
           const field = input.current;
-          if (!saved.taken) {
-            if (field === null && saved.refusal !== null) tell(saved.refusal);
-          } else {
+          if (saved.taken) {
             if (pasted.cut) tell(LINK_CUT_AT_SPACE);
             if (field?.value === sent) close();
           }
           return saved;
         }}
+        tell={tell}
         inputRef={input}
         label={`Links to save on ${SERVICE_NAME.alldebrid}`}
         placeholder="Paste links to save, not to download"
