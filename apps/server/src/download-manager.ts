@@ -1352,19 +1352,18 @@ export class DownloadManager {
     }
   }
 
-  // Every finished download leaves the list at once, its file kept, in one change and one save
-  // (#215): a remove of each would save the list once per row. A group leaves only whole, once
-  // every file of it is finished (#214).
-  clearCompleted(): void {
-    const unfinished = new Set(
-      this.#records
-        .filter((record) => record.status !== DownloadStatus.Completed)
-        .map((record) => record.group),
+  // The finished downloads among `ids`, those the person counted (#329), leave the list at once,
+  // their files kept, in one change and one save (#215): a remove of each would save the list once
+  // per row. A group leaves only whole, once every file of it is finished (#214).
+  clearCompleted(ids: readonly string[]): void {
+    const counted = new Set(ids);
+    const leaves = (record: DownloadRecord) =>
+      counted.has(record.id) && record.status === DownloadStatus.Completed;
+    const staying = new Set(
+      this.#records.filter((record) => !leaves(record)).map((record) => record.group),
     );
     const kept = this.#records.filter(
-      (record) =>
-        record.status !== DownloadStatus.Completed ||
-        (record.group !== null && unfinished.has(record.group)),
+      (record) => !leaves(record) || (record.group !== null && staying.has(record.group)),
     );
     if (kept.length === this.#records.length) return;
     this.#records.splice(0, this.#records.length, ...kept);

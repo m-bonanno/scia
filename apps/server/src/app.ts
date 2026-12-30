@@ -243,10 +243,14 @@ export function createApp(deps: AppDeps): Hono {
     c.json({ data: { count: manager.resumeAll() } satisfies RowsActed }),
   );
 
-  // Every finished download off the list, its file kept (#215); a group's files only once all of
-  // them are finished (#214).
-  app.post(`${API_PREFIX}/downloads/clear-completed`, (c) => {
-    manager.clearCompleted();
+  // The finished downloads the person counted off the list, their files kept (#215, #329); a
+  // group's files only once all of them are finished (#214).
+  app.post(`${API_PREFIX}/downloads/clear-completed`, async (c) => {
+    const parsed = rowIdsSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return fail(400, ApiErrorCode.InvalidRequest, 'Give one or more download ids.');
+    }
+    manager.clearCompleted(parsed.data.ids);
     return c.body(null, 204);
   });
 

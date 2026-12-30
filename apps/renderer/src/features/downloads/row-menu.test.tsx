@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { folderName, useRowMenu } from './row-menu.tsx';
-import { formatSpeed } from '@/lib/format.ts';
+import { formatLimit } from '@/lib/format.ts';
 import { aDownload } from '@/test/a-download.ts';
 
 const ready = aDownload({
@@ -89,11 +89,11 @@ describe('the menu of a download’s row (#39)', () => {
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Speed limit' }));
     const values = await screen.findAllByRole('menuitemradio');
     expect(values.filter((value) => value.getAttribute('aria-checked') === 'true')).toEqual([
-      screen.getByRole('menuitemradio', { name: formatSpeed(3000) }),
+      screen.getByRole('menuitemradio', { name: formatLimit(3000) }),
     ]);
     await userEvent.keyboard('{Escape}{Escape}');
 
-    await choose(formatSpeed(1024 * 1024));
+    await choose(formatLimit(1024 * 1024));
     expect(limitSpeed).toHaveBeenLastCalledWith('a', 1024 * 1024);
     rerender(
       <List
