@@ -4,8 +4,16 @@
 const { app } = require('electron');
 
 app.once('browser-window-created', (_event, window) => {
-  // Not as it is made: main listens for its close a moment later.
-  setImmediate(() => {
+  // Asked until the window says it: on CI one asked as it was being shown told main nothing.
+  const close = () => {
+    if (isHeard || window.isDestroyed()) return;
     window.close();
+    setTimeout(close, 10);
+  };
+  let isHeard = false;
+  window.once('close', () => {
+    isHeard = true;
   });
+  // Not as it is made: main listens for its close a moment later.
+  setImmediate(close);
 });
