@@ -69,6 +69,12 @@ export const recordSchema = z.object({
           // The most bytes one request of it asks (#421, docs/adr/0030): none in a state written
           // before, and none where what is kept is no size, never a reason to drop the video.
           requestBytes,
+          // What a stream's pieces and key are asked with (#872): none in a state written before.
+          streamQueries: z
+            .object({ pieces: z.string(), key: z.string() })
+            .nullable()
+            .catch(null)
+            .default(null),
           // The sound of a pair; none for the others. A state written before pairs has none.
           sound: z
             .object({ url: z.string(), headers: z.record(z.string(), z.string()), requestBytes })

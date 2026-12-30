@@ -14,7 +14,7 @@ import {
   whenFree,
   type Segment,
 } from '@scia/core';
-import { PageError } from './media-choice.ts';
+import { PageError, type StreamQueries } from './media-choice.ts';
 import {
   DiskError,
   RemoteError,
@@ -33,6 +33,7 @@ const MOST_PIECE_BYTES = 256 * 1024 * 1024;
 export interface HlsTaskOptions {
   readonly source: RemoteSource;
   readonly playlistUrl: string;
+  readonly streamQueries?: StreamQueries | null;
   readonly headers: RequestHeaders;
   // Where the mp4 is made; its pieces wait beside it, in a folder of their own, until then.
   readonly partPath: string;
@@ -226,12 +227,31 @@ export class HlsTask {
       at += Math.round(segment.duration * 1000);
       return {
         index,
-        url: new URL(segment.uri, this.#options.playlistUrl).href,
+        url: this.#addressOf(segment.uri),
         startMs,
         endMs: at,
         segment,
       };
     });
+  }
+
+  // Where the playlist names `uri`, with what its site asks beside. A signature goes as it was
+  // written, never encoded again: a host may compare its letters. A key held in its own address
+  // takes none.
+  #addressOf(uri: string, of: keyof StreamQueries = 'pieces'): string {
+    const address = new URL(uri, this.#options.playlistUrl);
+    const query = this.#options.streamQueries?.[of] ?? '';
+    if (query === '' || address.protocol === 'data:') return address.href;
+    const given = new URLSearchParams(query);
+    const own = address.search
+      .slice(1)
+      .split('&')
+      .filter(
+        (part) =>
+          part !== '' && ![...new URLSearchParams(part).keys()].some((name) => given.has(name)),
+      );
+    address.search = [...own, query].join('&');
+    return address.href;
   }
 
   async #fetchPiece(piece: Piece, folder: string, signal: AbortSignal): Promise<void> {
@@ -242,7 +262,7 @@ export class HlsTask {
         : { start: byteRange.offset, end: byteRange.offset + byteRange.length };
     let bytes = await this.#fetch(piece.url, range, signal, MOST_PIECE_BYTES, true);
     if (key !== null) {
-      const secret = await this.#key(new URL(key.uri, this.#options.playlistUrl).href, signal);
+      const secret = await this.#key(this.#addressOf(key.uri, 'key'), signal);
       const decipher = createDecipheriv(
         'aes-128-cbc',
         secret,
@@ -364,12 +384,7 @@ export class HlsTask {
           map.byteRange === null
             ? null
             : { start: map.byteRange.offset, end: map.byteRange.offset + map.byteRange.length };
-        const init = await this.#fetch(
-          new URL(map.uri, this.#options.playlistUrl).href,
-          range,
-          signal,
-          null,
-        );
+        const init = await this.#fetch(this.#addressOf(map.uri), range, signal, null);
         await disk(() => output.write(movieLasting(init, this.#lengthMs())));
         for (const piece of this.#pieces) {
           const bytes = await disk(() => readFile(join(folder, pieceName(piece.index))));

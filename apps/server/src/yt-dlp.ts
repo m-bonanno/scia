@@ -13,7 +13,13 @@ import {
 import { mediaSchema, type SessionCookie } from '@scia/contracts';
 import { z } from 'zod';
 import { describeFailure, type Logger } from './logger.ts';
-import { isMute, oneFileOf, PageError, type PageFormat, requestBytesOf } from './media-choice.ts';
+import {
+  oneFileOf,
+  PageError,
+  type PageFormat,
+  requestBytesOf,
+  type StreamQueries,
+} from './media-choice.ts';
 import type { PageMedia, PagePost, PageReader, PostItem } from './page-reader.ts';
 import { isPostReader, isPostSite, isVideoPost } from './post-sites.ts';
 
@@ -105,6 +111,8 @@ const formatSchema = z.object({
     .partial()
     .optional()
     .catch(undefined),
+  extra_param_to_segment_url: z.string().optional().catch(undefined),
+  extra_param_to_key_url: z.string().optional().catch(undefined),
 });
 // What else a post says (#451): the reader that read it, its caption, its user, and its picture in
 // every size as thumbnails, smallest first. What is no text is none.
@@ -171,6 +179,11 @@ function imageOf(info: z.infer<typeof infoSchema>): PageFormat | undefined {
 
 type Info = z.infer<typeof infoSchema>;
 
+// The readers whose `acodec: none` on every format is the site saying that the video has no sound
+// (#875). Others write it of a picture whose sound they failed to list: Reddit's does, when the
+// stream beside it does not answer.
+const SAYS_SILENCE = new Set(['Instagram']);
+
 // The video of one page, or one item of a post, as yt-dlp described it, named `title`. Undefined
 // for a page that plays no video, fetched as it stands; a PageError says why it cannot be taken.
 function mediaOf(info: Info, url: string, title: string | undefined): PageMedia | undefined {
@@ -188,12 +201,15 @@ function mediaOf(info: Info, url: string, title: string | undefined): PageMedia 
   // it stands. Read from what yt-dlp gave, before the containers Scia lists are kept: a video in a
   // container it does not list is not a page with no video.
   if (given.every(isSoundAlone)) return undefined;
-  const formats = given.map(toFormat).filter((format) => format !== undefined);
-  // A picture whose sound was left out is not a silent video, which `chooseMedia` would take it for.
-  if (formats.length === 0 || (formats.every(isMute) && !given.every(isMute))) {
+  const formats = given
+    .map((format) => toFormat(format, info))
+    .filter((format) => format !== undefined);
+  if (formats.length === 0) {
     throw new PageError(PageFailure.FormatUnsupported, 'No format is in a container Scia knows.');
   }
-  return { title, formats };
+  const isSilent =
+    SAYS_SILENCE.has(info.extractor_key ?? '') && given.every(({ acodec }) => acodec === 'none');
+  return { title, formats: formats.map((format) => ({ ...format, isSilent })) };
 }
 
 // A post of several items (#208), named after the post. Each item is known by its id and its
@@ -255,7 +271,15 @@ function soundContainerOf(format: Format): AudioContainer | undefined {
   return isSoundAlone(format) && SOUND_CONTAINERS.has(ext) ? (ext as AudioContainer) : undefined;
 }
 
-function toFormat(format: Format): PageFormat | undefined {
+// What a stream is asked with, as yt-dlp's own downloader reads it: from the format, or said once
+// for the page; a key with no query of its own takes the pieces'.
+function streamQueriesOf(format: Format, info: Info): StreamQueries | null {
+  const pieces = format.extra_param_to_segment_url ?? info.extra_param_to_segment_url ?? '';
+  const key = format.extra_param_to_key_url ?? info.extra_param_to_key_url ?? '';
+  return pieces === '' && key === '' ? null : { pieces, key: key === '' ? pieces : key };
+}
+
+function toFormat(format: Format, info: Info): PageFormat | undefined {
   const ext = videoContainer.safeParse(format.ext ?? 'mp4').data ?? soundContainerOf(format);
   // Not a container of a video, nor of a sound alone — a document, a program — or none at all.
   if (ext === undefined) return undefined;
@@ -272,6 +296,7 @@ function toFormat(format: Format): PageFormat | undefined {
     bitrate: format.abr ?? format.tbr ?? null,
     languagePreference: format.language_preference ?? null,
     requestBytes: format.downloader_options?.http_chunk_size ?? null,
+    streamQueries: streamQueriesOf(format, info),
   };
 }
 

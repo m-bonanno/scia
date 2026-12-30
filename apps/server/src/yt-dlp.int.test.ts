@@ -137,6 +137,18 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
     expect(media?.formats[1]?.hasDrm).toBe(false);
     // The size it asks each request of a format in, when it names one (#421).
     expect(media?.formats.map((format) => format.requestBytes)).toEqual([null, 10485760]);
+    expect(media?.formats.map((format) => format.streamQueries)).toEqual([null, null]);
+  });
+
+  it('reads what the pieces of a stream and its key are asked with (#872)', async () => {
+    const media = one(await reader().read('https://site.example/signed', never));
+
+    expect(media?.formats.map((format) => format.streamQueries)).toEqual([
+      { pieces: 'a=1', key: 'a=1' },
+      { pieces: 'b=1', key: 'key=1' },
+      { pieces: 'page=1', key: 'page=1' },
+      { pieces: 'page=1', key: 'page=1' },
+    ]);
   });
 
   it('takes a page whose one video has no list of formats as that one format', async () => {
@@ -559,12 +571,6 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
     );
   });
 
-  it('never gives a picture for a silent video when its sound is one it cannot take (#875)', async () => {
-    expect(await failureOf(reader().read('https://site.example/sound-elsewhere', never))).toBe(
-      PageFailure.FormatUnsupported,
-    );
-  });
-
   it('says the title of a page it refuses, when it had read one', async () => {
     const titleOf = (url: string) =>
       reader()
@@ -826,6 +832,15 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
       expect(found?.title).toBe('Dancing with the class');
       expect(found?.formats.map((format) => format.ext)).not.toContain('jpg');
       expect(found?.formats.map((format) => format.url)).toContain('https://cdn.example/3.mp4');
+    });
+
+    it('takes a video for silent only where every format of a site that says so has no sound (#875)', async () => {
+      const silences = async (url: string) =>
+        one(await reader().read(url, never))?.formats.map(({ isSilent }) => isSilent);
+
+      expect(await silences(`${POST}/instagram-silent-video/`)).toEqual([true]);
+      expect(new Set(await silences(`${POST}/instagram-video/`))).toEqual(new Set([false]));
+      expect(await silences('https://site.example/sound-not-listed')).toEqual([false]);
     });
 
     it('says why a post gives no picture it can take', async () => {

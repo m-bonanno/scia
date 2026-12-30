@@ -271,6 +271,12 @@ else if (url.includes('/instagram-picture-garbled'))
 else if (url.includes('/instagram-picture-plain'))
   picture({ thumbnails: [{ url: 'http://scontent.example/v/t51/photo_n.jpg', id: '0' }] });
 else if (url.includes('/instagram-picture')) picture({});
+else if (url.includes('/instagram-silent-video'))
+  process.stdout.write(
+    JSON.stringify(
+      post({ formats: [format({ url: 'https://cdn.example/silent.mp4', acodec: 'none' })] }),
+    ),
+  );
 // A video post: its formats as yt-dlp gave a public reel's, mp4 with no codec named and no height
 // beside DASH pictures in VP9 and a sound; and a cover as thumbnails, which is not the video.
 else if (url.includes('/instagram-video'))
@@ -319,7 +325,26 @@ else if (url.includes('/thumbnail-alone'))
     }),
   );
 else if (url.includes('/video')) process.stdout.write(JSON.stringify(video));
-else if (url.includes('/one-url')) {
+// Streams whose pieces are signed (#872): in a format, as Loom's, with a key signed apart, as
+// SproutVideo's, or once for the page, as Screencastify's.
+else if (url.includes('/signed')) {
+  process.stdout.write(
+    JSON.stringify({
+      ...video,
+      extra_param_to_segment_url: 'page=1',
+      formats: [
+        format({ url: 'https://cdn.example/a.m3u8', extra_param_to_segment_url: 'a=1' }),
+        format({
+          url: 'https://cdn.example/b.m3u8',
+          extra_param_to_segment_url: 'b=1',
+          extra_param_to_key_url: 'key=1',
+        }),
+        format({ url: 'https://cdn.example/c.m3u8' }),
+        format({ url: 'https://cdn.example/d.m3u8', extra_param_to_segment_url: 7 }),
+      ],
+    }),
+  );
+} else if (url.includes('/one-url')) {
   process.stdout.write(
     JSON.stringify({
       _type: 'video',
@@ -331,15 +356,11 @@ else if (url.includes('/one-url')) {
       downloader_options: { http_chunk_size: 2097152 },
     }),
   );
-} else if (url.includes('/sound-elsewhere')) {
-  // A picture, and its sound in a container Scia does not list.
+} else if (url.includes('/sound-not-listed')) {
   process.stdout.write(
     JSON.stringify({
       ...video,
-      formats: [
-        format({ url: 'https://cdn.example/picture.mp4', acodec: 'none' }),
-        format({ url: 'https://cdn.example/sound.ac3', ext: 'ac3', vcodec: 'none' }),
-      ],
+      formats: [format({ url: 'https://cdn.example/picture.mp4', acodec: 'none' })],
     }),
   );
 } else if (url.includes('/odd')) {

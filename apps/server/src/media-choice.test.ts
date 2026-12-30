@@ -172,32 +172,33 @@ describe('chooseMedia', () => {
     ).toBe('https://cdn.example/second.mp4');
   });
 
-  it('takes the best picture of a video with no sound at all, and none beside a sound (#875)', () => {
-    const silent = [
+  it('takes the best picture of a video its site says is silent, and of no other (#875)', () => {
+    const pictures = [
       file({ url: 'https://cdn.example/unnamed.mp4', acodec: 'none', height: null }),
       picture({ url: 'https://cdn.example/640.mp4', height: 640 }),
       picture({ url: 'https://cdn.example/360.mp4', height: 360 }),
     ];
 
+    const silent = pictures.map((format) => ({ ...format, isSilent: true }));
     expect(chooseMedia(silent)).toMatchObject({
       url: 'https://cdn.example/640.mp4',
       kind: 'file',
       info: { ext: 'mp4', height: 640 },
     });
-    // The other half is there, in a form Scia does not take.
-    for (const other of [
-      sound({ protocol: 'http_dash_segments' }),
-      file({ protocol: 'http_dash_segments', acodec: undefined }),
-    ])
-      expect(() => chooseMedia([...silent, other])).toThrow(
-        expect.objectContaining({ failure: PageFailure.FormatUnsupported }),
-      );
+    expect(() => chooseMedia(pictures)).toThrow(
+      expect.objectContaining({ failure: PageFailure.FormatUnsupported }),
+    );
   });
 
   it('takes an HLS stream, which it makes into an mp4, when it has more lines than any file', () => {
     const chosen = chooseMedia([
       file({ url: 'https://cdn.example/480.mp4', height: 480 }),
-      file({ url: 'https://cdn.example/1080/index.m3u8', protocol: 'm3u8_native', height: 1080 }),
+      file({
+        url: 'https://cdn.example/1080/index.m3u8',
+        protocol: 'm3u8_native',
+        height: 1080,
+        streamQueries: { pieces: 'Signature=s', key: 'Signature=k' },
+      }),
       file({ url: 'https://cdn.example/dash', protocol: 'http_dash_segments', height: 2160 }),
     ]);
 
@@ -205,6 +206,7 @@ describe('chooseMedia', () => {
       url: 'https://cdn.example/1080/index.m3u8',
       headers: {},
       requestBytes: null,
+      streamQueries: { pieces: 'Signature=s', key: 'Signature=k' },
       kind: 'hls',
       info: { ext: 'mp4', height: 1080 },
     });
@@ -334,7 +336,12 @@ describe('chooseMedia', () => {
 
   it('takes a picture and sound over a stream of as many lines: two files over several connections', () => {
     const chosen = chooseMedia([
-      file({ url: 'https://cdn.example/1080/index.m3u8', protocol: 'm3u8_native', height: 1080 }),
+      file({
+        url: 'https://cdn.example/1080/index.m3u8',
+        protocol: 'm3u8_native',
+        height: 1080,
+        streamQueries: { pieces: 'Signature=s', key: 'Signature=k' },
+      }),
       picture({ height: 1080 }),
       sound(),
     ]);
