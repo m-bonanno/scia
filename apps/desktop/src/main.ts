@@ -864,6 +864,8 @@ async function boot(): Promise<void> {
   window.answer(BridgeChannel.RestartToUpdate, async () => {
     if (updates === undefined || isQuitting()) return UpdateRestart.Nothing;
     const answer = await updates.restart(async () => unfinished(await activity()));
+    // The session ended while the engine was asked: that quit starts nothing.
+    if (isQuitting()) return UpdateRestart.Nothing;
     if (answer === UpdateRestart.Restarting) {
       startsAgain = true;
       quitAsAsked();

@@ -23,7 +23,7 @@ describe('engineFailureNotice', () => {
 
     expect(notice).toEqual({
       title: 'Scia cannot start',
-      body: 'The download engine did not start. Open Scia again.\n\nTechnical details: C:\\Scia\\logs\\main.log',
+      body: 'Scia’s engine did not start. Open Scia again.\n\nIf it happens again, report it at github.com/m-bonanno/scia/issues, with this file: C:\\Scia\\logs\\main.log',
     });
   });
 
@@ -32,9 +32,9 @@ describe('engineFailureNotice', () => {
 
     expect(notice).toEqual({
       title: 'Scia has to close',
-      body: 'The download engine keeps stopping, and Scia gave up starting it again. Open Scia again.\n\nTechnical details: C:\\Scia\\logs\\main.log',
+      body: 'Scia’s engine keeps stopping. Open Scia again: your downloads go on.\n\nIf it happens again, report it at github.com/m-bonanno/scia/issues, with this file: C:\\Scia\\logs\\main.log',
     });
-    expect(notice.body).not.toMatch(/port|network/);
+    expect(notice.body).not.toMatch(/\bport\b|network/);
   });
 });
 
