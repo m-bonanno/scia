@@ -6,9 +6,11 @@ import { RemoteError, type RemoteSource } from '../remote-source.ts';
 export const silentSource: RemoteSource = {
   probe: (_url, _headers, signal) =>
     new Promise((_resolve, reject) => {
-      signal.addEventListener('abort', () => {
+      const stop = () => {
         reject(new RemoteError(DownloadFailure.Network, false, 'stopped'));
-      });
+      };
+      if (signal.aborted) stop();
+      signal.addEventListener('abort', stop);
     }),
   open: () => Promise.reject(new RemoteError(DownloadFailure.Network, false, 'offline')),
 };
