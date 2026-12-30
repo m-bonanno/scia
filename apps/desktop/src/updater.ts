@@ -11,9 +11,9 @@ import { basename, dirname, isAbsolute, join } from 'node:path';
 import { CancellationToken } from 'builder-util-runtime';
 import { AppImageUpdater, type AppUpdater, DebUpdater, NsisUpdater } from 'electron-updater';
 import type { AppAdapter } from 'electron-updater/out/AppAdapter';
+import { errorLine } from './engine/failure-code.ts';
 import { UpdaterKind } from './engine/updater-kind.ts';
 import {
-  firstLine,
   INSTALL_AND_RESTART,
   INSTALL_AT_QUIT,
   isNothingPublished,
@@ -80,7 +80,7 @@ class SciaDebUpdater extends DebUpdater {
     try {
       this.runCommandWithSudoIfNeeded(['apt-get', 'install', '-y', '--no-remove', installerPath]);
     } catch (error) {
-      this.dispatchError(error instanceof Error ? error : new Error(String(error)));
+      this.dispatchError(error instanceof Error ? error : new Error(errorLine(error)));
       return false;
     }
     if (options.isForceRunAfter) this.#relaunch();
@@ -129,7 +129,7 @@ class SciaAppImageUpdater extends AppImageUpdater {
       renameSync(beside, appImageFile);
     } catch (error) {
       rmSync(beside, { force: true });
-      this.dispatchError(error instanceof Error ? error : new Error(String(error)));
+      this.dispatchError(error instanceof Error ? error : new Error(errorLine(error)));
       return false;
     }
     if (options.isForceRunAfter) this.#relaunch();
@@ -188,7 +188,7 @@ export function configuredUpdater(
   // the call that met them, which engine/updates.ts logs; some are not — an install that could not
   // be done at the quit — and are said only here. No published version is not an error.
   updater.on('error', (error) => {
-    if (!isNothingPublished(error)) log.warn('updater_error', { error: firstLine(error) });
+    if (!isNothingPublished(error)) log.warn('updater_error', { error: errorLine(error) });
   });
   return updater;
 }

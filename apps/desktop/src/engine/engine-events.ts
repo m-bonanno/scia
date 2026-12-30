@@ -1,6 +1,7 @@
 import { API_PREFIX, SNAPSHOT_EVENT, type Snapshot, snapshotSchema } from '@scia/contracts';
 import { ServerSentEvents } from '@scia/core';
 import type { EngineAccess } from './engine-access.ts';
+import { errorLine } from './failure-code.ts';
 
 export interface FollowLog {
   info(message: string, details: object): void;
@@ -41,7 +42,7 @@ export async function followDownloads(options: FollowOptions): Promise<void> {
   while (!stopped()) {
     const reason = await followOnce(options, opened).then(
       () => 'The engine closed its events.',
-      (error: unknown) => String(error),
+      (error: unknown) => errorLine(error),
     );
     if (stopped()) return;
     if (!lost) options.log.warn('engine_events_lost', { reason });

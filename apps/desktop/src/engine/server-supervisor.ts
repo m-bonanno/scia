@@ -1,3 +1,4 @@
+import { errorLine } from './failure-code.ts';
 import type { RestartPolicy } from './restart-policy.ts';
 
 export interface StartedServer {
@@ -83,7 +84,7 @@ export class ServerSupervisor {
       } catch (error) {
         // A restart cut short by a quit is not a failure to count, or to tell anybody about.
         if (this.#isStopping()) return;
-        this.#options.log.warn('engine_restart_failed', { error: String(error) });
+        this.#options.log.warn('engine_restart_failed', { error: errorLine(error) });
         lastRunMs = 0;
         last = error;
       }

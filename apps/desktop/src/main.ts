@@ -1,3 +1,4 @@
+import { errorLine } from './engine/failure-code.ts';
 import { loadForeground } from './foreground-window.ts';
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -287,7 +288,7 @@ async function boot(): Promise<void> {
           log.info('tray_all', { command, count });
         },
         (error: unknown) => {
-          log.warn('tray_all_not_answered', { command, error: String(error) });
+          log.warn('tray_all_not_answered', { command, error: errorLine(error) });
         },
       );
     },
@@ -345,7 +346,7 @@ async function boot(): Promise<void> {
       try {
         return await activity();
       } catch (error) {
-        log.warn('activity_unknown', { error: String(error) });
+        log.warn('activity_unknown', { error: errorLine(error) });
         throw error;
       }
     },
@@ -536,7 +537,7 @@ async function boot(): Promise<void> {
             return true;
           },
           (error: unknown) => {
-            log.warn('close_choice_not_kept', { error: String(error) });
+            log.warn('close_choice_not_kept', { error: errorLine(error) });
             return false;
           },
         )
@@ -577,7 +578,7 @@ async function boot(): Promise<void> {
       // throws, which electron-log does not, and its error handler would catch.
       void theme.keep(chosen);
     } catch (error) {
-      log.warn('theme_unknown', { error: String(error) });
+      log.warn('theme_unknown', { error: errorLine(error) });
     }
   };
   const followEngine = async () => {
@@ -664,7 +665,7 @@ async function boot(): Promise<void> {
         log,
       });
     } catch (error) {
-      log.warn('updates_off', { ...updating, error: String(error) });
+      log.warn('updates_off', { ...updating, error: errorLine(error) });
       return undefined;
     }
   };
@@ -890,7 +891,7 @@ async function boot(): Promise<void> {
     port = await supervisor.start();
   } catch (error) {
     if (isQuitting()) return;
-    giveUp(failureOfStart(error), String(error));
+    giveUp(failureOfStart(error), errorLine(error));
     return;
   }
   log.info('engine_ready', { port });

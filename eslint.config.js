@@ -100,6 +100,16 @@ const FIXED_TEMP_FOLDER = [
   },
 ];
 
+// A person pastes main's log in an issue, and a system's message names a file by its whole path.
+const ERROR_WRITTEN = [
+  "CallExpression[callee.name='String'][arguments.0.name='error']",
+  "MemberExpression[object.name='error'][property.name=/^(?:message|stack)$/]",
+].map((selector) => ({
+  selector,
+  message:
+    "An error's own words may name a folder of the person's: say it with `errorLine` or `failureCode` (apps/desktop/src/engine/failure-code.ts, #829).",
+}));
+
 const WALL_CLOCK = [
   {
     selector: "NewExpression[callee.name='Date'][arguments.length=0]",
@@ -262,6 +272,12 @@ export default tseslint.config(
         },
       ],
     },
+  },
+
+  {
+    files: ['apps/desktop/src/**/*.ts'],
+    ignores: ['apps/desktop/src/engine/failure-code.ts'],
+    rules: { 'no-restricted-syntax': ['error', ...ERROR_WRITTEN, ...FIXED_TEMP_FOLDER] },
   },
 
   // The sandboxed preload compiles as CommonJS: `require` is the only import form.

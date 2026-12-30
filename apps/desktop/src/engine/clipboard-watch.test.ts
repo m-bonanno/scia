@@ -201,7 +201,7 @@ describe('ClipboardWatch', () => {
 
     expect(clipboard.sent).toEqual([]);
     expect(clipboard.warnings).toEqual([
-      'clipboard_magnets_not_offered {"magnets":1,"error":"The engine said no."}',
+      'clipboard_magnets_not_offered {"magnets":1,"error":"Error: The engine said no."}',
     ]);
   });
 

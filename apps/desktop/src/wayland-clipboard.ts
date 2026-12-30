@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import type { ClipboardWatchDeps } from './engine/clipboard-watch.ts';
+import { errorLine } from './engine/failure-code.ts';
 
 export type Clipboard = Pick<ClipboardWatchDeps, 'read' | 'holdsText' | 'every'>;
 
@@ -73,7 +74,7 @@ export function waylandClipboard(options: {
             if (!stopped) log.info('clipboard_read_by_electron', { reason });
           };
           watch.on('error', (error) => {
-            end(error.message);
+            end(errorLine(error));
           });
           watch.on('close', (code, signal) => {
             const [said = ''] = refusal.split('\n');
