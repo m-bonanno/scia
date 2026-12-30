@@ -333,6 +333,11 @@ describe('the real app, its list shown from its first row (#544)', () => {
     await isAt(0, 'Another filter');
     await tabOf(page, 'All', 30).click();
     await isAt(1000, 'Every row again');
+
+    const host = run.keep(await startRangeServer({ body: randomBytes(2 * KIB) }));
+    await paste(page, host.url);
+    await rowsShown(page, 31);
+    await isAt(0, 'An add');
   }, 120_000);
 });
 

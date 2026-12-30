@@ -308,8 +308,10 @@ export function App(): ReactNode {
       setFilter((current) => (ready || current === Filter.Completed ? Filter.All : current));
       setSearchText('');
       setKind(null);
-      // Nor would it be seen in a list shown again where it was left: it is the first row (#544).
+      // Nor would it be seen in a list scrolled down, or shown again where it was left: it is the
+      // first row (#544, #841).
       trail.current = trail.current.slice(-1);
+      if (scroller.current !== null) scroller.current.scrollTop = 0;
     },
     [showList],
   );
