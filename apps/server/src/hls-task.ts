@@ -69,6 +69,15 @@ function refusalOf(error: HlsError): PageError {
     : new PageError(PageFailure.Unreadable, 'The stream is not a playlist.');
 }
 
+// The bytes an address holds itself: nobody is asked.
+const heldIn = async (url: string): Promise<Buffer> =>
+  Buffer.from(
+    await fetch(url).then(
+      (answer) => answer.arrayBuffer(),
+      () => new ArrayBuffer(0),
+    ),
+  );
+
 // One video offered as an HLS stream (docs/adr/0010): its playlist read, its pieces fetched over
 // several connections into a folder beside the part file — what is there is not asked for again
 // after a pause or a restart — opened when AES-128 with a key the playlist names, then made into
@@ -265,7 +274,8 @@ export class HlsTask {
   #key(url: string, signal: AbortSignal): Promise<Buffer> {
     let key = this.#keys.get(url);
     if (key === undefined) {
-      key = this.#fetch(url, null, signal, 1024).then((bytes) => {
+      const read = url.startsWith('data:') ? heldIn(url) : this.#fetch(url, null, signal, 1024);
+      key = read.then((bytes) => {
         if (bytes.byteLength !== 16) {
           throw new PageError(PageFailure.Unreadable, 'The key of the stream is not a key.');
         }

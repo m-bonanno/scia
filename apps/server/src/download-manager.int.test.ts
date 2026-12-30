@@ -1112,6 +1112,19 @@ describe('DownloadManager', () => {
     await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed, 6000);
   });
 
+  it('forgets the speed of bytes gone by when the clock of the system is set back (#821)', async () => {
+    const { url } = await host(HELD);
+    let setBackMs = 0;
+    const downloads = await open({ now: () => Date.now() - setBackMs });
+
+    const [added] = downloads.add({ urls: [url] });
+    await until(() => downloads.find(added!.id).bytesPerSecond > 0);
+    setBackMs = 3_600_000;
+
+    // The host holds: nothing comes for the three seconds the speed is measured over.
+    await until(() => downloads.find(added!.id).bytesPerSecond === 0, 6000);
+  });
+
   it('does not ask a host again for what the limit made it wait to send', async () => {
     const patient = new HttpSource('scia-test', { idleTimeoutMs: 200 });
     try {
