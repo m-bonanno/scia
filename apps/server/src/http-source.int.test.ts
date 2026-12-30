@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { createServer as createHttpServer } from 'node:http';
+import { createServer as createHttpsServer } from 'node:https';
 import { type AddressInfo, createServer, type Server } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { DownloadFailure } from '@scia/core';
@@ -12,6 +13,7 @@ import {
   startRangeServer,
 } from './testing/range-server.ts';
 import { until } from './testing/scratch.ts';
+import { selfSigned } from './testing/self-signed.ts';
 
 const MIB = 1024 * 1024;
 const IDLE_MS = 150;
@@ -249,8 +251,22 @@ describe('HttpSource.open and a host that goes silent', () => {
     await until(() => !open, 2000);
   });
 
-  it.each(['http://[bad', 'http://', 'ftp://127.0.0.1/file'])(
-    'refuses a redirect to %s, and the engine goes on',
+  it('says a certificate is not valid, and that asking again would not help (#860)', async () => {
+    const site = createHttpsServer(selfSigned(), (_request, response) =>
+      response.end('never read'),
+    );
+    mute = site;
+    await new Promise<void>((resolve) => site.listen(0, '127.0.0.1', resolve));
+    const { port } = site.address() as AddressInfo;
+
+    await expect(
+      source.probe(`https://127.0.0.1:${String(port)}/`, {}, AbortSignal.timeout(2000)),
+    ).rejects.toMatchObject({ failure: DownloadFailure.Certificate, retryable: false });
+  });
+
+  // The last goes round in a circle.
+  it.each(['http://[bad', 'http://', 'ftp://127.0.0.1/file', '/again'])(
+    'refuses a redirect to %s with what its host answered, and the engine goes on',
     async (location) => {
       const redirecting = createHttpServer((_request, response) => {
         response.writeHead(302, { location }).end();
@@ -261,7 +277,11 @@ describe('HttpSource.open and a host that goes silent', () => {
 
       await expect(
         source.probe(`http://127.0.0.1:${String(port)}/`, {}, AbortSignal.timeout(2000)),
-      ).rejects.toMatchObject({ failure: DownloadFailure.Network, retryable: false });
+      ).rejects.toMatchObject({
+        failure: DownloadFailure.HttpStatus,
+        status: 302,
+        retryable: false,
+      });
     },
   );
 

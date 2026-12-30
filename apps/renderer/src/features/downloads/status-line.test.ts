@@ -130,8 +130,14 @@ describe('statusLine', () => {
     expect(failed({ failure: DownloadFailure.HttpStatus, failureStatus: 404 })).toBe(
       'The file is no longer at this address.',
     );
+    expect(failed({ failure: DownloadFailure.HttpStatus, failureStatus: 410 })).toBe(
+      'The file is no longer at this address.',
+    );
     expect(failed({ failure: DownloadFailure.HttpStatus, failureStatus: 503 })).toBe(
       'The server that has this file is busy (503). Try again later.',
+    );
+    expect(failed({ failure: DownloadFailure.Certificate })).toBe(
+      'The server’s security certificate is not valid. Check the date of your computer, or try again later.',
     );
     expect(failed({ failure: DownloadFailure.Network })).toBe('Connection interrupted. Try again.');
     expect(failed({ failure: DownloadFailure.Disk })).toContain('free space');

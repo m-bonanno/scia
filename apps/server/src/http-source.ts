@@ -1,5 +1,7 @@
 import http, { type IncomingMessage } from 'node:http';
 import https from 'node:https';
+import type { Socket } from 'node:net';
+import { TLSSocket } from 'node:tls';
 import {
   DownloadFailure,
   FALLBACK_FILE_NAME,
@@ -33,6 +35,13 @@ interface Answer {
   readonly url: string;
   readonly redirected: boolean;
 }
+
+const isWeb = (url: URL) => url.protocol === 'http:' || url.protocol === 'https:';
+
+// Node says why it refused a certificate on the connection it then closes, whatever the reason: its
+// date, its name, who signed it.
+const isUntrusted = (socket: Socket | null) =>
+  socket instanceof TLSSocket && Boolean(socket.authorizationError);
 
 function refusal(response: IncomingMessage): RemoteError {
   const status = response.statusCode ?? 0;
@@ -203,7 +212,7 @@ export class HttpSource implements RemoteSource {
   #get(url: string, headers: RequestHeaders, signal: AbortSignal, redirects = 0): Promise<Answer> {
     return new Promise<Answer>((resolve, reject) => {
       const target = new URL(url);
-      if (target.protocol !== 'http:' && target.protocol !== 'https:') {
+      if (!isWeb(target)) {
         reject(new RemoteError(DownloadFailure.Network, false, 'Not an HTTP address.'));
         return;
       }
@@ -233,16 +242,13 @@ export class HttpSource implements RemoteSource {
           // Closed, not drained: a body that was announced and never comes would keep the
           // connection for good, now that nothing times a socket nobody reads.
           response.destroy();
-          if (redirects >= MAX_REDIRECTS) {
-            reject(new RemoteError(DownloadFailure.Network, false, 'Too many redirects.'));
-            return;
-          }
           // Refused here: thrown in this callback, it would end the engine.
-          if (!URL.canParse(location, target.href)) {
-            reject(new RemoteError(DownloadFailure.Network, false, 'The redirect is unreadable.'));
+          const next = URL.parse(location, target.href);
+          if (redirects >= MAX_REDIRECTS || next === null || !isWeb(next)) {
+            reject(refusal(response));
             return;
           }
-          resolve(this.#get(new URL(location, target).href, headers, signal, redirects + 1));
+          resolve(this.#get(next.href, headers, signal, redirects + 1));
         },
       );
       const silence = setTimeout(() => {
@@ -250,13 +256,20 @@ export class HttpSource implements RemoteSource {
       }, this.#idleTimeoutMs);
       request.on('error', (error) => {
         clearTimeout(silence);
-        reject(
-          signal.aborted
-            ? error
-            : new RemoteError(DownloadFailure.Network, true, 'The host could not be reached.', {
-                cause: error,
-              }),
-        );
+        if (signal.aborted) reject(error);
+        else if (isUntrusted(request.socket)) {
+          reject(
+            new RemoteError(DownloadFailure.Certificate, false, 'The certificate is not valid.', {
+              cause: error,
+            }),
+          );
+        } else {
+          reject(
+            new RemoteError(DownloadFailure.Network, true, 'The host could not be reached.', {
+              cause: error,
+            }),
+          );
+        }
       });
       request.end();
     });
