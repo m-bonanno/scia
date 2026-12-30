@@ -114,7 +114,10 @@ export function changesBetween(before: Lists, after: Lists, removed: ReadonlySet
     ...(linksLeft.length > 0 || aDownloadReplaced
       ? []
       : arrived(after.downloads, downloadsBefore, DownloadStatus.Failed).filter(
-          (download) => download.group === null && !isOfAListedMagnet(download),
+          // Several files of a magnet are its own; those of a page were links (#940).
+          (download) =>
+            (download.group === null || download.accountMagnet === null) &&
+            !isOfAListedMagnet(download),
         )),
   ].map((row) => row.id);
   const filesOf = (downloads: readonly Download[], group: string) =>
