@@ -16,6 +16,20 @@ const pageWears = (page: Page) =>
     matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
   ) as Promise<ColourScheme>;
 
+const addressOf = (app: ElectronApplication) =>
+  app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.webContents.getURL() ?? '');
+
+// Asked of main: a driver's own page ends with the process that drew it.
+const showsTheField = (app: ElectronApplication) =>
+  app.evaluate(async ({ BrowserWindow }) => {
+    const contents = BrowserWindow.getAllWindows()[0]?.webContents;
+    if (!contents?.getURL().startsWith('http')) return false;
+    const drawn: unknown = await contents
+      .executeJavaScript('document.querySelector("[aria-label=\\"Links to download\\"]") !== null')
+      .catch(() => false);
+    return drawn === true;
+  });
+
 interface Overlay {
   readonly color: string;
   readonly symbolColor: string;
@@ -293,6 +307,40 @@ describe('the real app, in the colours of the system', () => {
 
 describe('the window of the real app', () => {
   const run = useRun();
+
+  it('loads its page again by itself when it did not load, saying meanwhile that Scia is starting (#813)', async () => {
+    const { app, origin } = await run.launch(await run.profile());
+
+    await app.evaluate(
+      ({ session }, urls) => {
+        session.defaultSession.webRequest.onBeforeRequest({ urls }, (_request, answer) => {
+          answer({ cancel: true });
+        });
+      },
+      [`${origin}/*`],
+    );
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0]?.webContents.reload();
+    });
+    await until(async () => (await addressOf(app)).startsWith('data:text/html'));
+
+    await app.evaluate(({ session }) => {
+      session.defaultSession.webRequest.onBeforeRequest(null);
+    });
+    await until(() => showsTheField(app));
+  });
+
+  it('loads its page again by itself when the process of the page ended (#813)', async () => {
+    const profile = await run.profile();
+    const { app } = await run.launch(profile);
+
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0]?.webContents.forcefullyCrashRenderer();
+    });
+
+    await until(async () => (await profile.log()).includes('window_page_gone'));
+    await until(() => showsTheField(app));
+  });
 
   // Past ten Node warns of a leak at every start, and a real one would hide behind that line.
   it('listens for its closing once, however many requests the bridge has (#694)', async () => {
