@@ -1,6 +1,6 @@
 # ADR 0014 — A magnet goes to the connected service, and comes back as downloads in its folders
 
-- **Status**: accepted
+- **Status**: accepted; amended for a failed magnet given again ([amendment](#amendment--a-failed-magnet-given-again-is-tried-again-2026-12-30-842))
 - **Date**: 2026-11-21
 
 ## Context
@@ -123,3 +123,7 @@ Not chosen: a magnet made of the file's hash and trackers, which would need no u
 Seen with a real account on `v1.0.0-beta.111`: AllDebrid's tree starts with the torrent's own folder for some magnets of several files, and not for others. Scia made a folder of the magnet's name, then that one inside it, `Sintel/Sintel/`.
 
 Point 3 is amended: when every file of the tree is under one folder of the magnet's name, that folder is the magnet's, and is not made again. One of that name that holds only some of the files, or one of another name, stays where the tree puts it. What was already downloaded stays where it is.
+
+## Amendment — a failed magnet given again is tried again (2026-12-30, #842)
+
+A magnet pasted again while it is in the list is still not added twice. If its row had failed, giving it again is a Retry of that row: a magnet pasted with no service connected, and pasted again once AllDebrid is, stayed failed with nothing said. It goes to the folder chosen with it, when one was, else to the one the row had. A `.torrent` file added again does the same. What was given last is what is sent, the magnet or the file, whichever the row had before. A magnet copied to the clipboard ([ADR 0017](./0017-a-magnet-taken-from-the-clipboard.md)) does the same.

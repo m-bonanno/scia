@@ -123,6 +123,8 @@ describe('a magnet that goes through a service', () => {
     });
   }
 
+  const uploads = (of: AllDebridServer) =>
+    of.requests.filter((request) => request.url === '/v4/magnet/upload');
   const statePath = () => join(folder.path, 'data', 'state.json');
   const downloads = () => join(folder.path, 'downloads');
   const torrents = () => join(folder.path, 'data', 'torrents');
@@ -209,6 +211,31 @@ describe('a magnet that goes through a service', () => {
       expect(again).toHaveLength(1);
       expect(scia.snapshot().magnets).toHaveLength(2);
     })();
+  });
+
+  it('tries again a failed magnet given again, on its row and in the folder chosen with it (#842)', async () => {
+    const alldebrid = await serviceWith();
+    const integrations = await Integrations.open({
+      vault: new MemoryVault(),
+      alldebrid: new AllDebrid({ api: alldebrid.api, userAgent: 'Scia/spec' }),
+      logger,
+    });
+    const scia = await open(integrations);
+    const [added] = scia.addMagnets([MAGNET]);
+    await until(() => scia.snapshot().magnets[0]?.status === MagnetStatus.Failed);
+    await integrations.connect(IntegrationId.AllDebrid, KEY);
+    const chosen = join(folder.path, 'chosen');
+    await mkdir(chosen);
+    const id = await scia.chooseFolder(chosen);
+
+    const again = scia.addMagnets([MAGNET], id);
+
+    expect(again).toMatchObject([{ id: added?.id, status: MagnetStatus.Sending, failure: null }]);
+    await until(() => allDone(scia));
+    expect(await readdir(chosen)).toEqual(['Holiday films']);
+    expect(
+      alldebrid.requests.filter((request) => request.url === '/v4/magnet/upload'),
+    ).toHaveLength(1);
   });
 
   it('says that magnets need a service when none is connected, and sends it once one is, at Retry', async () => {
@@ -504,6 +531,46 @@ describe('a magnet that goes through a service', () => {
       expect(again.snapshot().magnets).toMatchObject([{ failure: MagnetFailure.TorrentLost }]);
       expect(sentFiles(alldebrid)).toEqual([]);
       expect(logged.join('\n')).not.toContain(TORRENT_HASH);
+    });
+
+    it('is sent on its row when it failed and is added again, with the file given (#842)', async () => {
+      const scia = await open(undefined);
+      const { magnet } = await scia.addTorrent(TORRENT);
+      await until(() => only(scia)?.status === MagnetStatus.Failed);
+      await scia.close();
+      await rm(join(torrents(), `${TORRENT_HASH}.torrent`));
+      const alldebrid = await serviceWith({ magnets: { [TORRENT_HASH]: holiday() } });
+      const again = await open(await connected(alldebrid));
+
+      const { magnet: given, added } = await again.addTorrent(TORRENT);
+
+      expect(given).toMatchObject({ id: magnet.id, status: MagnetStatus.Sending, failure: null });
+      expect(added).toBe(false);
+      await until(() => allDone(again));
+      expect(sentFiles(alldebrid)).toHaveLength(1);
+    });
+
+    it('sends what was given last of a torrent whose row failed, its file or its magnet (#842)', async () => {
+      const magnetOfIt = `magnet:?xt=urn:btih:${TORRENT_HASH}`;
+      const alldebrid = await serviceWith({
+        magnets: { [TORRENT_HASH]: holiday({ fetchingPolls: 1, fails: true }) },
+      });
+      const scia = await open(await connected(alldebrid));
+      const failed = () => until(() => only(scia)?.status === MagnetStatus.Failed);
+      const sent = () => [uploads(alldebrid).length, sentFiles(alldebrid).length];
+      scia.addMagnets([magnetOfIt]);
+      await failed();
+      expect(sent()).toEqual([1, 0]);
+
+      await scia.addTorrent(TORRENT);
+      await failed();
+      expect(sent()).toEqual([1, 1]);
+      expect(await kept()).toHaveLength(1);
+
+      scia.addMagnets([magnetOfIt]);
+      await failed();
+      expect(sent()).toEqual([2, 1]);
+      await until(async () => (await kept()).length === 0);
     });
 
     // A state an older Scia wrote back without what it does not know (#597).
@@ -1078,9 +1145,6 @@ describe('a magnet that goes through a service', () => {
 
   describe('of the account (#138)', () => {
     const CONCERT = 'c'.repeat(40);
-    const uploads = (of: AllDebridServer) =>
-      of.requests.filter((request) => request.url === '/v4/magnet/upload');
-
     it('lists every magnet of the account, also one added elsewhere, and names the one of its list as the account does', async () => {
       const alldebrid = await serviceWith({
         magnets: {
