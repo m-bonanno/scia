@@ -1743,15 +1743,18 @@ export class DownloadManager {
     };
   }
 
-  // Its files become downloads through the service — each in the magnet's folder and the folders
-  // the magnet puts it in, under the name the magnet gives it — and the magnet leaves the list.
+  // Its files become downloads through the service, under the names the magnet gives them, and the
+  // magnet leaves the list. Several go each in the magnet's folder and the folders it puts them in;
+  // one alone goes straight into the download folder (the owner, #150).
   #magnetReady(record: MagnetRecord, files: readonly MagnetFile[]): void {
     this.#letGoMagnets([record]);
-    // A magnet of one file is that file, straight into the download folder (the owner, #150).
     const alone = files.length === 1;
     // A folder of that name is the magnet's to share, as its files take free names inside it.
-    const [own = FALLBACK_FILE_NAME] = magnetFolders(record.name, []);
-    const folder = alone ? null : this.#freeFolder(record.directory, own);
+    const folderOfItsOwn = () => {
+      const [own = FALLBACK_FILE_NAME] = magnetFolders(record.name, []);
+      return this.#freeFolder(record.directory, own);
+    };
+    const folder = alone ? null : folderOfItsOwn();
     const root = folder === null ? record.directory : join(record.directory, folder);
     const rooted = isUnderMagnetFolder(
       record.name,

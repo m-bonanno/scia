@@ -1,4 +1,4 @@
-import type { HostLimit } from '@scia/contracts';
+import { type HostLimit, SERVICE_NAME } from '@scia/contracts';
 import { MagnetStage } from '@scia/core';
 import { Button, SROnly, Stack, Text, Title } from '@viraui/react';
 import {
@@ -25,7 +25,7 @@ import { chooseTorrents } from '@/features/downloads/torrents.ts';
 import { isPressAround, useRowGrid } from '@/features/downloads/use-row-grid.ts';
 import { useSelection } from '@/features/downloads/use-selection.ts';
 import { formatCount } from '@/lib/format.ts';
-import { keptMessage, SERVICE_NAME } from '@/lib/messages.ts';
+import { keptMessage } from '@/lib/messages.ts';
 import {
   type AccountAction,
   accountActions,

@@ -164,8 +164,11 @@ export function settingNotChangedMessage(setting: keyof SettingsPatch, error: un
   return `Scia could not change ${SETTING_CHANGED[setting]}. Try again.`;
 }
 
-// What each service is called, wherever it is named: the contract's, which main names it by too.
-export { SERVICE_NAME };
+// A refused key is one fact, whatever it was for. Said where Settings is not in sight, it says where
+// to act, and to connect again, not a new key: a code is the main way to connect (#136).
+const keyRefused = (service: string, then = '') =>
+  `${service} no longer accepts the key. In Settings, disconnect it and connect again${then}.`;
+const THEN_AGAIN = ', then try again';
 
 // Said by the field a key was typed in, each for the one answer it names. Any other failure
 // of that attempt is not about the key, and is told as any failure is.
@@ -248,10 +251,7 @@ const MAGNET_FAILED: Readonly<Record<MagnetFailure, (service: string) => string>
     `Scia cannot take the list of files ${service} gave for this magnet: too many, too deep, or not links.`,
   [MagnetFailure.TorrentLost]: () =>
     'Scia no longer has the .torrent file of this row. Remove the row, then add the file again.',
-  // The same sentence as a link's: a refused key is one fact, whatever it was for. "Connect
-  // again", not "a new key": a code is the main way to connect (#136).
-  [MagnetFailure.KeyRefused]: (service) =>
-    `${service} no longer accepts the key. In Settings, disconnect it and connect again, then try again.`,
+  [MagnetFailure.KeyRefused]: (service) => keyRefused(service, THEN_AGAIN),
   [MagnetFailure.KeyBlocked]: (service) =>
     `${service} is blocking the key from here. If ${service} emailed you about a new sign-in, confirm it; otherwise check your network, then try again.`,
   [MagnetFailure.AccountBanned]: (service) => `${service} says the account is banned.`,
@@ -302,12 +302,7 @@ function accountRefused(
   const service = SERVICE_NAME.alldebrid;
   switch (code) {
     case ApiErrorCode.KeyRefused:
-      // Settings' own sentence sits beside its Disconnect: read anywhere else, it says where to
-      // act, and to connect again, by a code or a key (#136), as a link's row says.
-      return {
-        text: `${service} no longer accepts the key. In Settings, disconnect it and connect again.`,
-        heals: false,
-      };
+      return { text: keyRefused(service), heals: false };
     case ApiErrorCode.ServiceNeeded:
       return { text: `${service} is no longer connected. Connect it in Settings.`, heals: false };
     case ApiErrorCode.KeyBlocked:
@@ -412,8 +407,7 @@ export function serviceTroubleMessage(failure: ServiceFailure, id: IntegrationId
 const LINK_NOT_UNLOCKED: Readonly<
   Record<ServiceFailure | UnlockFailure, (service: string) => string>
 > = {
-  [ServiceFailure.KeyRefused]: (service) =>
-    `${service} no longer accepts the key. In Settings, disconnect it and connect again, then try again.`,
+  [ServiceFailure.KeyRefused]: (service) => keyRefused(service, THEN_AGAIN),
   [ServiceFailure.KeyBlocked]: (service) =>
     `${service} is blocking the key from here. If ${service} emailed you about a new sign-in, confirm it; otherwise check your network, then try again.`,
   [ServiceFailure.AccountBanned]: (service) => `${service} says the account is banned.`,

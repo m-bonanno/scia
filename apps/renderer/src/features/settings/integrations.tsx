@@ -4,6 +4,7 @@ import {
   type IntegrationCode,
   IntegrationCodeFailure,
   IntegrationCodeStatus,
+  SERVICE_NAME,
 } from '@scia/contracts';
 import { Button, SROnly, Stack, Text, Textfield } from '@viraui/react';
 import {
@@ -27,7 +28,6 @@ import {
   connectFailureMessage,
   errorMessage,
   keyNotReadMessage,
-  SERVICE_NAME,
   serviceTroubleMessage,
 } from '@/lib/messages.ts';
 import { SettingsSection } from './settings-section.tsx';

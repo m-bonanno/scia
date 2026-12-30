@@ -1,4 +1,4 @@
-import type { Download } from '@scia/contracts';
+import { type Download, SERVICE_NAME } from '@scia/contracts';
 import {
   AlbumFailure,
   DownloadFailure,
@@ -20,7 +20,6 @@ import {
   CAUSE_NOT_KNOWN,
   directLinkFailedMessage,
   linkNotUnlockedMessage,
-  SERVICE_NAME,
 } from '@/lib/messages.ts';
 import { siteOf } from './shown-name.ts';
 

@@ -1,10 +1,10 @@
+import { SERVICE_NAME } from '@scia/contracts';
 import { SROnly, Stack, Text } from '@viraui/react';
 import { ArrowDown, ArrowLeft, CloudDownload, Pause, Settings } from 'lucide-react';
 import type { ReactNode, Ref } from 'react';
 import { swallowHeldEnter } from '@/components/held-enter.ts';
 import { IconButton } from '@/components/icon-button.tsx';
 import { formatLimit, formatSpeed, SEPARATOR } from '@/lib/format.ts';
-import { SERVICE_NAME } from '@/lib/messages.ts';
 import { Logo } from './logo.tsx';
 
 interface TitleBarProps {

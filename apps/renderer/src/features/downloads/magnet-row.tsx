@@ -1,4 +1,4 @@
-import type { Magnet as MagnetEntry } from '@scia/contracts';
+import { type Magnet as MagnetEntry, SERVICE_NAME } from '@scia/contracts';
 import { MagnetStatus } from '@scia/core';
 import { LinearProgress, Surface } from '@viraui/react';
 import { Magnet, RotateCw, X } from 'lucide-react';
@@ -6,7 +6,6 @@ import { type ReactNode, useId, useRef } from 'react';
 import { IconButton } from '@/components/icon-button.tsx';
 import { useOnePress } from '@/components/one-press.ts';
 import { UnmeasuredBar } from '@/components/unmeasured-bar.tsx';
-import { SERVICE_NAME } from '@/lib/messages.ts';
 import { useArrival } from './arrival.ts';
 import { magnetLine } from './magnet-line.ts';
 import { RowBody } from './row-body.tsx';

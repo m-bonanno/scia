@@ -1,8 +1,9 @@
+import { SERVICE_NAME } from '@scia/contracts';
 import { type ReactNode, type RefObject, useEffect, useRef } from 'react';
 import { type Added, LinksField } from '@/features/downloads/add-bar.tsx';
 import type { Pasted } from '@/features/downloads/pasted.ts';
 import { countOf } from '@/features/downloads/selection-status.ts';
-import { LINK_CUT_AT_SPACE, SERVICE_NAME } from '@/lib/messages.ts';
+import { LINK_CUT_AT_SPACE } from '@/lib/messages.ts';
 
 interface SaveLinksProps {
   readonly onSave: (pasted: Pasted) => Promise<Added>;
