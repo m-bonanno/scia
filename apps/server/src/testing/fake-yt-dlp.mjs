@@ -271,6 +271,12 @@ else if (url.includes('/instagram-picture-garbled'))
 else if (url.includes('/instagram-picture-plain'))
   picture({ thumbnails: [{ url: 'http://scontent.example/v/t51/photo_n.jpg', id: '0' }] });
 else if (url.includes('/instagram-picture')) picture({});
+else if (url.includes('/instagram-silent-video'))
+  process.stdout.write(
+    JSON.stringify(
+      post({ formats: [format({ url: 'https://cdn.example/silent.mp4', acodec: 'none' })] }),
+    ),
+  );
 // A video post: its formats as yt-dlp gave a public reel's, mp4 with no codec named and no height
 // beside DASH pictures in VP9 and a sound; and a cover as thumbnails, which is not the video.
 else if (url.includes('/instagram-video'))
@@ -348,6 +354,13 @@ else if (url.includes('/signed')) {
       protocol: 'https',
       height: 480,
       downloader_options: { http_chunk_size: 2097152 },
+    }),
+  );
+} else if (url.includes('/sound-not-listed')) {
+  process.stdout.write(
+    JSON.stringify({
+      ...video,
+      formats: [format({ url: 'https://cdn.example/picture.mp4', acodec: 'none' })],
     }),
   );
 } else if (url.includes('/odd')) {

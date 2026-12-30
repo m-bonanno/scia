@@ -834,6 +834,15 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
       expect(found?.formats.map((format) => format.url)).toContain('https://cdn.example/3.mp4');
     });
 
+    it('takes a video for silent only where every format of a site that says so has no sound (#875)', async () => {
+      const silences = async (url: string) =>
+        one(await reader().read(url, never))?.formats.map(({ isSilent }) => isSilent);
+
+      expect(await silences(`${POST}/instagram-silent-video/`)).toEqual([true]);
+      expect(new Set(await silences(`${POST}/instagram-video/`))).toEqual(new Set([false]));
+      expect(await silences('https://site.example/sound-not-listed')).toEqual([false]);
+    });
+
     it('says why a post gives no picture it can take', async () => {
       expect(await failureOf(reader().read(`${POST}/instagram-picture-odd/`, never))).toBe(
         PageFailure.FormatUnsupported,

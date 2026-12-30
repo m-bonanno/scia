@@ -179,6 +179,11 @@ function imageOf(info: z.infer<typeof infoSchema>): PageFormat | undefined {
 
 type Info = z.infer<typeof infoSchema>;
 
+// The readers whose `acodec: none` on every format is the site saying that the video has no sound
+// (#875). Others write it of a picture whose sound they failed to list: Reddit's does, when the
+// stream beside it does not answer.
+const SAYS_SILENCE = new Set(['Instagram']);
+
 // The video of one page, or one item of a post, as yt-dlp described it, named `title`. Undefined
 // for a page that plays no video, fetched as it stands; a PageError says why it cannot be taken.
 function mediaOf(info: Info, url: string, title: string | undefined): PageMedia | undefined {
@@ -202,7 +207,9 @@ function mediaOf(info: Info, url: string, title: string | undefined): PageMedia 
   if (formats.length === 0) {
     throw new PageError(PageFailure.FormatUnsupported, 'No format is in a container Scia knows.');
   }
-  return { title, formats };
+  const isSilent =
+    SAYS_SILENCE.has(info.extractor_key ?? '') && given.every(({ acodec }) => acodec === 'none');
+  return { title, formats: formats.map((format) => ({ ...format, isSilent })) };
 }
 
 // A post of several items (#208), named after the post. Each item is known by its id and its

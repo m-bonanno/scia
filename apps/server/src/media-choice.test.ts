@@ -172,6 +172,24 @@ describe('chooseMedia', () => {
     ).toBe('https://cdn.example/second.mp4');
   });
 
+  it('takes the best picture of a video its site says is silent, and of no other (#875)', () => {
+    const pictures = [
+      file({ url: 'https://cdn.example/unnamed.mp4', acodec: 'none', height: null }),
+      picture({ url: 'https://cdn.example/640.mp4', height: 640 }),
+      picture({ url: 'https://cdn.example/360.mp4', height: 360 }),
+    ];
+
+    const silent = pictures.map((format) => ({ ...format, isSilent: true }));
+    expect(chooseMedia(silent)).toMatchObject({
+      url: 'https://cdn.example/640.mp4',
+      kind: 'file',
+      info: { ext: 'mp4', height: 640 },
+    });
+    expect(() => chooseMedia(pictures)).toThrow(
+      expect.objectContaining({ failure: PageFailure.FormatUnsupported }),
+    );
+  });
+
   it('takes an HLS stream, which it makes into an mp4, when it has more lines than any file', () => {
     const chosen = chooseMedia([
       file({ url: 'https://cdn.example/480.mp4', height: 480 }),
