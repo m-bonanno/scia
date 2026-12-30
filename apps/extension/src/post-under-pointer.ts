@@ -1,4 +1,5 @@
-import { postAt, POSTS_HERE, readerOf, WHICH_POST } from './posts.ts';
+import { type PageQuestion, POSTS_HERE, WHICH_POST } from './ask-page.ts';
+import { postAt, readerOf } from './posts.ts';
 
 // Runs in the pages of the sites of posts (docs/adr/0035, 0037): it remembers what was
 // right-clicked, and says which post that is when the extension's menu is pressed, and which posts
@@ -14,8 +15,10 @@ document.addEventListener(
   { capture: true, passive: true },
 );
 
-chrome.runtime.onMessage.addListener((message: unknown, _sender, answer) => {
-  if (message === POSTS_HERE) answer(readerOf(location.href)?.postsIn(document) ?? []);
-  if (message !== WHICH_POST) return;
+chrome.runtime.onMessage.addListener(({ ask, kept }: PageQuestion, _sender, answer) => {
+  const reader = readerOf(location.href);
+  reader?.told(kept);
+  if (ask === POSTS_HERE) answer(reader?.postsIn(document) ?? []);
+  if (ask !== WHICH_POST) return;
   answer(clicked === undefined ? undefined : postAt(clicked, location.href));
 });

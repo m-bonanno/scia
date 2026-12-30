@@ -1,5 +1,6 @@
 import { FacebookReader } from './sites/facebook.ts';
 import { InstagramReader } from './sites/instagram.ts';
+import { LinkedInReader } from './sites/linkedin.ts';
 import type { PageOwn, PagePost, PostReader } from './sites/post-reader.ts';
 import { RedditReader } from './sites/reddit.ts';
 import { TikTokReader } from './sites/tiktok.ts';
@@ -12,6 +13,7 @@ export const READERS: readonly PostReader[] = [
   new FacebookReader(),
   new XReader(),
   new RedditReader(),
+  new LinkedInReader(),
 ];
 
 export function readerOf(address: string | undefined): PostReader | undefined {
@@ -36,16 +38,13 @@ export function ownOf(address: string | undefined): PageOwn | undefined {
   return undefined;
 }
 
-// A story Scia does not read, or a live: there, the files its player loads are all there is to
-// offer. Reddit's `r/live` is neither.
-const STORY_OR_LIVE =
-  /^\/(?:stories|(?!r\/|user\/)[^/]+\/live|i\/(?:broadcasts|spaces)|watch\/live)(?:\/|$)/;
-
 // Whether the files loaded by the page at this address are offered. Elsewhere on the sites of posts
 // they are pieces, of posts nobody asked for (docs/adr/0035).
-export const listsFiles = (address: string): boolean =>
-  readerOf(address) === undefined ||
-  (ownOf(address) === undefined && STORY_OR_LIVE.test(new URL(address).pathname));
+export function listsFiles(address: string): boolean {
+  const reader = readerOf(address);
+  if (reader === undefined) return true;
+  return ownOf(address) === undefined && reader.withoutPosts.test(new URL(address).pathname);
+}
 
 // The nearest ancestor that matches, out of the shadow trees a page's own elements draw in.
 function around(target: Element, selector: string): Element | undefined {
@@ -85,7 +84,3 @@ export function believed(said: unknown): PagePost[] {
     return [{ link, title, video: video === true, picture: isPicture ? picture : undefined }];
   });
 }
-
-// What the extension's own parts ask the page's script.
-export const WHICH_POST = 'which-post';
-export const POSTS_HERE = 'posts-here';

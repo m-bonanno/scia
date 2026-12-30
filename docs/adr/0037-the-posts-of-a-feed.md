@@ -1,6 +1,6 @@
 # ADR 0037 — In a feed, the extension lists the posts the page shows, one reader for each site
 
-- **Status**: accepted
+- **Status**: accepted; amended by [ADR 0042](./0042-the-posts-of-linkedin.md): LinkedIn too, by what its page keeps and writes nowhere
 - **Date**: 2026-12-28
 
 ## Context

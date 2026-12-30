@@ -1,16 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import manifest from '../../static/manifest.json' with { type: 'json' };
-import {
-  believed,
-  listsFiles,
-  postAt,
-  postOf,
-  POSTS_HERE,
-  POSTS_MOST,
-  READERS,
-  readerOf,
-} from '../posts.ts';
+import { POSTS_HERE } from '../ask-page.ts';
+import { believed, listsFiles, postAt, postOf, POSTS_MOST, READERS, readerOf } from '../posts.ts';
 
 const IG = 'https://www.instagram.com';
 const face = '<img src="https://cdn.test/face.jpg" width="32" height="32">';
@@ -229,7 +221,7 @@ describe('the sites', () => {
     document.body.innerHTML = `<article><a href="${IG}/p/one/">1d</a>${photo('one')}</article>`;
     await import('../post-under-pointer.ts');
     const answer = vi.fn();
-    heard[0]!(POSTS_HERE, undefined, answer);
+    heard[0]!({ ask: POSTS_HERE, kept: undefined }, undefined, answer);
     vi.unstubAllGlobals();
 
     expect(answer).toHaveBeenCalledExactlyOnceWith([

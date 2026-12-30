@@ -10,7 +10,7 @@
     "128": "icons/128x128.png"
   },
   "minimum_chrome_version": "120",
-  "permissions": ["alarms", "contextMenus", "downloads", "storage", "webRequest"],
+  "permissions": ["alarms", "contextMenus", "downloads", "scripting", "storage", "webRequest"],
   "optional_permissions": ["cookies"],
   "host_permissions": ["<all_urls>"],
   "background": { "service_worker": "background.js", "type": "module" },
@@ -22,7 +22,8 @@
         "*://*.facebook.com/*",
         "*://*.x.com/*",
         "*://*.twitter.com/*",
-        "*://*.reddit.com/*"
+        "*://*.reddit.com/*",
+        "*://*.linkedin.com/*"
       ],
       "js": ["post-under-pointer.js"]
     }

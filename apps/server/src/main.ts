@@ -7,6 +7,7 @@ import { AllDebrid } from './alldebrid.ts';
 import { createApp } from './app.ts';
 import { Bunkr } from './bunkr.ts';
 import { InstagramStories } from './instagram-stories.ts';
+import { LinkedInPosts } from './linkedin-posts.ts';
 import { parseConfig, type ServerConfig } from './config.ts';
 import { DownloadManager } from './download-manager.ts';
 import { HttpSource } from './http-source.ts';
@@ -97,7 +98,9 @@ export async function pageReaderOf(
     runPrefix: runPrefixOf(config.dataDir),
     logger,
   });
-  const stories = new InstagramStories(reader, { userAgent: userAgentOf(config) });
+  const userAgent = userAgentOf(config);
+  const posts = new LinkedInPosts(reader, { userAgent });
+  const stories = new InstagramStories(posts, { userAgent });
   const pageReader = new SessionReader(stories, sessions);
   return updates === undefined ? { pageReader } : { pageReader, updates };
 }
