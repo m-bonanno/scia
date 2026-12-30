@@ -1551,7 +1551,8 @@ describe('DownloadManager and a link that is a page', () => {
       ['another version of as many lines (#899)', { height: 720, formatId: '720p60' }],
     ])('throws away what it had of %s when it reads it again', async (_what, after) => {
       const site = await host({ body: page, contentType: 'text/html' });
-      streams = await startFolderServer({ root: FIXTURES, delayMs: 150 });
+      // Its playlist and one piece answered: the others wait until it is closed.
+      streams = await startFolderServer({ root: FIXTURES, holdAfter: 2 });
       let offered = { height: 720, formatId: '720p' };
       const { reader } = aReader(async () => ({
         title: 'Changed',
@@ -1577,7 +1578,7 @@ describe('DownloadManager and a link that is a page', () => {
 
     it('goes on with what it had of the same version when it reads the page again', async () => {
       const site = await host({ body: page, contentType: 'text/html' });
-      streams = await startFolderServer({ root: FIXTURES, delayMs: 150 });
+      streams = await startFolderServer({ root: FIXTURES, holdAfter: 2 });
       const { reader, asked } = aReader(async () => ({
         title: 'The same',
         formats: [
