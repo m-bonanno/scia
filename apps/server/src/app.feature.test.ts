@@ -417,7 +417,7 @@ describe('the engine API', () => {
     }
   });
 
-  it('takes every finished download off the list for the app alone, in one request (#215)', async () => {
+  it('takes the finished downloads it is named off the list for the app alone, in one request (#215)', async () => {
     const clear = vi.spyOn(manager, 'clearCompleted');
     const [id] = await addedIds(1);
     const clearAll = (token?: string, body: unknown = { ids: [id] }) =>
