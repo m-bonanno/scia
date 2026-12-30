@@ -1,6 +1,6 @@
 # ADR 0012 — Links taken from the clipboard: main reads, the engine keeps what it knows
 
-- **Status**: accepted; point 4 amended by [ADR 0017](./0017-a-magnet-taken-from-the-clipboard.md); point 3 and its consequence on the three empty reads amended below, "Amendment — the clipboard's formats read before it is called empty" (#134); point 7's "nothing is asked of its host before its Start" amended below for a video's page, "Amendment — the title of a video's page read when it is taken" (#285); that amendment's points 3 and 6 amended below, "Amendment — a title given a read's time, and a second try" (#399); Instagram's posts offered below, "Amendment — an Instagram post copied" (#451); point 1's reader on Wayland amended below, "Amendment — the clipboard on Wayland, read by wl-paste" (#583); point 5's programs amended below, "Amendment — an address that ends as a program does" (#802)
+- **Status**: accepted; point 4 amended by [ADR 0017](./0017-a-magnet-taken-from-the-clipboard.md); point 3 and its consequence on the three empty reads amended below, "Amendment — the clipboard's formats read before it is called empty" (#134); point 7's "nothing is asked of its host before its Start" amended below for a video's page, "Amendment — the title of a video's page read when it is taken" (#285); that amendment's points 3 and 6 amended below, "Amendment — a title given a read's time, and a second try" (#399); Instagram's posts offered below, "Amendment — an Instagram post copied" (#451); point 1's reader on Wayland amended below, "Amendment — the clipboard on Wayland, read by wl-paste" (#583); point 5's programs amended below, "Amendment — an address that ends as a program does" (#802); point 7's "nothing is asked" and the last of the consequences of #285 amended below for a file host's link, "Amendment — a file host's link named by the service" (#805)
 - **Date**: 2026-11-21
 
 ## Context
@@ -138,3 +138,14 @@ Set aside: shipping `wl-paste` in Scia's packages, since its author publishes no
 ## Amendment — an address that ends as a program does (2026-12-30, #802)
 
 Point 5 keeps a link whose last name ends with a program's extension. `.com`, `.js`, `.lnk` and `.url` are among them, for the second press asked before such a file is opened; at the end of an address they are most often a page about a site (`…/whois/example.com`), a page's script or a shortcut, and each became a row nobody asked for. A copied link that ends so is not kept as a file (`NOT_A_FILE_TO_HAVE`); the connected service is still asked about it, and pasted it is added as any link.
+
+## Amendment — a file host's link named by the service (2026-12-30, #805)
+
+The amendment of #285 left a file host's link named by its address. The owner decided on 24 November 2026, on #296 ([decisions.md](../product/decisions.md)): with a service connected it is named at once, from AllDebrid's `link/infos`, as a video's page is read for its title, with one request for each copied link.
+
+1. **What is asked**: `POST /v4/link/infos` with that link alone, by the engine, once the row is in the list. It unlocks nothing and uses no traffic. One link after the other, so that many copied together are not many questions at once.
+2. **Of which rows**: every row added ready that the connected service takes, one added without starting (#757) too, as titles are. Not a file host's folder nor a protector's link, opened at their Start (#181), nor what Scia reads itself.
+3. **The name is shown as a title is**, with the site beside "Ready", and the row wears the kind of that file. It is a name from a host, made safe like any; the start names the file again, as before.
+4. **Once**: a link the service refuses, or says nothing of, keeps its address, and is not asked again. Start and Remove stop the question.
+
+Consequences: AllDebrid hears of a link the person copied and may never start, at the copy; `vision.md` and `integrations.md` say so. With no service connected nothing is asked. Several links in one request, which the service allows, is left out: the owner asked for one for each, and a link that fails touches no other.
