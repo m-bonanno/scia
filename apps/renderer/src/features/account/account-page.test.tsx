@@ -1569,6 +1569,24 @@ describe('AccountPage', () => {
       });
     });
 
+    it('not saved once their field holds something else are said in a notice (#827)', async () => {
+      saved();
+      const { promise, reject } = Promise.withResolvers<undefined>();
+      vi.spyOn(api, 'saveLink').mockReturnValue(promise);
+      const { region, tell } = page();
+      const field = await openField(region());
+      await userEvent.type(field, 'https://a.example/1{Enter}');
+      await userEvent.type(field, ' https://a.example/2');
+
+      reject(new ApiError(422, ApiErrorCode.LinkRefused, 'no'));
+
+      await vi.waitFor(() => {
+        expect(tell).toHaveBeenCalledExactlyOnceWith('AllDebrid did not save the link.');
+      });
+      expect(field).toHaveValue('https://a.example/1 https://a.example/2');
+      expect(field).not.toHaveAttribute('aria-invalid', 'true');
+    });
+
     it('have a field that Escape closes alone, the page still there', async () => {
       saved();
       const { region, onBack } = page();

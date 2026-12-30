@@ -97,18 +97,20 @@ export function fieldNotTakenMessage(kept: number): string {
     : 'Scia’s engine did not take these links.';
 }
 
-// The same for a paste on the page, in a notice: there is no field to point at, so it names what
-// was sent, counted, and says when some of it was taken, which the list shows above it.
+// The same in a notice, for a paste on the page and for what the field sent and no longer holds
+// (#827): there is no field to point at, so it names what was sent, counted, and says when some of
+// it was taken, which the list shows above it.
 const ONE_OF = { links: 'link', magnets: 'magnet' } as const;
 
 export function pastedNotTakenMessage(
   sent: 'links' | 'magnets',
   notTaken: number,
-  pasted: number,
+  given: number,
+  how: 'pasted' | 'sent' = 'pasted',
 ): string {
-  if (notTaken < pasted) return `Scia’s engine did not take some of the ${sent} you pasted.`;
-  if (pasted === 1) return `Scia’s engine did not take the ${ONE_OF[sent]} you pasted.`;
-  return `Scia’s engine did not take the ${sent} you pasted.`;
+  if (notTaken < given) return `Scia’s engine did not take some of the ${sent} you ${how}.`;
+  if (given === 1) return `Scia’s engine did not take the ${ONE_OF[sent]} you ${how}.`;
+  return `Scia’s engine did not take the ${sent} you ${how}.`;
 }
 
 // The same of a magnet clicked in the browser, which the system opened with Scia (#777).

@@ -16,11 +16,17 @@ import { type Pasted, pastedIn } from './pasted.ts';
 import { countOf } from './selection-status.ts';
 
 // What became of the links sent from the field. A refusal of the text itself is the field's to
-// say; any other failure the page says elsewhere. When only part of it was taken, `left` is the
-// part that was not, for the field to keep in place of what was typed.
+// say, as `refusal`, or as `notices` when it no longer holds that text or is gone; any other failure
+// the page says elsewhere. When only part of it was taken, `left` is the part that was not, for the
+// field to keep in place of what was typed.
 export type Added =
   | { readonly taken: true }
-  | { readonly taken: false; readonly refusal: string | null; readonly left: string | null };
+  | {
+      readonly taken: false;
+      readonly refusal: string | null;
+      readonly notices: readonly string[];
+      readonly left: string | null;
+    };
 
 // Another way to send what the field holds.
 interface Way {
@@ -33,6 +39,7 @@ interface Way {
 
 interface LinksFieldProps {
   readonly onSend: (pasted: Pasted, how?: HowAdded) => Promise<Added>;
+  readonly tell: (text: string) => void;
   readonly inputRef: RefObject<HTMLInputElement | null>;
   readonly label: string;
   readonly placeholder: string;
@@ -45,6 +52,7 @@ interface LinksFieldProps {
 
 interface AddBarProps {
   readonly onAdd: (pasted: Pasted, how?: HowAdded) => Promise<Added>;
+  readonly tell: (text: string) => void;
   // Asks for a folder and answers with its id, or null; undefined where the system has no dialog.
   readonly chooseFolder: (() => Promise<string | null>) | undefined;
   readonly inputRef: RefObject<HTMLInputElement | null>;
@@ -59,7 +67,13 @@ function buttonLabel({ links, magnets }: Pasted): string {
   return `Download ${countOf(count, magnets.length === 0 ? 'file' : 'link')}`;
 }
 
-export function AddBar({ onAdd, chooseFolder, inputRef, takesMagnets }: AddBarProps): ReactNode {
+export function AddBar({
+  onAdd,
+  tell,
+  chooseFolder,
+  inputRef,
+  takesMagnets,
+}: AddBarProps): ReactNode {
   const ways: Way[] = [
     {
       label: 'Add without starting',
@@ -81,6 +95,7 @@ export function AddBar({ onAdd, chooseFolder, inputRef, takesMagnets }: AddBarPr
   return (
     <LinksField
       onSend={onAdd}
+      tell={tell}
       inputRef={inputRef}
       label="Links to download"
       placeholder={takesMagnets ? 'Paste links or magnets' : 'Paste one or more links'}
@@ -94,6 +109,7 @@ export function AddBar({ onAdd, chooseFolder, inputRef, takesMagnets }: AddBarPr
 // A field of one or more links and the button that sends them, which keeps what was not taken.
 export function LinksField({
   onSend,
+  tell,
   inputRef,
   label,
   placeholder,
@@ -133,7 +149,9 @@ export function LinksField({
     const now = holds.current;
     const field = fieldAfterAdd(sent, now, added.taken ? '' : (added.left ?? sent));
     if (field !== null) edit(field);
-    if (!added.taken && now === sent) setRefusal(added.refusal);
+    if (added.taken) return;
+    if (now === sent && inputRef.current !== null) setRefusal(added.refusal);
+    else for (const notice of added.notices) tell(notice);
   };
   const once = (work: () => Promise<void>) => {
     if (sending.current) return;

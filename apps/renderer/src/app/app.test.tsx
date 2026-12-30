@@ -495,7 +495,7 @@ describe('App', () => {
     expect(field).toHaveAccessibleDescription('Scia’s engine did not take this link.');
   });
 
-  it('does not say under the field a refusal of text the field no longer holds', async () => {
+  it('says in a notice, not under the field, a refusal of text the field no longer holds (#827)', async () => {
     let refuse: (error: unknown) => void = () => undefined;
     vi.spyOn(api, 'addDownloads').mockReturnValue(
       new Promise((_, reject) => {
@@ -518,6 +518,36 @@ describe('App', () => {
     });
     expect(field).not.toHaveAttribute('aria-invalid', 'true');
     expect(screen.queryByText('Scia’s engine did not take this link.')).not.toBeInTheDocument();
+    expect(await theNotices()).toHaveTextContent('Scia’s engine did not take the link you sent.');
+  });
+
+  it('says it of a later batch, for the links and for the magnets of the text (#827)', async () => {
+    const links = manyLinks(MAX_URLS_PER_REQUEST + 1);
+    const refused = new ApiError(400, ApiErrorCode.InvalidRequest, 'not links');
+    let take: (downloads: Download[]) => void = () => undefined;
+    vi.spyOn(api, 'addDownloads')
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          take = resolve;
+        }),
+      )
+      .mockRejectedValueOnce(refused);
+    vi.spyOn(api, 'addMagnets').mockRejectedValue(refused);
+    render(<App />);
+    const field = screen.getByRole('textbox', { name: 'Links to download' });
+    await userEvent.click(field);
+    await userEvent.paste([...links, `magnet:?xt=urn:btih:${'a'.repeat(40)}`].join(' '));
+    await userEvent.click(screen.getByRole('button', { name: 'Download 202 links' }));
+
+    await userEvent.type(field, ' and');
+    take([]);
+
+    const notices = await theNotices();
+    await vi.waitFor(() => {
+      expect(notices).toHaveTextContent('Scia’s engine did not take some of the links you sent.');
+      expect(notices).toHaveTextContent('Scia’s engine did not take the magnet you sent.');
+    });
+    expect(field).not.toHaveAttribute('aria-invalid', 'true');
   });
 
   it('takes back what the field said once the same text is taken', async () => {

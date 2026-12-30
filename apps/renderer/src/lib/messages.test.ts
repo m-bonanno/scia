@@ -69,6 +69,12 @@ describe('what the engine refused of an add', () => {
     );
   });
 
+  it('says it of what the field sent and no longer holds, which may have been typed (#827)', () => {
+    expect(pastedNotTakenMessage('links', 2, 2, 'sent')).toBe(
+      'Scia’s engine did not take the links you sent.',
+    );
+  });
+
   // The rows taken are in the list above the notice.
   it('says when some of a paste on the page was taken', () => {
     expect(pastedNotTakenMessage('links', 1, 201)).toBe(

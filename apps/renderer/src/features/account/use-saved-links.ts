@@ -1,7 +1,6 @@
-import { ApiErrorCode, type SavedLink } from '@scia/contracts';
+import { ApiErrorCode, inBatches, type SavedLink } from '@scia/contracts';
 import { useCallback, useState } from 'react';
 import type { Added } from '@/features/downloads/add-bar.tsx';
-import { inBatches } from '@/features/downloads/in-batches.ts';
 import type { Pasted } from '@/features/downloads/pasted.ts';
 import { countOf } from '@/features/downloads/selection-status.ts';
 import { api, ApiError } from '@/lib/api.ts';
@@ -135,7 +134,7 @@ export function useSavedLinks(
       refusal ??=
         magnets.length === 0 ? null : 'Magnets are not saved. Paste them in the field above.';
       if (refusal === null) return { taken: true };
-      return { taken: false, refusal, left: [...left, ...magnets].join(' ') };
+      return { taken: false, refusal, notices: [refusal], left: [...left, ...magnets].join(' ') };
     },
     [askAgain, say],
   );
