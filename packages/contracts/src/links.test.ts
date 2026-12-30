@@ -75,6 +75,73 @@ describe('extractLinks', () => {
     ]);
   });
 
+  it('finds each of two links with nothing but a mark between them (#855)', () => {
+    const [first, second] = ['https://a.example/x.zip', 'http://b.example/y.zip'];
+    for (const between of ['', ',', ';', '|', '.', ')', ']', '**', '\u200b']) {
+      expect(extractLinks(`${first}${between}${second}`), between).toEqual([first, second]);
+    }
+    expect(extractLinks(`${first}HTTPS://c.example/`)).toEqual([first, 'HTTPS://c.example/']);
+  });
+
+  it('finds each of the links of a list written with quotes, or with Chinese marks', () => {
+    const [first, second] = ['https://a.example/x.zip', 'https://b.example/y.zip'];
+    for (const text of [
+      `\u201c${first}\u201d,\u201c${second}\u201d`,
+      `\u201c${first}\u201d\u201c${second}\u201d`,
+      `\u00ab${first}\u00bb,\u00ab${second}\u00bb`,
+      `${first}\uff0c${second}`,
+      `${first}\u3001${second}`,
+      `${first}\uff1b${second}`,
+    ]) {
+      expect(extractLinks(text), text).toEqual([first, second]);
+    }
+    expect(extractLinks(`\u201c${first}\u201d\uff0c\u7136\u540e`)).toEqual([first]);
+  });
+
+  it('keeps whole an address that holds another', () => {
+    for (const link of [
+      'https://web.example/save/2026/https://a.example/x.zip',
+      'https://proxy.example/https://a.example/x.zip',
+      'https://a.example/go?url=https://b.example/y.zip',
+      'https://a.example/go?https://b.example/y.zip',
+      'https://a.example/go?url%3Dhttps://b.example/y.zip',
+      'https://a.example/go#https://b.example/y.zip',
+      'https://a.example/go?urls=https://a.example/x.zip,https://b.example/y.zip',
+      'https://a.example/go?urls=https://a.example/x.zip|https://b.example/y.zip',
+    ]) {
+      expect(extractLinks(link), link).toEqual([link]);
+    }
+  });
+
+  it('leaves out what a chat, a document or a page puts around a link (#855)', () => {
+    const link = 'https://a.example/x.zip';
+    for (const text of [
+      `\u201c${link}\u201d`,
+      `\u2018${link}\u2019`,
+      `\u201e${link}\u201c`,
+      `\u00ab${link}\u00bb`,
+      `\u2039${link}\u203a`,
+      `**${link}**`,
+      `||${link}||`,
+      `${link}\u200b`,
+      `\ufeff${link}\u200e`,
+      `\u2068${link}\u2069`,
+      `\u202b${link}\u202c`,
+      'https://a.exam\u200bple/x\u200b.zip',
+    ]) {
+      expect(extractLinks(text), JSON.stringify(text)).toEqual([link]);
+    }
+    // What an address opens inside it closes there.
+    for (const title of [
+      'https://fr.example/wiki/L\u2019\u00e9t\u00e9*2',
+      'https://ru.example/wiki/\u041a\u0440\u0435\u0439\u0441\u0435\u0440_\u00ab\u0410\u0432\u0440\u043e\u0440\u0430\u00bb',
+      'https://de.example/wiki/\u201eHeute\u201c',
+      'https://zh.example/wiki/\u201c\u4e5d\u4e00\u516b\u201d',
+    ]) {
+      expect(extractLinks(title), title).toEqual([title]);
+    }
+  });
+
   it('finds nothing in what is not a link', () => {
     expect(extractLinks('ftp://example.com/a.zip, file:///c:/x, hello')).toEqual([]);
     expect(extractLinks('')).toEqual([]);
@@ -143,6 +210,16 @@ describe('extractMagnets', () => {
     const one = `magnet:?xt=urn:btih:${HASH}&dn=ubuntu-24.04.iso&tr=udp%3A%2F%2Ftracker.example%3A1337`;
     const two = 'magnet:?dn=other&xt=urn:btih:ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
     expect(extractMagnets(`Get ${one}, then ${two} and ${one} again.`)).toEqual([one, two]);
+  });
+
+  it('finds each of two magnets with nothing between them, and a link after one (#855)', () => {
+    const [first, second] = [
+      `magnet:?xt=urn:btih:${'a'.repeat(40)}`,
+      `magnet:?xt=urn:btih:${'b'.repeat(40)}&dn=Film`,
+    ];
+    expect(extractMagnets(first + second)).toEqual([first, second]);
+    expect(extractMagnets(`https://a.example/x.zip${second}`)).toEqual([second]);
+    expect(extractLinks(`https://a.example/x.zip${second}`)).toEqual(['https://a.example/x.zip']);
   });
 
   it('finds no magnet without a hash Scia can send, and no http link', () => {
