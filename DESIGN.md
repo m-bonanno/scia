@@ -221,7 +221,7 @@ A card with a 36px tile of the file's kind, the name, one line of state, its act
 
 ### The segment bar (signature)
 
-4px tall on a `tonal` track. Each connection fills its own stretch, in the colour of the download's state. When the size is unknown it is ViraUI's `LinearProgress`: one stretch moves along the track, and a paused one is an empty track. In forced colours Scia's own bar has an edge.
+4px tall on a `tonal` track, drawn with `Bar` of `@viraui/charts` (`features/downloads/stretches.tsx`), a folder's too. Each connection fills its own stretch, in the colour of the download's state. When the size is unknown it is ViraUI's `LinearProgress`: one stretch moves along the track, and a paused one is an empty track. In forced colours Scia's own bar has an edge.
 
 ### Settings
 

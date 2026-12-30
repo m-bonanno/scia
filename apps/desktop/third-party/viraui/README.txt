@@ -1,8 +1,8 @@
 ViraUI
 https://viraui.dev
 
-Scia's interface is built with ViraUI (@viraui/react and @viraui/foundation), bundled in its page
-as the packages are published, unchanged (docs/adr/0031-the-interface-on-viraui.md in Scia's
+Scia's interface is built with ViraUI (@viraui/react, @viraui/foundation and @viraui/charts), bundled
+in its page as the packages are published, unchanged (docs/adr/0031-the-interface-on-viraui.md in Scia's
 repository). Their versions are fixed in apps/renderer/package.json.
 
 ViraUI is not free software and is not covered by Scia's MIT licence: it is proprietary software by

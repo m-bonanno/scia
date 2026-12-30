@@ -3,6 +3,7 @@ import { DownloadStatus } from '@scia/core';
 import type { ReactNode } from 'react';
 import { UnmeasuredBar } from '@/components/unmeasured-bar.tsx';
 import { FILL } from './bar-fill.ts';
+import { Stretches } from './stretches.tsx';
 
 // The file as a line, each connection filling its own stretch of it where that stretch is: the
 // picture of what "eight connections" means.
@@ -26,31 +27,21 @@ export function SegmentBar({ download }: { readonly download: Download }): React
   }
 
   return (
-    <div
-      className="stretches"
-      role="progressbar"
-      aria-label="Progress"
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={Math.floor((measure.done / total) * 100)}
-    >
-      {measure.segments
+    <Stretches
+      done={measure.done / total}
+      stretches={measure.segments
         // A piece of a stream that lasts no time fills nothing, and two of them, starting at the same
         // moment, would share a key.
         .filter((segment) => segment.end > segment.start)
-        .map((segment) => (
-          <div
-            // A stretch is the range it fills: only one whose range stays moves to its new width. The
-            // engine joins a finished range to the next and splits one in two, and a stretch that
-            // moved from its old width there would draw less of the file before it drew more (#316).
-            key={`${String(segment.start)}-${String(segment.end)}`}
-            style={{
-              backgroundColor: FILL[download.status],
-              left: `${String((segment.start / total) * 100)}%`,
-              width: `${String((segment.downloaded / total) * 100)}%`,
-            }}
-          />
-        ))}
-    </div>
+        .map((segment) => ({
+          // A stretch is the range it fills: only one whose range stays moves to its new width. The
+          // engine joins a finished range to the next and splits one in two, and a stretch that
+          // moved from its old width there would draw less of the file before it drew more (#316).
+          id: `${String(segment.start)}-${String(segment.end)}`,
+          start: segment.start / total,
+          width: segment.downloaded / total,
+          fill: FILL[download.status],
+        }))}
+    />
   );
 }
