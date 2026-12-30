@@ -233,8 +233,11 @@ export function UpdateOffer({
             <Button size="s" variant="secondary" addon={<CircleArrowUp aria-hidden="true" />} />
           }
         >
-          {'Update '}
-          <span className="offered">{`to ${offered}`}</span>
+          {/* One element: ViraUI's button gives a row to each thing it holds (#896). */}
+          <span>
+            {'Update '}
+            <span className="offered">{`to ${offered}`}</span>
+          </span>
         </Popover.Trigger>
         {/* Its own chrome, for a width of its own: a sentence would make ViraUI's as wide. */}
         <Popover.Sheet unstyled align="start">
