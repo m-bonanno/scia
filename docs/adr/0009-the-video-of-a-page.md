@@ -1,6 +1,6 @@
 # ADR 0009 — The video of a page is found by yt-dlp and downloaded by the engine
 
-- **Status**: accepted; its plan for pieces 2 and 3 — a shipped ffmpeg — superseded by [ADR 0010](./0010-a-stream-made-into-an-mp4-inside-scia.md) and [ADR 0021](./0021-picture-and-sound-joined-into-one-mp4.md); points 3, 3a, 4, 6 and 7 amended for the picture of a post below, "Amendment — the picture of a post" (#451); point 3's "one video, never a whole list" amended for a post of several items below, "Amendment — a post of several items" (#208); point 3's "no cookie" amended by [ADR 0034](./0034-the-session-of-a-site.md), points 8 to 10, for the session of a site the person handed over (#673); point 6 amended below for an address refused (#577) and for a busy site (#837); points 5 and 6 amended below them for a visitor's cookies (#882); point 3a's page fetched as it stands amended below for a link that names a file (#851)
+- **Status**: accepted; its plan for pieces 2 and 3 — a shipped ffmpeg — superseded by [ADR 0010](./0010-a-stream-made-into-an-mp4-inside-scia.md) and [ADR 0021](./0021-picture-and-sound-joined-into-one-mp4.md); points 3, 3a, 4, 6 and 7 amended for the picture of a post below, "Amendment — the picture of a post" (#451); point 3's "one video, never a whole list" amended for a post of several items below, "Amendment — a post of several items" (#208); point 3's "no cookie" amended by [ADR 0034](./0034-the-session-of-a-site.md), points 8 to 10, for the session of a site the person handed over (#673); point 6 amended below for an address refused (#577) and for a busy site (#837); points 5 and 6 amended below them for a visitor's cookies (#882); point 3a's page fetched as it stands amended below for a link that names a file (#851); point 1 amended below for a page whose site refuses Scia (#869)
 - **Date**: 2026-11-20
 
 ## Context
@@ -26,6 +26,7 @@ The work comes in four pieces, each its own PR:
 ## Decision
 
 1. **A step after the host answers.** When the host of a link answers a web page (`text/html`, `application/xhtml+xml`), the engine asks a reader of pages for the video it plays, through a port (`PageReader`). `YtDlp` is the adapter of that port. A link that is a file never reaches the reader, and neither does a link a service unlocked (ADR 0005): the service said what it is.
+   - _Amended by #869, 30 December 2026:_ the reader is also asked when the host refuses Scia, "Amendment — a page whose site refuses Scia" below.
 2. **yt-dlp reads; the engine downloads.** yt-dlp is run once per page, to print what it found as JSON (`--dump-single-json`), and downloads nothing. The engine chooses a format and fetches it as any other file: several connections, the speed limit, pause and resume, the part file, the mark of a downloaded file (ADR 0003).
    - _Amended by #421, 2 December 2026:_ a format whose reader names a request size (yt-dlp's `downloader_options.http_chunk_size`) is asked in ranges no longer than it, one after another on each connection: googlevideo holds a longer range to about twice the video's bitrate ([ADR 0030](./0030-a-video-asked-in-the-ranges-its-reader-names.md)).
 3. **What yt-dlp is always told** follows from "Respect the hosts":
@@ -152,3 +153,19 @@ A page Scia finds no video in is fetched as it stands (point 3a). So a link to `
 Whose decisions they are is in [`decisions.md`](../product/decisions.md), 30 December 2026.
 
 Consequences: the page of a picture, such as a wiki's `File:photo.jpg`, fails where it was saved; so does a file that is made of HTML under another kind's name, when its host declares it a page. Not covered: a video, a sound or a picture Scia found in a page, whose own address answers a page later, and a page that comes after the host's first answer of a run.
+
+## Amendment — a page whose site refuses Scia (2026-12-30, #869)
+
+VK sends Scia round in a circle, and BiliBili answers it a 412, where a browser is shown the page. The download failed with the site's refusal, and yt-dlp, which reads both sites, was never asked. The owner decided that it is.
+
+1. **When** (point 1): the first question about a link answered with a 403, a 412, a 429 or a redirect Scia cannot follow — one too many, or to an address that is missing, not valid or not `http(s)` — has its page read by yt-dlp. Any other answer (401, 404, 410, 451, a 5xx), a host that does not answer and a certificate that is not valid do not. Nor does a link of a service, of Google Drive or of Bunkr, a file half downloaded, or a story of Instagram, whose reader is Scia's own and would take the session to the site that has just refused.
+2. **At a 429, yt-dlp is asked at the first one**, before Scia's other attempts. When it finds nothing, they go on as before, the same number at the same waits.
+3. **Once in a run.** A page answered at a later attempt is not read again. The second read of a busy site (#837) and of a video whose address is refused (#577) hold here too.
+4. **What it says.** A video found downloads as any page's. A reason yt-dlp knows is the row's. When it finds nothing, or cannot say why, the row says the host's own answer, as before, which says more than "could not read"; the log keeps yt-dlp's words.
+5. **A yt-dlp that said nothing counts as none**: it did not start, ended with no word of its own, ran out of its time, or had no folder for its run. The log says `page_not_read`, never which page. One that ran out of its time is not run a second time for a refused link.
+6. **A page already known to play a video** is read whatever its host answers, and its row says what yt-dlp says, as before.
+7. **The other downloads of the host.** The refusal ends the wait of those that wait for it (#724) as it comes, not once the page is read. A download refused with a 429 beside another of its host goes back to the queue (#579) also when yt-dlp says that the site is busy.
+
+Scia does nothing more of its own to get past the refusal: it tries no other name, header, cookie or address, and solves nothing. yt-dlp is told what it is told at any read, and a session goes to it only under ADR 0034.
+
+Consequences: a link that stays refused takes the 3 to 4 seconds of a yt-dlp that does not know its site to fail, and more on a slow computer. A site that has just said "too many requests" to Scia is asked at once by yt-dlp. Whose decisions they are is in [`decisions.md`](../product/decisions.md), 30 December 2026.
