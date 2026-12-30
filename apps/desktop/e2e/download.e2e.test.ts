@@ -26,8 +26,17 @@ describe('the real app downloads', () => {
 
   it('fetches a pasted link over several connections, byte for byte', async () => {
     const profile = await run.profile();
-    const body = randomBytes(8 * 1024 * 1024);
-    const host = run.keep(await startRangeServer({ body, fileName: 'sample.bin' }));
+    // A host that holds each connection to a speed: only there, and with more than five seconds
+    // left, does Scia open a second one (#870).
+    const body = randomBytes(24 * 1024 * 1024);
+    const host = run.keep(
+      await startRangeServer({
+        body,
+        fileName: 'sample.bin',
+        chunkBytes: 64 * 1024,
+        chunkDelayMs: 50,
+      }),
+    );
     const scia = await run.launch(profile);
 
     await paste(scia.page, host.url);

@@ -1092,7 +1092,9 @@ describe('SettingsDialog', () => {
         .mockResolvedValue({ ...settings, connectionsPerDownload: 9 });
       render(<Dialog open onClose={ignore} onError={ignore} tell={ignore} />);
       const field = await connections();
-      expect(field).toHaveAccessibleDescription('More is faster, if the server allows it.');
+      expect(field).toHaveAccessibleDescription(
+        'The most Scia opens. It starts with one and adds more while they help.',
+      );
 
       await userEvent.type(field, '{ArrowUp}');
 

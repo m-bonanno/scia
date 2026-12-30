@@ -6,11 +6,12 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DownloadManager, ManagerRefusal } from './download-manager.ts';
 import { HttpSource } from './http-source.ts';
 import { type DownloadRecord, JsonStateStore } from './state-store.ts';
+import { EVERY_STEP } from './testing/growth.ts';
 import { type RangeServer, startRangeServer } from './testing/range-server.ts';
 import { scratchFolder, silentLogger, until } from './testing/scratch.ts';
 
 const MIB = 1024 * 1024;
-// Each connection sends half of its MiB, then waits for `release()`: a download stays running, with
+// Each connection sends half a MiB, then waits for `release()`: a download stays running, with
 // bytes on the disk, however slow the machine (#311).
 const HELD = { holdAfterBytes: 512 * 1024 } as const;
 
@@ -107,6 +108,7 @@ describe('a queued download started now (#492)', () => {
       defaultDirectory: downloadsFolder(),
       logger: silentLogger,
       retryDelayMs: () => 1,
+      growthRule: EVERY_STEP,
     });
     const downloads = manager;
     const host = (id: string) => hosts.get(id)!;

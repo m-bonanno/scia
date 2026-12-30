@@ -1,5 +1,5 @@
 import { rm } from 'node:fs/promises';
-import { downloadedBytes, PageFailure, type Segment } from '@scia/core';
+import { downloadedBytes, type GrowthRule, PageFailure, type Segment } from '@scia/core';
 import type { VisitorCookie } from './cookies.ts';
 import { DownloadTask, type TaskOptions } from './download-task.ts';
 import { PageError } from './media-choice.ts';
@@ -39,6 +39,8 @@ export interface PairTaskOptions {
   readonly onBytes: (count: number) => void;
   readonly allowance?: (expectedBytes: number | null) => Allowance;
   readonly retryDelayMs?: (attempt: number) => number;
+  // When each of the two adds connections, both from one (download-task.ts).
+  readonly growthRule?: GrowthRule;
   // Asked of each of the two files when it is made (sparse-file.ts).
   readonly markSparse?: MarkSparse;
   readonly freeBytes?: TaskOptions['freeBytes'];
@@ -97,6 +99,7 @@ export class PairTask {
       onBytes: options.onBytes,
       ...(options.allowance === undefined ? {} : { allowance: options.allowance }),
       ...(options.retryDelayMs === undefined ? {} : { retryDelayMs: options.retryDelayMs }),
+      ...(options.growthRule === undefined ? {} : { growthRule: options.growthRule }),
       ...(options.markSparse === undefined ? {} : { markSparse: options.markSparse }),
       ...(roomBytes === null ? {} : { roomBytes }),
       ...(options.freeBytes === undefined ? {} : { freeBytes: options.freeBytes }),

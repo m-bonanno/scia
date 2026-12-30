@@ -864,6 +864,35 @@ describe('HlsTask against a real HTTP host', () => {
     );
   });
 
+  // Unlike a file, which begins with one connection (#870): a host sends a stream no faster than
+  // it plays, and its pieces are cut already.
+  it.each([8, 3])('asks for %i pieces at once from the start, as Settings says', async (count) => {
+    const site = join(folder.path, 'site');
+    await cp(join(FIXTURES, 'ts'), site, { recursive: true });
+    const pieces = Array.from({ length: 10 }, (_, index) => index % 3);
+    await writeFile(
+      join(site, 'index.m3u8'),
+      `#EXTM3U\n#EXT-X-TARGETDURATION:1\n${pieces.map((piece) => `#EXTINF:1,\nsegment${String(piece)}.mpegts`).join('\n')}\n#EXT-X-ENDLIST\n`,
+    );
+    // The playlist is answered, and every piece is held.
+    const host = await startFolderServer({ root: site, holdAfter: 1 });
+    server = host;
+    const askedPieces = () => host.asked.filter((path) => path.endsWith('.mpegts')).length;
+
+    const running = task(`${host.url}/index.m3u8`, { connections: count }).run(
+      new AbortController().signal,
+    );
+    await until(() => askedPieces() >= count);
+    // eslint-disable-next-line scia/no-fixed-sleep -- the case itself: a stretch in which one more would be asked
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const whileHeld = askedPieces();
+    host.release();
+    await running;
+
+    expect(whileHeld).toBe(count);
+    expectAnMp4Of(await output(), pieces.length);
+  });
+
   it('stops waiting to ask again when it is told to stop', async () => {
     const host = await serve({ failOnce: ['/ts/segment0.mpegts'] });
     const stopped = new AbortController();

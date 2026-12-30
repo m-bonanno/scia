@@ -35,6 +35,7 @@ import {
   fileKindOfName,
   fileNameFromHost,
   fileNameFromUrl,
+  type GrowthRule,
   hashOfMagnet,
   HEAD_BYTES,
   isPageInPlace,
@@ -50,7 +51,6 @@ import {
   type NamesOfFile,
   sendBackFor,
   PageFailure,
-  planSegments,
   whenFree,
   withExtensionOf,
   sanitizeFileName,
@@ -139,8 +139,6 @@ const WORKING_SUFFIXES = [
   soundOf(PART_SUFFIX),
 ] as const;
 
-// A connection is not opened for less than this.
-const MIN_SEGMENT_BYTES = 1024 * 1024;
 const CHECKPOINT_MS = 5000;
 // How long a host has to show a file the browser is already downloading: the browser gives the
 // extension fifteen seconds before it goes on by itself.
@@ -243,6 +241,8 @@ export interface ManagerDeps {
   readonly newId?: () => string;
   readonly checkpointMs?: number;
   readonly retryDelayMs?: (attempt: number) => number;
+  // When a file's download adds connections (download-task.ts).
+  readonly growthRule?: GrowthRule;
   // How long a host or a service that does not answer is left before it is asked again, by how many
   // times in a row it did not (waits.ts).
   readonly waitMs?: (round: number) => number;
@@ -2775,6 +2775,7 @@ export class DownloadManager {
         allowance: (expectedBytes) => this.#allowanceOf(running, expectedBytes),
         markSparse: this.#sparseFor(record),
         ...(this.#deps.retryDelayMs === undefined ? {} : { retryDelayMs: this.#deps.retryDelayMs }),
+        ...(this.#deps.growthRule === undefined ? {} : { growthRule: this.#deps.growthRule }),
       });
       running.task = task;
       this.#changed();
@@ -2961,6 +2962,7 @@ export class DownloadManager {
       allowance: (expectedBytes) => this.#allowanceOf(running, expectedBytes),
       markSparse: this.#sparseFor(record),
       ...(this.#deps.retryDelayMs === undefined ? {} : { retryDelayMs: this.#deps.retryDelayMs }),
+      ...(this.#deps.growthRule === undefined ? {} : { growthRule: this.#deps.growthRule }),
     });
     await this.#runJoining(record, running, task, isWebm ? 'webm' : 'mp4', signal);
     this.#keepProgress(record, task);
@@ -3662,12 +3664,10 @@ export class DownloadManager {
       record.segments = [];
       record.downloadedBytes = 0;
     }
-    if (record.resumable && record.segments.length === 0 && remote.totalBytes !== null) {
-      record.segments = planSegments(
-        remote.totalBytes,
-        this.#settings.connectionsPerDownload,
-        MIN_SEGMENT_BYTES,
-      );
+    const end = remote.totalBytes ?? 0;
+    if (record.resumable && record.segments.length === 0 && end > 0) {
+      // One range, cut as connections are added (download-task.ts).
+      record.segments = [{ start: 0, end, downloaded: 0 }];
     }
   }
 

@@ -61,3 +61,7 @@ The owner decided on 2 December 2026, on #421:
   - **Windows.** The engine is the same there.
   - **The packaged app.**
   - **Sites other than YouTube** whose formats name a size. None was tried.
+
+## Amendment — the connections grow from one (2026-12-30, #870)
+
+Points 3 and 5 speak of "the connections Settings gives", all opened at once. Settings now gives the most a download may open: the picture and the sound each begin with one connection, and have others only while they make the download faster ([`engine.md`](../development/engine.md), "A download begins with one connection"). When a connection comes to the start of a range cut from its own, and the connection that range was cut for has received nothing yet, it takes the range back and asks for it itself, in ranges of the same size. The size of a request, and the rest of the decision, stand.

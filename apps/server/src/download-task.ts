@@ -6,6 +6,9 @@ import {
   compactSegments,
   downloadedBytes,
   DownloadFailure,
+  Growth,
+  GROWTH_RULE,
+  type GrowthRule,
   isComplete,
   positionOf,
   remainingBytes,
@@ -15,6 +18,7 @@ import {
 import type { VisitorCookie } from './cookies.ts';
 import {
   DiskError,
+  FileReplaced,
   isBusy,
   RemoteError,
   type RemoteSource,
@@ -22,7 +26,7 @@ import {
   retryWaitMs,
 } from './remote-source.ts';
 import type { MarkSparse } from './sparse-file.ts';
-import type { Allowance } from './throttle.ts';
+import type { Allowance, Hold } from './throttle.ts';
 
 // A connection that finished its range takes over half of another only when at least this much
 // is left for each: below it, the handshake costs more than it saves.
@@ -49,7 +53,10 @@ export interface TaskOptions {
   readonly totalBytes: number | null;
   // The host serves ranges and says the size: connections in parallel, and a pause keeps its bytes.
   readonly resumable: boolean;
+  // The most it may open: it begins with one, and adds others while they help (#870).
   readonly connections: number;
+  // When it adds them; `GROWTH_RULE`, unless a spec says otherwise.
+  readonly growthRule?: GrowthRule;
   readonly segments: readonly Segment[];
   // The most bytes one request may ask, as the file's reader names it: a segment is asked as a
   // series of ranges no longer than this, one after another on its connection. Unset, a segment
@@ -80,6 +87,22 @@ async function roomOf(folder: string): Promise<number> {
 export interface TaskProgress {
   readonly segments: Segment[];
   readonly downloadedBytes: number;
+}
+
+interface Connection {
+  readonly file: FileHandle;
+  // Ends with the run, and with `givenUp`.
+  readonly signal: AbortSignal;
+  readonly givenUp: AbortController;
+  // Opened after the first. Until it is served it is a trial, given up at its first failure (#870).
+  readonly isAdded: boolean;
+  // It has received a byte.
+  isServed: boolean;
+}
+
+// What says something of the disk or of the file itself, and nothing of the connection it met.
+function endsTheRun(error: unknown): boolean {
+  return error instanceof DiskError || error instanceof FileReplaced;
 }
 
 function isMissing(error: unknown): boolean {
@@ -119,9 +142,17 @@ export class DownloadTask {
   readonly #options: TaskOptions;
   #segments: Segment[];
   #wholeBytes = 0;
-  readonly #claimed = new Set<number>();
-  // Says `released` when a range is nobody's again. Every connection may wait for it.
+  // Who is fetching each range, by its index.
+  readonly #claimed = new Map<number, Connection>();
+  readonly #open = new Set<Connection>();
+  // Says `released` when a range is nobody's again, and `news` when a connection has its first byte
+  // or ends. Every connection may wait for the first.
   readonly #ranges = new EventEmitter().setMaxListeners(0);
+  #receivedBytes = 0;
+  // The time the connections have spent waiting on a speed limit, all together, up to `#heldAt`.
+  #heldMs = 0;
+  #heldAt = 0;
+  #holding = 0;
   #file: FileHandle | undefined;
   #covered: TaskProgress;
   #syncsBegun = 0;
@@ -279,24 +310,51 @@ export class DownloadTask {
   async #runConnections(file: FileHandle, signal: AbortSignal): Promise<void> {
     const over = new AbortController();
     const stop = AbortSignal.any([signal, over.signal]);
+    const growth = new Growth(this.#options.connections, this.#options.growthRule);
     let cause: Error | undefined;
-    let going = Math.max(1, this.#options.connections);
-    const connections = Array.from({ length: going }, async () => {
+    const run = async (own: Connection, first?: number) => {
       try {
-        await this.#connection(file, stop);
+        await this.#connection(own, first);
         // Those that wait to ask a busy host again have nothing left to ask.
         if (isComplete(this.#segments)) over.abort();
       } catch (error) {
-        // A host that takes fewer connections refuses this one: its range is left to the others.
-        if (stop.aborted || (going > 1 && isBusy(error))) return;
+        if (stop.aborted) return;
+        growth.stop();
+        // A trial given up, or a host that takes fewer connections than it has: the range is left to
+        // the others.
+        const isLeft = own.givenUp.signal.aborted || (this.#open.size > 1 && isBusy(error));
+        if (isLeft && !endsTheRun(error)) return;
         // The first connection out of attempts ends the others: the download failed as one.
         cause = toError(error);
         over.abort();
       } finally {
-        going -= 1;
+        this.#open.delete(own);
+        if (this.#open.size === 0) over.abort();
+        this.#ranges.emit('news');
       }
+    };
+    const connect = (isAdded: boolean): Connection => {
+      const givenUp = new AbortController();
+      const own = {
+        file,
+        signal: AbortSignal.any([stop, givenUp.signal]),
+        givenUp,
+        isAdded,
+        isServed: false,
+      };
+      this.#open.add(own);
+      return own;
+    };
+    const running = [run(connect(false))];
+    await this.#grow(growth, stop, () => {
+      const index = this.#findRange();
+      if (index === undefined) return false;
+      const own = connect(true);
+      this.#claimed.set(index, own);
+      running.push(run(own, index));
+      return true;
     });
-    await Promise.all(connections);
+    await Promise.all(running);
     signal.throwIfAborted();
     if (cause !== undefined) throw cause;
     if (!isComplete(this.#segments)) {
@@ -304,33 +362,90 @@ export class DownloadTask {
     }
   }
 
-  async #connection(file: FileHandle, signal: AbortSignal): Promise<void> {
+  // Adds connections, a step at a time, for as long as each step makes the download faster and
+  // `add` finds a range for each.
+  async #grow(growth: Growth, signal: AbortSignal, add: () => boolean): Promise<void> {
+    const { settleMs, measureMs } = this.#options.growthRule ?? GROWTH_RULE;
+    try {
+      while (!growth.isOver) {
+        if ([...this.#open].some(({ isServed }) => !isServed)) {
+          await once(this.#ranges, 'news', { signal });
+          continue;
+        }
+        await sleep(settleMs, undefined, { signal });
+        const from = performance.now();
+        const [receivedBytes, heldMs] = [this.#receivedBytes, this.#heldUntilNow()];
+        await sleep(measureMs, undefined, { signal });
+        const ms = performance.now() - from;
+        const connections = this.#open.size;
+        const wanted = growth.next({
+          connections,
+          bytesPerSecond: ((this.#receivedBytes - receivedBytes) * 1000) / ms,
+          remainingBytes: (this.#options.totalBytes ?? 0) - downloadedBytes(this.#segments),
+          heldShare: (this.#heldUntilNow() - heldMs) / (ms * connections),
+        });
+        for (let next = connections; next < wanted; next += 1) {
+          if (!add()) return;
+        }
+      }
+    } catch (error) {
+      if (!signal.aborted) throw error;
+    }
+  }
+
+  #heldUntilNow(): number {
+    const now = performance.now();
+    this.#heldMs += this.#holding * (now - this.#heldAt);
+    this.#heldAt = now;
+    return this.#heldMs;
+  }
+
+  async #waitFor(hold: Hold | undefined, signal: AbortSignal): Promise<void> {
+    if (hold === undefined || hold.ms <= 0) return hold?.over(signal);
+    this.#heldUntilNow();
+    this.#holding += 1;
+    try {
+      await hold.over(signal);
+    } finally {
+      this.#heldUntilNow();
+      this.#holding -= 1;
+    }
+  }
+
+  // Begins with `first`, the range an added connection was opened for.
+  async #connection(own: Connection, first?: number): Promise<void> {
+    const { signal } = own;
     let refusals = 0;
-    let served = false;
+    let next = first;
     for (;;) {
-      const index = this.#claim();
+      const index = next ?? this.#findRange();
+      next = undefined;
       if (index === undefined) {
-        // The last ranges are others': one the host refuses may still be given back, to a
-        // connection it serves. One it never served would only ask a busy host once more.
-        if (!served || isComplete(this.#segments)) return;
+        if (isComplete(this.#segments)) return;
+        // The last ranges are others': one the host refuses may still be given back.
         await once(this.#ranges, 'released', { signal });
         continue;
       }
+      this.#claimed.set(index, own);
       const before = this.#segment(index).downloaded;
       let waitMs: number;
       try {
-        await this.#fetchSegment(index, file, signal);
-        served = true;
+        await this.#fetchSegment(index, own);
         refusals = 0;
         continue;
       } catch (error) {
-        if (signal.aborted || !isBusy(error)) throw error;
-        this.#refused = true;
+        if (signal.aborted) throw error;
+        if (isBusy(error)) this.#refused = true;
+        if (this.#isTrial(own) && error instanceof RemoteError && !endsTheRun(error)) {
+          own.givenUp.abort();
+        }
+        if (own.givenUp.signal.aborted || !isBusy(error)) throw error;
         refusals = this.#segment(index).downloaded > before ? 1 : refusals + 1;
         if (refusals >= MAX_ATTEMPTS) throw error;
         waitMs = this.#retryWaitMs(refusals, error);
       } finally {
         this.#claimed.delete(index);
+        if (own.givenUp.signal.aborted) this.#putBack(index);
         this.#ranges.emit('released');
       }
       // Its range is nobody's while it waits: a connection the host serves takes it (#579).
@@ -338,20 +453,54 @@ export class DownloadTask {
     }
   }
 
+  // The only connection open is no trial: there is no other to leave its range to.
+  #isTrial(own: Connection): boolean {
+    return own.isAdded && !own.isServed && this.#open.size > 1;
+  }
+
+  // The range of a trial given up goes back to the one it was cut from, whose request, still open,
+  // may already reach past the cut: a host that counts requests may refuse it a new one (#870).
+  #putBack(index: number): void {
+    const { start, downloaded } = this.#segment(index);
+    if (downloaded > 0) return;
+    const before = this.#segments.findIndex(
+      (segment) => segment.end === start && remainingBytes(segment) > 0,
+    );
+    if (before !== -1) this.#join(before, index);
+  }
+
+  // This connection has reached the cut before the trial the range was cut for had a byte: a
+  // refusal that came later would leave a range only a new request can bring, and a host that never
+  // answers would hold the end of the file until it is given up on.
+  #takeBack(index: number): void {
+    const { end } = this.#segment(index);
+    for (const [after, holder] of this.#claimed) {
+      const segment = this.#segment(after);
+      if (segment.start !== end || remainingBytes(segment) === 0 || !this.#isTrial(holder))
+        continue;
+      // One with bytes from an earlier run is left free: joined, they would be counted no more.
+      if (segment.downloaded === 0) this.#join(index, after);
+      holder.givenUp.abort();
+      return;
+    }
+  }
+
+  // The second becomes empty, and keeps its place: the ranges are known by their index.
+  #join(index: number, after: number): void {
+    const { end } = this.#segment(after);
+    this.#segments[index] = { ...this.#segment(index), end };
+    this.#segments[after] = { start: end, end, downloaded: 0 };
+  }
+
   // A range nobody is fetching, or the second half of the one with the most left.
-  #claim(): number | undefined {
+  #findRange(): number | undefined {
     for (const [index, segment] of this.#segments.entries()) {
-      if (!this.#claimed.has(index) && remainingBytes(segment) > 0) {
-        this.#claimed.add(index);
-        return index;
-      }
+      if (!this.#claimed.has(index) && remainingBytes(segment) > 0) return index;
     }
     const split = splitLargest(this.#segments, MIN_SPLIT_BYTES);
     if (split === undefined) return undefined;
     this.#segments[split.index] = split.shrunk;
-    const index = this.#segments.push(split.added) - 1;
-    this.#claimed.add(index);
-    return index;
+    return this.#segments.push(split.added) - 1;
   }
 
   #segment(index: number): Segment {
@@ -360,12 +509,13 @@ export class DownloadTask {
     return segment;
   }
 
-  async #fetchSegment(index: number, file: FileHandle, signal: AbortSignal): Promise<void> {
+  async #fetchSegment(index: number, own: Connection): Promise<void> {
+    const { signal } = own;
     let failures = 0;
     for (;;) {
       const before = this.#segment(index).downloaded;
       try {
-        const whole = await this.#streamSegment(index, file, signal);
+        const whole = await this.#streamSegment(index, own);
         if (remainingBytes(this.#segment(index)) === 0) return;
         if (whole) {
           // A request that came whole brought bytes: the next one starts a new count.
@@ -375,7 +525,7 @@ export class DownloadTask {
         throw new RemoteError(DownloadFailure.Incomplete, true, 'The host closed the range early.');
       } catch (error) {
         if (signal.aborted || !(error instanceof RemoteError) || !error.retryable) throw error;
-        if (isBusy(error)) throw error;
+        if (isBusy(error) || this.#isTrial(own)) throw error;
         failures = this.#segment(index).downloaded > before ? 1 : failures + 1;
         if (failures >= MAX_ATTEMPTS) throw error;
         await sleep(this.#retryWaitMs(failures, error), undefined, { signal });
@@ -390,7 +540,7 @@ export class DownloadTask {
 
   // One request of the segment, to its end or to the request size: answers whether all it asked
   // arrived.
-  async #streamSegment(index: number, file: FileHandle, signal: AbortSignal): Promise<boolean> {
+  async #streamSegment(index: number, own: Connection): Promise<boolean> {
     const segment = this.#segment(index);
     const most = this.#options.requestBytes ?? null;
     const askedEnd =
@@ -398,8 +548,8 @@ export class DownloadTask {
     const allowance = this.#options.allowance?.(askedEnd - positionOf(segment));
     try {
       // Before the host is asked, not after: a connection is not opened to be left unread.
-      await allowance?.next().over(signal);
-      return await this.#streamBooked(index, askedEnd, file, signal, allowance);
+      await this.#waitFor(allowance?.next(), own.signal);
+      return await this.#streamBooked(index, askedEnd, own, allowance);
     } finally {
       allowance?.settle();
     }
@@ -408,10 +558,10 @@ export class DownloadTask {
   async #streamBooked(
     index: number,
     askedEnd: number,
-    file: FileHandle,
-    signal: AbortSignal,
+    own: Connection,
     allowance: Allowance | undefined,
   ): Promise<boolean> {
+    const { file, signal } = own;
     // Read anew after the wait: another connection may have taken the segment's second half.
     const asked = this.#segment(index);
     const end = Math.min(asked.end, askedEnd);
@@ -427,26 +577,33 @@ export class DownloadTask {
       const segment = this.#segment(index);
       return Math.min(remainingBytes(segment), end - positionOf(segment));
     };
-    const pending: Uint8Array[] = [];
+    let pending: Uint8Array[] = [];
     let pendingBytes = 0;
     let flushedAt = performance.now();
 
     // Writes what is pending and answers whether the segment is whole. The segment is read anew
     // around the write: another connection may have taken its second half meanwhile, and what
-    // was written past the new end is that connection's to count.
+    // was written past the new end is that connection's to count. Or its second half may have come
+    // back, and what arrived past the old end is this one's to write: it stays pending.
     const flush = async (): Promise<boolean> => {
       const segment = this.#segment(index);
       const bytes = Math.min(pendingBytes, remainingBytes(segment));
+      const data = Buffer.concat(pending, pendingBytes);
+      let counted = 0;
       if (bytes > 0) {
-        const data = Buffer.concat(pending, pendingBytes).subarray(0, bytes);
-        await writeFully(file, data, positionOf(segment));
+        await writeFully(file, data.subarray(0, bytes), positionOf(segment));
         const latest = this.#segment(index);
-        const counted = Math.min(bytes, remainingBytes(latest));
+        counted = Math.min(bytes, remainingBytes(latest));
         this.#segments[index] = { ...latest, downloaded: latest.downloaded + counted };
         this.#options.onBytes(counted);
       }
-      pending.length = 0;
-      pendingBytes = 0;
+      // The range of one given up is empty, and ends where another trial's may begin.
+      if (remainingBytes(this.#segment(index)) === 0 && !own.givenUp.signal.aborted) {
+        this.#takeBack(index);
+      }
+      const rest = data.subarray(counted);
+      pending = [rest];
+      pendingBytes = rest.byteLength;
       flushedAt = performance.now();
       return remainingBytes(this.#segment(index)) === 0;
     };
@@ -456,6 +613,11 @@ export class DownloadTask {
     try {
       for await (const chunk of body) {
         allowance?.took(chunk.byteLength);
+        this.#receivedBytes += chunk.byteLength;
+        if (!own.isServed) {
+          own.isServed = true;
+          this.#ranges.emit('news');
+        }
         pending.push(chunk);
         pendingBytes += chunk.byteLength;
         // A host that sends past the end it was asked: what came is kept, nothing more is read —
@@ -467,7 +629,7 @@ export class DownloadTask {
         }
         const whole = pendingBytes >= leftOfRequest();
         // Nothing is booked for a read that will not be made.
-        const hold = whole ? undefined : allowance?.next();
+        let hold = whole ? undefined : allowance?.next();
         const due =
           pendingBytes >= FLUSH_BYTES ||
           whole ||
@@ -477,8 +639,10 @@ export class DownloadTask {
         // Leaving the loop closes the connection: the range it was asked may be longer than
         // what is left to this segment after a split.
         if (due && (await flush())) return true;
-        past = whole;
-        await hold?.over(signal);
+        past = whole && pendingBytes >= leftOfRequest();
+        // The segment grew back during the write: there is a read to make after all.
+        if (whole && !past) hold = allowance?.next();
+        await this.#waitFor(hold, signal);
       }
       await flush();
       return positionOf(this.#segment(index)) >= end || remainingBytes(this.#segment(index)) === 0;

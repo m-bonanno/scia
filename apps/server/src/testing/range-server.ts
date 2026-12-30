@@ -74,6 +74,19 @@ export interface RangeServerOptions {
   readonly etag?: string;
   // A port of its own, for a host that comes back where it was; a free one if absent.
   readonly port?: number;
+  // Holds each body to this speed, by the clock and not by a delay for each piece: a timer that
+  // fires late would make the host slower than it says (#870).
+  readonly bytesPerSecond?: number;
+  // Holds all the bodies being sent to this speed together.
+  readonly totalBytesPerSecond?: number;
+  // What a request other than the first byte's is refused with, if it is: a status and no body, the
+  // connection dropped before a byte, or no answer at all. `nth` counts those requests from 1,
+  // `sending` is the bodies being sent as it comes, and `start` the first byte it asks.
+  readonly refuses?: (request: {
+    readonly nth: number;
+    readonly sending: number;
+    readonly start: number;
+  }) => number | 'drop' | 'silence' | undefined;
 }
 
 export interface RangeServer {
@@ -105,15 +118,30 @@ export interface RangeServer {
   close(): Promise<void>;
 }
 
+// How far behind its clock a host may catch up at once: timers fire late, by about 15 ms on Windows
+// and by more on a loaded machine.
+const CATCH_UP_MS = 250;
+
+// Answers, for the bytes about to be sent, how long to wait first to keep to the speed.
+function clockOf(bytesPerSecond: number): (bytes: number) => number {
+  let free = performance.now();
+  return (bytes) => {
+    const now = performance.now();
+    free = Math.max(free, now - CATCH_UP_MS) + (bytes * 1000) / bytesPerSecond;
+    return free - now;
+  };
+}
+
 async function send(
   response: ServerResponse,
   body: Buffer,
   options: RangeServerOptions,
+  clocks: readonly ((bytes: number) => number)[],
   mayDrop: () => boolean,
   onSent: (count: number) => void,
   held: (sentOnResponse: number) => Promise<void> | undefined,
 ): Promise<void> {
-  const chunkBytes = options.chunkBytes ?? 64 * 1024;
+  const chunkBytes = options.chunkBytes ?? (clocks.length > 0 ? 16 * 1024 : 64 * 1024);
   let sent = 0;
   const closed = new Promise((resolve) => response.once('close', resolve));
   while (sent < body.length && !response.destroyed) {
@@ -127,9 +155,12 @@ async function send(
       return;
     }
     const chunk = body.subarray(sent, sent + chunkBytes);
-    if (!response.write(chunk)) await new Promise((resolve) => response.once('drain', resolve));
+    const waitMs = Math.max(0, ...clocks.map((clock) => clock(chunk.length)));
+    if (waitMs > 0) await sleep(waitMs);
+    // Before the write: counted after it, a piece the engine has already kept could be missing.
     sent += chunk.length;
     onSent(chunk.length);
+    if (!response.write(chunk)) await new Promise((resolve) => response.once('drain', resolve));
     if (options.chunkDelayMs !== undefined) await sleep(options.chunkDelayMs);
   }
   response.end();
@@ -168,6 +199,14 @@ export async function startRangeServer(options: RangeServerOptions): Promise<Ran
         ? holding
         : undefined;
 
+  let nth = 0;
+  const together =
+    options.totalBytesPerSecond === undefined ? [] : [clockOf(options.totalBytesPerSecond)];
+  const clocks = () =>
+    options.bytesPerSecond === undefined
+      ? together
+      : [clockOf(options.bytesPerSecond), ...together];
+
   let busyUntil: number | undefined;
   const isBusy = (firstByte: boolean) => {
     if (firstByte && options.firstByteWhileBusy === true) return false;
@@ -189,6 +228,7 @@ export async function startRangeServer(options: RangeServerOptions): Promise<Ran
     const firstByte = request.headers.range === 'bytes=0-0';
     const { cookie } = request.headers;
     const refused = options.accepts?.(link, cookie) === false ? 403 : undefined;
+    if (!firstByte) nth += 1;
     const isBrowser = request.headers['user-agent']?.startsWith('Mozilla/') === true;
     const status =
       (options.pageForBrowsers === true && isBrowser ? 'page' : undefined) ??
@@ -197,7 +237,19 @@ export async function startRangeServer(options: RangeServerOptions): Promise<Ran
       refused ??
       expired.get(link) ??
       (isBusy(firstByte) || answering.size >= (options.atOnce ?? Infinity) ? 503 : undefined) ??
-      (firstByte ? undefined : options.refusesRanges);
+      (firstByte
+        ? undefined
+        : (options.refusesRanges ??
+          options.refuses?.({
+            nth,
+            sending: answering.size,
+            start: Number(/^bytes=(\d+)-/.exec(request.headers.range ?? '')?.[1] ?? 0),
+          })));
+    if (status === 'silence') return;
+    if (status === 'drop') {
+      response.destroy();
+      return;
+    }
     if (status === 'page') {
       const page = Buffer.from('<!doctype html><title>This link has expired</title>');
       response
@@ -255,7 +307,7 @@ export async function startRangeServer(options: RangeServerOptions): Promise<Ran
     ) {
       if (options.announcesLength !== false) headers['content-length'] = String(served.body.length);
       response.writeHead(200, headers);
-      void send(response, served.body, options, mayDrop, counted, heldOn(link));
+      void send(response, served.body, options, clocks(), mayDrop, counted, heldOn(link));
       return;
     }
     const wanted = {
@@ -275,7 +327,7 @@ export async function startRangeServer(options: RangeServerOptions): Promise<Ran
         : answered.said;
     if (said !== null) headers['content-range'] = said;
     response.writeHead(206, { ...headers, 'content-length': String(slice.length) });
-    void send(response, slice, options, mayDrop, counted, heldOn(link));
+    void send(response, slice, options, clocks(), mayDrop, counted, heldOn(link));
   };
   const server =
     options.tls === undefined ? createServer(answer) : createSecureServer(options.tls, answer);

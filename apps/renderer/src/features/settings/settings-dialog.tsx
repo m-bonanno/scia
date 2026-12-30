@@ -279,7 +279,7 @@ function SettingsContent({
               />
               <SettingNumber
                 label="Connections per download"
-                hint="More is faster, if the server allows it."
+                hint="The most Scia opens. It starts with one and adds more while they help."
                 value={settings.connectionsPerDownload}
                 {...SETTINGS_LIMITS.connectionsPerDownload}
                 onChange={(connectionsPerDownload) =>

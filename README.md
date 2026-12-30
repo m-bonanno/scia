@@ -32,9 +32,9 @@
 
 ### Downloads that hold
 
-- ⚡ **Several connections at once** for any http or https link.
+- ⚡ **Several connections at once** for any http or https link, wherever they make it faster.
 - ⏯️ **Pause and resume**, one download or all of them at once, also after Scia was closed and opened again.
-- 🚦 **A queue**: how many downloads at once, how many connections each, and one speed limit for all. "Start now" on a queued download sends back the one started last.
+- 🚦 **A queue**: how many downloads at once, how many connections each at most, and one speed limit for all. "Start now" on a queued download sends back the one started last.
 - 🔎 **Search** the list by name, and see one kind of file alone.
 - 🌐 **By site**: the sites your downloads come from are chips above the list; press one to see, pause or clear its downloads alone.
 - 🧹 **Clear completed**: every completed download off the list at once, or those a search, a kind or a site keeps, its file left on the disk; a link's files only once all of them are completed, unless a search or a kind shows some of them alone.
