@@ -15,7 +15,7 @@ beforeEach(async () => {
   letGo = await holdingFolder(held);
 });
 afterEach(async () => {
-  await letGo();
+  if (existsSync(held)) await letGo();
   await folder.remove();
 });
 
