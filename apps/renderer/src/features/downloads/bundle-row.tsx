@@ -1,4 +1,4 @@
-import type { Bundle } from '@scia/contracts';
+import { type Bundle, SERVICE_NAME } from '@scia/contracts';
 import { BundleStatus } from '@scia/core';
 import { Bleed, Button, Fieldset, Stack, Surface, Text } from '@viraui/react';
 import { FolderOpen, RotateCw, X } from 'lucide-react';
@@ -12,7 +12,6 @@ import { useOnePress } from '@/components/one-press.ts';
 import { useSpins } from '@/components/press-spins.ts';
 import { UnmeasuredBar } from '@/components/unmeasured-bar.tsx';
 import { formatBytes } from '@/lib/format.ts';
-import { SERVICE_NAME } from '@/lib/messages.ts';
 import { aPageFrom } from './a-page.ts';
 import { useArrival } from './arrival.ts';
 import { bundleLine } from './bundle-line.ts';

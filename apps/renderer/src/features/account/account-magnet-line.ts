@@ -1,7 +1,6 @@
-import type { AccountMagnet } from '@scia/contracts';
+import { type AccountMagnet, SERVICE_NAME } from '@scia/contracts';
 import { MagnetStage } from '@scia/core';
 import { formatBytes, formatPercent, formatSpeed, SEPARATOR } from '@/lib/format.ts';
-import { SERVICE_NAME } from '@/lib/messages.ts';
 
 // What the page says of a magnet of the account (#138): its group says where the service is with
 // it, and the line the numbers.

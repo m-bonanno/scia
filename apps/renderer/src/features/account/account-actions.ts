@@ -1,9 +1,8 @@
-import type { AccountMagnet, SavedLink } from '@scia/contracts';
+import { type AccountMagnet, type SavedLink, SERVICE_NAME } from '@scia/contracts';
 import { MagnetStage } from '@scia/core';
 import { rowKeyOf } from '@/features/downloads/row-place.ts';
 import { ownRow, type ShownRow } from '@/features/downloads/selection.ts';
 import { formatCount } from '@/lib/format.ts';
-import { SERVICE_NAME } from '@/lib/messages.ts';
 
 // What the page draws a row for, and whether Scia's list has it.
 export type AccountItem = { readonly key: string; readonly listed: boolean } & (

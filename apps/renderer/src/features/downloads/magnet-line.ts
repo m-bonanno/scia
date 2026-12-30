@@ -1,7 +1,7 @@
-import type { Magnet } from '@scia/contracts';
+import { type Magnet, SERVICE_NAME } from '@scia/contracts';
 import { MagnetFailure, MagnetStatus } from '@scia/core';
 import { formatBytes, formatPercent, formatSpeed, SEPARATOR } from '@/lib/format.ts';
-import { magnetFailureMessage, SERVICE_NAME } from '@/lib/messages.ts';
+import { magnetFailureMessage } from '@/lib/messages.ts';
 
 // The service magnets go through: there is one (#137).
 const SERVICE = SERVICE_NAME.alldebrid;

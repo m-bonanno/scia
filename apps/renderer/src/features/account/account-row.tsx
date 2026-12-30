@@ -1,3 +1,4 @@
+import { SERVICE_NAME } from '@scia/contracts';
 import { Button, Surface } from '@viraui/react';
 import { type LucideIcon, Trash2 } from 'lucide-react';
 import { type ReactNode, useId } from 'react';
@@ -7,7 +8,6 @@ import { useOnePress } from '@/components/one-press.ts';
 import { usePressSpins } from '@/components/press-spins.ts';
 import { RowBody } from '@/features/downloads/row-body.tsx';
 import { cardLook, rowAttributes } from '@/features/downloads/row-place.ts';
-import { SERVICE_NAME } from '@/lib/messages.ts';
 
 // Where it stands on the page, each part by itself: a row whose parts are the same is not drawn
 // again, and an account holds up to 1,000.

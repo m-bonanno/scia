@@ -1,7 +1,7 @@
-import type { Bundle } from '@scia/contracts';
+import { type Bundle, SERVICE_NAME } from '@scia/contracts';
 import { BundleStatus } from '@scia/core';
 import { formatBytes, formatCount, SEPARATOR } from '@/lib/format.ts';
-import { bundleFailureMessage, SERVICE_NAME } from '@/lib/messages.ts';
+import { bundleFailureMessage } from '@/lib/messages.ts';
 import { countOf } from './selection-status.ts';
 
 // The service links like this go through: there is one (#181).

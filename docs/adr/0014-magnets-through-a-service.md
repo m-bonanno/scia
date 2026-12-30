@@ -1,6 +1,6 @@
 # ADR 0014 — A magnet goes to the connected service, and comes back as downloads in its folders
 
-- **Status**: accepted; amended for a failed magnet given again ([amendment](#amendment--a-failed-magnet-given-again-is-tried-again-2026-12-30-842))
+- **Status**: accepted; point 3 amended for a magnet of one file ([amendment](#amendment--a-magnet-of-one-file-goes-straight-into-the-download-folder-2026-11-23-150-283)) and for the torrent's own folder ([amendment](#amendment--the-torrents-own-folder-is-the-magnets-2026-12-26-615)); amended for a `.torrent` file ([amendment](#amendment--a-torrent-file-is-another-way-in-2026-12-26-597)) and for a failed magnet given again ([amendment](#amendment--a-failed-magnet-given-again-is-tried-again-2026-12-30-842))
 - **Date**: 2026-11-21
 
 ## Context

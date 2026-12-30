@@ -1,15 +1,10 @@
-import { ApiErrorCode, inBatches, type SavedLink } from '@scia/contracts';
+import { ApiErrorCode, inBatches, type SavedLink, SERVICE_NAME } from '@scia/contracts';
 import { useCallback, useState } from 'react';
 import type { Added } from '@/features/downloads/add-bar.tsx';
 import type { Pasted } from '@/features/downloads/pasted.ts';
 import { countOf } from '@/features/downloads/selection-status.ts';
 import { api, ApiError } from '@/lib/api.ts';
-import {
-  errorMessage,
-  linksNotSavedMessage,
-  savedLinksMessage,
-  SERVICE_NAME,
-} from '@/lib/messages.ts';
+import { errorMessage, linksNotSavedMessage, savedLinksMessage } from '@/lib/messages.ts';
 import type { ActOn } from './account-actions.ts';
 import type { AccountRead } from './use-account-magnets.ts';
 import { useAsked } from './use-asked.ts';

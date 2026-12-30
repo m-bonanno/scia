@@ -1,4 +1,4 @@
-import type { Download } from '@scia/contracts';
+import { type Download, SERVICE_NAME } from '@scia/contracts';
 import { DownloadStatus, DownloadWork, leftSeconds } from '@scia/core';
 import {
   formatBytes,
@@ -7,7 +7,6 @@ import {
   formatPercent,
   formatSpeed,
 } from '@/lib/format.ts';
-import { SERVICE_NAME } from '@/lib/messages.ts';
 import { countOf } from './selection-status.ts';
 import { statusLine, workText } from './status-line.ts';
 
