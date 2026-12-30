@@ -254,15 +254,16 @@ describe('HlsTask against a real HTTP host', () => {
     });
 
     it('goes on after a pause with the pieces of both', async () => {
-      const host = await site({ delayMs: 60 });
+      // The two playlists, the two init segments and three pieces of the six.
+      const host = await site({ holdAfter: 7 });
       const pause = new AbortController();
       const first = apart(host, { connections: 1 });
       const running = first.run(pause.signal);
-      await until(() =>
-        Boolean(first.progress().timeline?.segments.some((piece) => piece.downloaded > 0)),
-      );
+      // The one after them is asked once they are kept.
+      await until(() => host.asked.length === 8);
       pause.abort(new Error('paused'));
       await expect(running).rejects.toThrow('paused');
+      host.release();
       const kept = first.covered().downloadedBytes;
 
       let fetched = 0;

@@ -17,7 +17,11 @@ import type { PageFormat } from './media-choice.ts';
 import type { PageMedia, PagePost, PageReader } from './page-reader.ts';
 import { JsonStateStore } from './state-store.ts';
 import { writeApartStream } from './testing/apart-stream.ts';
-import { type FolderServer, startFolderServer } from './testing/folder-server.ts';
+import {
+  type FolderServer,
+  type FolderServerOptions,
+  startFolderServer,
+} from './testing/folder-server.ts';
 import { holdFile, letFilesGo } from './testing/held-files.ts';
 import {
   type RangeServer,
@@ -921,13 +925,19 @@ describe('DownloadManager and a picture and a sound offered apart (docs/adr/0021
       stream = undefined;
     });
     const PLAYLIST = { protocol: 'm3u8_native', ext: 'mp4' } as const;
-    async function streamOf(delayMs = 0) {
+    // The two playlists, the two init segments and three pieces of the six.
+    const THREE_PIECES = { holdAfter: 7 };
+    const threeKept = async () => {
+      const kept = await readdir(downloadsFolder(), { recursive: true }).catch(() => []);
+      return kept.filter((name) => name.endsWith('.piece')).length === 3;
+    };
+    async function streamOf(options: Partial<FolderServerOptions> = {}) {
       const root = join(folder.path, 'stream');
       await writeApartStream(root);
       await cp(join(import.meta.dirname, 'testing', 'hls', 'ts'), join(root, 'ts'), {
         recursive: true,
       });
-      stream = await startFolderServer({ root, delayMs });
+      stream = await startFolderServer({ root, ...options });
       return {
         site: await host({ body: page, contentType: 'text/html' }),
         picture: format(`${stream.url}/picture.m3u8`, PLAYLIST),
@@ -947,12 +957,13 @@ describe('DownloadManager and a picture and a sound offered apart (docs/adr/0021
     }
 
     it('makes one mp4 of the two, also after a pause and a restart, and keeps no piece', async () => {
-      const { site, picture, sound } = await streamOf(150);
+      const { site, picture, sound } = await streamOf(THREE_PIECES);
       const pageReader = reader(() => ({ title: 'Apart', formats: [sound, picture] }));
       const first = await open({ pageReader });
       const [added] = first.add({ urls: [site.url] });
-      await until(() => first.find(added!.id).downloadedBytes > 0);
+      await until(threeKept);
       await first.pause(added!.id);
+      stream?.release();
       expect(await readdir(downloadsFolder())).not.toContain('Apart.mp4');
       await first.close();
       manager = undefined;
@@ -1029,7 +1040,7 @@ describe('DownloadManager and a picture and a sound offered apart (docs/adr/0021
     );
 
     it('reads the page again when a playlist it kept has expired into a page of the web, and keeps its pieces', async () => {
-      const { site, picture, sound } = await streamOf(150);
+      const { site, picture, sound } = await streamOf(THREE_PIECES);
       const root = join(folder.path, 'stream');
       const single = await host({ body: await fixture('picture.mp4') });
       const one = format(single.url, { acodec: 'mp4a.40.2', height: 32 });
@@ -1045,8 +1056,9 @@ describe('DownloadManager and a picture and a sound offered apart (docs/adr/0021
       }));
       const first = await open({ pageReader });
       const [added] = first.add({ urls: [site.url] });
-      await until(() => first.find(added!.id).downloadedBytes > 0);
+      await until(threeKept);
       await first.pause(added!.id);
+      stream?.release();
       const kept = first.find(added!.id).downloadedBytes;
       await first.close();
       manager = undefined;
@@ -1070,12 +1082,12 @@ describe('DownloadManager and a picture and a sound offered apart (docs/adr/0021
     });
 
     it('leaves nothing when it is removed on its way', async () => {
-      const { site, picture, sound } = await streamOf(150);
+      const { site, picture, sound } = await streamOf(THREE_PIECES);
       const downloads = await open({
         pageReader: reader(() => ({ title: 'Removed', formats: [sound, picture] })),
       });
       const [added] = downloads.add({ urls: [site.url] });
-      await until(() => downloads.find(added!.id).downloadedBytes > 0);
+      await until(threeKept);
 
       await downloads.remove(added!.id);
 
