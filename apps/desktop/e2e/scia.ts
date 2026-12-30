@@ -1,12 +1,12 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { API_PREFIX, type Download } from '@scia/contracts';
 import { DownloadStatus } from '@scia/core';
 import { startAllDebridServer } from '@scia/server/testing/alldebrid-server.ts';
-import { until as untilWithin } from '@scia/server/testing/scratch.ts';
+import { removeWhole, until as untilWithin } from '@scia/server/testing/scratch.ts';
 import { startReleasesServer } from '@scia/server/testing/yt-dlp-releases-server.ts';
 import { _electron, type ElectronApplication, type Page } from 'playwright-core';
 import { afterEach } from 'vitest';
@@ -48,7 +48,7 @@ export async function scratchProfile(): Promise<Profile> {
     path,
     downloads: join(path, 'downloads'),
     log: () => readFile(join(path, 'logs', 'main.log'), 'utf8').catch(() => ''),
-    remove: () => rm(path, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }),
+    remove: () => removeWhole(path, 20_000),
   };
 }
 

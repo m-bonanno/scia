@@ -14,6 +14,8 @@ import {
 import { scratchFolder, silentLogger, until } from './testing/scratch.ts';
 
 const MIB = 1024 * 1024;
+// Four files in turn, a second and a half of an idle computer: nothing here asserts how long (#814).
+const SLOW_RUNNER_MS = 40_000;
 
 const source = new HttpSource('scia-test');
 let folder: Awaited<ReturnType<typeof scratchFolder>>;
@@ -54,14 +56,17 @@ const statusOf = (downloads: DownloadManager, id: string) => downloads.find(id).
 // 503 to any other request.
 describe('downloads of a host that takes few connections at once (#579)', () => {
   it('downloads them all, the ones refused after the one under way', async () => {
-    const body = randomBytes(6 * MIB + 7);
-    const server = await host({ body, fileName: 'Film.mkv', atOnce: 2, chunkDelayMs: 2 });
+    const body = randomBytes(4 * MIB + 7);
+    // Few pieces: a wait of a few ms between them is about 15 ms on Windows (#814).
+    const slowly = { chunkBytes: 128 * 1024, chunkDelayMs: 4 };
+    const server = await host({ body, fileName: 'Film.mkv', atOnce: 2, ...slowly });
     const downloads = await open();
     const added = downloads.add({
       urls: [1, 2, 3, 4].map((n) => `${server.url}?file=${String(n)}`),
     });
-    await until(() =>
-      added.every(({ id }) => statusOf(downloads, id) === DownloadStatus.Completed),
+    await until(
+      () => added.every(({ id }) => statusOf(downloads, id) === DownloadStatus.Completed),
+      SLOW_RUNNER_MS,
     );
 
     expect(failed).toEqual([]);
@@ -69,7 +74,22 @@ describe('downloads of a host that takes few connections at once (#579)', () => 
       const { directory, fileName } = downloads.find(id);
       expect(Buffer.compare(await readFile(join(directory, fileName)), body)).toBe(0);
     }
-    // The last of them, alone, had connections refused too: the next ones wait for each other.
+  }, 45_000);
+
+  it('has the next ones wait for each other after one that came with connections refused, alone', async () => {
+    const body = randomBytes(4 * MIB + 7);
+    // Held, so that its connections are open together however slow the machine (#814).
+    const server = await host({ body, atOnce: 2, holdAfterBytes: 64 * 1024 });
+    const downloads = await open();
+    const [alone] = downloads.add({ urls: [`${server.url}?file=1`] });
+    // What the file is, the two it sends and one it refuses.
+    await until(() => server.ranges.length >= 4);
+    const [refused] = downloads.add({ urls: [`${server.url}?file=2`] });
+    await until(() => statusOf(downloads, refused!.id) === DownloadStatus.Queued);
+    await downloads.remove(refused!.id);
+    server.release();
+    await until(() => statusOf(downloads, alone!.id) === DownloadStatus.Completed);
+
     const next = downloads.add({ urls: [5, 6].map((n) => `${server.url}?file=${String(n)}`) });
     expect(next.map(({ id }) => statusOf(downloads, id)).sort()).toEqual([
       DownloadStatus.Downloading,

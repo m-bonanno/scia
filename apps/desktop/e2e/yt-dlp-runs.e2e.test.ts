@@ -1,9 +1,9 @@
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { startRangeServer } from '@scia/server/testing/range-server.ts';
-import { holdingFolder } from '@scia/server/testing/scratch.ts';
+import { holdingFolder, removeWhole } from '@scia/server/testing/scratch.ts';
 import { runPrefixOf } from '@scia/server/testing/yt-dlp-runs.ts';
 import { describe, expect, it } from 'vitest';
 import { YT_DLP_OF_PLATFORM } from '../src/engine/runtime-layout.ts';
@@ -51,9 +51,7 @@ describe('what yt-dlp’s runs left, as the real app starts (#174)', () => {
       expect(existsSync(held)).toBe(true);
     } finally {
       await letGo();
-      for (const folder of [left, held]) {
-        await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-      }
+      for (const folder of [left, held]) await removeWhole(folder);
     }
   });
 });
