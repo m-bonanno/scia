@@ -1,9 +1,12 @@
-import { createServer, type ServerResponse } from 'node:http';
+import { createServer, type RequestListener, type ServerResponse } from 'node:http';
+import { createServer as createSecureServer } from 'node:https';
 import type { AddressInfo } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 export interface RangeServerOptions {
   readonly body: Buffer;
+  // Served over https with this key and certificate; over http without.
+  readonly tls?: { readonly key: string; readonly cert: string };
   // False for a host that ignores Range and always sends the whole file.
   readonly ranges?: boolean;
   // False for a host that does not say how big the file is.
@@ -172,7 +175,7 @@ export async function startRangeServer(options: RangeServerOptions): Promise<Ran
     return performance.now() < busyUntil;
   };
 
-  const server = createServer((request, response) => {
+  const answer: RequestListener = (request, response) => {
     const link = request.url ?? '';
     ranges.push(request.headers.range);
     asked.push({
@@ -273,12 +276,14 @@ export async function startRangeServer(options: RangeServerOptions): Promise<Ran
     if (said !== null) headers['content-range'] = said;
     response.writeHead(206, { ...headers, 'content-length': String(slice.length) });
     void send(response, slice, options, mayDrop, counted, heldOn(link));
-  });
+  };
+  const server =
+    options.tls === undefined ? createServer(answer) : createSecureServer(options.tls, answer);
 
   await new Promise<void>((resolve) => server.listen(options.port ?? 0, '127.0.0.1', resolve));
   const { port } = server.address() as AddressInfo;
   return {
-    url: `http://127.0.0.1:${String(port)}/files/sample.bin`,
+    url: `${options.tls === undefined ? 'http' : 'https'}://127.0.0.1:${String(port)}/files/sample.bin`,
     ranges,
     asked,
     expireLinks: (answer) => {

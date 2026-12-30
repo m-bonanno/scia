@@ -1,5 +1,11 @@
 import { randomBytes } from 'node:crypto';
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import {
+  createServer,
+  type IncomingMessage,
+  type RequestListener,
+  type ServerResponse,
+} from 'node:http';
+import { createServer as createSecureServer } from 'node:https';
 import type { AddressInfo } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { hashOfTorrent } from './torrent.ts';
@@ -212,6 +218,8 @@ export interface AllDebridServerOptions {
   readonly saved?: readonly Readonly<Record<string, unknown>>[];
   // The links it does not save, by address.
   readonly unsavable?: readonly string[];
+  // Served over https with this key and certificate; over http without.
+  readonly tls?: { readonly key: string; readonly cert: string };
   // A port of its own for a run of the real app; a free one otherwise.
   readonly port?: number;
 }
@@ -751,7 +759,7 @@ export async function startAllDebridServer(
     });
   }
 
-  const server = createServer((request, response) => {
+  const answer: RequestListener = (request, response) => {
     void formOf(request).then(async ({ params, files }) => {
       const form = Object.fromEntries(params);
       const lists = listsOf(params);
@@ -837,12 +845,14 @@ export async function startAllDebridServer(
         delayed(response, form.id);
       }
     });
-  });
+  };
+  const server =
+    options.tls === undefined ? createServer(answer) : createSecureServer(options.tls, answer);
 
   await new Promise<void>((resolve) => server.listen(options.port ?? 0, '127.0.0.1', resolve));
   const { port } = server.address() as AddressInfo;
   return {
-    api: `http://127.0.0.1:${String(port)}`,
+    api: `${options.tls === undefined ? 'http' : 'https'}://127.0.0.1:${String(port)}`,
     requests,
     misbehave: (how) => {
       misbehaviour = how;

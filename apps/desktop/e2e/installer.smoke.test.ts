@@ -5,6 +5,7 @@ import { join, win32 } from 'node:path';
 import { promisify } from 'node:util';
 import { DownloadStatus } from '@scia/core';
 import { type RangeServer, startRangeServer } from '@scia/server/testing/range-server.ts';
+import { installTestRoot, type TestRoot } from '@scia/server/testing/test-root.ts';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { YT_DLP_OF_PLATFORM, YT_DLP_VERSION } from '../src/engine/runtime-layout.ts';
 import { type InstalledScia, launchInstalled } from './installed.ts';
@@ -133,6 +134,8 @@ describe('the installer, installed and started', () => {
   let scia: InstalledScia | undefined;
   let host: RangeServer | undefined;
   let held: RangeServer | undefined;
+  let secure: RangeServer | undefined;
+  let testRoot: TestRoot | undefined;
 
   beforeAll(async () => {
     if (
@@ -159,6 +162,8 @@ describe('the installer, installed and started', () => {
     await scia?.close();
     await host?.close();
     await held?.close();
+    await secure?.close();
+    await testRoot?.remove();
     await profile?.remove();
   });
 
@@ -215,6 +220,11 @@ describe('the installer, installed and started', () => {
     expect(command).toContain(`"${EXE}" -- "%1"`);
   });
 
+  // Before Scia starts: it reads the computer's list once.
+  it('is on a computer that trusts an authority of its own (#862)', async () => {
+    testRoot = await installTestRoot({ env: process.env, platform: process.platform, run });
+  });
+
   it('ships yt-dlp at the version it fixes, and yt-dlp answers', async () => {
     const { stdout } = await run(YT_DLP, ['--version'], { timeout: 60_000 });
 
@@ -259,6 +269,24 @@ describe('the installer, installed and started', () => {
     expect(Buffer.compare(written, body)).toBe(0);
     // The decision on its end was Windows' own, asked through koffi in the installed app (ADR 0020).
     await until(async () => /downloads_ended {[^}]*asked: 'answered'/.test(await profile!.log()));
+  });
+
+  it('downloads, byte for byte, from an https host signed by an authority only the computer trusts (#862)', async () => {
+    const body = randomBytes(4 * 1024 * 1024);
+    secure = await startRangeServer({
+      body,
+      fileName: 'signed-again.bin',
+      tls: testRoot!.authority.signs(),
+    });
+    expect(secure.url).toMatch(/^https:/);
+
+    await paste(scia!.page, secure.url);
+
+    await rowOf(scia!.page, 'signed-again.bin')
+      .getByRole('button', { name: 'Show in folder' })
+      .waitFor({ timeout: 30_000 });
+    const written = await readFile(join(profile!.downloads, 'signed-again.bin'));
+    expect(Buffer.compare(written, body)).toBe(0);
   });
 
   // Started as Windows starts it, with the profile of this spec: a quote in the magnet, which a web

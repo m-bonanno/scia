@@ -5,7 +5,12 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { DownloadStatus } from '@scia/core';
-import { type RangeServer, startRangeServer } from '@scia/server/testing/range-server.ts';
+import {
+  type RangeServer,
+  type RangeServerOptions,
+  startRangeServer,
+} from '@scia/server/testing/range-server.ts';
+import { installTestRoot, type TestRoot } from '@scia/server/testing/test-root.ts';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { YT_DLP_OF_PLATFORM, YT_DLP_VERSION } from '../src/engine/runtime-layout.ts';
 import {
@@ -169,6 +174,7 @@ describe.skipIf(process.platform !== 'linux')('the Linux packages, run and insta
   let profile: Profile | undefined;
   let scia: InstalledScia | undefined;
   const hosts: RangeServer[] = [];
+  let testRoot: TestRoot | undefined;
   let exe: string[] = [];
 
   const newProfile = async () => {
@@ -176,9 +182,9 @@ describe.skipIf(process.platform !== 'linux')('the Linux packages, run and insta
     profiles.push(profile);
     return profile;
   };
-  const newHost = async (fileName: string): Promise<Served> => {
+  const newHost = async (fileName: string, tls?: RangeServerOptions['tls']): Promise<Served> => {
     const body = randomBytes(4 * 1024 * 1024);
-    const host = await startRangeServer({ body, fileName });
+    const host = await startRangeServer({ body, fileName, ...(tls === undefined ? {} : { tls }) });
     hosts.push(host);
     return { host, fileName, body };
   };
@@ -207,6 +213,7 @@ describe.skipIf(process.platform !== 'linux')('the Linux packages, run and insta
   afterAll(async () => {
     await scia?.close();
     for (const host of hosts) await host.close();
+    await testRoot?.remove();
     for (const each of profiles) await each.remove();
     if (await debInstalled()) {
       await run('sudo', ['apt-get', 'remove', '-y', 'scia'], { timeout: APT_LIMIT_MS });
@@ -310,6 +317,11 @@ describe.skipIf(process.platform !== 'linux')('the Linux packages, run and insta
     }
   });
 
+  // Before Scia starts: it reads the computer's list once.
+  it('is on a computer that trusts an authority of its own (#862)', async () => {
+    testRoot = await installTestRoot({ env: process.env, platform: process.platform, run });
+  });
+
   it('starts the AppImage on a scratch profile, packaged and sandboxed', async () => {
     exe = [resolve(APPIMAGE!)];
     scia = await launchInstalled(profile!, exe[0]!);
@@ -320,6 +332,13 @@ describe.skipIf(process.platform !== 'linux')('the Linux packages, run and insta
 
   it('downloads a pasted link from a local host with the AppImage, byte for byte', async () => {
     await expectDownloads(scia!, profile!, await newHost('appimage.bin'));
+  });
+
+  it('downloads, byte for byte, from an https host signed by an authority only the computer trusts, with the AppImage (#862)', async () => {
+    const served = await newHost('appimage-signed-again.bin', testRoot!.authority.signs());
+    expect(served.host.url).toMatch(/^https:/);
+
+    await expectDownloads(scia!, profile!, served);
   });
 
   // The runner starts no session bus: no tray host can answer, so no tray is shown, and a close
@@ -433,6 +452,13 @@ describe.skipIf(process.platform !== 'linux')('the Linux packages, run and insta
 
   it('downloads a pasted link from a local host with the .deb, byte for byte', async () => {
     await expectDownloads(scia!, profile!, await newHost('deb.bin'));
+  });
+
+  it('downloads, byte for byte, from an https host signed by an authority only the computer trusts, with the .deb (#862)', async () => {
+    const served = await newHost('deb-signed-again.bin', testRoot!.authority.signs());
+    expect(served.host.url).toMatch(/^https:/);
+
+    await expectDownloads(scia!, profile!, served);
   });
 
   it('quits the .deb when its window is closed with nothing to download', async () => {
