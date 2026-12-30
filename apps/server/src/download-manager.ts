@@ -76,6 +76,7 @@ import { HlsTask, piecesOf, type Timeline } from './hls-task.ts';
 import { driveAddressOf, driveRefusalOf } from './google-drive.ts';
 import { storyOf } from './instagram-stories.ts';
 import type { LinkResolver, UnlockedLink } from './link-resolver.ts';
+import { linkedInPostOf } from './linkedin-posts.ts';
 import { describeFailure, type Logger } from './logger.ts';
 import type { MagnetFile, MagnetService } from './magnet-service.ts';
 import { MagnetWatch, nameOfMagnet, torrentNamedBy } from './magnet-watch.ts';
@@ -170,6 +171,11 @@ const EXPIRED = new Set([403, 410]);
 const TURNED_AWAY = new Set([301, 302, 303, 307, 308, 403, 412, 429]);
 const isTurnedAway = (error: unknown): error is RemoteError =>
   error instanceof RemoteError && error.status !== null && TURNED_AWAY.has(error.status);
+
+// The pages whose readers are Scia's own: asked of a site that has just refused, they would take it
+// another name, or the session of the person.
+const isReadByScia = (url: string) =>
+  storyOf(url) !== undefined || linkedInPostOf(url) !== undefined;
 
 // Something else where the file of a service's direct link was (docs/adr/0022). Its failure is the
 // one of a host that refuses the link, with no status: the row says the link the service gave
@@ -3194,8 +3200,7 @@ export class DownloadManager {
     // Read once: a page with a name is one that plays no video.
     let isToRead = record.via === null && !record.named;
     const onRefusal = async (error: unknown) => {
-      // A story's reader is Scia's own: it would take the session to a site that has just refused.
-      if (!isToRead || !isTurnedAway(error) || storyOf(record.url) !== undefined) return;
+      if (!isToRead || !isTurnedAway(error) || isReadByScia(record.url)) return;
       isToRead = false;
       if (await this.#findPastRefusal(record, error, signal)) throw new VideoFound();
     };

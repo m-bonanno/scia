@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, onTestFinished }
 import { DownloadManager, type ManagerDeps } from './download-manager.ts';
 import { HttpSource } from './http-source.ts';
 import { InstagramStories } from './instagram-stories.ts';
+import { LinkedInPosts } from './linkedin-posts.ts';
 import { PageError, type PageFormat } from './media-choice.ts';
 import type { PageMedia, PagePost, PageReader } from './page-reader.ts';
 import { SessionReader } from './session-reader.ts';
@@ -408,26 +409,34 @@ describe('a page whose site refuses Scia (#869)', () => {
     expect(asked).toEqual([]);
   });
 
-  it.each([403, 429])('takes no session to a story refused with %i', async (status) => {
-    const site = await host({ status });
-    const stories = aReader(nothing);
-    const downloads = await open({
-      source: {
-        probe: (_url, headers, signal) => source.probe(site.url, headers, signal),
-        open: () => Promise.reject(new Error('never')),
-      },
-      pageReader: new SessionReader(
-        new InstagramStories(stories.reader, { userAgent: 'x', site: new URL(site.url).origin }),
-        { lend: () => ({ cookies: [], forgotten: new AbortController().signal }) },
-      ),
-    });
+  const OF_SCIA = [
+    'https://www.instagram.com/stories/someone/3141592653589793238/',
+    'https://www.linkedin.com/posts/someone_a-film-activity-7000000000000000001-AbCd',
+  ];
+  it.each(OF_SCIA.flatMap((link) => [403, 429].map((status) => ({ link, status }))))(
+    'asks no reader of its own once refused with $status: $link',
+    async ({ link, status }) => {
+      const site = await host({ status });
+      const others = aReader(nothing);
+      const own = { userAgent: 'x', site: new URL(site.url).origin };
+      const downloads = await open({
+        source: {
+          probe: (_url, headers, signal) => source.probe(site.url, headers, signal),
+          open: () => Promise.reject(new Error('never')),
+        },
+        pageReader: new SessionReader(
+          new InstagramStories(new LinkedInPosts(others.reader, own), own),
+          { lend: () => ({ cookies: [], forgotten: new AbortController().signal }) },
+        ),
+      });
 
-    const id = add(downloads, 'https://www.instagram.com/stories/someone/3141592653589793238/');
+      const id = add(downloads, link);
 
-    expect(await ends(downloads, id)).toMatchObject(hostSays(status));
-    expect(site.asked).toHaveLength(status === 403 ? 1 : 5);
-    expect(stories.asked).toEqual([]);
-  });
+      expect(await ends(downloads, id)).toMatchObject(hostSays(status));
+      expect(site.asked).toHaveLength(status === 403 ? 1 : 5);
+      expect(others.asked).toEqual([]);
+    },
+  );
 
   describe('of a video found before', () => {
     const longPage = Buffer.concat([page, Buffer.alloc(MIB, ' ')]);
