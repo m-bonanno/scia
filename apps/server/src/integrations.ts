@@ -157,6 +157,9 @@ export class Integrations implements LinkResolver, MagnetService {
   #account: IntegrationAccount | null = null;
   #failure: ServiceFailure | null = null;
   #askedAt: number | undefined;
+  // How many times the key was refused for something: an answer about the account asked before the
+  // last of them is older news.
+  #refusals = 0;
   #asking: Promise<void> | undefined;
   // The domains the service unlocks links of, when they were read, and the reading under way.
   #hosts: HostList | undefined;
@@ -537,17 +540,23 @@ export class Integrations implements LinkResolver, MagnetService {
     );
   }
 
-  // A key refused for anything is news of the account: the next listing asks about it, in place of
-  // what the service said before (#852).
+  // A key refused for anything is news of the account: it takes the place of what the service said
+  // before, and the next listing asks whether it still holds (#852).
   async #withKey<T>(key: string, ask: (key: string) => Promise<T>): Promise<T> {
     try {
       return await ask(key);
     } catch (error) {
-      const isRefused =
+      if (
+        this.#key === key &&
         error instanceof ServiceError &&
         isServiceFailure(error.failure) &&
-        error.failure !== ServiceFailure.Unavailable;
-      if (isRefused && this.#key === key) this.#askedAt = undefined;
+        error.failure !== ServiceFailure.Unavailable
+      ) {
+        this.#account = null;
+        this.#failure = error.failure;
+        this.#askedAt = undefined;
+        this.#refusals += 1;
+      }
       throw error;
     }
   }
@@ -741,6 +750,7 @@ export class Integrations implements LinkResolver, MagnetService {
   }
 
   async #ask(key: string): Promise<void> {
+    const refusals = this.#refusals;
     let account: IntegrationAccount | null = null;
     let failure: ServiceFailure | null = null;
     try {
@@ -758,7 +768,7 @@ export class Integrations implements LinkResolver, MagnetService {
     }
     // Disconnected, or connected with another key, while the service was asked: this answer
     // is about a key that is gone.
-    if (this.#key !== key) return;
+    if (this.#key !== key || this.#refusals !== refusals) return;
     // A service that does not answer says nothing new of the account: what was known stays.
     this.#account = failure === ServiceFailure.Unavailable ? this.#account : account;
     this.#failure = failure;

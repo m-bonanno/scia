@@ -1,5 +1,5 @@
 import type { Download } from '@scia/contracts';
-import { DownloadStatus, leftSeconds } from '@scia/core';
+import { DownloadStatus, DownloadWork, leftSeconds } from '@scia/core';
 import {
   formatBytes,
   formatCount,
@@ -122,7 +122,9 @@ export function groupLine(files: readonly Download[]): GroupLine {
       text(progress),
       ...pace,
     ];
-    return { parts: [count, ...others, ...measured, ...via], wraps: false };
+    // The service is named once: by what it is doing, while it unlocks.
+    const origin = work === DownloadWork.Unlocking && isAt !== undefined ? [] : via;
+    return { parts: [count, ...others, ...measured, ...origin], wraps: false };
   }
 
   if (queued > 0) {
