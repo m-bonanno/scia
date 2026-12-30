@@ -1,6 +1,6 @@
 # ADR 0009 — The video of a page is found by yt-dlp and downloaded by the engine
 
-- **Status**: accepted; its plan for pieces 2 and 3 — a shipped ffmpeg — superseded by [ADR 0010](./0010-a-stream-made-into-an-mp4-inside-scia.md) and [ADR 0021](./0021-picture-and-sound-joined-into-one-mp4.md); points 3, 3a, 4, 6 and 7 amended for the picture of a post below, "Amendment — the picture of a post" (#451); point 3's "one video, never a whole list" amended for a post of several items below, "Amendment — a post of several items" (#208); point 3's "no cookie" amended by [ADR 0034](./0034-the-session-of-a-site.md), points 8 to 10, for the session of a site the person handed over (#673)
+- **Status**: accepted; its plan for pieces 2 and 3 — a shipped ffmpeg — superseded by [ADR 0010](./0010-a-stream-made-into-an-mp4-inside-scia.md) and [ADR 0021](./0021-picture-and-sound-joined-into-one-mp4.md); points 3, 3a, 4, 6 and 7 amended for the picture of a post below, "Amendment — the picture of a post" (#451); point 3's "one video, never a whole list" amended for a post of several items below, "Amendment — a post of several items" (#208); point 3's "no cookie" amended by [ADR 0034](./0034-the-session-of-a-site.md), points 8 to 10, for the session of a site the person handed over (#673); point 6 amended below for an address refused (#577) and for a busy site (#837)
 - **Date**: 2026-11-20
 
 ## Context
@@ -126,3 +126,12 @@ YouTube gives, at times, an address that answers its first byte and refuses ever
 3. **What it says**: the row stays the one of a download under way; the log says `page_read_again`, never which page.
 
 Consequence: a site that refuses Scia for good is asked twice for one attempt of the person's, not once.
+
+## Amendment — the page of a busy site is read once more (2026-12-30, #837)
+
+A file whose host is busy for a moment is asked for again by the engine, and so is the title of a ready row ([ADR 0012](./0012-links-taken-from-the-clipboard.md), #399). The page of a video failed at its first busy answer, and the person had to press Retry.
+
+1. **When** (point 6): a read that ends in `PAGE_SITE_BUSY` — a 5xx, a 429, no answer in time — is made once more in the same run, after the engine's first wait before a retry. Busy again, the download fails as before. Not for a site that keeps anonymous readers out for a while, which a session opens and no wait does (ADR 0034), nor for an item of a post, each of which reads the whole post.
+2. **What it says**: the row goes on saying that the page is being read; the log says `page_read_again`, never which page.
+
+Consequence: a page that says nothing in its time holds its place among the downloads for two reads of that time, not one; and where a session is lent and the site is busy at that read, both reads — as anyone, then with the session — are made twice.
