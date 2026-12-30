@@ -18,7 +18,7 @@ const KEPT_KINDS: ReadonlySet<FileKind> = new Set([
 
 // Ends of a name that are a program's once it is on the disk, and in an address something else: a
 // site's own name, as a page about it ends, a page's script, a shortcut (#802).
-const NOT_A_FILE_TO_HAVE = /\.(com|js|lnk|url)$/i;
+const NOT_A_FILE_TO_HAVE = /\.(com|js|lnk|url)[. ]*$/i;
 
 interface VideoSite {
   // The site's domain: the address's host is it, or one of its names (`www.`, `m.`, `player.`).

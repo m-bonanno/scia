@@ -38,6 +38,8 @@ describe('offeredAs', () => {
       'https://web.archive.org/web/2020/http://example.com',
       'https://www.whois.com/whois/Example.COM',
       'https://cdn.example.com/npm/library@3.2.1/dist/library.min.js',
+      // Windows drops what ends it, and so does the kind of a name.
+      'https://cdn.example.com/library.js%20',
       'https://example.com/site.url',
       'https://example.com/program.lnk',
     ]) {
