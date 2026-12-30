@@ -1390,8 +1390,9 @@ describe('a magnet that goes through a service', () => {
 
       scia.retryMagnet(scia.snapshot().magnets[0]?.id ?? '');
 
-      // As many times again: its odd answers are counted anew.
-      await until(() => filesAsked() === 2 * before);
+      // Its odd answers are counted anew: twelve more at least, and one more for each turn that came
+      // too early to count.
+      await until(() => filesAsked() >= before + 12);
       await until(() => scia.snapshot().magnets[0]?.status === MagnetStatus.Failed);
       expect(uploads(alldebrid)).toEqual([]);
     });
