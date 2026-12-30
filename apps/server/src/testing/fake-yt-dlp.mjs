@@ -48,7 +48,26 @@ const session =
     ? undefined
     : { text: readFileSync(cookieFile, 'utf8'), mode: statSync(cookieFile).mode & 0o777 };
 if (cookieFile !== undefined) writeFileSync(cookieFile, 'written back');
-writeWhole(given, JSON.stringify({ args, env: process.env, pid: process.pid, session }));
+// The list of certificates it was handed, read as yt-dlp reads it: from its own folder.
+const certificateFile = process.env.SSL_CERT_FILE;
+const certificates =
+  certificateFile === undefined
+    ? undefined
+    : {
+        text: readFileSync(certificateFile, 'utf8'),
+        mode: statSync(certificateFile).mode & 0o777,
+      };
+writeWhole(
+  given,
+  JSON.stringify({
+    args,
+    env: process.env,
+    pid: process.pid,
+    session,
+    cwd: process.cwd(),
+    certificates,
+  }),
+);
 const url = args.at(-1) ?? '';
 const fail = (message) => {
   process.stderr.write(`ERROR: ${message}\n`);

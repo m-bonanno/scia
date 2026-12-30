@@ -60,6 +60,38 @@ describe('the reader of pages, as the engine starts it', () => {
     }
   }, 30_000);
 
+  // Node stands for yt-dlp, and holds no list of certificates: the read asked for it.
+  it.each([
+    ['joined to the program’s', ['a certificate'], 1],
+    ['nothing where there are none', [], 0],
+  ])(
+    'gives yt-dlp the certificates the computer trusts, %s (#938)',
+    async (_what, computer, said) => {
+      const logger = recordingLogger();
+      const { pageReader } = await pageReaderOf(
+        {
+          ytDlp: process.execPath,
+          ytDlpUpdates: undefined,
+          ytDlpReleases: 'http://127.0.0.1:9/',
+          tempDir: join(folder.path, 'temp'),
+          dataDir: join(folder.path, 'engine'),
+          version: '0.0.0',
+        },
+        logger,
+        await SiteSessions.open({ vault: new MemoryVault(), code: 'a-code', logger }),
+        computer,
+      );
+
+      await pageReader!
+        .read('https://site.example/', new AbortController().signal)
+        .catch(() => undefined);
+
+      expect(
+        logger.lines.filter((line) => line.includes('yt_dlp_certificates_unread')),
+      ).toHaveLength(said);
+    },
+  );
+
   it('reads pages with the build it ships when the updater cannot be opened (#126)', async () => {
     const dataDir = join(folder.path, 'engine');
     await mkdir(dataDir);

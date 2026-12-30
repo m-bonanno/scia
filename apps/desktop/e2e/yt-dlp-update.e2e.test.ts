@@ -68,6 +68,8 @@ describe('the real app brings its yt-dlp up to date', () => {
     await rowOf(scia.page, 'page.html')
       .getByRole('button', { name: 'Show in folder' })
       .waitFor({ timeout: 60_000 });
+    // The build taken gave its own list of certificates, for the computer's to be added to (#938).
+    expect(await profile.log()).not.toContain('yt_dlp_certificates_unread');
 
     await scia.quit();
     const checks = () => host.asked.filter((path) => path === '/releases/latest').length;

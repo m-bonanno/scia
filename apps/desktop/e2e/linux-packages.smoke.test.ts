@@ -33,6 +33,7 @@ import {
   until,
   within,
 } from './scia.ts';
+import { expectYtDlpTrust } from './yt-dlp-trust.ts';
 
 const run = promisify(execFile);
 
@@ -421,6 +422,10 @@ describe.skipIf(process.platform !== 'linux')('the Linux packages, run and insta
     expect(entry).toMatch(/^Exec=.* %U$/m);
     expect(entry).toMatch(/^MimeType=application\/x-scia;$/m);
     expect(await torrentPrograms()).toBe(programs);
+  });
+
+  it('has yt-dlp trust what the computer trusts, and refuse what a browser refuses (#938)', async () => {
+    await expectYtDlpTrust(join(DEB_DIR, 'resources', 'tools', YT_DLP.file), testRoot!.authority);
   });
 
   it('gives a software centre the name, the words and the section of Scia', async () => {
