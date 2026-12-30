@@ -230,7 +230,7 @@ describe('a magnet that goes through a service', () => {
 
     expect(again).toMatchObject([{ id: added?.id, status: MagnetStatus.Sending, failure: null }]);
     await until(() => allDone(scia));
-    expect(await readdir(chosen)).toEqual(['Holiday 2026']);
+    expect(await readdir(chosen)).toEqual(['Holiday films']);
     expect(
       alldebrid.requests.filter((request) => request.url === '/v4/magnet/upload'),
     ).toHaveLength(1);
