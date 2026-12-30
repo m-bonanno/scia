@@ -1113,7 +1113,7 @@ describe('DownloadManager', () => {
   });
 
   it('forgets the speed of bytes gone by when the clock of the system is set back (#821)', async () => {
-    const { url } = await host({ holdAfterBytes: MIB });
+    const { url } = await host(HELD);
     let setBackMs = 0;
     const downloads = await open({ now: () => Date.now() - setBackMs });
 
