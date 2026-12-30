@@ -11,13 +11,14 @@ describe('WindowCloser', () => {
       quitting?: () => boolean;
       visible?: () => boolean;
       awaitsResume?: boolean;
-      chosen?: WindowClose;
+      chosen?: WindowClose | (() => WindowClose | undefined);
       ask?: () => Promise<boolean>;
     } = {},
   ) {
     const calls: string[] = [];
     const closer = new WindowCloser({
-      chosen: () => overrides.chosen,
+      chosen: () =>
+        typeof overrides.chosen === 'function' ? overrides.chosen() : overrides.chosen,
       ask: () => {
         calls.push('question');
         return (overrides.ask ?? (async () => true))();
@@ -285,6 +286,57 @@ describe('WindowCloser', () => {
     await closer.close();
 
     expect(calls).toEqual(['hide', 'tray', 'ask', 'hide', 'tray', 'ask']);
+  });
+
+  // Closed while Scia starts, before the engine said what was chosen (#13): it is known by the time
+  // the engine says what it is doing.
+  describe('with a choice first heard while the engine was asked', () => {
+    const closed = async (
+      choice: WindowClose,
+      { activity = { downloading: 1, queued: 0 }, tray = true } = {},
+    ) => {
+      let heard: WindowClose | undefined;
+      const { calls, closer } = closing({
+        chosen: () => heard,
+        tray: async () => tray,
+        activity: async () => {
+          heard = choice;
+          return activity;
+        },
+      });
+      return { calls, result: await closer.close() };
+    };
+
+    it('quits, also with downloads waiting, where that is the choice', async () => {
+      const { calls, result } = await closed(WindowClose.Quit);
+
+      expect(result).toEqual({ outcome: CloseOutcome.Quit });
+      expect(calls).toEqual(['hide', 'tray', 'ask', 'quit']);
+    });
+
+    it('stays in the tray with nothing to download, where that is the choice', async () => {
+      const { result } = await closed(WindowClose.Tray, {
+        activity: { downloading: 0, queued: 0 },
+      });
+
+      expect(result.outcome).toBe(CloseOutcome.Hidden);
+    });
+
+    it('minimizes the window, where that is the choice', async () => {
+      const { calls, result } = await closed(WindowClose.Minimize);
+
+      expect(result).toEqual({ outcome: CloseOutcome.Minimized });
+      expect(calls).toEqual(['hide', 'tray', 'ask', 'minimize']);
+    });
+
+    it('decides by what is downloading where the choice is to ask: the window has gone', async () => {
+      const waiting = await closed(WindowClose.Ask);
+      const idle = await closed(WindowClose.Ask, { activity: { downloading: 0, queued: 0 } });
+
+      expect(waiting.result.outcome).toBe(CloseOutcome.Hidden);
+      expect(idle.result.outcome).toBe(CloseOutcome.Quit);
+      expect(waiting.calls).not.toContain('question');
+    });
   });
 
   describe('with what the person chose (#740)', () => {

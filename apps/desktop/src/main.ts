@@ -65,7 +65,7 @@ import {
   failureOfRestarts,
   failureOfStart,
 } from './engine/engine-failure.ts';
-import { betasOfEngine, keepWindowClose } from './engine/engine-settings.ts';
+import { betasOfEngine, keepWindowClose, windowCloseOfEngine } from './engine/engine-settings.ts';
 import { KeyVault } from './engine/key-vault.ts';
 import { parseLaunchOptions } from './engine/launch-options.ts';
 import {
@@ -93,7 +93,7 @@ import { RelaunchBy, relaunchOf } from './engine/relaunch.ts';
 import { keepNotInstalled, oneWriteAtATime, readNotInstalled } from './engine/update-record.ts';
 import { updaterKind } from './engine/updater-kind.ts';
 import { Updates, updatesApply } from './engine/updates.ts';
-import { opensUnlessQuitting } from './engine/window-opener.ts';
+import { opensUnlessQuitting, STILL_CLOSING_NOTICE } from './engine/window-opener.ts';
 import { themeOfEngine } from './engine/window-theme.ts';
 import { JsonFile } from './json-file.ts';
 import { KeyFolder } from './key-folder.ts';
@@ -247,6 +247,8 @@ async function boot(): Promise<void> {
   const isQuitting = () => quit.begun();
   const engine = (): EngineAccess => ({ origin: appOrigin(port), apiToken, fetch });
   const activity = () => downloadActivity(engine(), ENGINE_ANSWER_LIMIT_MS);
+  // Kept only by a start that succeeds: one that fails ends Scia.
+  const engineStarted = Promise.withResolvers<undefined>();
 
   // Shown at once, saying that Scia is starting: it follows the engine once the engine is ready.
   const window = new MainWindow({
@@ -335,11 +337,18 @@ async function boot(): Promise<void> {
       window.hide();
     },
     quit: quitAsAsked,
-    activity: () =>
-      activity().catch((error: unknown) => {
+    activity: async () => {
+      await engineStarted.promise;
+      windowClose ??= await windowCloseOfEngine(engine(), ENGINE_ANSWER_LIMIT_MS).catch(
+        () => undefined,
+      );
+      try {
+        return await activity();
+      } catch (error) {
         log.warn('activity_unknown', { error: String(error) });
         throw error;
-      }),
+      }
+    },
   });
   // A notification nobody holds is collected, and its click is lost. Every one of them is held, not
   // the last: an earlier notification is still on screen, or in the system's list, and a click on it
@@ -351,17 +360,28 @@ async function boot(): Promise<void> {
   let rowAsked: RowAsked | null = null;
 
   // Every notification but the one a window put away shows once: only while nobody looks at the
-  // window and no quit has begun, held while it can still be clicked, and a click opens the window.
+  // window and no quit has begun — but for the one that says it goes on —, held while it can still
+  // be clicked, and a click opens the window.
   // `name` names its lines in the log; `asked` is what the log says of what was handed to the
   // system — never a file, a link or a key.
   function showNotice(
     text: { readonly title: string; readonly body: string },
     inFront: boolean,
     name: string,
+    asked?: Record<string, unknown>,
+    leadsTo?: RowAsked | null,
+  ): void {
+    if (isQuitting() || inFront) return;
+    present(text, name, asked, leadsTo);
+  }
+
+  function present(
+    text: { readonly title: string; readonly body: string },
+    name: string,
     asked: Record<string, unknown> = { title: text.title },
     leadsTo: RowAsked | null = null,
   ): void {
-    if (isQuitting() || inFront || !Notification.isSupported()) return;
+    if (!Notification.isSupported()) return;
     const shown = new Notification(text);
     heldNotices.keep(shown);
     shown.on('click', () => {
@@ -683,6 +703,7 @@ async function boot(): Promise<void> {
   // state: the installer ends whatever still runs of Scia. The end of the session takes the same
   // road, the engine asked at once and nothing installed.
   let openedAtQuit = false;
+  let saidStillClosing = false;
   const quit = new Quit({
     settle: () => {
       listening.abort();
@@ -729,6 +750,11 @@ async function boot(): Promise<void> {
     log.info('second_instance', { opened: opened.length });
     // Not one opened before, which no page took: a Scia that cannot start would start for ever.
     openedAtQuit ||= isQuitting() && opened.length > 0;
+    // Scia starts again by itself with something opened; at the end of the session it does not.
+    if (isQuitting() && !openedAtQuit && !saidStillClosing && !quit.sessionHasEnded()) {
+      saidStillClosing = true;
+      present(STILL_CLOSING_NOTICE, 'still_closing');
+    }
     openWindow();
     window.tell(BridgeChannel.Opened);
   });
@@ -862,6 +888,7 @@ async function boot(): Promise<void> {
     return;
   }
   log.info('engine_ready', { port });
+  engineStarted.resolve(undefined);
   // The ear first: it reads the engine, not the theme or the page, and what ends before it
   // listens is taken for what had already ended — never said.
   void followDownloads({

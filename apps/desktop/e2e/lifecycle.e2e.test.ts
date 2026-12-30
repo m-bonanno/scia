@@ -179,6 +179,50 @@ describe('the real app, from start to quit', () => {
     expect(Buffer.compare(written, body)).toBe(0);
   });
 
+  it('goes on with the last downloads from the tray when its window is closed while it starts (#13)', async () => {
+    const profile = await run.profile();
+    const body = randomBytes(2 * 1024 * 1024);
+    const host = run.keep(await startRangeServer({ body, holdAfterBytes: 64 * 1024 }));
+    const first = await run.launch(profile);
+    await paste(first.page, host.url);
+    await until(async () =>
+      (await downloadsOf(first.page)).some((download) => download.downloadedBytes > 0),
+    );
+    await first.quit();
+    const ended = (await profile.log()).length;
+
+    const again = await run.launch(profile, {
+      starting: (app) =>
+        app.evaluate(({ app: electron, BrowserWindow }) => {
+          const [made] = BrowserWindow.getAllWindows();
+          if (made !== undefined) {
+            made.close();
+            return;
+          }
+          // Not as it is made: main listens for its close a moment later.
+          electron.once('browser-window-created', (_event, window) => {
+            setTimeout(() => {
+              window.close();
+            });
+          });
+        }),
+    });
+
+    const log = async () => (await profile.log()).slice(ended);
+    await until(async () => (await log()).includes('window_hidden_to_tray'));
+    // The tray is asked for at the close, before the engine is there to ask.
+    expect((await log()).indexOf('tray_host')).toBeLessThan((await log()).indexOf('engine_ready'));
+    expect(
+      await again.app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0]?.isVisible(),
+      ),
+    ).toBe(false);
+    host.release();
+    await until(() => allCompleted(again.page));
+    const written = await readFile(join(profile.downloads, 'sample.bin'));
+    expect(Buffer.compare(written, body)).toBe(0);
+  });
+
   // The system draws the menu, and no driver presses it: the spec reads the one main gives the tray,
   // and presses its entry as Electron would.
   it('pauses every download from the tray, stays there, and resumes them from it (#649)', async () => {

@@ -103,6 +103,27 @@ describe('the real app, with what the system opens with it', () => {
     }
   });
 
+  it('says once that it is still closing to who starts it again while it quits (#13)', async () => {
+    const profile = await run.profile();
+    const scia = await run.launch(profile);
+
+    // The second start, told as Electron tells it: a real one would come after so short a quit.
+    await scia.app.evaluate(({ app, Notification }) => {
+      Notification.isSupported = () => true;
+      Notification.prototype.show = () => undefined;
+      app.quit();
+      app.emit('second-instance', {}, [process.execPath], '/');
+      app.emit('second-instance', {}, [process.execPath], '/');
+    });
+    await within(scia.exited, START_LIMIT_MS, 'Scia did not end after a quit');
+
+    const log = await profile.log();
+    expect(
+      log.match(/still_closing_notice_asked { title: 'Scia is still closing' }/g),
+    ).toHaveLength(1);
+    expect(log.match(/ boot {/g)).toHaveLength(1);
+  });
+
   it('starts again with a file opened while it quits', async () => {
     const profile = await run.profile();
     const late = await torrentFile(profile, 'Late one');
