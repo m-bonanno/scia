@@ -180,6 +180,7 @@ describe('chooseMedia', () => {
         protocol: 'm3u8_native',
         height: 1080,
         streamQueries: { pieces: 'Signature=s', key: 'Signature=k' },
+        videoSeconds: 895,
       }),
       file({ url: 'https://cdn.example/dash', protocol: 'http_dash_segments', height: 2160 }),
     ]);
@@ -189,6 +190,7 @@ describe('chooseMedia', () => {
       headers: {},
       requestBytes: null,
       streamQueries: { pieces: 'Signature=s', key: 'Signature=k' },
+      videoSeconds: 895,
       kind: 'hls',
       info: { ext: 'mp4', height: 1080 },
     });
