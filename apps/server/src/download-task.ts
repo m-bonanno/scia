@@ -63,6 +63,9 @@ export interface TaskOptions {
   // Asked of a ranged part file the task makes, while it is empty (sparse-file.ts). Unset, the
   // file stays as the system makes it.
   readonly markSparse?: MarkSparse;
+  // The room to look for before its part file is made, when more than this file is to come: a
+  // picture's sound, and the file made of both (pair-task.ts).
+  readonly roomBytes?: number;
   // The room left on the disk of a folder; the system's, unless a spec says otherwise.
   readonly freeBytes?: (folder: string) => Promise<number>;
 }
@@ -254,8 +257,8 @@ export class DownloadTask {
     const room = await (this.#options.freeBytes ?? roomOf)(dirname(this.#options.partPath)).catch(
       () => null,
     );
-    const size = this.#options.totalBytes ?? 0;
-    if (room !== null && room < size) throw new DiskError('The disk has no room for the file.');
+    const needed = this.#options.roomBytes ?? this.#options.totalBytes ?? 0;
+    if (room !== null && room < needed) throw new DiskError('The disk has no room for the file.');
   }
 
   async #openKept(): Promise<FileHandle | undefined> {
