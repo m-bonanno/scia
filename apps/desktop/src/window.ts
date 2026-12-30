@@ -32,6 +32,10 @@ export interface MainWindowOptions {
   readonly onSessionEnd: (reasons: readonly SessionEndReason[]) => void;
 }
 
+// Chromium's own number for it, which Electron hands on.
+const ERR_ABORTED = -3;
+const LOAD_AGAIN_MS = 1000;
+
 export function appOrigin(port: number): string {
   return `http://127.0.0.1:${String(port)}`;
 }
@@ -47,6 +51,7 @@ export class MainWindow {
   readonly #platform: string;
   readonly #answered: string[] = [];
   #port = 0;
+  #again: NodeJS.Timeout | undefined;
   #shownOnce = false;
   #theme: Theme;
   readonly #log: WindowLog;
@@ -87,10 +92,16 @@ export class MainWindow {
     this.#window.webContents.on(
       'did-fail-load',
       (_event, errorCode, errorDescription, url, isMainFrame) => {
-        if (isMainFrame)
-          options.log.warn('window_load_failed', { errorCode, errorDescription, url });
+        // A load another one took the place of has failed nothing.
+        if (!isMainFrame || errorCode === ERR_ABORTED) return;
+        options.log.warn('window_load_failed', { errorCode, errorDescription, url });
+        this.#loadAgain();
       },
     );
+    this.#window.webContents.on('render-process-gone', (_event, { reason, exitCode }) => {
+      options.log.warn('window_page_gone', { reason, exitCode });
+      this.#loadAgain();
+    });
     this.#window.once('show', () => {
       this.#shownOnce = true;
     });
@@ -220,7 +231,21 @@ export class MainWindow {
     this.#window.focus();
   }
 
+  // A window with no page would stay empty for good (#813): it says that Scia is starting, and the
+  // engine's page is asked for again. An engine that is gone is main's to say (giveUp).
+  #loadAgain(): void {
+    if (this.#window.isDestroyed()) return;
+    this.#window.loadURL(startingPage(this.#theme)).catch(() => undefined);
+    clearTimeout(this.#again);
+    // No engine yet: its page is loaded once there is one.
+    if (this.#port === 0) return;
+    this.#again = setTimeout(() => {
+      if (!this.#window.isDestroyed()) this.#load();
+    }, LOAD_AGAIN_MS);
+  }
+
   #load(): void {
+    clearTimeout(this.#again);
     // did-fail-load reports a failed load; the rejection would only report it a second time.
     this.#window.loadURL(`${appOrigin(this.#port)}/`).catch(() => undefined);
   }
