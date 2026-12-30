@@ -189,10 +189,16 @@ function FileChoice({
                   });
                 }}
               >
-                <CutText dir="auto">{file.name}</CutText>
-                <Text size="s" trim={false} tone="muted" whiteSpace="nowrap">
-                  {formatBytes(file.size)}
-                </Text>
+                {file.name === null ? (
+                  <CutText tone="muted">Named when it starts</CutText>
+                ) : (
+                  <CutText dir="auto">{file.name}</CutText>
+                )}
+                {file.size !== null && (
+                  <Text size="s" trim={false} tone="muted" whiteSpace="nowrap">
+                    {formatBytes(file.size)}
+                  </Text>
+                )}
               </CheckBox>
             ))}
           </Stack>

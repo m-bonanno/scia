@@ -14,8 +14,9 @@ export const bundleSchema = z.object({
   name: z.string(),
   status: z.enum(BundleStatus),
   failure: z.enum(BundleFailure).nullable(),
-  // In the service's order, each under the name it will have; empty until it has said.
-  files: z.array(z.object({ name: z.string(), size: byteCount })),
+  // In the service's order, each under the name it will have, null for one its host names once it
+  // starts; the size is null when the service does not say it. Empty until it has said.
+  files: z.array(z.object({ name: z.string().nullable(), size: byteCount.nullable() })),
   // The files behind the link the service could say nothing of: not listed.
   unavailable: z.number().int().nonnegative(),
   // The files past the most Scia lists to tick through (the owner, #181): not listed.
