@@ -28,6 +28,7 @@ import {
   canStart,
   DownloadFailure,
   DownloadStatus,
+  DownloadWork,
   FALLBACK_FILE_NAME,
   fileKindOfName,
   fileNameFromHost,
@@ -529,6 +530,8 @@ export class DownloadManager {
   // after the other, each with what stops it.
   readonly #namings = new Map<DownloadRecord, AbortController>();
   #named: Promise<void> = Promise.resolve();
+  // The downloads whose page is being read, for their rows to say so (#817).
+  readonly #reading = new Set<DownloadRecord>();
   // How many times each has failed in this run, for who hears of it (#55).
   readonly #failures = new WeakMap<DownloadRecord, number>();
   // The rows whose title's first try failed with what waiting can mend: the next is their last.
@@ -2060,6 +2063,7 @@ export class DownloadManager {
       failureStatus: record.failureStatus,
       failures: this.#failuresOf(record),
       waiting: this.#waitingFor(record),
+      work: record.status === DownloadStatus.Downloading ? this.#workOf(record) : null,
       via: record.via,
       media: record.video?.media ?? null,
       timeline: progress.timeline,
@@ -2070,6 +2074,13 @@ export class DownloadManager {
       unmarked: record.unmarked,
       speedLimitBytesPerSecond: record.speedLimitBytesPerSecond,
     };
+  }
+
+  #workOf(record: DownloadRecord): DownloadWork | null {
+    if (this.#reading.has(record)) return DownloadWork.ReadingPage;
+    const task = this.#running.get(record.id)?.task;
+    const isMaking = task !== undefined && !(task instanceof DownloadTask) && task.isMaking;
+    return isMaking ? DownloadWork.MakingFile : null;
   }
 
   #changed(): void {
@@ -3121,6 +3132,7 @@ export class DownloadManager {
     const reader = this.#deps.pageReader;
     if (reader === undefined) return undefined;
     this.#pageReads += 1;
+    this.#reading.add(record);
     this.#yieldToPage();
     const { postItem } = record;
     // A failed row says which page it was (#205). An item of a post is named after its place.
@@ -3135,6 +3147,7 @@ export class DownloadManager {
       throw error;
     } finally {
       this.#pageReads -= 1;
+      this.#reading.delete(record);
       this.#readTitles();
     }
     if (found === undefined) return undefined;

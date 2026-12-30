@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { DownloadFailure, DownloadStatus, PageFailure, WaitCause } from '@scia/core';
+import { DownloadFailure, DownloadStatus, DownloadWork, PageFailure, WaitCause } from '@scia/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DownloadManager, type ManagerDeps } from './download-manager.ts';
 import { HttpSource } from './http-source.ts';
@@ -109,6 +109,25 @@ describe('DownloadManager and a link that is a page', () => {
   }
   const statusOf = (downloads: DownloadManager, id: string) => downloads.find(id).status;
   const inDownloads = (name: string) => join(folder.path, 'downloads', name);
+
+  it('says that the page is being read, until it is (#817)', async () => {
+    const site = await host({ body: page, contentType: 'text/html' });
+    const file = await host({ body: randomBytes(1000), chunkBytes: 100, holdAfterBytes: 100 });
+    const answer = Promise.withResolvers<PageMedia>();
+    const { reader, asked } = aReader(() => answer.promise);
+    const downloads = await open({ pageReader: reader });
+    const [added] = downloads.add({ urls: [site.url] });
+    await until(() => asked.length === 1);
+    expect(downloads.find(added!.id).work).toBe(DownloadWork.ReadingPage);
+
+    answer.resolve({ title: 'Read', formats: [formatAt(file.url)] });
+    await until(() => file.ranges.length > 1);
+    expect(downloads.find(added!.id).work).toBeNull();
+
+    file.release();
+    await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
+    expect(downloads.find(added!.id).work).toBeNull();
+  });
 
   it('downloads the video a page plays, under what the site calls it, with the headers the site asks for', async () => {
     const site = await host({ body: page, contentType: 'text/html; charset=utf-8' });

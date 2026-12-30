@@ -34,6 +34,15 @@ export const DownloadFailure = {
 } as const;
 export type DownloadFailure = (typeof DownloadFailure)[keyof typeof DownloadFailure];
 
+// What Scia is at for a running download while no byte of it comes (#817).
+export const DownloadWork = {
+  // Of a video: which file or stream its page plays.
+  ReadingPage: 'reading_page',
+  // The pieces of a stream, or a picture and its sound, made into the file.
+  MakingFile: 'making_file',
+} as const;
+export type DownloadWork = (typeof DownloadWork)[keyof typeof DownloadWork];
+
 // Why a queued download is not started though there is room: whom it needs does not answer. Scia asks
 // again by itself, until it does (#724).
 export const WaitCause = {

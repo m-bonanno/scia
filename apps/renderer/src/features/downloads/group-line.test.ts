@@ -1,5 +1,5 @@
 import type { Download } from '@scia/contracts';
-import { DownloadFailure, DownloadStatus, WaitCause } from '@scia/core';
+import { DownloadFailure, DownloadStatus, DownloadWork, WaitCause } from '@scia/core';
 import { describe, expect, it } from 'vitest';
 import { SEPARATOR } from '@/lib/format.ts';
 import { aDownload } from '@/test/a-download.ts';
@@ -54,6 +54,28 @@ describe('groupLine', () => {
     expect(lineOf([running({ downloadedBytes: 0, totalBytes: null }), queued(), queued()])).toBe(
       '0/3 · Connecting…',
     );
+  });
+
+  it('says the page is read, while that is all its files wait for (#817)', () => {
+    const connecting = { downloadedBytes: 0, totalBytes: null };
+    const reading = { ...connecting, work: DownloadWork.ReadingPage };
+    expect(lineOf([running(reading), queued()])).toBe('0/2 · Reading the page…');
+    expect(lineOf([running(reading), running(connecting)])).toBe('0/2 · Connecting…');
+  });
+
+  it('says that a file is put together in place of the speed, while no other comes (#817)', () => {
+    const making = running({
+      totalBytes: 5 * MIB,
+      downloadedBytes: 5 * MIB,
+      bytesPerSecond: 0,
+      etaSeconds: null,
+      stalled: true,
+      work: DownloadWork.MakingFile,
+    });
+    expect(lineOf([making])).toBe(
+      '0/1 · 100% · 5.0\u00a0MB of 5.0\u00a0MB · Putting the file together…',
+    );
+    expect(lineOf([making, running()])).toMatch(/MB\/s/);
   });
 
   it('says the service unlocks the files of a group that goes through it', () => {
