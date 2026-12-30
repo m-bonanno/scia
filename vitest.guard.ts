@@ -33,4 +33,8 @@ export const guardedEnv = {
     no_proxy: THIS_COMPUTER,
   }),
   GIT_ALLOW_PROTOCOL: 'file',
+  // Node's own list of certificates, whatever the shell that starts the run says: with the
+  // computer's added by it, a spec of what the engine adds would pass without the engine (#862).
+  NODE_USE_SYSTEM_CA: '0',
+  NODE_EXTRA_CA_CERTS: '',
 };
