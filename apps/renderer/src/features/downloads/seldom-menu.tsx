@@ -48,8 +48,9 @@ export function SeldomMenu({ acts }: { readonly acts: readonly BarAct[] }): Reac
                 setAsking(null);
               }}
               onClick={(event) => {
-                // The later clicks of a burst never answer the question the first one asked.
-                if (question !== undefined && event.detail > 1) return;
+                // The later clicks of a burst are the same press: the item is there until the menu
+                // has gone, and a question is never answered by the click that asked it.
+                if (event.detail > 1) return;
                 if (asks) {
                   setAsking(name);
                   return;

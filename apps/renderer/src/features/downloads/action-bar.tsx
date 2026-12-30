@@ -180,9 +180,9 @@ export function ActionBar({
         />
       }
       aria-label={label}
-      // A button presses once, as Space is let go; in a toolbar Base UI presses at each keydown.
+      // A button presses once, as Space is let go; in a toolbar Base UI presses at each keydown, and
+      // so in its menu, which the same Space opened.
       onKeyDownCapture={(event) => {
-        if (inAMenu(event)) return;
         if (event.repeat && event.key === ' ') event.stopPropagation();
       }}
       onKeyDown={(event) => {

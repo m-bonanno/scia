@@ -1686,6 +1686,109 @@ describe('AccountPage', () => {
       expect(await openField(region())).toHaveValue('');
     });
 
+    it('are not offered again either when an earlier answer comes while they are on their way', async () => {
+      saved();
+      const [first, second] = [
+        Promise.withResolvers<undefined>(),
+        Promise.withResolvers<undefined>(),
+      ];
+      vi.spyOn(api, 'saveLink')
+        .mockReturnValueOnce(first.promise)
+        .mockReturnValueOnce(second.promise);
+      const { region, say } = page();
+      await userEvent.type(await openField(region()), 'https://a.example/1{Enter}');
+      await userEvent.keyboard('{Escape}');
+      await userEvent.type(await openField(region()), 'https://a.example/2{Enter}');
+
+      first.resolve(undefined);
+      await vi.waitFor(() => {
+        expect(say).toHaveBeenCalled();
+      });
+      await userEvent.click(within(region()).getByRole('heading', { level: 1 }));
+
+      expect(await openField(region())).toHaveValue('');
+    });
+
+    it('keep in the field what was typed after them, once a press beside it closed it', async () => {
+      saved();
+      vi.spyOn(api, 'saveLink').mockReturnValue(new Promise(() => undefined));
+      const { region } = page();
+      const field = await openField(region());
+      await userEvent.type(field, 'https://a.example/1{Enter}');
+      await userEvent.type(field, ' https://a.example/2');
+      await userEvent.click(within(region()).getByRole('heading', { level: 1 }));
+
+      expect(await openField(region())).toHaveValue('https://a.example/2');
+    });
+
+    it('are in the field again when the service refused them once it was closed', async () => {
+      saved();
+      const { promise, reject } = Promise.withResolvers<undefined>();
+      vi.spyOn(api, 'saveLink').mockReturnValue(promise);
+      const { region, tell } = page();
+      await userEvent.type(await openField(region()), 'https://a.example/1{Enter}');
+      await userEvent.click(within(region()).getByRole('heading', { level: 1 }));
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+
+      reject(new ApiError(422, ApiErrorCode.LinkRefused, 'no'));
+      await vi.waitFor(() => {
+        expect(tell).toHaveBeenCalledExactlyOnceWith('AllDebrid did not save the link.');
+      });
+
+      expect(await openField(region())).toHaveValue('https://a.example/1');
+    });
+
+    it('refused late are kept beside those of a field opened since, which they do not touch', async () => {
+      saved();
+      const { promise, reject } = Promise.withResolvers<undefined>();
+      vi.spyOn(api, 'saveLink').mockReturnValueOnce(promise);
+      const { region, tell } = page();
+      await userEvent.type(await openField(region()), 'https://a.example/1{Enter}');
+      await userEvent.click(within(region()).getByRole('heading', { level: 1 }));
+      const field = await openField(region());
+      await userEvent.type(field, 'https://a.example/2');
+
+      reject(new ApiError(422, ApiErrorCode.LinkRefused, 'no'));
+      await vi.waitFor(() => {
+        expect(tell).toHaveBeenCalledOnce();
+      });
+      expect(field).toHaveValue('https://a.example/2');
+      await userEvent.click(within(region()).getByRole('heading', { level: 1 }));
+
+      expect(await openField(region())).toHaveValue('https://a.example/1 https://a.example/2');
+    });
+
+    it('are still there after a press on a row, whose bar takes the place of their button', async () => {
+      saved(archive);
+      const { region } = page();
+      await rows(region());
+      await userEvent.type(await openField(region()), 'https://a.example/1');
+
+      await userEvent.click(within(region()).getByText('archive.zip'));
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+      await userEvent.click(within(region()).getByRole('button', { name: 'Select none' }));
+
+      expect(await openField(region())).toHaveValue('https://a.example/1');
+    });
+
+    it('left in the field are not saved by an Enter held on its button', async () => {
+      saved();
+      const { region } = page();
+      await userEvent.type(await openField(region()), 'https://a.example/1');
+      await userEvent.click(within(region()).getByRole('heading', { level: 1 }));
+
+      within(region()).getByRole('button', { name: 'Save links' }).focus();
+      await userEvent.keyboard('{Enter>}');
+      await vi.waitFor(() => {
+        expect(screen.getByRole('textbox')).toHaveFocus();
+      });
+
+      expect(screen.getByRole('textbox')).toHaveValue('https://a.example/1');
+      expect(fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter', repeat: true })).toBe(
+        false,
+      );
+    });
+
     it('leave a magnet in the field, which says where it goes', async () => {
       saved();
       vi.spyOn(api, 'saveLink').mockResolvedValue(undefined);

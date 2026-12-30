@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createRef } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -38,7 +38,11 @@ function handlers() {
 
 async function openMenu() {
   await userEvent.click(screen.getByRole('button', { name: 'More actions' }));
-  await screen.findByRole('menu');
+  const menu = await screen.findByRole('menu');
+  // It takes the focus, and with it the keys, a moment after it is drawn.
+  await vi.waitFor(() => {
+    expect(menu).toContainElement(document.activeElement as HTMLElement | null);
+  });
 }
 const bar = () => screen.getByRole('toolbar', { name: 'Selected downloads' });
 
@@ -377,6 +381,45 @@ describe('SelectionBar', () => {
 
       expect(item('Move 1 to trash')).toBeVisible();
       expect(on.onTrash).not.toHaveBeenCalled();
+    });
+
+    it('neither acts nor asks at a Space held on its button', async () => {
+      const on = handlers();
+      render(<SelectionBar actions={{ ...mixed, startNow: { ids: [], count: 0 } }} {...on} />);
+      const user = userEvent.setup();
+      screen.getByRole('button', { name: 'More actions' }).focus();
+
+      await user.keyboard('{ >}');
+      await vi.waitFor(() => {
+        expect(item('Move to trash')).toHaveFocus();
+      });
+      for (let repeat = 0; repeat < 3; repeat++) {
+        fireEvent.keyDown(screen.getByRole('menuitem'), { key: ' ', code: 'Space', repeat: true });
+      }
+      await user.keyboard('{/ }');
+
+      expect(item('Move to trash')).toBeVisible();
+      expect(on.onTrash).not.toHaveBeenCalled();
+    });
+
+    it('starts once at a double click', async () => {
+      const on = handlers();
+      render(<SelectionBar actions={mixed} {...on} />);
+      await openMenu();
+      const start = item('Start 1 now');
+
+      // The item is still under the pointer while the menu goes away.
+      const closing = { finished: new Promise(() => undefined), pending: false };
+      Object.assign(Element.prototype, { getAnimations: () => [closing] });
+      try {
+        fireEvent.click(start, { detail: 1 });
+        expect(start).toBeInTheDocument();
+        fireEvent.click(start, { detail: 2 });
+      } finally {
+        Reflect.deleteProperty(Element.prototype, 'getAnimations');
+      }
+
+      expect(on.onStartNow).toHaveBeenCalledOnce();
     });
 
     it('takes the question back when it is left', async () => {
