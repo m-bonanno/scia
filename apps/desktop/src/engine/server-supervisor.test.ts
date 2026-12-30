@@ -112,7 +112,7 @@ describe('ServerSupervisor', () => {
 
   it('does not give up on a restart that fails after it was asked to stop', async () => {
     const first = fakeServer(1000);
-    let fail: (error: Error) => void = () => undefined;
+    let fail: ((error: Error) => void) | undefined;
     const { supervisor, onGaveUp } = supervisorOver(
       [
         async () => first,
@@ -127,12 +127,11 @@ describe('ServerSupervisor', () => {
     first.exit(1);
     // The restart is in flight when the app quits.
     await vi.waitFor(() => {
-      expect(fail).not.toBe(undefined);
+      expect(fail).toBeDefined();
     });
-    await new Promise((resolve) => setImmediate(resolve));
     await supervisor.stop();
 
-    fail(new Error('killed with the app'));
+    fail?.(new Error('killed with the app'));
     await new Promise((resolve) => setImmediate(resolve));
 
     // One failure was all the policy allowed: without the check, this is "Scia has to close"

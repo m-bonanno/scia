@@ -50,6 +50,7 @@ interface DownloadListProps {
   readonly scroller: RefObject<HTMLElement | null>;
   // What narrows it besides the filter (#489): an empty list says it, and how to undo it.
   readonly narrowed: Narrowed;
+  readonly takesMagnets: boolean;
   readonly onClearSearch: () => void;
   readonly onShowAllKinds: () => void;
 }
@@ -71,6 +72,7 @@ export function DownloadList({
   bundleActions,
   onEmptied,
   narrowed,
+  takesMagnets,
   onClearSearch,
   onShowAllKinds,
   selection,
@@ -142,7 +144,7 @@ export function DownloadList({
     else grid.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(target)}"]`)?.focus();
   });
   if (entries.length === 0 && shownMagnets.length === 0 && shownBundles.length === 0) {
-    const { title, hint, action } = emptyState({ filter, ...narrowed });
+    const { title, hint, action } = emptyState({ filter, takesMagnets, ...narrowed });
     return (
       <Stack hAlign="center" rowGap="m" hPadding="l" vPadding={['4xl', 0]}>
         <Surface color={1} radius="m" hPadding="m" vPadding="m">

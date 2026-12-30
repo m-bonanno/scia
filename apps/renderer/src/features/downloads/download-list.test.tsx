@@ -82,6 +82,7 @@ function listOf(
       selection={still(new Set())}
       scroller={{ current: null }}
       narrowed={{ text: '', kind: null, otherTab: null }}
+      takesMagnets={false}
       onClearSearch={vi.fn()}
       onShowAllKinds={vi.fn()}
       {...props}

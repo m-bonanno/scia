@@ -1,4 +1,4 @@
-import { type Settings, SETTINGS_LIMITS, type SettingsPatch } from '@scia/contracts';
+import { SERVICE_NAME, type Settings, SETTINGS_LIMITS, type SettingsPatch } from '@scia/contracts';
 import { FolderChange, isFolderChange, SELF_UPDATING_PLATFORMS } from '@scia/contracts/bridge';
 import { BreakpointsProvider, Button, Dialog, Stack, Text, useBreakpoints } from '@viraui/react';
 import {
@@ -285,7 +285,7 @@ function SettingsContent({
               {shell !== undefined && (
                 <SettingSwitch
                   label="Take links from the clipboard"
-                  hint="Copied links to files and videos wait in the list."
+                  hint={`Copied links to files and videos wait in the list. Magnets go to ${SERVICE_NAME.alldebrid} at once while it is connected.`}
                   value={settings.watchClipboard}
                   onChange={(watchClipboard) => {
                     void change('watchClipboard', watchClipboard);

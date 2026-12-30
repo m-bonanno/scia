@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { emptyState } from './empty-state.ts';
 import { Filter } from './filters.ts';
 
-const none = { text: '', kind: null, otherTab: null };
+const none = { text: '', kind: null, otherTab: null, takesMagnets: false };
 
 describe('the empty list', () => {
   it('says what is missing and what to do, with nothing narrowing it', () => {
@@ -14,6 +14,12 @@ describe('the empty list', () => {
     });
     expect(emptyState({ filter: Filter.Active, ...none }).title).toBe('Nothing in progress');
     expect(emptyState({ filter: Filter.Completed, ...none }).title).toBe('No completed downloads');
+  });
+
+  it('names magnets while the field above it takes them (#907)', () => {
+    expect(emptyState({ filter: Filter.All, ...none, takesMagnets: true }).hint).toBe(
+      'Paste a link or a magnet above, or press Ctrl+V anywhere in the window.',
+    );
   });
 
   describe('under a search (#489)', () => {
@@ -40,7 +46,7 @@ describe('the empty list', () => {
 
     it('says what the other tab holds of it, before the kind', () => {
       const under = (filter: Filter, tab: Filter, count: number, kind: FileKind | null = null) =>
-        emptyState({ filter, text: 'cat', kind, otherTab: { tab, count } }).hint;
+        emptyState({ ...none, filter, text: 'cat', kind, otherTab: { tab, count } }).hint;
       expect(under(Filter.Active, Filter.Completed, 3)).toBe('3 completed downloads match.');
       expect(under(Filter.Active, Filter.Completed, 1)).toBe('1 completed download matches.');
       expect(under(Filter.Completed, Filter.Active, 2)).toBe('2 downloads in progress match.');
@@ -78,7 +84,7 @@ describe('the empty list', () => {
 
   it('under a kind alone, says how many rows the other tab holds, a group being one whatever its files (#536)', () => {
     const hint = (filter: Filter, tab: Filter, count: number) =>
-      emptyState({ filter, text: '', kind: FileKind.Video, otherTab: { tab, count } }).hint;
+      emptyState({ ...none, filter, kind: FileKind.Video, otherTab: { tab, count } }).hint;
     expect(hint(Filter.Completed, Filter.Active, 2)).toBe('2 downloads in progress.');
     expect(hint(Filter.Active, Filter.Completed, 1)).toBe('1 completed download.');
     expect(hint(Filter.Active, Filter.All, 2)).toBe('2 ready downloads.');

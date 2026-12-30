@@ -52,6 +52,9 @@ const NONE_OF_KIND: Readonly<Record<Filter, (plural: string) => string>> = {
   completed: (plural) => `No completed ${plural}`,
 };
 
+const EMPTY_WITH_MAGNETS =
+  'Paste a link or a magnet above, or press Ctrl+V anywhere in the window.';
+
 // What an empty list says (#489's product designer): with a search, what was searched and where
 // else it matches; with a kind alone, that none is of it, and how many the other tab holds.
 export function emptyState({
@@ -59,7 +62,12 @@ export function emptyState({
   text,
   kind,
   otherTab,
-}: Narrowed & { readonly filter: Filter }): EmptyState {
+  takesMagnets,
+}: Narrowed & {
+  readonly filter: Filter;
+  // The field above names magnets, as a service is connected.
+  readonly takesMagnets: boolean;
+}): EmptyState {
   if (text !== '') {
     const kindSentence = kind === null ? null : `Showing ${KIND_LABELS[kind]} only.`;
     const sentences = [
@@ -88,5 +96,7 @@ export function emptyState({
   // Links waiting for their Start are no download in progress, and were added all the same (#788).
   if (filter === Filter.Active && otherTab?.tab === Filter.All)
     return { ...EMPTY.active, hint: `${HELD_BY.all(otherTab.count)} under “All”.`, action: null };
+  if (filter === Filter.All && takesMagnets)
+    return { ...EMPTY.all, hint: EMPTY_WITH_MAGNETS, action: null };
   return { ...EMPTY[filter], action: null };
 }
