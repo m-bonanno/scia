@@ -89,4 +89,4 @@ The owner decided on 24 November 2026 (#282) that a protector's or a shortener's
 - The download it becomes asks no service whose link it is. Such a link is no file host's, and a service that does not answer would be waited for (#726).
 - A file host's folder still fails with the cause, and offers Retry: its address is a web page.
 
-A protector's own page, fetched so, is a web page saved as a file, as it already was with no service connected.
+A protector's own page, fetched so, is a web page saved as a file, as it already was with no service connected. The download that comes of it is one like any other: its Retry fetches the link again and asks the service nothing, so once the service is back the link is pasted again.

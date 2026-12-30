@@ -431,17 +431,28 @@ describe('a link that opens into several files', () => {
   });
 
   it.each([
-    ['refuses the key', { redirects: { [SHORT]: { error: 'AUTH_BLOCKED' } } }],
-    ['is not premium', { redirects: { [SHORT]: { error: 'MUST_BE_PREMIUM' } } }],
+    [
+      'refuses the key',
+      { redirects: { [SHORT]: { error: 'AUTH_BLOCKED' } } },
+      BundleFailure.KeyBlocked,
+    ],
+    [
+      'is not premium',
+      { redirects: { [SHORT]: { error: 'MUST_BE_PREMIUM' } } },
+      BundleFailure.NotPremium,
+    ],
   ] as const)(
     "fetches a shortener's link as it stands when the service %s (#823)",
-    async (_case, options) => {
+    async (_case, options, failure) => {
       const { remote, probed } = probing();
       const scia = await open(await connected(await serviceWith(options)), remote);
 
       scia.add({ urls: [SHORT] });
 
       await until(() => probed.length === 1);
+      const line = logged.find((each) => each.includes('bundle_fetched_as_it_stands'));
+      expect(line).toContain(failure);
+      expect(line).not.toContain(SHORT);
       expect(probed[0]?.url).toBe(SHORT);
       expect(scia.snapshot().bundles).toEqual([]);
       expect(scia.snapshot().downloads).toMatchObject([{ url: SHORT, via: null }]);
