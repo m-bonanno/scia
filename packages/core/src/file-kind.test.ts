@@ -24,11 +24,19 @@ describe('withExtensionOf', () => {
   it('puts it in the place of the script of a server, which is never the file', () => {
     expect(withExtensionOf('download.php', 'application/zip')).toBe('download.zip');
     expect(withExtensionOf('GetFile.ASHX', 'video/mp4')).toBe('GetFile.mp4');
+    expect(withExtensionOf('report.pdf.php', 'application/pdf')).toBe('report.pdf');
     expect(withExtensionOf('index.php', 'application/octet-stream')).toBe('index.php');
   });
 
   it('leaves a name that has its own, whatever the type says', () => {
-    for (const name of ['photo.jpeg', 'notes.md', 'film.part.001', 'archive.tar.gz', 'setup.exe']) {
+    for (const name of [
+      'photo.jpeg',
+      'notes.md',
+      'film.part.001',
+      'archive.tar.gz',
+      'setup.exe',
+      'x.streamDeckPlugin',
+    ]) {
       expect(withExtensionOf(name, 'application/pdf'), name).toBe(name);
     }
   });

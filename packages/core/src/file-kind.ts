@@ -62,8 +62,10 @@ const EXTENSION_OF_TYPE = new Map([
   ['application/json', 'json'],
   ['application/msword', 'doc'],
   ['application/pdf', 'pdf'],
+  ['application/rtf', 'rtf'],
   ['application/vnd.ms-excel', 'xls'],
   ['application/vnd.ms-powerpoint', 'ppt'],
+  ['application/vnd.oasis.opendocument.presentation', 'odp'],
   ['application/vnd.oasis.opendocument.spreadsheet', 'ods'],
   ['application/vnd.oasis.opendocument.text', 'odt'],
   ['application/vnd.openxmlformats-officedocument.presentationml.presentation', 'pptx'],
@@ -71,22 +73,28 @@ const EXTENSION_OF_TYPE = new Map([
   ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'docx'],
   ['application/vnd.rar', 'rar'],
   ['application/x-7z-compressed', '7z'],
+  ['application/x-gzip', 'gz'],
+  ['application/x-rar', 'rar'],
   ['application/x-rar-compressed', 'rar'],
   ['application/x-tar', 'tar'],
   ['application/x-zip-compressed', 'zip'],
   ['application/zip', 'zip'],
   ['audio/aac', 'aac'],
   ['audio/flac', 'flac'],
+  ['audio/mp3', 'mp3'],
   ['audio/mp4', 'm4a'],
   ['audio/mpeg', 'mp3'],
   ['audio/ogg', 'ogg'],
   ['audio/wav', 'wav'],
+  ['audio/x-flac', 'flac'],
+  ['audio/x-m4a', 'm4a'],
   ['audio/x-wav', 'wav'],
   ['image/avif', 'avif'],
   ['image/bmp', 'bmp'],
   ['image/gif', 'gif'],
   ['image/heic', 'heic'],
   ['image/jpeg', 'jpg'],
+  ['image/jpg', 'jpg'],
   ['image/png', 'png'],
   ['image/svg+xml', 'svg'],
   ['image/tiff', 'tiff'],
@@ -96,11 +104,12 @@ const EXTENSION_OF_TYPE = new Map([
   ['video/mpeg', 'mpg'],
   ['video/quicktime', 'mov'],
   ['video/webm', 'webm'],
+  ['video/x-m4v', 'm4v'],
   ['video/x-matroska', 'mkv'],
   ['video/x-msvideo', 'avi'],
 ]);
 // Three digits are a part of an archive (".001"); a number alone is a version.
-const OWN_EXTENSION = /\.(?:\d{3}|(?=\d*[a-z])[a-z\d]{1,10})$/i;
+const OWN_EXTENSION = /\.(?:\d{3}|(?=\d*[a-z])[a-z\d]{1,20})$/i;
 const SERVER_SCRIPT = /\.(?:php|aspx?|ashx|jsp|cgi)$/i;
 
 // A name with no extension opens in nothing: it takes the one of the type its host declares, as in a
@@ -108,8 +117,8 @@ const SERVER_SCRIPT = /\.(?:php|aspx?|ashx|jsp|cgi)$/i;
 export function withExtensionOf(name: string, contentType: string | null): string {
   const extension = EXTENSION_OF_TYPE.get(mediaType(contentType));
   if (extension === undefined) return name;
-  if (SERVER_SCRIPT.test(name)) return name.replace(SERVER_SCRIPT, `.${extension}`);
-  return OWN_EXTENSION.test(name) ? name : sanitizeFileName(`${name}.${extension}`);
+  const own = name.replace(SERVER_SCRIPT, '');
+  return OWN_EXTENSION.test(own) ? own : sanitizeFileName(`${own}.${extension}`);
 }
 
 // What the browser extension saw of a response while a page loaded.
