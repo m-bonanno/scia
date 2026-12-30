@@ -1,5 +1,3 @@
-import { errorLine } from './engine/failure-code.ts';
-import { loadForeground } from './foreground-window.ts';
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { release } from 'node:os';
@@ -67,6 +65,7 @@ import {
   failureOfStart,
 } from './engine/engine-failure.ts';
 import { betasOfEngine, keepWindowClose, windowCloseOfEngine } from './engine/engine-settings.ts';
+import { errorLine, uncaughtDetails } from './engine/failure-code.ts';
 import { KeyVault } from './engine/key-vault.ts';
 import { parseLaunchOptions } from './engine/launch-options.ts';
 import {
@@ -96,6 +95,7 @@ import { updaterKind } from './engine/updater-kind.ts';
 import { Updates, updatesApply } from './engine/updates.ts';
 import { opensUnlessQuitting, STILL_CLOSING_NOTICE } from './engine/window-opener.ts';
 import { themeOfEngine } from './engine/window-theme.ts';
+import { loadForeground } from './foreground-window.ts';
 import { JsonFile } from './json-file.ts';
 import { KeyFolder } from './key-folder.ts';
 import { systemCipher } from './key-store.ts';
@@ -169,7 +169,13 @@ async function boot(): Promise<void> {
   log.transports.file.resolvePathFn = () => logPath;
   // electron-log's default shows a modal for an uncaught error, which blocks main until someone
   // presses OK: after a close nobody sees it and the app stays alive. The log is enough.
-  log.errorHandler.startCatching({ showDialog: false });
+  log.errorHandler.startCatching({
+    showDialog: false,
+    onError: ({ error }) => {
+      log.error('uncaught', uncaughtDetails(error));
+      return false;
+    },
+  });
   log.info('boot', { version: app.getVersion(), packaged: app.isPackaged, pid: process.pid });
   const appImage = isAppImage({ appDir: process.env.APPDIR, execPath: process.execPath });
   const refusal = await sandboxRefusal(

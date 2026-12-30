@@ -13,6 +13,7 @@ export * from './segments.ts';
 export * from './server-sent-events.ts';
 export * from './service.ts';
 export * from './speed.ts';
+export * from './stack.ts';
 export * from './text.ts';
 export * from './title.ts';
 export * from './hls.ts';

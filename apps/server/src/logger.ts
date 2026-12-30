@@ -1,3 +1,5 @@
+import { placesOf } from '@scia/core';
+
 export interface Logger {
   info(event: string, details?: object): void;
   warn(event: string, details?: object): void;
@@ -54,16 +56,12 @@ export function crashedLine(error: unknown): string {
     syscall,
     stack = '',
   }: Partial<SystemFailure & Error> = error instanceof Error ? error : { name: typeof error };
-  // Where, by function and place in the engine's own file: `at read (server.cjs:12:3)`.
-  const at = [...stack.matchAll(/^ +at (?:([^/\\]+?) \()?(?:.*[/\\])?([^/\\()]+:\d+:\d+)\)?$/gm)]
-    .slice(0, 8)
-    .map(([, name = '', place = '']) => `${name} ${place}`.trim());
   return JSON.stringify({
     level: 'error',
     event: 'engine_crashed',
     // Never the message, whoever wrote it: it may name a file.
     error: { name, code, syscall: syscall?.split(' ')[0] },
-    at,
+    at: placesOf(stack),
   });
 }
 
