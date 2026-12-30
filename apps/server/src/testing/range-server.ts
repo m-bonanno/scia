@@ -80,8 +80,8 @@ export interface RangeServer {
   }[];
   // Every link asked for so far — a path and query — expires, as a direct link a service gives
   // does after a while: what it is sending is cut, and it answers from now on with `answer` — a
-  // status and no body, or a web page. A link asked for afterwards is good.
-  expireLinks(answer: number | 'page'): void;
+  // status and no body, a web page, or an error written as JSON. A link asked for afterwards is good.
+  expireLinks(answer: number | 'page' | 'json'): void;
   // The bytes of bodies sent on a link, by its path and query, but for the answers to a request for
   // its first byte: a host that serves no ranges answers one with the whole file.
   sentOn(link: string): number;
@@ -137,7 +137,7 @@ export async function startRangeServer(options: RangeServerOptions): Promise<Ran
 
   let noContent = options.noContent ?? 0;
   let firstByteAs200 = options.firstByteAs200 ?? 0;
-  const expired = new Map<string, number | 'page'>();
+  const expired = new Map<string, number | 'page' | 'json'>();
   const answering = new Map<ServerResponse, string>();
   const sent = new Map<string, number>();
   let release: (() => void) | undefined;
@@ -185,6 +185,16 @@ export async function startRangeServer(options: RangeServerOptions): Promise<Ran
       response
         .writeHead(200, { 'content-type': 'text/html', 'content-length': String(page.length) })
         .end(page);
+      return;
+    }
+    if (status === 'json') {
+      const error = Buffer.from('{"error":"This link has expired"}');
+      response
+        .writeHead(200, {
+          'content-type': 'application/json',
+          'content-length': String(error.length),
+        })
+        .end(error);
       return;
     }
     if (status !== undefined) {

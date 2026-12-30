@@ -1296,24 +1296,93 @@ describe('a link that goes through a service', () => {
       expect(unlocks(alldebrid)).toHaveLength(2);
     });
 
-    // A web page where the file was is not the file: most likely what the service or its host
+    // What is there in the file's place is not the file: most likely what the service or its host
     // answers for a link that has expired. It is never saved under the file's name.
-    it('asks the service again when the link kept over a pause answers a web page, and goes on from its bytes', async () => {
-      const host = await fileHost(held(2 * MIB));
+    it.each([
+      ['a web page', 'page'],
+      ['an error written as JSON (#824)', 'json'],
+    ] as const)(
+      'asks the service again when the link kept over a pause answers %s, and goes on from its bytes',
+      async (_what, answer) => {
+        const host = await fileHost(held(2 * MIB));
+        const alldebrid = await serviceWith({ links: inTurn(host) });
+        const downloads = await open(await connected(alldebrid));
+        const [added] = downloads.add({ urls: [LINK] });
+        await brought(downloads, added!.id, 2 * MIB);
+        await downloads.pause(added!.id);
+
+        host.expireLinks(answer);
+        host.release();
+        downloads.resume(added!.id);
+        await finished(downloads, added!.id, DownloadStatus.Completed);
+
+        expect(Buffer.compare(await readFile(inDownloads('Film.mkv')), body)).toBe(0);
+        expect(unlocks(alldebrid)).toHaveLength(2);
+        expect(host.sentOn(nth(2))).toBeLessThan(body.length - MIB);
+      },
+    );
+
+    it('starts again from the first byte when the link kept over a pause and the one given again are of another file, asking once (#824)', async () => {
+      const host = await fileHost(held(MIB));
       const alldebrid = await serviceWith({ links: inTurn(host) });
       const downloads = await open(await connected(alldebrid));
       const [added] = downloads.add({ urls: [LINK] });
-      await brought(downloads, added!.id, 2 * MIB);
+      await brought(downloads, added!.id, MIB);
       await downloads.pause(added!.id);
 
-      host.expireLinks('page');
+      const other = randomBytes(MIB + 1);
+      host.replaceWith(other, '"v2"');
       host.release();
       downloads.resume(added!.id);
       await finished(downloads, added!.id, DownloadStatus.Completed);
 
-      expect(Buffer.compare(await readFile(inDownloads('Film.mkv')), body)).toBe(0);
+      expect(Buffer.compare(await readFile(inDownloads('Film.mkv')), other)).toBe(0);
       expect(unlocks(alldebrid)).toHaveLength(2);
-      expect(host.sentOn(nth(2))).toBeLessThan(body.length - MIB);
+    });
+
+    it('fails, saving nothing, when the service gives the same link again and it still answers an error (#824)', async () => {
+      const host = await fileHost(held(MIB));
+      const alldebrid = await serviceWith({
+        links: { [LINK]: { direct: `${host.url}?link=1` } },
+      });
+      const downloads = await open(await connected(alldebrid));
+      const [added] = downloads.add({ urls: [LINK] });
+      await brought(downloads, added!.id, MIB);
+      await downloads.pause(added!.id);
+
+      host.expireLinks('json');
+      downloads.resume(added!.id);
+      const failed = await finished(downloads, added!.id, DownloadStatus.Failed);
+
+      expect(failed.failure).toBe(DownloadFailure.HttpStatus);
+      expect(failed.failureStatus).toBeNull();
+      expect(unlocks(alldebrid)).toHaveLength(2);
+      expect(failed.downloadedBytes).toBeGreaterThan(0);
+      expect(existsSync(inDownloads('Film.mkv'))).toBe(false);
+    });
+
+    it('starts again on the link it has, asking the service nothing more, when its host replaces the file on the way (#628)', async () => {
+      // The next request, that of the one connection the host drops, comes after the change.
+      const held = {
+        fileName: 'Film.mkv',
+        holdAfterBytes: MIB / 2,
+        drops: 1,
+        dropAfterBytes: MIB / 2,
+      };
+      const host = await fileHost(held);
+      const alldebrid = await serviceWith({ links: inTurn(host) });
+      const downloads = await open(await connected(alldebrid));
+      const [added] = downloads.add({ urls: [LINK] });
+      await brought(downloads, added!.id, 1);
+
+      const other = randomBytes(body.length + 1);
+      host.replaceWith(other, '"v2"');
+      host.release();
+      await finished(downloads, added!.id, DownloadStatus.Completed);
+
+      expect(Buffer.compare(await readFile(inDownloads('Film.mkv')), other)).toBe(0);
+      expect(logged.join('\n')).toContain('file_replaced');
+      expect(unlocks(alldebrid)).toHaveLength(1);
     });
 
     it('fails, saving nothing, when the link given again answers a web page too', async () => {
