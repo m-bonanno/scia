@@ -136,14 +136,12 @@ export class MagnetWatch {
   async #once(): Promise<void> {
     const { service } = this.#deps;
     if (service === undefined) {
-      for (const record of this.#deps.records().filter(isWaiting)) {
-        this.#fail(record, MagnetFailure.NeedsService);
-      }
-      this.#deps.changed();
+      const waiting = this.#deps.records().filter(isWaiting);
+      for (const record of waiting) this.#fail(record, MagnetFailure.NeedsService);
+      if (waiting.length > 0) this.#deps.changed();
       return;
     }
-    await this.#send(service);
-    this.#deps.changed();
+    await this.#recorded(() => this.#send(service));
     // Beside the turns: a large file on a slow line takes minutes, and no magnet waits for it.
     this.#uploads ??= this.#sendTorrents(service)
       .catch((error: unknown) => {
@@ -153,8 +151,16 @@ export class MagnetWatch {
       .finally(() => {
         this.#uploads = undefined;
       });
-    await this.#ask(service);
-    this.#deps.changed();
+    await this.#recorded(() => this.#ask(service));
+  }
+
+  // A step of a turn, told only when it changed something: the service is asked every few seconds,
+  // and mostly says what it said before (#832).
+  async #recorded(step: () => Promise<void>): Promise<void> {
+    const drawn = () => JSON.stringify([this.#deps.records(), [...this.#speeds]]);
+    const before = drawn();
+    await step();
+    if (drawn() !== before) this.#deps.changed();
   }
 
   async #send(service: MagnetService): Promise<void> {

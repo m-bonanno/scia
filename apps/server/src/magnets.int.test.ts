@@ -659,6 +659,35 @@ describe('a magnet that goes through a service', () => {
     );
   });
 
+  it('downloads the files of a magnet whose id the service writes as text (#832)', async () => {
+    const scia = await open(await connected(await serviceWith({ magnetIdsAsText: true })));
+
+    scia.addMagnets([MAGNET]);
+
+    await until(() => allDone(scia));
+    expect(scia.snapshot().magnets).toEqual([]);
+  });
+
+  it('records no change while the service says of a magnet what it said before (#832)', async () => {
+    const alldebrid = await serviceWith({ magnets: { [HASH]: holiday({ fetchingPolls: 1e6 }) } });
+    const scia = await open(await connected(alldebrid));
+    const asked = () =>
+      alldebrid.requests.filter((request) => request.url === '/v4.1/magnet/status').length;
+    scia.addMagnets([MAGNET]);
+    await until(() => (scia.snapshot().magnets[0]?.bytesPerSecond ?? 0) > 0);
+    // The turn that brought it has ended once the service is asked again.
+    const before = asked();
+    await until(() => asked() > before);
+
+    let changed = false;
+    void scia.nextChange(await scia.nextChange(-1)).then(() => {
+      changed = true;
+    });
+    await until(() => asked() > before + 5);
+
+    expect(changed).toBe(false);
+  });
+
   it('asks the service nothing more once no magnet waits', async () => {
     const alldebrid = await serviceWith();
     const scia = await open(await connected(alldebrid));

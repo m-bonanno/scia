@@ -233,8 +233,19 @@ const DelayedStatus = { Processing: 1, Ready: 2 } as const;
 
 const refusalSchema = z.object({ code: z.coerce.string() });
 
+// A number, or its digits: the documentation's own examples write some ids as text.
+const idSchema = z
+  .union([
+    z.number(),
+    z
+      .string()
+      .regex(/^\d{1,15}$/)
+      .transform(Number),
+  ])
+  .pipe(z.number().int().positive());
+
 const takenSchema = z.object({
-  id: z.number().int().positive(),
+  id: idSchema,
   name: z.string(),
   size: z.coerce.number().int().nonnegative(),
   ready: z.boolean(),
@@ -261,7 +272,7 @@ const uploadedFileSchema = z.object({
 });
 
 const magnetStateSchema = z.object({
-  id: z.number().int().positive(),
+  id: idSchema,
   filename: z.string(),
   size: z.coerce.number().int().nonnegative(),
   // 0 to 3: queued, fetching, made into an archive, sent on. 4: ready. Past it: failed.
@@ -272,7 +283,7 @@ const magnetStateSchema = z.object({
   // date: it never makes the magnet unreadable.
   uploadDate: z.coerce.number().int().positive().max(LAST_SECOND).nullish().catch(null),
 });
-const magnetIdSchema = z.object({ id: z.number().int().positive() });
+const magnetIdSchema = z.object({ id: idSchema });
 // A list, or — as some of its answers write it — an object by id. Each entry is read on its own:
 // a magnet of the account Scia cannot read is passed over, and stops nothing of the others.
 const magnetStatesSchema = z.object({
