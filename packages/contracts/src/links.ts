@@ -4,10 +4,19 @@ import { z } from 'zod';
 export const httpUrl = z.url({ protocol: /^https?$/ });
 
 const LINK = /https?:\/\/[^\s<>"'`]+/gi;
+// Characters that draw nothing: a page puts them in a long address so that it wraps, a chat around
+// one. The two that join letters are left, as some languages write with them.
+const DRAWS_NOTHING = /[\u00ad\u200b\u200e\u200f\u2060\ufeff]/g;
+// Where a second address begins right after a first one: after a letter, a digit or a mark that ends
+// it. After "/", "=", "?", "#" or an escape it is a part of the first: an archive's, a redirect's.
+const NEXT_LINK = /(?<=[\p{L}\p{N},;|.)\]*])(?<!%[\da-f]{2})(?=https?:\/\/)/iu;
 // Punctuation that ends a sentence around a link, not the link: the Latin, then the Chinese, the
 // Japanese and the Arabic.
 const TRAILING =
   '.,;:!?)]}\u3001\u3002\uff0c\uff01\uff1a\uff1b\uff1f\uff09\u300d\u300f\u3011\u060c\u061b\u061f';
+// Those a chat or a document puts around a link, which an address holds inside it but never ends with:
+// Markdown's, the curly quotes, the ellipsis.
+const AROUND = '*|\u2018\u2019\u201c\u201d\u201e\u00ab\u00bb\u2039\u203a\u2026';
 const OPENED_BY: Readonly<Record<string, string>> = {
   ')': '(',
   ']': '[',
@@ -35,7 +44,7 @@ function withoutSentence(found: string): string {
   let end = link.length;
   while (end > 0) {
     const mark = link.charAt(end - 1);
-    if (!TRAILING.includes(mark)) break;
+    if (!TRAILING.includes(mark) && !AROUND.includes(mark)) break;
     const opening = OPENED_BY[mark];
     if (opening !== undefined) {
       const closed = count.get(mark) ?? 0;
@@ -52,9 +61,12 @@ function withoutSentence(found: string): string {
 export function extractLinks(text: string): string[] {
   const links = new Set<string>();
   // A magnet's trackers are its own, never links of their own.
-  for (const match of text.replace(MAGNET_IN_TEXT, ' ').matchAll(LINK)) {
-    const link = withoutSentence(match[0]);
-    if (httpUrl.safeParse(link).success) links.add(link);
+  const read = text.replace(DRAWS_NOTHING, '').replace(MAGNET_IN_TEXT, ' ');
+  for (const [found] of read.matchAll(LINK)) {
+    for (const each of found.split(NEXT_LINK)) {
+      const link = withoutSentence(each);
+      if (httpUrl.safeParse(link).success) links.add(link);
+    }
   }
   return [...links];
 }
@@ -81,14 +93,17 @@ export const MAX_MAGNET_LENGTH = 8192;
 export const magnetUri = z.string().max(MAX_MAGNET_LENGTH).regex(MAGNET);
 
 const MAGNET_IN_TEXT = /magnet:\?[^\s<>"'`]+/gi;
+const NEXT_MAGNET = /(?=magnet:\?)/i;
 
 // Every magnet in a text, once each, in the order they appear: what the page takes from a paste,
 // and what main takes from a copy (#139; docs/adr/0017).
 export function extractMagnets(text: string): string[] {
   const magnets = new Set<string>();
-  for (const match of text.matchAll(MAGNET_IN_TEXT)) {
-    const magnet = withoutSentence(match[0]);
-    if (magnetUri.safeParse(magnet).success) magnets.add(magnet);
+  for (const [found] of text.replace(DRAWS_NOTHING, '').matchAll(MAGNET_IN_TEXT)) {
+    for (const each of found.split(NEXT_MAGNET)) {
+      const magnet = withoutSentence(each);
+      if (magnetUri.safeParse(magnet).success) magnets.add(magnet);
+    }
   }
   return [...magnets];
 }
