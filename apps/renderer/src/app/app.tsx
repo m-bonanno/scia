@@ -1172,6 +1172,7 @@ export function App(): ReactNode {
                             onCopied={copied}
                             scroller={scroller}
                             narrowed={{ text: searchText.trim(), kind, otherTab }}
+                            takesMagnets={connected}
                             onClearSearch={() => {
                               setSearchText('');
                               searchField.current?.open();

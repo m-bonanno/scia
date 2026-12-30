@@ -368,6 +368,9 @@ describe('a link that goes through a service', () => {
       await expect(
         integrations.serviceFor('https://WWW.Hoster.example/f/1', never),
       ).rejects.toMatchObject(needsService);
+      await expect(
+        integrations.serviceFor('https://hoster.example./f/1', never),
+      ).rejects.toMatchObject(needsService);
       for (const other of [
         // A file's own server, which serves it to anyone: a direct link.
         'https://dl42.hoster.example/files/film.mkv',
@@ -591,6 +594,8 @@ describe('a link that goes through a service', () => {
       'alldebrid',
     );
     expect(await integrations.serviceFor('https://HOSTER.example/f/1', never)).toBe('alldebrid');
+    // The root's dot ends the same name.
+    expect(await integrations.serviceFor('https://hoster.example./f/1', never)).toBe('alldebrid');
     for (const other of [
       'https://nothoster.example/f/1',
       'https://hoster.example.evil.test/f/1',

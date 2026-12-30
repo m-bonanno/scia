@@ -64,8 +64,9 @@ function unlessStopped<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
 }
 
 function hostNameOf(url: string): string | undefined {
-  // As the platform reads it: in lower case, whatever was pasted.
-  return URL.parse(url)?.hostname;
+  // As the platform reads it: in lower case, whatever was pasted. It keeps the root's dot, which a
+  // full name may end with and no list of hosts writes.
+  return URL.parse(url)?.hostname.replace(/\.$/, '');
 }
 // A listing waits this long for the service to say whose account it is, and then answers what
 // it knows: Settings is not kept waiting by a service that is slow. The answer, when it comes,

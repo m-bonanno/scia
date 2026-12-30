@@ -2366,6 +2366,7 @@ describe('App', () => {
       await vi.waitFor(() => {
         expect(field).toHaveAttribute('placeholder', 'Paste links or magnets');
       });
+      expect(screen.getByText(/^Paste a link or a magnet above/)).toBeVisible();
 
       integrations.mockResolvedValue([alldebrid(false)]);
       await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
@@ -2377,6 +2378,7 @@ describe('App', () => {
       await vi.waitFor(() => {
         expect(field).toHaveAttribute('placeholder', 'Paste one or more links');
       });
+      expect(screen.getByText(/^Paste a link above/)).toBeVisible();
     });
 
     it('says only links in the placeholder while no service is connected', async () => {

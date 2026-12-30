@@ -213,7 +213,7 @@ describe('SettingsDialog', () => {
       const watch = await screen.findByRole('switch', { name: 'Take links from the clipboard' });
       expect(watch).not.toBeChecked();
       expect(watch).toHaveAccessibleDescription(
-        'Copied links to files and videos wait in the list.',
+        'Copied links to files and videos wait in the list. Magnets go to AllDebrid at once while it is connected.',
       );
 
       watch.focus();
