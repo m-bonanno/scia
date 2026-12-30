@@ -1,4 +1,5 @@
 import { FileKind, fileKindOfName } from '@scia/core';
+import { isPostSite, isVideoPost } from './post-sites.ts';
 
 // What a link copied to the clipboard is, among those Scia takes (#128). A file host's link is
 // the third kind, and the connected service, or AllDebrid's public list, decides it
@@ -27,6 +28,8 @@ interface VideoSite {
   // or a search is not one video: yt-dlp would refuse a list, and the rest would fill the list
   // with pages.
   readonly video: RegExp;
+  // Its pages of this shape hold files of any kind, and the address does not say which (#885).
+  readonly holdsAnyFile?: true;
 }
 
 // Sites yt-dlp reads, among the most used for video (the owner, #128, #325): recognised by their
@@ -48,22 +51,22 @@ const VIDEO_SITES: readonly VideoSite[] = [
   // A post too, which may be a video, a picture or several, under its user's name or not (the
   // owner, 2 December 2026, #451).
   { domain: 'instagram.com', video: /^\/([\w.]+\/)?(p|reels?|tv)\/[\w-]+/ },
-  { domain: 'archive.org', video: /^\/details\/[^/?]+/ },
+  { domain: 'archive.org', video: /^\/details\/[^/?]+/, holdsAnyFile: true },
   { domain: 'bilibili.com', video: /^\/video\/\w+/ },
   { domain: 'nicovideo.jp', video: /^\/watch\/\w+/ },
   { domain: 'rumble.com', video: /^\/v[\w-]+\.html/ },
   { domain: 'streamable.com', video: /^\/\w+$/ },
   { domain: 'ted.com', video: /^\/talks\/\w+/ },
   { domain: 'bitchute.com', video: /^\/video\/[\w-]+/ },
-  { domain: 'odysee.com', video: /^\/@[^/]+\/[^/]+/ },
+  { domain: 'odysee.com', video: /^\/@[^/]+\/[^/]+/, holdsAnyFile: true },
   // One video's page has its key first in the query: another parameter before it is a list to yt-dlp.
   { domain: 'pornhub.com', video: /^\/(view_video\.php\?viewkey=[\da-z]+|embed\/[\da-z]+)/ },
 ];
 
-function isVideoPage(address: URL): boolean {
+function videoSiteOf(address: URL): VideoSite | undefined {
   const host = address.hostname.toLowerCase();
   const rest = `${address.pathname}${address.search}`;
-  return VIDEO_SITES.some(
+  return VIDEO_SITES.find(
     (site) => (host === site.domain || host.endsWith(`.${site.domain}`)) && site.video.test(rest),
   );
 }
@@ -86,8 +89,16 @@ export function offeredAs(url: string): Offered | undefined {
     return undefined;
   }
   if (address.protocol !== 'http:' && address.protocol !== 'https:') return undefined;
-  if (isVideoPage(address)) return Offered.VideoPage;
+  if (videoSiteOf(address) !== undefined) return Offered.VideoPage;
   const name = lastName(address);
   if (NOT_A_FILE_TO_HAVE.test(name)) return undefined;
   return KEPT_KINDS.has(fileKindOfName(name)) ? Offered.File : undefined;
+}
+
+// A page whose address says that what it plays is a video, before the site is asked anything.
+export function isPageOfVideoAlone(url: string): boolean {
+  if (!URL.canParse(url)) return false;
+  const site = videoSiteOf(new URL(url));
+  if (site === undefined || site.holdsAnyFile === true) return false;
+  return !isPostSite(url) || isVideoPost(url);
 }

@@ -15,6 +15,17 @@ describe('shownName', () => {
         }),
       ),
     ).toBe('youtube.com/watch?v=aqz-KE-bpKQ');
+    // What the address says it is names nothing (#885).
+    expect(
+      shownName(
+        aDownload({
+          status: DownloadStatus.Ready,
+          url: 'https://www.youtube.com/watch?v=aqz-KE-bpKQ',
+          fileName: 'watch',
+          kind: FileKind.Video,
+        }),
+      ),
+    ).toBe('youtube.com/watch?v=aqz-KE-bpKQ');
 
     expect(
       shownName(
