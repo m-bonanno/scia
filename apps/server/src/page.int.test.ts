@@ -1266,6 +1266,7 @@ describe('DownloadManager and a link that is a page', () => {
       headers: {},
       requestBytes: null,
       streamQueries: null,
+      formatId: null,
     });
 
     // A stream may have its sound apart (#877), and one whose sound cannot be read is not a stream

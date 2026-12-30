@@ -276,7 +276,7 @@ describe('HlsTask against a real HTTP host', () => {
     // The folder of the picture's pieces, or of the sound's, and what they are of.
     it.each([
       ['a stream that had both', '', '|1000,1000,1000'],
-      ['another sound', 'sound', '/other.m3u8|1000,1000,1000'],
+      ['another sound', 'sound', 'other|1000,1000,1000'],
     ])('takes no piece kept of %s', async (_of, inside, label) => {
       const host = await site();
       expect(pieces).toEqual({ picture: 3, sound: 3 });
@@ -290,6 +290,45 @@ describe('HlsTask against a real HTTP host', () => {
       await stream.run(new AbortController().signal);
 
       expect(fetched).toBe(stream.covered().downloadedBytes);
+    });
+
+    it('asks the pieces of both in the order they play', async () => {
+      const host = await site();
+
+      await apart(host, { connections: 1 }).run(new AbortController().signal);
+
+      // After the two playlists and the two init segments.
+      expect(host.asked.slice(4)).toEqual(
+        [0, 1, 2].flatMap(() => ['/picture-fragmented.mp4', '/sound-fragmented.m4a']),
+      );
+    });
+
+    it('goes on with the sound it kept at another address, told by what its reader calls it', async () => {
+      const host = await site();
+      const root = join(folder.path, 'site');
+      await writeApartStream(join(root, 'again'));
+      const soundAt = (path: string, formatId: string) => ({
+        sound: { playlistUrl: `${host.url}${path}/sound.m3u8`, headers: {}, formatId },
+      });
+      const pause = new AbortController();
+      let fetched = 0;
+      // Stopped as its last piece arrives: every other is kept.
+      const first = apart(host, {
+        connections: 1,
+        ...soundAt('', 'high'),
+        onBytes: () => {
+          if (host.asked.length === 4 + 6) pause.abort(new Error('paused'));
+        },
+      });
+      await expect(first.run(pause.signal)).rejects.toThrow('paused');
+
+      const again = apart(host, {
+        ...soundAt('/again', 'high'),
+        onBytes: (count) => (fetched += count),
+      });
+      await again.run(new AbortController().signal);
+      expect(fetched).toBe(again.covered().downloadedBytes - first.covered().downloadedBytes);
+      expect(first.covered().downloadedBytes).toBeGreaterThan(fetched);
     });
 
     it('asks each playlist for its pieces as its own site signs them', async () => {

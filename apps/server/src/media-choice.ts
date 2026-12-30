@@ -45,6 +45,8 @@ export interface PageFormat {
   readonly requestBytes: number | null;
   // Of a stream alone.
   readonly streamQueries?: StreamQueries | null;
+  // What its reader calls it, the same at every read.
+  readonly formatId?: string | undefined;
   // The manifest that names it beside others, when one does.
   readonly manifest?: string | undefined;
   // How long the page says its video lasts, whatever the format gives; null when it does not say.
@@ -75,6 +77,8 @@ export interface MediaSource {
   readonly requestBytes: number | null;
   // Of a stream alone.
   readonly streamQueries?: StreamQueries | null;
+  // Of a stream's sound: which of the page's it is, however its address changes.
+  readonly formatId?: string | null;
 }
 
 // Of a picture and a sound apart, `url` and `headers` are the picture's, and `sound` the sound's.
@@ -290,6 +294,7 @@ function pairOf(formats: readonly PageFormat[], join: Join): ChosenMedia | undef
             headers: sound.headers,
             requestBytes: null,
             streamQueries: sound.streamQueries ?? null,
+            formatId: sound.formatId ?? null,
           },
         }),
   };

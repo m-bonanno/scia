@@ -289,6 +289,7 @@ function videoSourceOf(chosen: ChosenMedia): VideoSource {
             headers: { ...chosen.sound.headers },
             requestBytes: chosen.sound.requestBytes,
             streamQueries: chosen.sound.streamQueries ?? null,
+            formatId: chosen.sound.formatId ?? null,
           },
   };
 }
@@ -352,6 +353,15 @@ class JoinRefused extends PageError {
     super(PageFailure.NotJoined, cause.message, { cause });
   }
 }
+
+// What the playlists of a picture and a sound apart may say, and no other version of the page be
+// held to: another reading of the page may find it otherwise.
+const UNFIT: ReadonlySet<PageFailure> = new Set([
+  PageFailure.Drm,
+  PageFailure.Live,
+  PageFailure.VideoUnavailable,
+  PageFailure.Unreadable,
+]);
 
 // What a page offers of one video, and the name its file takes in a container.
 interface OfferedMedia {
@@ -534,6 +544,8 @@ export class DownloadManager {
   readonly #titles = new Map<DownloadRecord, AbortController>();
   // What the page read in a download's run offers, for a choice made again in that run (#806).
   readonly #offeredBy = new WeakMap<DownloadRecord, OfferedMedia>();
+  // Why a stream with its sound apart is not chosen again in this run (#877).
+  readonly #passedOver = new WeakMap<DownloadRecord, PageFailure>();
   // The ready rows of file hosts' links whose name the service is asked for (#805), one question
   // after the other, each with what stops it.
   readonly #namings = new Map<DownloadRecord, AbortController>();
@@ -2433,6 +2445,7 @@ export class DownloadManager {
     } finally {
       this.#running.delete(record.id);
       this.#offeredBy.delete(record);
+      this.#passedOver.delete(record);
       this.#changed();
       this.#schedule();
     }
@@ -2457,7 +2470,8 @@ export class DownloadManager {
           continue;
         }
         const replaced = error instanceof FileReplaced;
-        if (locatedAnew || !(replaced || this.#refusedVideo(record, error))) throw error;
+        const isStale = this.#refusedVideo(record, error) || this.#unfitSinceKept(record, error);
+        if (locatedAnew || !(replaced || isStale)) throw error;
         locatedAnew = true;
         if (running.task !== undefined) this.#keepProgress(record, running.task);
         // Its progress is in the record now: the new address may be another file's.
@@ -2483,6 +2497,19 @@ export class DownloadManager {
       error.status !== null &&
       EXPIRED.has(error.status)
     );
+  }
+
+  // The playlists of a picture and a sound apart, kept from an earlier run, say what no page would
+  // have given: an address that expired may answer a page of the web. The page is read again, and
+  // the pieces stay.
+  #unfitSinceKept(record: DownloadRecord, error: unknown): boolean {
+    return record.postItem === null && !this.#offeredBy.has(record) && this.#isUnfit(record, error);
+  }
+
+  #isUnfit(record: DownloadRecord, error: unknown): error is PageError {
+    const source = record.video?.source;
+    const isApart = source?.kind === 'hls' && source.sound !== null;
+    return isApart && error instanceof PageError && UNFIT.has(error.failure);
   }
 
   // The address of a page's video, forgotten: what the video is stays, for the row.
@@ -2818,6 +2845,12 @@ export class DownloadManager {
         await this.#refuseJoin(record, join);
         throw new JoinRefused(error);
       }
+      if (this.#isUnfit(record, error) && this.#offeredBy.has(record)) {
+        running.task = undefined;
+        this.#passedOver.set(record, error.failure);
+        await this.#dropJoined(record);
+        throw new JoinRefused(error);
+      }
       throw error;
     }
   }
@@ -2832,6 +2865,10 @@ export class DownloadManager {
   // file or a stream of any container, and names the download after it.
   async #refuseJoin(record: DownloadRecord, join: Join): Promise<void> {
     record[REFUSAL_OF[join]] = true;
+    await this.#dropJoined(record);
+  }
+
+  async #dropJoined(record: DownloadRecord): Promise<void> {
     record.segments = [];
     record.downloadedBytes = 0;
     record.totalBytes = null;
@@ -3110,7 +3147,8 @@ export class DownloadManager {
   async #locateVideo(record: DownloadRecord, signal: AbortSignal): Promise<Located> {
     // A picture and a sound kept from before their join was refused are never fetched again (#241).
     const kept = record.video?.source;
-    const refused = JOINS.filter((join) => record[REFUSAL_OF[join]]);
+    const joins = this.#joinsLeft(record);
+    const refused = JOINS.filter((join) => !joins.includes(join));
     const keptJoin = kept?.kind === 'hls' ? 'stream' : containerOf(record);
     const isKeptRefused = kept && kept.sound !== null && refused.some((join) => join === keptJoin);
     const usable = isKeptRefused ? undefined : kept;
@@ -3160,11 +3198,17 @@ export class DownloadManager {
     };
   }
 
+  // The joins this run may still choose.
+  #joinsLeft(record: DownloadRecord): Join[] {
+    const isPassedOver = this.#passedOver.has(record);
+    return joinsOf(record).filter((join) => !(join === 'stream' && isPassedOver));
+  }
+
   // From what the page said in this run, when a join was refused in it (#806); else from the page,
   // read now.
   async #chooseAnew(record: DownloadRecord, signal: AbortSignal): Promise<VideoSource | undefined> {
     const offered = this.#offeredBy.get(record);
-    if (offered !== undefined && joinsOf(record).length < JOINS.length) {
+    if (offered !== undefined && this.#joinsLeft(record).length < JOINS.length) {
       return this.#choose(record, offered);
     }
     // With the line down the reader would say the site is busy, which nobody waits for.
@@ -3296,21 +3340,22 @@ export class DownloadManager {
   }
 
   #choose(record: DownloadRecord, { formats, nameOf }: OfferedMedia): VideoSource {
-    const joins = joinsOf(record);
+    const joins = this.#joinsLeft(record);
     let chosen: ChosenMedia;
     try {
       chosen = chooseMedia(formats, record.named ? containerOf(record) : undefined, {
         joins,
       });
     } catch (error) {
-      // Nothing beside the pair Scia did not join: that is what the row is to say. Not of a named
-      // download, whose own container may be what leaves the others out.
+      // Nothing beside the pair Scia did not join, or the stream it passed over: that is what the
+      // row is to say. Not of a named download, whose own container may be what leaves the others out.
       const isAlone =
         !record.named &&
         error instanceof PageError &&
         error.failure === PageFailure.FormatUnsupported &&
         joins.length < JOINS.length;
-      if (isAlone) throw new PageError(PageFailure.NotJoined, error.message, { cause: error });
+      const why = this.#passedOver.get(record) ?? PageFailure.NotJoined;
+      if (isAlone) throw new PageError(why, error.message, { cause: error });
       throw error;
     }
     const source = videoSourceOf(chosen);

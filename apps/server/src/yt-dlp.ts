@@ -113,6 +113,7 @@ const formatSchema = z.object({
     .catch(undefined),
   extra_param_to_segment_url: z.string().optional().catch(undefined),
   extra_param_to_key_url: z.string().optional().catch(undefined),
+  format_id: z.string().optional().catch(undefined),
   manifest_url: z.string().optional().catch(undefined),
 });
 // What else a post says (#451): the reader that read it, its caption, its user, and its picture in
@@ -299,6 +300,7 @@ function toFormat(format: Format, info: Info): PageFormat | undefined {
     languagePreference: format.language_preference ?? null,
     requestBytes: format.downloader_options?.http_chunk_size ?? null,
     streamQueries: streamQueriesOf(format, info),
+    formatId: format.format_id,
     manifest: format.manifest_url,
     videoSeconds: info.duration ?? null,
   };

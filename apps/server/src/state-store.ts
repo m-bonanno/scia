@@ -85,6 +85,7 @@ export const recordSchema = z.object({
               headers: z.record(z.string(), z.string()),
               requestBytes,
               streamQueries,
+              formatId: z.string().nullable().catch(null).default(null),
             })
             .nullable()
             .default(null),

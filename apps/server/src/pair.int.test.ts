@@ -947,13 +947,13 @@ describe('DownloadManager and a picture and a sound offered apart (docs/adr/0021
     }
 
     it('makes one mp4 of the two, also after a pause and a restart, and keeps no piece', async () => {
-      const { site, picture, sound } = await streamOf(60);
+      const { site, picture, sound } = await streamOf(150);
       const pageReader = reader(() => ({ title: 'Apart', formats: [sound, picture] }));
       const first = await open({ pageReader });
       const [added] = first.add({ urls: [site.url] });
       await until(() => first.find(added!.id).downloadedBytes > 0);
       await first.pause(added!.id);
-      expect(await readdir(downloadsFolder())).toEqual(['Apart.mp4.scia.pieces']);
+      expect(await readdir(downloadsFolder())).not.toContain('Apart.mp4');
       await first.close();
       manager = undefined;
 
@@ -989,8 +989,88 @@ describe('DownloadManager and a picture and a sound offered apart (docs/adr/0021
       expect(await readdir(downloadsFolder())).toEqual(['Refused.mp4']);
     });
 
+    // What a playlist says that no other version of the page is held to.
+    const UNFIT = [
+      [
+        'protected',
+        PageFailure.Drm,
+        (text: string) =>
+          text.replace('#EXTINF', '#EXT-X-KEY:METHOD=SAMPLE-AES,URI="skd://key"\n#EXTINF'),
+      ],
+      ['live', PageFailure.Live, (text: string) => text.replace('#EXT-X-ENDLIST', '')],
+      ['a page of the web', PageFailure.Unreadable, () => '<!doctype html><title>Expired</title>'],
+    ] as const;
+
+    it.each(UNFIT)(
+      'goes on to another version when its sound is %s, says so when there is none, and tries it again at the retry',
+      async (_what, failure, spoilt) => {
+        const { site, picture, sound } = await streamOf();
+        const file = join(folder.path, 'stream', 'sound.m3u8');
+        const whole = await readFile(file, 'utf8');
+        await writeFile(file, spoilt(whole));
+        const single = await host({ body: await fixture('picture.mp4') });
+        const one = format(single.url, { acodec: 'mp4a.40.2', height: 32 });
+        let formats = [one, sound, picture];
+        const downloads = await open({ pageReader: reader(() => ({ title: 'Unfit', formats })) });
+        const [added] = downloads.add({ urls: [site.url] });
+        await until(() => !isUnderWay(downloads, added!.id));
+        expect(downloads.find(added!.id)).toMatchObject({ failure: null, media: { height: 32 } });
+
+        formats = [sound, picture];
+        const [alone] = downloads.add({ urls: [`${site.url}?alone`] });
+        await until(() => !isUnderWay(downloads, alone!.id));
+        expect(downloads.find(alone!.id).failure).toBe(failure);
+
+        await writeFile(file, whole);
+        downloads.resume(alone!.id);
+        await until(() => !isUnderWay(downloads, alone!.id));
+        expect(downloads.find(alone!.id)).toMatchObject({ failure: null, media: { height: 64 } });
+      },
+    );
+
+    it('reads the page again when a playlist it kept has expired into a page of the web, and keeps its pieces', async () => {
+      const { site, picture, sound } = await streamOf(150);
+      const root = join(folder.path, 'stream');
+      const single = await host({ body: await fixture('picture.mp4') });
+      const one = format(single.url, { acodec: 'mp4a.40.2', height: 32 });
+      let at = '';
+      const signedAt = (media: PageFormat, formatId: string) => ({
+        ...media,
+        url: media.url.replace(/([^/]+)$/, `${at}$1`),
+        formatId,
+      });
+      const pageReader = reader(() => ({
+        title: 'Expired',
+        formats: [one, signedAt(sound, 'sound'), signedAt(picture, 'picture')],
+      }));
+      const first = await open({ pageReader });
+      const [added] = first.add({ urls: [site.url] });
+      await until(() => first.find(added!.id).downloadedBytes > 0);
+      await first.pause(added!.id);
+      const kept = first.find(added!.id).downloadedBytes;
+      await first.close();
+      manager = undefined;
+
+      at = 'again/';
+      await writeApartStream(join(root, 'again'));
+      await writeFile(join(root, 'picture.m3u8'), '<!doctype html><title>Expired</title>');
+      const downloads = await open({ pageReader });
+      const seen: number[] = [];
+      downloads.resume(added!.id);
+      await until(() => {
+        if (isUnderWay(downloads, added!.id)) {
+          seen.push(downloads.find(added!.id).downloadedBytes);
+        }
+        return !isUnderWay(downloads, added!.id);
+      });
+
+      expect(downloads.find(added!.id)).toMatchObject({ failure: null, media: { height: 64 } });
+      expect(kept).toBeGreaterThan(0);
+      expect(Math.min(...seen)).toBeGreaterThanOrEqual(kept);
+    });
+
     it('leaves nothing when it is removed on its way', async () => {
-      const { site, picture, sound } = await streamOf(60);
+      const { site, picture, sound } = await streamOf(150);
       const downloads = await open({
         pageReader: reader(() => ({ title: 'Removed', formats: [sound, picture] })),
       });

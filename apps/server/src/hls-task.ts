@@ -9,19 +9,13 @@ import { createTransmuxer } from './transmuxer.ts';
 export interface HlsTaskOptions
   extends Playlist, Omit<HlsStreamOptions, keyof Playlist | 'folder' | 'label'> {
   // The sound, when its site gives it in a playlist of its own.
-  readonly sound?: Playlist | null;
+  readonly sound?: (Playlist & { readonly formatId?: string | null }) | null;
   // Where the mp4 is made; its pieces wait beside it, in a folder of their own, until then.
   readonly partPath: string;
   // What the pieces are of: the quality chosen.
   readonly variant?: string;
   readonly connections: number;
 }
-
-// What stops a picture and a sound apart where another version of the page may do.
-const NOT_JOINED: ReadonlySet<PageFailure> = new Set([
-  PageFailure.FormatUnsupported,
-  PageFailure.Unreadable,
-]);
 
 // The pieces of the stream on a line of time: each lasts what the playlist says.
 export interface Timeline {
@@ -74,7 +68,7 @@ export class HlsTask {
           ...sound,
           folder: join(folder, 'sound'),
           // Read again, a page may offer another sound, in pieces that last as long.
-          label: new URL(sound.playlistUrl).pathname,
+          label: sound.formatId ?? '',
         })
       : undefined;
   }
@@ -143,18 +137,27 @@ export class HlsTask {
     };
   }
 
+  // Rejects with `NotJoined` for a picture and a sound that hold what Scia does not join: asked
+  // again, they would hold the same.
   async run(signal: AbortSignal): Promise<void> {
     try {
       await this.#make(signal);
     } catch (error) {
-      if (this.#sound === undefined || !(error instanceof PageError)) throw error;
-      if (!NOT_JOINED.has(error.failure)) throw error;
+      const isRefused =
+        this.#sound !== undefined &&
+        error instanceof PageError &&
+        (error.failure === PageFailure.FormatUnsupported ||
+          (this.#isMaking && error.failure === PageFailure.Unreadable));
+      if (!isRefused) throw error;
       throw new PageError(PageFailure.NotJoined, error.message, { cause: error });
     }
   }
 
   async #make(signal: AbortSignal): Promise<void> {
     for (const stream of this.#streams) await stream.prepare(signal);
+    if (this.#sound !== undefined && !this.#streams.every((stream) => stream.isFragmented)) {
+      throw new PageError(PageFailure.FormatUnsupported, 'The pieces are no fragments of an mp4.');
+    }
     const inits = this.#sound === undefined ? null : await this.#initsOf(this.#sound, signal);
     this.#isPrepared = true;
     await this.#fetchPieces(signal);
