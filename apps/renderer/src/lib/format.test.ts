@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { formatBytes, formatCount, formatDuration, formatPercent, formatSpeed } from './format.ts';
+import {
+  formatBytes,
+  formatCount,
+  formatDuration,
+  formatLimit,
+  formatPercent,
+  formatSpeed,
+} from './format.ts';
 
 describe('formatCount', () => {
   it('counts in whole numbers, its thousands grouped', () => {
@@ -21,6 +28,15 @@ describe('formatBytes', () => {
   it('drops the decimal where it would be noise, and groups the thousands', () => {
     expect(formatBytes(340 * MIB)).toBe('340\u00a0MB');
     expect(formatBytes(1000 * MIB)).toBe('1,000\u00a0MB');
+  });
+});
+
+describe('formatLimit', () => {
+  it('writes a whole value whole, and a decimal only where one is needed (#43)', () => {
+    expect(formatLimit(MIB)).toBe('1\u00a0MB/s');
+    expect(formatLimit(50 * MIB)).toBe('50\u00a0MB/s');
+    expect(formatLimit(1.5 * MIB)).toBe('1.5\u00a0MB/s');
+    expect(formatLimit(256 * 1024)).toBe('256\u00a0KB/s');
   });
 });
 

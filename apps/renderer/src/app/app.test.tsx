@@ -1555,10 +1555,12 @@ describe('App', () => {
       expect(button).toHaveAccessibleName('Clear 3 completed');
       await userEvent.click(button);
 
-      expect(clear).toHaveBeenCalledOnce();
+      // What it counted, by name (#329).
+      expect(clear).toHaveBeenCalledExactlyOnceWith(['a', 'b', 'c']);
     });
 
     it('counts a group of files once, and leaves out a group not all completed (#214)', async () => {
+      const clear = vi.spyOn(api, 'clearCompleted').mockResolvedValue();
       live.groups = [
         { id: 'g1', name: 'Course' },
         { id: 'g2', name: 'Album' },
@@ -1577,6 +1579,8 @@ describe('App', () => {
       await userEvent.click(button);
 
       expect(button).toHaveAccessibleName('Clear 2 completed');
+      await userEvent.click(button);
+      expect(clear).toHaveBeenCalledExactlyOnceWith(['a', 'c1', 'c2', 'c3']);
     });
 
     it('asks for one completed download too, and a double click does not answer itself', async () => {
@@ -2009,7 +2013,7 @@ describe('App', () => {
 
     render(<App />);
 
-    expect(await screen.findByText(/limit\s1\.0\sMB\/s/)).toBeInTheDocument();
+    expect(await screen.findByText(/limit\s1\sMB\/s/)).toBeInTheDocument();
   });
 
   it('asks for no settings before the engine is reached, and shows the limit once it is', async () => {
@@ -2024,7 +2028,7 @@ describe('App', () => {
     live.connection = 'live';
     rerender(<App />);
 
-    expect(await screen.findByText(/limit\s1\.0\sMB\/s/)).toBeInTheDocument();
+    expect(await screen.findByText(/limit\s1\sMB\/s/)).toBeInTheDocument();
     expect(read).toHaveBeenCalledOnce();
   });
 
@@ -2035,14 +2039,14 @@ describe('App', () => {
       .mockResolvedValueOnce({ ...settings, speedLimitBytesPerSecond: MIB })
       .mockResolvedValueOnce({ ...settings, speedLimitBytesPerSecond: 5 * MIB });
     const { rerender } = render(<App />);
-    expect(await screen.findByText(/limit\s1\.0\sMB\/s/)).toBeInTheDocument();
+    expect(await screen.findByText(/limit\s1\sMB\/s/)).toBeInTheDocument();
 
     live.connection = 'offline';
     rerender(<App />);
     live.connection = 'live';
     rerender(<App />);
 
-    expect(await screen.findByText(/limit\s5\.0\sMB\/s/)).toBeInTheDocument();
+    expect(await screen.findByText(/limit\s5\sMB\/s/)).toBeInTheDocument();
     expect(read).toHaveBeenCalledTimes(2);
   });
 
@@ -2060,7 +2064,7 @@ describe('App', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
 
-    expect(await screen.findByText(/limit\s1\.0\sMB\/s/)).toBeInTheDocument();
+    expect(await screen.findByText(/limit\s1\sMB\/s/)).toBeInTheDocument();
   });
 
   it('follows a limit set in Settings, and one taken away', async () => {
@@ -2073,8 +2077,8 @@ describe('App', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
     const limit = await screen.findByRole('combobox', { name: 'Speed limit' });
-    await choose(limit, '5.0\u00a0MB/s');
-    expect(await screen.findByText(/limit\s5\.0\sMB\/s/)).toBeInTheDocument();
+    await choose(limit, '5\u00a0MB/s');
+    expect(await screen.findByText(/limit\s5\sMB\/s/)).toBeInTheDocument();
 
     await choose(limit, 'No limit');
     await vi.waitFor(() => {
@@ -2109,8 +2113,8 @@ describe('App', () => {
       render(<App />);
       await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
       await choose(await screen.findByRole('combobox', { name: 'Theme' }), 'Space');
-      await choose(screen.getByRole('combobox', { name: 'Speed limit' }), '5.0\u00a0MB/s');
-      expect(await screen.findByText(/limit\s5\.0\sMB\/s/)).toBeInTheDocument();
+      await choose(screen.getByRole('combobox', { name: 'Speed limit' }), '5\u00a0MB/s');
+      expect(await screen.findByText(/limit\s5\sMB\/s/)).toBeInTheDocument();
 
       await act(async () => {
         late.answer({ ...settings, theme: 'brick', speedLimitBytesPerSecond: MIB });
@@ -2118,7 +2122,7 @@ describe('App', () => {
       });
 
       expect(document.documentElement.dataset.theme).toBe('space');
-      expect(screen.getByText(/limit\s5\.0\sMB\/s/)).toBeInTheDocument();
+      expect(screen.getByText(/limit\s5\sMB\/s/)).toBeInTheDocument();
     });
 
     it('keeps the answer of Settings’ opening read when a later page read fails', async () => {
