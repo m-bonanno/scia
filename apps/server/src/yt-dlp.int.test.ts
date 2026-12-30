@@ -2,6 +2,7 @@ import type * as ChildProcesses from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { chmod, lstat, mkdir, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import type * as Timers from 'node:timers/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { SessionCookie } from '@scia/contracts';
 import { PageFailure, TITLE_MOST_CHARS } from '@scia/core';
@@ -36,6 +37,17 @@ vi.mock('node:child_process', async (original) => {
     return real.spawn(command, args, options);
   }) as typeof real.spawn;
   return { ...real, spawn };
+});
+
+// Every wait lasts as it would; a spec reads how long each was asked to.
+const waited = vi.hoisted(() => [] as (number | undefined)[]);
+vi.mock('node:timers/promises', async (original) => {
+  const real = await original<typeof Timers>();
+  const setTimeout = ((...given: Parameters<typeof real.setTimeout>) => {
+    waited.push(given[0]);
+    return real.setTimeout(...given);
+  }) as typeof real.setTimeout;
+  return { ...real, setTimeout };
 });
 
 const FAKE = join(import.meta.dirname, 'testing', 'fake-yt-dlp.mjs');
@@ -357,11 +369,14 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
 
     it('keeps what a read answered, and says in the log that its folder stayed', async () => {
       const logger = recordingLogger();
+      waited.length = 0;
 
       const media = one(await reader({ logger }).read(`${HOLDS}?answers`, never));
 
       expect(media?.formats.length).toBeGreaterThan(0);
       await stayed(logger);
+      // A second and a half in all, each wait longer than the one before (#372).
+      expect(waited).toEqual([100, 200, 300, 400, 500]);
     }, 30_000);
 
     it('keeps a read stopped as stopped, and lets its folder go within the wait main gives a quit', async () => {
