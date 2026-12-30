@@ -283,6 +283,7 @@ function videoSourceOf(chosen: ChosenMedia): VideoSource {
     requestBytes: chosen.requestBytes,
     streamQueries: chosen.streamQueries ?? null,
     videoSeconds: chosen.videoSeconds ?? null,
+    formatId: chosen.formatId ?? null,
     sound:
       chosen.sound === undefined
         ? null
@@ -335,6 +336,7 @@ interface Located {
   // Of a stream alone. `soundApart` is its sound, when it is in a playlist of its own (#877).
   readonly streamQueries?: StreamQueries | null;
   readonly videoSeconds?: number | null;
+  readonly formatId?: string | null;
   readonly soundApart?: MediaSource | null;
   // Of a pair (docs/adr/0021): where its sound is, and what its host said of it. The rest is the
   // picture's.
@@ -2732,7 +2734,7 @@ export class DownloadManager {
   async #runStream(
     record: DownloadRecord,
     running: Running,
-    { url, headers, streamQueries, videoSeconds, soundApart }: Located,
+    { url, headers, streamQueries, videoSeconds, formatId, soundApart }: Located,
     signal: AbortSignal,
   ): Promise<void> {
     if (!record.named) {
@@ -2751,8 +2753,8 @@ export class DownloadManager {
       headers,
       sound: soundApart ? { ...soundApart, playlistUrl: soundApart.url } : null,
       partPath: partPathOf(record),
-      // Pieces of another quality are not pieces of this one.
-      variant: String(record.video?.media.height ?? ''),
+      // Pieces of another quality, or of another version of as many lines, are not pieces of this one.
+      variant: `${String(record.video?.media.height ?? '')} ${formatId ?? ''}`.trim(),
       connections: this.#settings.connectionsPerDownload,
       onBytes: (count) => {
         this.#recordBytes(record, running, count);
@@ -3190,6 +3192,7 @@ export class DownloadManager {
         requestBytes: null,
         streamQueries: chosen.streamQueries,
         videoSeconds: chosen.videoSeconds,
+        formatId: chosen.formatId,
         soundApart: chosen.sound,
       };
     }

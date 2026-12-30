@@ -1546,13 +1546,19 @@ describe('DownloadManager and a link that is a page', () => {
       expect(await readdir(pieces)).toEqual(kept);
     });
 
-    it('throws away what it had of a quality the page no longer offers when it reads it again', async () => {
+    it.each([
+      ['a quality the page no longer offers', { height: 1080, formatId: '720p' }],
+      ['another version of as many lines (#899)', { height: 720, formatId: '720p60' }],
+    ])('throws away what it had of %s when it reads it again', async (_what, after) => {
       const site = await host({ body: page, contentType: 'text/html' });
-      streams = await startFolderServer({ root: FIXTURES, delayMs: 150 });
-      let height = 720;
+      // Its playlist and one piece answered: the others wait until it is closed.
+      streams = await startFolderServer({ root: FIXTURES, holdAfter: 2 });
+      let offered = { height: 720, formatId: '720p' };
       const { reader } = aReader(async () => ({
         title: 'Changed',
-        formats: [formatAt(`${streams!.url}/fmp4/index.m3u8`, { protocol: 'm3u8_native', height })],
+        formats: [
+          formatAt(`${streams!.url}/fmp4/index.m3u8`, { protocol: 'm3u8_native', ...offered }),
+        ],
       }));
       const downloads = await open({ pageReader: reader, waitMs: () => 50 });
       const [added] = downloads.add({ urls: [site.url] });
@@ -1561,13 +1567,39 @@ describe('DownloadManager and a link that is a page', () => {
       );
       const gone = streams;
       streams = await startFolderServer({ root: FIXTURES });
-      height = 1080;
+      offered = after;
       await gone.close();
       await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
 
       // Every piece asked of the new host: none of the old quality was kept.
       expect(streams.asked.filter((path) => path.endsWith('.m4s'))).toHaveLength(3);
-      expect(downloads.find(added!.id).media).toEqual({ ext: 'mp4', height: 1080 });
+      expect(downloads.find(added!.id).media).toEqual({ ext: 'mp4', height: after.height });
+    });
+
+    it('goes on with what it had of the same version when it reads the page again', async () => {
+      const site = await host({ body: page, contentType: 'text/html' });
+      streams = await startFolderServer({ root: FIXTURES, holdAfter: 2 });
+      const { reader, asked } = aReader(async () => ({
+        title: 'The same',
+        formats: [
+          formatAt(`${streams!.url}/fmp4/index.m3u8`, {
+            protocol: 'm3u8_native',
+            formatId: '720p',
+          }),
+        ],
+      }));
+      const downloads = await open({ pageReader: reader, waitMs: () => 50 });
+      const [added] = downloads.add({ urls: [site.url] });
+      await until(() =>
+        (downloads.find(added!.id).timeline?.segments ?? []).some((piece) => piece.downloaded > 0),
+      );
+      const gone = streams;
+      streams = await startFolderServer({ root: FIXTURES });
+      await gone.close();
+      await until(() => statusOf(downloads, added!.id) === DownloadStatus.Completed);
+
+      expect(asked).toHaveLength(2);
+      expect(streams.asked.filter((path) => path.endsWith('.m4s')).length).toBeLessThan(3);
     });
   });
 
