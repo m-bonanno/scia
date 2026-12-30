@@ -140,6 +140,21 @@ describe('HlsTask against a real HTTP host', () => {
     expect(host.asked.filter((path) => path === '/aes/key.bin')).toHaveLength(1);
   });
 
+  it('says when the pieces are all here and the file is made of them (#817)', async () => {
+    const host = await serve();
+    const stream = task(`${host.url}/ts/index.m3u8`);
+    const held = Promise.withResolvers<boolean>();
+    const asked = holdFile(piecesOf(join(folder.path, 'video.mp4.scia')), () => held.promise, 'rm');
+    expect(stream.isMaking).toBe(false);
+
+    const run = stream.run(new AbortController().signal);
+    await until(() => asked() > 0);
+    expect(stream.isMaking).toBe(true);
+
+    held.resolve(false);
+    await run;
+  });
+
   it('says how far it is by the pieces and how long each lasts', async () => {
     const host = await serve();
     const stream = task(`${host.url}/ts/index.m3u8`);
