@@ -63,8 +63,9 @@ export class MagnetWatch {
   readonly #speeds = new Map<string, number>();
   // How many times each .torrent file was sent for nothing, by Scia's id.
   readonly #attempts = new Map<string, number>();
-  // How many turns in a row the service answered oddly about each, by Scia's id.
-  readonly #odd = new Map<string, number>();
+  // How many turns in a row the service answered oddly about each, and when the last one counted
+  // came, by Scia's id.
+  readonly #odd = new Map<string, { readonly times: number; readonly atMs: number }>();
   readonly #stop = new AbortController();
   #timer: ReturnType<typeof setTimeout> | undefined;
   #turn: Promise<void> | undefined;
@@ -74,6 +75,10 @@ export class MagnetWatch {
 
   constructor(deps: MagnetWatchDeps) {
     this.#deps = deps;
+  }
+
+  get #paceMs(): number {
+    return this.#deps.pollMs ?? MAGNET_POLL_MS;
   }
 
   bytesPerSecond(id: string): number {
@@ -124,7 +129,7 @@ export class MagnetWatch {
           () => {
             this.#run();
           },
-          again ? 0 : (this.#deps.pollMs ?? MAGNET_POLL_MS),
+          again ? 0 : this.#paceMs,
         );
         this.#timer.unref();
       });
@@ -143,12 +148,17 @@ export class MagnetWatch {
   // An answer Scia cannot use says nothing of the magnet: it waits on, as for a service that cannot
   // be asked, and fails once such answers go on.
   #answeredOddly(record: MagnetRecord): void {
-    const odd = (this.#odd.get(record.id) ?? 0) + 1;
-    if (odd >= ODD_ANSWERS_LIMIT) {
-      this.#fail(record, MagnetFailure.Unavailable);
-      return;
+    const now = performance.now();
+    const last = this.#odd.get(record.id);
+    // A turn that a paste started at once is no time gone by.
+    if (last === undefined || now - last.atMs >= this.#paceMs) {
+      const times = (last?.times ?? 0) + 1;
+      if (times >= ODD_ANSWERS_LIMIT) {
+        this.#fail(record, MagnetFailure.Unavailable);
+        return;
+      }
+      this.#odd.set(record.id, { times, atMs: now });
     }
-    this.#odd.set(record.id, odd);
     this.#speeds.delete(record.id);
     record.failure = MagnetFailure.Unavailable;
   }

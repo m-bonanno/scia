@@ -131,6 +131,7 @@ describe('a magnet that goes through a service', () => {
   async function open(
     integrations: Integrations | undefined,
     store: StateStore = new JsonStateStore(statePath()),
+    magnetPollMs = 5,
   ): Promise<DownloadManager> {
     manager = await DownloadManager.open({
       source,
@@ -138,7 +139,7 @@ describe('a magnet that goes through a service', () => {
       defaultDirectory: downloads(),
       logger,
       retryDelayMs: () => 1,
-      magnetPollMs: 5,
+      magnetPollMs,
       torrents: new TorrentFiles(torrents(), logger),
       ...(integrations === undefined ? {} : { resolver: integrations, magnets: integrations }),
     });
@@ -1012,6 +1013,31 @@ describe('a magnet that goes through a service', () => {
 
     await until(() => asked.times > 40);
     expect(scia.snapshot().magnets[0]?.status).toBe(MagnetStatus.Fetching);
+  });
+
+  it('does not count as time gone by the turns that pastes start at once', async () => {
+    const asked = { times: 0 };
+    const alldebrid = await serviceWith({
+      magnets: {
+        [HASH]: holiday({
+          unreadableState: (answer) => {
+            asked.times = answer;
+            return true;
+          },
+        }),
+      },
+    });
+    const scia = await open(await connected(alldebrid), undefined, 60_000);
+    scia.addMagnets([MAGNET]);
+    await until(() => asked.times === 1);
+
+    for (let paste = 1; paste <= 15; paste += 1) {
+      scia.addMagnets([`magnet:?xt=urn:btih:${String(paste).padStart(40, '0')}`]);
+      await until(() => asked.times > paste);
+    }
+
+    const first = scia.snapshot().magnets.find(({ name }) => name === 'Holiday films');
+    expect(first?.status).toBe(MagnetStatus.Fetching);
   });
 
   it('fails a magnet the service goes on leaving out of its answer about files, as its upload would', async () => {
