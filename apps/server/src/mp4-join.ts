@@ -1,4 +1,4 @@
-import { type FileHandle, open } from 'node:fs/promises';
+import { type FileHandle, open, stat } from 'node:fs/promises';
 import {
   BOXES_READ,
   boxHeaderOf,
@@ -27,16 +27,94 @@ const MOST_BOXES = 1_000_000;
 // What is copied at a time.
 const COPY_BYTES = 1024 * 1024;
 
+// An mp4 to join, wherever its bytes are.
+export interface JoinSource {
+  readonly size: number;
+  readonly isOfPieces?: boolean;
+  readAt(position: number, length: number): Promise<Uint8Array>;
+  close(): Promise<void>;
+}
+
+async function fileSource(path: string): Promise<JoinSource> {
+  const file = await onDisk(() => open(path, 'r'));
+  return {
+    size: (await onDisk(() => file.stat())).size,
+    readAt: (position, length) => readAt(file, position, length),
+    close: () => file.close(),
+  };
+}
+
+// The mp4 that a stream's init segment and its pieces, each a file, are one after the other. One
+// piece is open at a time: hours of a stream have thousands.
+export async function piecesSource(
+  init: Uint8Array,
+  paths: readonly string[],
+): Promise<JoinSource> {
+  const parts: { readonly path: string; readonly start: number; readonly end: number }[] = [];
+  let size = init.byteLength;
+  for (const path of paths) {
+    const start = size;
+    size += (await onDisk(() => stat(path))).size;
+    parts.push({ path, start, end: size });
+  }
+  let opened: { readonly path: string; readonly file: FileHandle } | undefined;
+  let last = 0;
+  const partAt = (position: number) => {
+    // Read forward, but for the boxes read again as they are copied.
+    if (position < (parts[last]?.start ?? 0)) last = 0;
+    while (position >= (parts[last]?.end ?? Infinity)) last += 1;
+    return parts[last];
+  };
+  const fileOf = async (path: string) => {
+    if (opened?.path === path) return opened.file;
+    await opened?.file.close();
+    opened = undefined;
+    const file = await open(path, 'r');
+    opened = { path, file };
+    return file;
+  };
+  return {
+    size,
+    isOfPieces: true,
+    async readAt(position, length) {
+      const bytes = new Uint8Array(length);
+      let read = 0;
+      while (read < length && position + read < size) {
+        const at = position + read;
+        const part = partAt(at);
+        const wanted = length - read;
+        const given =
+          at < init.byteLength || part === undefined
+            ? init.subarray(at, at + wanted)
+            : await readAt(
+                await fileOf(part.path),
+                at - part.start,
+                Math.min(wanted, part.end - at),
+              );
+        // A piece shorter than it was: the caller says the file is cut short.
+        if (given.byteLength === 0) break;
+        bytes.set(given, read);
+        read += given.byteLength;
+      }
+      return bytes.subarray(0, read);
+    },
+    async close() {
+      await opened?.file.close();
+      opened = undefined;
+    },
+  };
+}
+
 // The boxes of a file, read by their headers, with the contents of those the plan reads.
-async function sourceOf(file: FileHandle, limits: JoinLimits): Promise<Mp4Source> {
-  const { size } = await file.stat();
+async function sourceOf(file: JoinSource, limits: JoinLimits): Promise<Mp4Source> {
+  const { size } = file;
   const boxes: TopBox[] = [];
   const contents = new Map<number, Uint8Array>();
   let start = 0;
   let read = 0;
   while (start < size) {
     if (boxes.length >= MOST_BOXES) throw new Mp4Error(Mp4Refusal.Unsupported, 'Too many boxes.');
-    const header = boxHeaderOf(await readAt(file, start, 16), size - start);
+    const header = boxHeaderOf(await file.readAt(start, 16), size - start);
     const box = { ...header, start };
     boxes.push(box);
     if (BOXES_READ.has(box.type)) {
@@ -44,14 +122,14 @@ async function sourceOf(file: FileHandle, limits: JoinLimits): Promise<Mp4Source
       if (box.size > limits.mostReadBytes || read > limits.mostReadInAll) {
         throw new Mp4Error(Mp4Refusal.Unsupported, 'The boxes to read are too big.');
       }
-      contents.set(start, await readAt(file, start, box.size));
+      contents.set(start, await file.readAt(start, box.size));
     }
     start += box.size;
   }
-  return { boxes, contents };
+  return { boxes, contents, isOfPieces: file.isOfPieces === true };
 }
 
-function pageErrorOf(error: Mp4Error): PageError {
+export function pageErrorOf(error: Mp4Error): PageError {
   return error.refusal === Mp4Refusal.Unsupported
     ? new PageError(PageFailure.FormatUnsupported, error.message, { cause: error })
     : new PageError(PageFailure.Unreadable, error.message, { cause: error });
@@ -67,9 +145,23 @@ export async function joinIntoMp4(
   signal: AbortSignal,
   limits: JoinLimits = LIMITS,
 ): Promise<void> {
-  const picture = await onDisk(() => open(picturePath, 'r'));
+  const picture = await fileSource(picturePath);
+  const sound = await fileSource(soundPath).catch(async (error: unknown) => {
+    await picture.close();
+    throw error;
+  });
+  await joinSources(picture, sound, outPath, signal, limits);
+}
+
+// The same of two mp4s wherever their bytes are, closed at the end whatever became of it.
+export async function joinSources(
+  picture: JoinSource,
+  sound: JoinSource,
+  outPath: string,
+  signal: AbortSignal,
+  limits: JoinLimits = LIMITS,
+): Promise<void> {
   try {
-    const sound = await onDisk(() => open(soundPath, 'r'));
     try {
       let plan;
       try {
@@ -95,7 +187,7 @@ export async function joinIntoMp4(
           for (let at = written.start; at < written.end; at += COPY_BYTES) {
             signal.throwIfAborted();
             const length = Math.min(COPY_BYTES, written.end - at);
-            const bytes = await onDisk(() => readAt(from, at, length));
+            const bytes = await onDisk(() => from.readAt(at, length));
             if (bytes.byteLength !== length) {
               throw new PageError(PageFailure.Unreadable, 'A file of the two is cut short.');
             }

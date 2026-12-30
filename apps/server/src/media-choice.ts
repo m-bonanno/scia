@@ -45,6 +45,8 @@ export interface PageFormat {
   readonly requestBytes: number | null;
   // Of a stream alone.
   readonly streamQueries?: StreamQueries | null;
+  // The manifest that names it beside others, when one does.
+  readonly manifest?: string | undefined;
   // How long the page says its video lasts, whatever the format gives; null when it does not say.
   readonly videoSeconds?: number | null;
 }
@@ -63,22 +65,24 @@ export function requestBytesOf(value: unknown): number | null {
 
 // The format a download fetches, and what the row says of it.
 // How its bytes are fetched: as one file, as the pieces of an HLS stream made into an mp4, or as
-// a picture and a sound in two files, joined into one (docs/adr/0021, 0040).
+// a picture and a sound in two files, joined into one (docs/adr/0021, 0040). The sound of a stream
+// may be in a playlist of its own (#877).
 export type MediaKind = 'file' | 'hls' | 'pair';
 
 export interface MediaSource {
   readonly url: string;
   readonly headers: RequestHeaders;
   readonly requestBytes: number | null;
+  // Of a stream alone.
+  readonly streamQueries?: StreamQueries | null;
 }
 
-// Of a pair, `url` and `headers` are the picture's, and `sound` the sound's.
+// Of a picture and a sound apart, `url` and `headers` are the picture's, and `sound` the sound's.
 export interface ChosenMedia extends MediaSource {
   readonly kind: MediaKind;
   readonly info: MediaInfo;
   readonly sound?: MediaSource;
   // Of a stream alone.
-  readonly streamQueries?: StreamQueries | null;
   readonly videoSeconds?: number | null;
 }
 
@@ -168,20 +172,30 @@ const PAIRS = {
   },
 } as const;
 export type JoinedContainer = keyof typeof PAIRS;
-export const JOINED_CONTAINERS = ['mp4', 'webm'] as const satisfies readonly JoinedContainer[];
+
+// The joins Scia makes, each refused to a download by itself: of two files into either container,
+// and of a stream's two playlists into an mp4 (#877).
+export const JOINS = ['mp4', 'webm', 'stream'] as const satisfies readonly (
+  JoinedContainer | 'stream'
+)[];
+export type Join = (typeof JOINS)[number];
+export const joinedInto = (join: Join): JoinedContainer => (join === 'stream' ? 'mp4' : join);
 
 const isOneFile = (format: PageFormat) => ONE_FILE.has(format.protocol) && !format.hasDrm;
+const isStream = (format: PageFormat) => HLS.has(format.protocol) && !format.hasDrm;
 
 // How one file, a pair and a stream stand at as many lines: one file is fetched as it stands, a
-// pair is two files to join, a stream pieces to put together.
+// pair is two files to join, a stream pieces to put together, with its sound apart to join too.
 const WAY = { file: 2, pair: 1, hls: 0 } as const;
+const wayOf = ({ kind, sound }: ChosenMedia) =>
+  kind === 'hls' && sound !== undefined ? -1 : WAY[kind];
 
 // Higher is better: an mp4 — every player opens one, and it is what the owner asked for (#89) —
 // then the lines of picture, then the way it is fetched.
-const rank = ({ info, kind }: ChosenMedia): readonly number[] => [
-  info.ext === 'mp4' ? 1 : 0,
-  info.height ?? -1,
-  WAY[kind],
+const rank = (media: ChosenMedia): readonly number[] => [
+  media.info.ext === 'mp4' ? 1 : 0,
+  media.info.height ?? -1,
+  wayOf(media),
 ];
 
 // Of sounds: the video's own language, then the bitrate.
@@ -224,15 +238,19 @@ function asChosen(format: PageFormat): ChosenMedia {
   };
 }
 
-// The best picture and the best sound offered apart that are joined into one `ext`, if any.
-function pairOf(formats: readonly PageFormat[], ext: JoinedContainer): ChosenMedia | undefined {
+// The best picture and the best sound offered apart that are joined into one `ext`, if any: in two
+// files, or in two playlists.
+function pairOf(formats: readonly PageFormat[], join: Join): ChosenMedia | undefined {
+  const ext = joinedInto(join);
+  const kind = join === 'stream' ? 'hls' : 'pair';
+  const isOfKind = kind === 'pair' ? isOneFile : isStream;
   const { pictures, sounds, sound: soundCodec } = PAIRS[ext];
   const codecOf = ({ vcodec }: PageFormat) =>
     pictures.findIndex((codec) => codec.test(vcodec ?? ''));
   const picture = bestOf(
     formats.filter(
       (format) =>
-        isOneFile(format) &&
+        isOfKind(format) &&
         format.ext === ext &&
         format.acodec === 'none' &&
         codecOf(format) !== -1,
@@ -242,21 +260,38 @@ function pairOf(formats: readonly PageFormat[], ext: JoinedContainer): ChosenMed
   const sound = bestOf(
     formats.filter(
       (format) =>
-        isOneFile(format) &&
+        isOfKind(format) &&
         sounds.some((each) => each === format.ext) &&
         format.vcodec === 'none' &&
-        soundCodec.test(format.acodec ?? ''),
+        // A playlist of sound does not say its codec: the join reads it, and refuses another.
+        (soundCodec.test(format.acodec ?? '') || (kind === 'hls' && format.acodec === undefined)),
     ),
-    soundRank,
+    // Playlists name no bitrate of a sound: their reader lists the best last. One of the same
+    // manifest was made to be played with the picture.
+    kind === 'hls' ? ({ manifest }) => [manifest === picture?.manifest ? 1 : 0] : soundRank,
   );
   if (picture === undefined || sound === undefined) return undefined;
   return {
     url: picture.url,
     headers: picture.headers,
-    requestBytes: picture.requestBytes,
-    kind: 'pair',
     info: { ext, height: picture.height },
-    sound: { url: sound.url, headers: sound.headers, requestBytes: sound.requestBytes },
+    kind,
+    ...(kind === 'pair'
+      ? {
+          requestBytes: picture.requestBytes,
+          sound: { url: sound.url, headers: sound.headers, requestBytes: sound.requestBytes },
+        }
+      : {
+          requestBytes: null,
+          streamQueries: picture.streamQueries ?? null,
+          videoSeconds: picture.videoSeconds ?? null,
+          sound: {
+            url: sound.url,
+            headers: sound.headers,
+            requestBytes: null,
+            streamQueries: sound.streamQueries ?? null,
+          },
+        }),
   };
 }
 
@@ -266,17 +301,19 @@ function pairOf(formats: readonly PageFormat[], ext: JoinedContainer): ChosenMed
 // #239). Between equals the later one the site lists, which its reader orders from worst to best.
 // Throws a PageError that says why there is none.
 // `container`, when given, is the only one taken: a download that already holds bytes of an mp4
-// goes on as an mp4, or not at all. `joins` are the containers a pair is joined into: a download
-// whose join Scia refused is not offered another in that one (#241).
+// goes on as an mp4, or not at all. `joins` are those Scia may make: a download is not offered
+// again the one Scia refused it (#241).
 export function chooseMedia(
   formats: readonly PageFormat[],
   container?: string,
-  { joins = JOINED_CONTAINERS }: { readonly joins?: readonly JoinedContainer[] } = {},
+  { joins = JOINS }: { readonly joins?: readonly Join[] } = {},
 ): ChosenMedia {
   const offered = [
     ...formats.filter(isOneVideo).map(asChosen),
-    ...joins.map((ext) => pairOf(formats, ext)).filter((pair) => pair !== undefined),
-  ].filter(({ info }) => container === undefined || info.ext === container);
+    ...joins.map((join) => pairOf(formats, join)),
+  ]
+    .filter((media) => media !== undefined)
+    .filter(({ info }) => container === undefined || info.ext === container);
   const best = bestOf(offered, rank);
   if (best !== undefined) {
     const webm = bestOf(

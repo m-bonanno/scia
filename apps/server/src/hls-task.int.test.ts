@@ -1,6 +1,6 @@
 import { createCipheriv } from 'node:crypto';
 import type * as FsPromises from 'node:fs/promises';
-import { cp, readdir, readFile, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { timelineSchema } from '@scia/contracts';
 import { DownloadFailure, PageFailure } from '@scia/core';
@@ -8,7 +8,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HlsTask, type HlsTaskOptions, piecesOf } from './hls-task.ts';
 import { HttpSource } from './http-source.ts';
 import { PageError } from './media-choice.ts';
+import { joinIntoMp4 } from './mp4-join.ts';
 import { RemoteError } from './remote-source.ts';
+import { writeApartStream } from './testing/apart-stream.ts';
 import {
   type FolderServer,
   type FolderServerOptions,
@@ -184,6 +186,149 @@ describe('HlsTask against a real HTTP host', () => {
     // Some of yt-dlp's readers give the milliseconds: 3000 is this stream's own length.
     for (const videoSeconds of [6, 3, 1, null, 3000, 3200]) await lasting(videoSeconds);
     expectAnMp4Of(await output(), 3);
+  });
+
+  describe('whose sound is in a playlist of its own (#877)', () => {
+    let pieces: Awaited<ReturnType<typeof writeApartStream>>;
+    async function site(options: Omit<FolderServerOptions, 'root'> = {}) {
+      const root = join(folder.path, 'site');
+      pieces = await writeApartStream(root);
+      server = await startFolderServer({ root, ...options });
+      return server;
+    }
+    const apart = (host: FolderServer, overrides: Partial<HlsTaskOptions> = {}) =>
+      task(`${host.url}/picture.m3u8`, {
+        sound: { playlistUrl: `${host.url}/sound.m3u8`, headers: {} },
+        ...overrides,
+      });
+
+    it('makes the mp4 the two files joined are, and keeps no piece behind', async () => {
+      const host = await site();
+      const stream = apart(host);
+
+      await stream.run(new AbortController().signal);
+
+      const joined = join(folder.path, 'joined.mp4');
+      const files = join(import.meta.dirname, 'testing', 'pair');
+      await joinIntoMp4(
+        join(files, 'picture-fragmented.mp4'),
+        join(files, 'sound-fragmented.m4a'),
+        joined,
+        new AbortController().signal,
+      );
+      const made = await output();
+      const fragmentsOf = (bytes: Buffer) => bytes.subarray(bytes.indexOf('moof') - 4);
+      expect(boxesOf(made).filter((type) => type === 'moof')).toHaveLength(
+        pieces.picture + pieces.sound,
+      );
+      expect(Buffer.compare(fragmentsOf(made), fragmentsOf(await readFile(joined)))).toBe(0);
+      expect(lengthOf(made)).toBeCloseTo(3, 0);
+      expect(await readdir(folder.path)).toEqual(['joined.mp4', 'site', 'video.mp4.scia']);
+    });
+
+    it('is as far as its picture and the sound that plays with it are', async () => {
+      const host = await site();
+      const seen: number[] = [];
+      const stream: HlsTask = apart(host, {
+        connections: 1,
+        onBytes: () => {
+          const { timeline, wholeBytes, downloadedBytes } = stream.progress();
+          const done = timeline?.segments.reduce((sum, { downloaded }) => sum + downloaded, 0) ?? 0;
+          seen.push(done);
+          expect(downloadedBytes).toBeGreaterThanOrEqual(wholeBytes);
+          // Something of the sound is still on its way or asked: never all there.
+          if (timeline !== null) expect(done).toBeLessThan(timeline.totalMs);
+        },
+      });
+
+      await stream.run(new AbortController().signal);
+
+      expect(seen).toEqual(seen.toSorted((a, b) => a - b));
+      expect(stream.progress().timeline).toMatchObject({ totalMs: pieces.picture * 1000 });
+      expect(stream.covered().downloadedBytes).toBeGreaterThan(0);
+      expect(
+        stream
+          .progress()
+          .timeline?.segments.every(({ start, end, downloaded }) => downloaded === end - start),
+      ).toBe(true);
+    });
+
+    it('goes on after a pause with the pieces of both', async () => {
+      const host = await site({ delayMs: 60 });
+      const pause = new AbortController();
+      const first = apart(host, { connections: 1 });
+      const running = first.run(pause.signal);
+      await until(() =>
+        Boolean(first.progress().timeline?.segments.some((piece) => piece.downloaded > 0)),
+      );
+      pause.abort(new Error('paused'));
+      await expect(running).rejects.toThrow('paused');
+      const kept = first.covered().downloadedBytes;
+
+      let fetched = 0;
+      const second = apart(host, { onBytes: (count) => (fetched += count) });
+      await second.run(new AbortController().signal);
+
+      expect(kept).toBeGreaterThan(0);
+      expect(fetched).toBe(second.covered().downloadedBytes - kept);
+    });
+
+    // The folder of the picture's pieces, or of the sound's, and what they are of.
+    it.each([
+      ['a stream that had both', '', '|1000,1000,1000'],
+      ['another sound', 'sound', '/other.m3u8|1000,1000,1000'],
+    ])('takes no piece kept of %s', async (_of, inside, label) => {
+      const host = await site();
+      expect(pieces).toEqual({ picture: 3, sound: 3 });
+      const kept = join(piecesOf(join(folder.path, 'video.mp4.scia')), inside);
+      await mkdir(kept, { recursive: true });
+      await writeFile(join(kept, '0.piece'), 'kept of another');
+      await writeFile(join(kept, 'variant'), label);
+      let fetched = 0;
+      const stream = apart(host, { onBytes: (count) => (fetched += count) });
+
+      await stream.run(new AbortController().signal);
+
+      expect(fetched).toBe(stream.covered().downloadedBytes);
+    });
+
+    it('asks each playlist for its pieces as its own site signs them', async () => {
+      const host = await site({
+        signature: (path) => (path.includes('picture') ? 'Signature=p~1' : 'Signature=s~1'),
+      });
+
+      await task(`${host.url}/picture.m3u8?Signature=p~1`, {
+        streamQueries: { pieces: 'Signature=p~1', key: '' },
+        sound: {
+          playlistUrl: `${host.url}/sound.m3u8?Signature=s~1`,
+          headers: {},
+          streamQueries: { pieces: 'Signature=s~1', key: '' },
+        },
+      }).run(new AbortController().signal);
+
+      expect((await output()).length).toBeGreaterThan(0);
+    });
+
+    it('is not joined, told before a piece is asked, when it is of MPEG-TS, of two pictures, or changes partway', async () => {
+      const host = await site();
+      const root = join(folder.path, 'site');
+      await cp(join(FIXTURES, 'ts'), join(root, 'ts'), { recursive: true });
+      const sound = await readFile(join(root, 'sound.m3u8'), 'utf8');
+      await writeFile(
+        join(root, 'jumps.m3u8'),
+        sound.replace(/(#EXTINF:1,[^]*?)#EXTINF:1,/, '$1#EXT-X-DISCONTINUITY\n#EXTINF:1,'),
+      );
+      for (const other of ['ts/index.m3u8', 'picture.m3u8', 'jumps.m3u8']) {
+        await expect(
+          apart(host, { sound: { playlistUrl: `${host.url}/${other}`, headers: {} } }).run(
+            new AbortController().signal,
+          ),
+        ).rejects.toMatchObject({ failure: PageFailure.NotJoined });
+      }
+      const initsAlone = host.asked.filter((path) => !path.endsWith('.m3u8'));
+      expect(initsAlone.every((path) => path === '/picture-fragmented.mp4')).toBe(true);
+      expect(initsAlone.length).toBeLessThanOrEqual(3);
+    });
   });
 
   it('opens pieces encrypted with AES-128 with the key the playlist names', async () => {

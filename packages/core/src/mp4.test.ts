@@ -9,6 +9,7 @@ import {
   type Mp4Source,
   movieOf,
   movieLasting,
+  requireInitsJoined,
   type TopBox,
   type Written,
 } from './mp4.ts';
@@ -555,6 +556,10 @@ describe('joinPlan, for two fragmented movies', () => {
 
     expect(startOf(picture, 2)).toBe(moofAt);
     expect(Number(view(tfhd).getBigUint64(16))).toBe(position);
+    // Of a piece, the start of a file that is not here.
+    expect(refusalOf(() => joinPlan({ ...picture, isOfPieces: true }, sound))).toBe(
+      Mp4Refusal.Unsupported,
+    );
   });
 
   it('starts a fragment with no time of its own where the one before it ended', () => {
@@ -631,6 +636,46 @@ describe('joinPlan, for two fragmented movies', () => {
 
     expect(refusalOf(() => joinPlan(noData, sound))).toBe(Mp4Refusal.Unreadable);
     expect(refusalOf(() => joinPlan(otherTrack, sound))).toBe(Mp4Refusal.Unreadable);
+  });
+});
+
+describe('requireInitsJoined', () => {
+  const stsd = (codec: string) => boxOf('stsd', versionAndFlags(0, 0), u32(1), boxOf(codec));
+  const initOf = (handler: string, codec: string, fragmented = true) =>
+    concatOf(
+      FTYP,
+      boxOf(
+        'moov',
+        mvhd(1000, 0),
+        boxOf(
+          'trak',
+          tkhd(1, 0),
+          boxOf(
+            'mdia',
+            mdhd(1000),
+            hdlr(handler),
+            boxOf('minf', boxOf('stbl', stsd(codec), stco([]))),
+          ),
+        ),
+        ...(fragmented ? [boxOf('mvex', trex(1, 0))] : []),
+      ),
+    );
+  const refused = (picture: Uint8Array, sound: Uint8Array) =>
+    refusalOf(() => {
+      requireInitsJoined(picture, sound);
+    });
+
+  it('takes H.264 or AV1 and AAC, in fragments, and nothing else', () => {
+    for (const codec of ['avc1', 'avc3', 'av01']) {
+      expect(refused(initOf('vide', codec), initOf('soun', 'mp4a'))).toBeUndefined();
+    }
+    expect(refused(initOf('vide', 'hvc1'), initOf('soun', 'mp4a'))).toBe(Mp4Refusal.Unsupported);
+    expect(refused(initOf('vide', 'avc1'), initOf('soun', 'ec-3'))).toBe(Mp4Refusal.Unsupported);
+    expect(refused(initOf('vide', 'avc1'), initOf('vide', 'avc1'))).toBe(Mp4Refusal.Unsupported);
+    expect(refused(initOf('vide', 'avc1', false), initOf('soun', 'mp4a', false))).toBe(
+      Mp4Refusal.Unsupported,
+    );
+    expect(refused(FTYP, initOf('soun', 'mp4a'))).toBe(Mp4Refusal.Unreadable);
   });
 });
 

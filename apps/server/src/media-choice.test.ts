@@ -435,6 +435,86 @@ describe('chooseMedia', () => {
     expect(chooseMedia(formats, 'mp4', { joins: [] }).kind).toBe('hls');
   });
 
+  describe('a stream whose sound is in a playlist of its own (#877)', () => {
+    const PLAYLIST = { protocol: 'm3u8_native', ext: 'mp4' } as const;
+    const streamPicture = (height: number, overrides: Partial<PageFormat> = {}) =>
+      picture({
+        ...PLAYLIST,
+        url: `https://cdn.example/${String(height)}.m3u8`,
+        height,
+        videoSeconds: 60,
+        ...overrides,
+      });
+    const streamSound = (name: string, overrides: Partial<PageFormat> = {}) =>
+      sound({
+        ...PLAYLIST,
+        url: `https://cdn.example/${name}.m3u8`,
+        acodec: undefined,
+        bitrate: null,
+        ...overrides,
+      });
+
+    it('takes both, each asked as its site signs it', () => {
+      const queries = { pieces: 'Signature=s', key: '' };
+      const chosen = chooseMedia([
+        streamSound('sound', { streamQueries: queries }),
+        streamPicture(1080),
+      ]);
+
+      expect(chosen).toMatchObject({
+        kind: 'hls',
+        url: 'https://cdn.example/1080.m3u8',
+        info: { ext: 'mp4', height: 1080 },
+        videoSeconds: 60,
+        streamQueries: null,
+        sound: { url: 'https://cdn.example/sound.m3u8', streamQueries: queries },
+      });
+    });
+
+    it('is the last way at as many lines, and wins with more', () => {
+      const apart = [streamSound('sound'), streamPicture(720)];
+      const whole = file({ url: 'https://cdn.example/whole.m3u8', ...PLAYLIST, height: 720 });
+
+      expect(chooseMedia([whole, ...apart]).sound).toBeUndefined();
+      expect(chooseMedia([...apart, picture({ height: 720 }), sound()]).kind).toBe('pair');
+      expect(chooseMedia([whole, streamSound('sound'), streamPicture(1080)]).sound).toBeDefined();
+    });
+
+    it('takes the last sound listed, of the manifest that names the picture', () => {
+      const chosen = chooseMedia([
+        streamSound('low', { manifest: 'a' }),
+        streamSound('high', { manifest: 'a' }),
+        streamSound('elsewhere', { manifest: 'b' }),
+        streamPicture(720, { manifest: 'a' }),
+      ]);
+
+      expect(chosen.sound?.url).toBe('https://cdn.example/high.m3u8');
+    });
+
+    it('is of H.264 or AV1 and of AAC where they say, never protected, and refused by itself', () => {
+      const pageOf = (...formats: PageFormat[]) => [
+        file({ url: 'https://cdn.example/360.mp4', height: 360 }),
+        ...formats,
+      ];
+      for (const formats of [
+        pageOf(streamSound('sound'), streamPicture(1080, { vcodec: 'hvc1.2.4.L123' })),
+        pageOf(streamSound('sound', { acodec: 'ec-3' }), streamPicture(1080)),
+        pageOf(streamSound('sound', { hasDrm: true }), streamPicture(1080)),
+        pageOf(sound(), streamPicture(1080)),
+      ]) {
+        expect(chooseMedia(formats).url).toBe('https://cdn.example/360.mp4');
+      }
+      const both = pageOf(
+        streamSound('sound'),
+        streamPicture(1080),
+        picture({ height: 720 }),
+        sound(),
+      );
+      expect(chooseMedia(both, undefined, { joins: ['mp4', 'webm'] }).kind).toBe('pair');
+      expect(chooseMedia(both, undefined, { joins: ['webm', 'stream'] }).kind).toBe('hls');
+    });
+  });
+
   it('says a page that offers nothing but a pair refused is in a form it cannot download (#241)', () => {
     expect(() => chooseMedia([picture({ height: 1080 }), sound()], 'mp4', { joins: [] })).toThrow(
       expect.objectContaining({ failure: PageFailure.FormatUnsupported }),
