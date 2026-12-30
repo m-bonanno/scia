@@ -30,12 +30,14 @@ const searched = (words: string, filter = ''): View => [filter, '', words];
 function Page({
   selecting = false,
   view = EVERY_ROW,
+  sameRows = 0,
 }: {
   readonly selecting?: boolean;
   readonly view?: View;
+  readonly sameRows?: number;
 }): ReactNode {
   const scroller = useRef<HTMLDivElement>(null);
-  const line = useStillRows(selecting, view, useRef<Trail>([]), scroller);
+  const line = useStillRows(selecting, view, useRef<Trail>([]), scroller, sameRows);
   return (
     <>
       <div ref={line} data-testid="line">
@@ -234,6 +236,34 @@ describe('useStillRows', () => {
       rerender(<Page view={completed} />);
       rerender(<Page view={inProgress} />);
       expect(scroller().scrollTop, 'Back from another filter').toBe(0);
+    });
+
+    it('leaves the rows where they are when it widened by itself over the same ones (#900)', () => {
+      const { rerender } = render(<Page />);
+      drawn(32);
+      resized(32);
+      rerender(<Page view={searched('a')} />);
+      rerender(<Page view={searched('a')} selecting />);
+      drawn(72);
+      resized(72);
+      scrolledTo(200);
+
+      rerender(<Page selecting sameRows={1} />);
+      expect(scroller().scrollTop).toBe(200);
+      expect(rows().style.minHeight, 'What the bar took is still owed').not.toBe('');
+
+      rerender(<Page view={searched('b')} selecting sameRows={1} />);
+      rerender(<Page selecting sameRows={1} />);
+      expect(scroller().scrollTop, 'Where it was left, without the bar').toBe(160);
+    });
+
+    it('shows its first row when something else narrows it as it widens', () => {
+      const { rerender } = render(<Page view={inProgress} />);
+      scrolledTo(200);
+
+      rerender(<Page view={searched('a')} sameRows={1} />);
+
+      expect(scroller().scrollTop).toBe(0);
     });
 
     it('counts where the rows were without what the open search took', () => {

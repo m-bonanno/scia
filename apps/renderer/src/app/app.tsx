@@ -1,4 +1,4 @@
-import { ApiErrorCode, inBatches, type Settings } from '@scia/contracts';
+import { ApiErrorCode, inBatches, type LinkPlace, type Settings } from '@scia/contracts';
 import {
   FolderChange,
   isFolderChange,
@@ -50,17 +50,19 @@ import {
   narrowEntry,
   narrowingOf,
 } from '@/features/downloads/narrowing.ts';
-import {
-  ALL_WORDS,
-  MATCHING_WORDS,
-  scopeActions,
-  scopedCommand,
-} from '@/features/downloads/scope.ts';
+import { ALL_WORDS, scopeActions, scopedCommand, wordsOf } from '@/features/downloads/scope.ts';
 import { SearchField, type SearchFieldHandle } from '@/features/downloads/search-field.tsx';
 import { barActions, type ByKind, failedKeys } from '@/features/downloads/bar-actions.ts';
 import type { SelectionBarHandle } from '@/features/downloads/action-bar.tsx';
 import { SelectionBar } from '@/features/downloads/selection-bar.tsx';
 import { everyItem, shownRows } from '@/features/downloads/selection.ts';
+import {
+  chipsOf,
+  entriesOfSite,
+  keepsWaiting,
+  placesShown,
+} from '@/features/downloads/site-chips.ts';
+import { SiteChipsRow } from '@/features/downloads/site-chips-row.tsx';
 import { formatCount } from '@/lib/format.ts';
 import {
   actionSentence,
@@ -69,6 +71,7 @@ import {
   copiedSentence,
   matchSentence,
   selectedSentence,
+  SITE_OFF,
   startedNowSentence,
 } from '@/features/downloads/selection-status.ts';
 import { shownName } from '@/features/downloads/shown-name.ts';
@@ -150,11 +153,17 @@ export function App(): ReactNode {
   // What narrows the list besides the filter (#489): in memory only.
   const [searchText, setSearchText] = useState('');
   const [kind, setKind] = useState<FileKind | null>(null);
-  // How many times something else than the person's own hand on them emptied the two (#924).
+  const [site, setSite] = useState<LinkPlace | null>(null);
+  // How many times the site turned itself off, for what tells it from the person's own hand (#900).
+  const [wentOff, setWentOff] = useState(0);
+  // And how many of them left it alone in the list, whose rows are then the same.
+  const [leftAlone, setLeftAlone] = useState(0);
+  // How many times something else than the person's own hand on them emptied the three.
   const [emptied, setEmptied] = useState(0);
   const emptyScope = useCallback(() => {
     setSearchText('');
     setKind(null);
+    setSite(null);
     setEmptied((times) => times + 1);
   }, []);
   const trail = useRef<Trail>([]);
@@ -314,7 +323,7 @@ export function App(): ReactNode {
     if (reached) learnConnected();
   }, [reached, services, learnConnected]);
 
-  // What was added is seen: a search or a kind could hide it, and its name is not known yet.
+  // What was added is seen: a search, a kind or a site could hide it, and its name is not known yet.
   // Links added without starting are ready rows, under "All" alone.
   const showAdded = useCallback(
     (ready = false) => {
@@ -632,17 +641,39 @@ export function App(): ReactNode {
     [live.downloads, live.groups],
   );
   const narrowing = useMemo(() => narrowingOf(searchText, kind), [searchText, kind]);
-  const narrowed = useMemo(
+  const matching = useMemo(
     () => entries.flatMap((entry) => narrowEntry(entry, narrowing) ?? []),
     [entries, narrowing],
   );
-  const shownMagnets = useMemo(
+  const matchingMagnets = useMemo(
     () => live.magnets.filter((magnet) => magnetShown(magnet, narrowing)),
     [live.magnets, narrowing],
   );
-  const shownBundles = useMemo(
+  const matchingBundles = useMemo(
     () => live.bundles.filter((bundle) => bundleShown(bundle, narrowing)),
     [live.bundles, narrowing],
+  );
+  const waiting = matchingMagnets.length + matchingBundles.length;
+  const places = useMemo(
+    () => placesShown({ entries: matching, waiting, filter }),
+    [matching, waiting, filter],
+  );
+  const chips = chipsOf(places);
+  // A site with no chip has nothing left to show: it turns itself off, and does not come back.
+  if (site !== null && !chips.some(({ place }) => place === site)) {
+    setSite(null);
+    setWentOff(wentOff + 1);
+    if (places.some(({ place }) => place === site)) setLeftAlone(leftAlone + 1);
+  }
+  // What the site leaves of what the search and the kind do.
+  const narrowed = useMemo(() => entriesOfSite(matching, site), [matching, site]);
+  const shownMagnets = useMemo(
+    () => (keepsWaiting(site) ? matchingMagnets : []),
+    [matchingMagnets, site],
+  );
+  const shownBundles = useMemo(
+    () => (keepsWaiting(site) ? matchingBundles : []),
+    [matchingBundles, site],
   );
   // Newest first: what was just added is what the eye looks for. A group's files keep their order.
   const visible = useMemo(
@@ -754,12 +785,12 @@ export function App(): ReactNode {
   const home = () => field.current;
   const shell = bridge();
   const bytesPerSecond = live.downloads.reduce((sum, download) => sum + download.bytesPerSecond, 0);
-  // While a search or a kind is on, the buttons act on what it keeps, whatever the tab shows of it;
-  // with neither, on the whole list (#924).
-  const scoped = isNarrowed(narrowing);
-  const scopeKey = JSON.stringify([kind, narrowing.words]);
+  // While a search, a kind or a site is on, the buttons act on what it keeps, whatever the tab shows
+  // of it; with none, on the whole list (#924).
+  const scoped = isNarrowed(narrowing) || site !== null;
+  const scopeKey = JSON.stringify([kind, narrowing.words, site]);
   const inScope = scopeActions(narrowed);
-  const buttonWords = scoped ? MATCHING_WORDS : ALL_WORDS;
+  const buttonWords = wordsOf({ site, narrowed: isNarrowed(narrowing) });
   const hasReady = inScope.start.length > 0;
   // Not where the rows it starts are never seen (the owner, #134).
   const offersStartAll = hasReady && filter !== Filter.Completed;
@@ -768,17 +799,18 @@ export function App(): ReactNode {
   // "Start all" leaves the page under its own press. Decided when it leaves, from where the focus
   // is then: a focus left on nothing goes to the filter in use, beside it; one that went anywhere
   // else stays where it is. A kind chosen that takes the button away gives the focus back to its
-  // own menu.
+  // own menu, and a chip pressed has it.
   const filterTabs = useRef<FilterTabsHandle>(null);
-  const readyScope = useRef(scopeKey);
+  const readyScope = useRef({ scopeKey, wentOff });
   useEffect(() => {
-    const chosen = readyScope.current !== scopeKey;
-    readyScope.current = scopeKey;
+    const before = readyScope.current;
+    readyScope.current = { scopeKey, wentOff };
+    const chosen = before.scopeKey !== scopeKey && before.wentOff === wentOff;
     if (hasReady || chosen) return;
     if (document.activeElement === null || document.activeElement === document.body) {
       filterTabs.current?.focus();
     }
-  }, [hasReady, scopeKey]);
+  }, [hasReady, scopeKey, wentOff]);
   // And "Clear completed", which says itself whether it held the focus as it left, and the list,
   // whose last row left under it.
   const focusFilter = useCallback(() => {
@@ -790,8 +822,12 @@ export function App(): ReactNode {
     : wholeCommand && { command: wholeCommand, whole: true };
   // "Start" goes to the whole list only as the scope is emptied; "Pause" and "Resume" also with
   // nothing left of theirs in it.
-  const startWidened = useJustWidened(scopeKey, false, emptied);
-  const commandWidened = useJustWidened(scopeKey, scoped && pauseOrResume?.whole === true, emptied);
+  const startWidened = useJustWidened(scopeKey, false, wentOff + emptied);
+  const commandWidened = useJustWidened(
+    scopeKey,
+    scoped && pauseOrResume?.whole === true,
+    wentOff + emptied,
+  );
   const onPauseOrResume = ({ command, whole }: NonNullable<typeof pauseOrResume>) => {
     if (commandWidened()) return Promise.resolve();
     const pausing = command === AllCommand.Pause;
@@ -809,7 +845,7 @@ export function App(): ReactNode {
       .catch(report);
   };
   const allHolder = useFocusHandedOn(focusFilter);
-  // The tabs count what the search and the kind leave.
+  // The tabs count what the search, the kind and the site leave.
   const counts = countByFilter(narrowed, shownMagnets.length + shownBundles.length);
   const waitingShown = filter === Filter.Completed ? 0 : shownMagnets.length + shownBundles.length;
   const rowsShown = visible.length + waitingShown;
@@ -830,7 +866,13 @@ export function App(): ReactNode {
     shownCount.current = rowsShown;
   });
   const { follow } = status;
+  const saidOff = useRef(wentOff);
   useEffect(() => {
+    if (saidOff.current !== wentOff) {
+      saidOff.current = wentOff;
+      follow(SITE_OFF);
+      return undefined;
+    }
     if (!scoped) return undefined;
     const pause = setTimeout(() => {
       follow(matchSentence(shownCount.current));
@@ -838,7 +880,7 @@ export function App(): ReactNode {
     return () => {
       clearTimeout(pause);
     };
-  }, [searchText, kind, scoped, follow]);
+  }, [searchText, kind, site, wentOff, scoped, follow]);
 
   const liveRows = useMemo(
     () => ({
@@ -853,10 +895,10 @@ export function App(): ReactNode {
   const selectFailed = `Select ${formatCount(failed.length)} failed`;
   const words = narrowing.words.join(' ');
   const view = useMemo(
-    (): View => [filter === Filter.All ? '' : filter, kind ?? '', words],
-    [filter, kind, words],
+    (): View => [filter === Filter.All ? '' : filter, kind ?? '', words, site ?? ''],
+    [filter, kind, words, site],
   );
-  const lineAbove = useStillRows(selecting, view, trail, scroller);
+  const lineAbove = useStillRows(selecting, view, trail, scroller, leftAlone);
   const selectionBar = useRef<SelectionBarHandle>(null);
   const askRemove = useCallback(() => {
     selectionBar.current?.askRemove();
@@ -867,11 +909,13 @@ export function App(): ReactNode {
     filterTabs.current?.focus();
   });
 
-  // "Select failed" leaves as the bar comes, or as what failed does.
-  const failedHolder = useFocusHandedOn(() => {
+  const focusLine = () => {
     if (selectionBar.current === null) focusFilter();
     else selectionBar.current.focus();
-  });
+  };
+  // "Select failed" leaves as the bar comes, or as what failed does.
+  const failedHolder = useFocusHandedOn(focusLine);
+  const chipsHolder = useFocusHandedOn(focusLine);
 
   // The bar takes the filters' place, and the focus with the one that had it.
   useLayoutEffect(() => {
@@ -884,8 +928,8 @@ export function App(): ReactNode {
     [live.downloads, live.magnets],
   );
   const linksInList = useMemo(() => rowsByLink(live.downloads), [live.downloads]);
-  // The list is on the page under it: a row not there is one the filter, the search or the kind
-  // leaves out.
+  // The list is on the page under it: a row not there is one the filter, the search, the kind or the
+  // site leaves out.
   const showRow = useCallback(
     (key: string) => {
       const row = () => document.querySelector<HTMLElement>(`[data-row="${CSS.escape(key)}"]`);
@@ -1034,6 +1078,7 @@ export function App(): ReactNode {
                       columnGap="s"
                       rowGap="s"
                       data-kind={kind ?? undefined}
+                      data-site={site ?? undefined}
                       onBlur={(event) => searchField.current?.lineBlurred(event)}
                     >
                       {selecting ? (
@@ -1189,6 +1234,16 @@ export function App(): ReactNode {
                       </Stack>
                     </Stack>
                   </Stack>
+                  {chips.length > 0 && (
+                    <Stack
+                      fullWidth
+                      maxWidth="48rem"
+                      hPadding="l"
+                      onBlur={(event) => searchField.current?.lineBlurred(event)}
+                    >
+                      <SiteChipsRow ref={chipsHolder} chips={chips} on={site} onChange={setSite} />
+                    </Stack>
+                  )}
                   <ScrollRoom
                     areaRef={scroller}
                     className="list-room"
@@ -1205,6 +1260,7 @@ export function App(): ReactNode {
                             magnets={shownMagnets}
                             bundles={shownBundles}
                             filter={filter}
+                            site={site}
                             actions={rowActions}
                             groupActions={groupActions}
                             expanded={expanded}

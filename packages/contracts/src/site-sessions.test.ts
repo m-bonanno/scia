@@ -1,5 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { isOfSite, SITE_NAME, SiteId, siteOfLink } from './site-sessions.ts';
+import {
+  cookieHostsOf,
+  isOfSite,
+  linkHostsOf,
+  SITE_NAME,
+  SiteId,
+  siteOfLink,
+} from './site-sessions.ts';
+
+// The hosts whose cookies the extension asks for: a media host of `link-sites.ts` is never one.
+it.each([
+  [SiteId.Instagram, ['instagram.com'], ['instagram.com', 'instagr.am']],
+  [SiteId.TikTok, ['tiktok.com'], ['tiktok.com']],
+  [SiteId.Facebook, ['facebook.com'], ['facebook.com', 'fb.watch', 'fb.com']],
+  [SiteId.X, ['x.com', 'twitter.com'], ['x.com', 'twitter.com']],
+])('%s has these hosts and no other', (site, cookies, links) => {
+  expect(cookieHostsOf(site)).toEqual(cookies);
+  expect(linkHostsOf(site)).toEqual(links);
+});
 
 describe('siteOfLink', () => {
   it.each([
@@ -17,6 +35,7 @@ describe('siteOfLink', () => {
   });
 
   it.each([
+    'https://video.twimg.com/abc.mp4',
     'https://www.youtube.com/watch?v=1',
     'https://instagram.com.example/p/1',
     'https://notinstagram.com/p/1',

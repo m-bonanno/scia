@@ -36,7 +36,8 @@
 - ⏯️ **Pause and resume**, one download or all of them at once, also after Scia was closed and opened again.
 - 🚦 **A queue**: how many downloads at once, how many connections each, and one speed limit for all. "Start now" on a queued download sends back the one started last.
 - 🔎 **Search** the list by name, and see one kind of file alone.
-- 🧹 **Clear completed**: every completed download off the list at once, or those a search or a kind keeps, its file left on the disk; a link's files only once all of them are completed, unless the search or the kind shows some of them alone.
+- 🌐 **By site**: the sites your downloads come from are chips above the list; press one to see, pause or clear its downloads alone.
+- 🧹 **Clear completed**: every completed download off the list at once, or those a search, a kind or a site keeps, its file left on the disk; a link's files only once all of them are completed, unless a search or a kind shows some of them alone.
 - 🗑️ **Move to trash**: a finished download's file goes to the system's trash, and its row leaves the list.
 - ☑️ **Several rows at once**: select them with a click, Ctrl or Shift, a drag, or the keys — Space, Shift+↑ / ↓, Ctrl+A, Escape — then start, pause, resume or retry them in one press, or remove them in two; Ctrl+C copies their names. The list is one Tab stop, walked with the arrow keys.
 

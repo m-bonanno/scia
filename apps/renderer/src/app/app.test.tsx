@@ -2128,6 +2128,487 @@ describe('App', () => {
     });
   });
 
+  describe('the chips of the sites (#900)', () => {
+    const { Completed, Downloading, Paused, Queued, Ready } = DownloadStatus;
+    const of = (host: string, id: string, status: DownloadStatus, more: Partial<Download> = {}) =>
+      aDownload({ id, status, url: `https://${host}/${id}`, fileName: `${id}.mkv`, ...more });
+    const reddit = (id: string, status: DownloadStatus = Completed, more: Partial<Download> = {}) =>
+      of('www.reddit.com', id, status, more);
+    const vimeo = (id: string, status: DownloadStatus = Completed) => of('vimeo.com', id, status);
+    const row = () => screen.queryByRole('group', { name: 'Filter by site' });
+    const chips = () => {
+      const group = row();
+      return group === null
+        ? []
+        : within(group)
+            .getAllByRole('button')
+            .map(({ textContent }) => textContent);
+    };
+    const chip = (name: RegExp) => within(row()!).getByRole('button', { name });
+    const button = (name: string | RegExp) => screen.getByRole('button', { name });
+    const rows = () =>
+      [...document.querySelectorAll<HTMLElement>('[data-row]')].map(({ dataset }) => dataset.row);
+    const said = async (sentence: string) => {
+      await vi.waitFor(() => {
+        expect(screen.getByRole('status')).toHaveTextContent(sentence);
+      });
+    };
+    const search = async (words: string) => {
+      await userEvent.click(button(/^Search downloads/));
+      await userEvent.keyboard(words);
+    };
+
+    it('stand between the filters and the list with two sites, and not with one', () => {
+      live.downloads = [reddit('a')];
+      const { rerender } = render(<App />);
+      expect(row()).toBeNull();
+
+      live.downloads = [reddit('a'), vimeo('b')];
+      rerender(<App />);
+
+      const tabs = screen.getByRole('group', { name: 'Filter downloads' });
+      const list = screen.getByRole('treegrid', { name: 'Downloads' });
+      expect(tabs.compareDocumentPosition(row()!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(row()!.compareDocumentPosition(list)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      // Outside the line whose height the list makes up for.
+      expect(row()!.closest('.filters-line')).toBeNull();
+    });
+
+    it('narrow the list and its tabs with the tab, the kind and the search', async () => {
+      live.downloads = [
+        reddit('film'),
+        reddit('song', Downloading, { kind: FileKind.Audio }),
+        vimeo('clip'),
+        vimeo('talk', Downloading),
+      ];
+      render(<App />);
+
+      await userEvent.click(chip(/^Reddit/));
+      expect(rows()).toEqual(['download:song', 'download:film']);
+      expect(button(/^All/)).toHaveTextContent(/2$/);
+      expect(button(/^In progress/)).toHaveTextContent(/1$/);
+      expect(chips(), 'No number depends on the chip that is on').toEqual(['Reddit2', 'Vimeo2']);
+
+      await userEvent.click(button(/^In progress/));
+      expect(rows()).toEqual(['download:song']);
+      await userEvent.click(button(/^All/));
+
+      await search('film');
+      expect(rows()).toEqual(['download:film']);
+      await userEvent.clear(screen.getByRole('searchbox'));
+      await userEvent.click(chip(/^Reddit/));
+      await chooseKind('Video');
+      expect(chips()).toEqual(['Vimeo2', 'Reddit1']);
+    });
+
+    it('put magnets and waiting links under AllDebrid alone', async () => {
+      live.magnets = [aMagnet];
+      live.downloads = [of('mega.nz', 'a', Ready), reddit('b')];
+      render(<App />);
+
+      await userEvent.click(chip(/^AllDebrid/));
+      expect(rows()).toEqual(['magnet:m1']);
+      await userEvent.click(chip(/^MEGA/));
+      expect(rows()).toEqual(['download:a']);
+      await userEvent.click(button(/^Completed/));
+      expect(row()).toBeNull();
+    });
+
+    it('open the list on its first row, and give it back where it was left', async () => {
+      live.downloads = [reddit('a'), vimeo('b')];
+      render(<App />);
+      const area = screen
+        .getByRole('treegrid', { name: 'Downloads' })
+        .closest('.list-room')!.firstElementChild!;
+      area.scrollTop = 500;
+      fireEvent.scroll(area);
+
+      await userEvent.click(chip(/^Reddit/));
+      expect(area.scrollTop).toBe(0);
+      await userEvent.click(chip(/^Reddit/));
+      expect(area.scrollTop).toBe(500);
+    });
+
+    it('show again the rows they hid with no arrival of theirs', async () => {
+      live.downloads = [reddit('a'), vimeo('b')];
+      render(<App />);
+
+      await userEvent.click(chip(/^Reddit/));
+      await userEvent.click(chip(/^Reddit/));
+
+      expect(document.querySelector('[data-row="download:b"]')).not.toHaveClass('arrives');
+    });
+
+    it('fold no empty search at a press, which would move them from under it', async () => {
+      live.downloads = [reddit('a', Downloading), vimeo('b')];
+      render(<App />);
+      await userEvent.click(button('Search downloads'));
+
+      await userEvent.click(chip(/^Reddit/));
+      expect(screen.getByRole('searchbox')).toBeInTheDocument();
+      expect(chip(/^Reddit/)).toHaveAttribute('aria-pressed', 'true');
+
+      act(() => {
+        button('Pause Reddit').focus();
+      });
+      expect(screen.getByRole('searchbox'), 'Back in its line').toBeInTheDocument();
+      act(() => {
+        chip(/^Vimeo/).focus();
+        document.querySelector<HTMLElement>('[data-row="download:a"]')!.focus();
+      });
+      expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+    });
+
+    it('drop from the selection the rows they hide, and stay drawn beside it', async () => {
+      live.downloads = [reddit('a'), vimeo('b')];
+      render(<App />);
+      await userEvent.click(document.querySelector('[data-row="download:a"]')!);
+      await userEvent.keyboard('{Control>}a{/Control}');
+      expect(screen.getByText('2 selected')).toBeInTheDocument();
+
+      await userEvent.click(chip(/^Vimeo/));
+
+      expect(screen.getByText('1 selected')).toBeInTheDocument();
+    });
+
+    it('say how many rows match once one is on', async () => {
+      live.downloads = [reddit('a'), reddit('b'), vimeo('c')];
+      render(<App />);
+
+      await userEvent.click(chip(/^Reddit/));
+
+      await said('2 downloads match.');
+    });
+
+    describe('one that turns itself off', () => {
+      it('does as the tab shows nothing of it, says so, and does not come back', async () => {
+        live.downloads = [reddit('a'), vimeo('b', Downloading), of('github.com', 'c', Downloading)];
+        render(<App />);
+        await userEvent.click(chip(/^Reddit/));
+
+        await userEvent.click(button(/^In progress/));
+
+        expect(rows()).toEqual(['download:c', 'download:b']);
+        expect(chips()).toEqual(['Vimeo1', 'GitHub1']);
+        await said('Site filter turned off.');
+        await userEvent.click(button(/^All/));
+        expect(chip(/^Reddit/)).toHaveAttribute('aria-pressed', 'false');
+        expect(rows()).toHaveLength(3);
+      });
+
+      it('does as the row leaves with one site left, also once the search is emptied', async () => {
+        live.downloads = [reddit('film'), vimeo('clip')];
+        render(<App />);
+        await userEvent.click(chip(/^Reddit/));
+
+        await search('film');
+        expect(row()).toBeNull();
+        await userEvent.clear(screen.getByRole('searchbox'));
+
+        expect(chip(/^Reddit/)).toHaveAttribute('aria-pressed', 'false');
+        expect(rows()).toHaveLength(2);
+      });
+
+      it('leaves the list where it is while it shows the same rows', async () => {
+        live.downloads = [reddit('a', Downloading), vimeo('b', Downloading)];
+        const { rerender } = render(<App />);
+        await userEvent.click(button(/^In progress/));
+        await userEvent.click(chip(/^Reddit/));
+        const area = screen
+          .getByRole('treegrid', { name: 'Downloads' })
+          .closest('.list-room')!.firstElementChild!;
+        area.scrollTop = 500;
+        fireEvent.scroll(area);
+
+        live.downloads = [reddit('a', Downloading), vimeo('b')];
+        rerender(<App />);
+
+        expect(row()).toBeNull();
+        expect(rows()).toEqual(['download:a']);
+        expect(area.scrollTop).toBe(500);
+      });
+
+      it('gives the list back where it was left once none of its rows is there', async () => {
+        live.downloads = [reddit('a', Downloading), vimeo('b', Downloading)];
+        const { rerender } = render(<App />);
+        await userEvent.click(button(/^In progress/));
+        await userEvent.click(chip(/^Reddit/));
+        const area = screen
+          .getByRole('treegrid', { name: 'Downloads' })
+          .closest('.list-room')!.firstElementChild!;
+        area.scrollTop = 500;
+        fireEvent.scroll(area);
+
+        live.downloads = [reddit('a'), vimeo('b', Downloading)];
+        rerender(<App />);
+
+        expect(rows()).toEqual(['download:b']);
+        expect(area.scrollTop).toBe(0);
+      });
+
+      it('says nothing when the person turns it off', async () => {
+        live.downloads = [reddit('a'), vimeo('b')];
+        render(<App />);
+        await userEvent.click(chip(/^Reddit/));
+        await said('1 download matches.');
+
+        await userEvent.click(chip(/^Reddit/));
+        await new Promise((resolve) => {
+          requestAnimationFrame(resolve);
+        });
+
+        expect(screen.getByRole('status')).toHaveTextContent('1 download matches.');
+      });
+
+      it('makes the buttons that now act on more ignore a press for a moment', async () => {
+        const pauseAll = vi.spyOn(api, 'pauseAll').mockResolvedValue({ count: 1 });
+        const startReady = vi.spyOn(api, 'startReady').mockResolvedValue([]);
+        const now = vi.spyOn(performance, 'now');
+        live.downloads = [
+          reddit('a', Downloading),
+          vimeo('b', Downloading),
+          of('github.com', 'd', Ready),
+        ];
+        const { rerender } = render(<App />);
+        await userEvent.click(button(/^In progress/));
+        await userEvent.click(chip(/^Reddit/));
+        expect(button('Pause Reddit')).toBeInTheDocument();
+
+        const at = performance.now();
+        now.mockReturnValue(at);
+        live.downloads = [reddit('a'), ...live.downloads.slice(1)];
+        rerender(<App />);
+        fireEvent.click(button('Pause all'));
+        fireEvent.click(button('Start all'));
+        expect(pauseAll).not.toHaveBeenCalled();
+        expect(startReady).not.toHaveBeenCalled();
+        await vi.waitFor(() => {
+          expect(button('Pause all')).not.toHaveAttribute('aria-disabled', 'true');
+        });
+
+        now.mockReturnValue(at + 500);
+        fireEvent.click(button('Pause all'));
+        fireEvent.click(button('Start all'));
+        expect(pauseAll).toHaveBeenCalledOnce();
+        expect(startReady).toHaveBeenCalledOnce();
+      });
+
+      it('does so with a kind on too, whose scope is wider than the site had', async () => {
+        const pauseMany = vi.spyOn(api, 'pauseMany').mockResolvedValue({ count: 1 });
+        const now = vi.spyOn(performance, 'now');
+        live.downloads = [reddit('a', Downloading), vimeo('b', Downloading)];
+        const { rerender } = render(<App />);
+        await chooseKind('Video');
+        await userEvent.click(button(/^In progress/));
+        await userEvent.click(chip(/^Reddit/));
+
+        now.mockReturnValue(performance.now());
+        live.downloads = [reddit('a'), vimeo('b', Downloading)];
+        rerender(<App />);
+        fireEvent.click(button('Pause matching'));
+
+        expect(pauseMany).not.toHaveBeenCalled();
+      });
+
+      it('takes back the question of "Clear", and the next press asks', async () => {
+        const removeMany = vi
+          .spyOn(api, 'removeMany')
+          .mockResolvedValue({ count: 1, unfinished: 0 });
+        const clearCompleted = vi.spyOn(api, 'clearCompleted').mockResolvedValue();
+        live.downloads = [reddit('a', Downloading), reddit('b'), vimeo('c', Downloading)];
+        const { rerender } = render(<App />);
+        await userEvent.click(button(/^In progress/));
+        await userEvent.click(chip(/^Reddit/));
+        const clear = button('Clear Reddit');
+        fireEvent.click(clear);
+        expect(clear).toHaveAccessibleName('Clear 1 completed from Reddit');
+
+        live.downloads = [reddit('a'), reddit('b'), vimeo('c', Downloading)];
+        rerender(<App />);
+        expect(clear).toHaveAccessibleName('Clear completed');
+        fireEvent.click(clear);
+
+        expect(clear).toHaveAccessibleName('Clear 2 completed');
+        expect(removeMany).not.toHaveBeenCalled();
+        expect(clearCompleted).not.toHaveBeenCalled();
+      });
+
+      it('hands the focus to the filter in use as the row leaves with it', async () => {
+        live.downloads = [reddit('a'), vimeo('b')];
+        const { rerender } = render(<App />);
+        await userEvent.click(chip(/^Reddit/));
+        expect(chip(/^Reddit/)).toHaveFocus();
+
+        live.downloads = [vimeo('b')];
+        rerender(<App />);
+
+        expect(button(/^All/)).toHaveFocus();
+      });
+
+      it('hands it to the bar of the selection while rows are selected', async () => {
+        live.downloads = [reddit('a'), vimeo('b')];
+        const { rerender } = render(<App />);
+        await userEvent.click(document.querySelector('[data-row="download:b"]')!);
+        await userEvent.keyboard('{Control>}a{/Control}');
+        act(() => {
+          chip(/^Vimeo/).focus();
+        });
+
+        live.downloads = [vimeo('b')];
+        rerender(<App />);
+
+        expect(screen.getByRole('toolbar', { name: 'Selected downloads' })).toContainElement(
+          document.activeElement as HTMLElement,
+        );
+      });
+    });
+
+    it('works at once on a button the person changed by turning the chip off', async () => {
+      const pauseAll = vi.spyOn(api, 'pauseAll').mockResolvedValue({ count: 2 });
+      live.downloads = [reddit('a', Downloading), vimeo('b', Downloading)];
+      render(<App />);
+      await userEvent.click(chip(/^Reddit/));
+      await userEvent.click(chip(/^Reddit/));
+
+      fireEvent.click(button('Pause all'));
+
+      expect(pauseAll).toHaveBeenCalledOnce();
+    });
+
+    it('take no focus left on nothing when "Start" leaves with a chip the person pressed', () => {
+      live.downloads = [reddit('a'), vimeo('b', Ready)];
+      render(<App />);
+      act(() => {
+        screen.getByRole('textbox', { name: 'Links to download' }).blur();
+      });
+
+      fireEvent.click(chip(/^Reddit/));
+
+      expect(screen.queryByRole('button', { name: /^Start/ })).not.toBeInTheDocument();
+      expect(document.body).toHaveFocus();
+    });
+
+    it('are off after a link added in the window, and on after one that came by itself', async () => {
+      vi.spyOn(api, 'addDownloads').mockResolvedValue([]);
+      live.downloads = [reddit('a'), vimeo('b')];
+      const { rerender } = render(<App />);
+      await userEvent.click(chip(/^Reddit/));
+
+      live.downloads = [...live.downloads, vimeo('offered', Ready)];
+      rerender(<App />);
+      expect(chip(/^Reddit/)).toHaveAttribute('aria-pressed', 'true');
+
+      await userEvent.type(
+        screen.getByRole('textbox', { name: 'Links to download' }),
+        'https://example.com/a.zip{Enter}',
+      );
+      await vi.waitFor(() => {
+        expect(chip(/^Reddit/)).toHaveAttribute('aria-pressed', 'false');
+      });
+      expect(screen.getByRole('status')).not.toHaveTextContent('Site filter turned off.');
+    });
+
+    it('are off once a notification leads to a row they hide, and on for one they show', async () => {
+      live.downloads = [reddit('a'), vimeo('b')];
+      const asked: unknown[] = [];
+      let tell: () => void = () => undefined;
+      aShell({
+        takeRowAsked: async () => asked.shift() ?? null,
+        onRowAsked: (listener) => {
+          tell = listener;
+          return () => undefined;
+        },
+      });
+      render(<App />);
+      await userEvent.click(chip(/^Reddit/));
+      const ledTo = async (id: string) => {
+        asked.push({ kind: 'download', id });
+        tell();
+        await vi.waitFor(() => {
+          expect(document.activeElement).toHaveAttribute('data-row', `download:${id}`);
+        });
+      };
+
+      await ledTo('a');
+      expect(chip(/^Reddit/)).toHaveAttribute('aria-pressed', 'true');
+      await ledTo('b');
+      expect(chip(/^Reddit/)).toHaveAttribute('aria-pressed', 'false');
+    });
+
+    describe('and the buttons', () => {
+      const everyState = (made: typeof vimeo, prefix: string) =>
+        [Ready, Downloading, Queued, Completed].map((status) =>
+          made(`${prefix}-${status}`, status),
+        );
+
+      it('act on the site alone, and name it', async () => {
+        const startMany = vi.spyOn(api, 'startMany').mockResolvedValue({ count: 1 });
+        const pauseMany = vi.spyOn(api, 'pauseMany').mockResolvedValue({ count: 2 });
+        const removeMany = vi
+          .spyOn(api, 'removeMany')
+          .mockResolvedValue({ count: 1, unfinished: 0 });
+        live.downloads = [...everyState(reddit, 'r'), ...everyState(vimeo, 'v')];
+        render(<App />);
+        await userEvent.click(chip(/^Reddit/));
+
+        for (const word of ['Start Reddit', 'Pause Reddit', 'Clear Reddit']) {
+          expect(button(word)).toHaveAttribute('data-tip', word);
+        }
+        await userEvent.click(button('Start Reddit'));
+        expect(startMany).toHaveBeenCalledExactlyOnceWith([`r-${Ready}`]);
+        await userEvent.click(button('Pause Reddit'));
+        expect(pauseMany).toHaveBeenCalledExactlyOnceWith([`r-${Downloading}`, `r-${Queued}`]);
+        await userEvent.click(button('Clear Reddit'));
+        await userEvent.click(button('Clear 1 completed from Reddit'));
+        expect(removeMany).toHaveBeenCalledExactlyOnceWith([`r-${Completed}`]);
+      });
+
+      it('resume the site alone', async () => {
+        const resumeMany = vi.spyOn(api, 'resumeMany').mockResolvedValue({ count: 1 });
+        live.downloads = [reddit('a', Paused), vimeo('b', Paused)];
+        render(<App />);
+        await userEvent.click(chip(/^Reddit/));
+
+        await userEvent.click(button('Resume Reddit'));
+
+        expect(resumeMany).toHaveBeenCalledExactlyOnceWith(['a']);
+      });
+
+      it('say "matching" with a kind on beside the site, and for "Other"', async () => {
+        live.downloads = [reddit('a', Downloading), of('example.com', 'b', Downloading)];
+        render(<App />);
+
+        await userEvent.click(chip(/^Other/));
+        expect(button('Pause matching')).toBeInTheDocument();
+        await userEvent.click(chip(/^Reddit/));
+        expect(button('Pause Reddit')).toBeInTheDocument();
+        await chooseKind('Video');
+        expect(button('Pause matching')).toBeInTheDocument();
+      });
+
+      it('leave an album of the site until all of it is completed', async () => {
+        const group = 'g1';
+        const removeMany = vi
+          .spyOn(api, 'removeMany')
+          .mockResolvedValue({ count: 2, unfinished: 0 });
+        const bunkr = (id: string, status: DownloadStatus) =>
+          of('cdn.bunkr.cr', id, status, { group });
+        live.groups = [{ id: group, name: 'Holiday' }];
+        live.downloads = [bunkr('p1', Completed), bunkr('p2', Downloading), reddit('a')];
+        const { rerender } = render(<App />);
+        await userEvent.click(chip(/^Bunkr/));
+        expect(screen.queryByRole('button', { name: /^Clear/ })).not.toBeInTheDocument();
+
+        live.downloads = [bunkr('p1', Completed), bunkr('p2', Completed), reddit('a')];
+        rerender(<App />);
+        await userEvent.click(button('Clear Bunkr'));
+        await userEvent.click(button('Clear 1 completed from Bunkr'));
+
+        expect(removeMany).toHaveBeenCalledExactlyOnceWith(['p1', 'p2']);
+      });
+    });
+  });
+
   describe('a group of files (#214)', () => {
     const course: Group = { id: 'g1', name: 'Python course' };
     const file = (id: string, status: DownloadStatus) =>
@@ -5544,7 +6025,7 @@ describe('a search and a kind over the list (#489)', () => {
     expect(screen.getByRole('button', { name: 'Clear 1 completed' })).toBeVisible();
   });
 
-  it('walks Tab in the drawn order: tabs, Start all, Clear completed, Pause all, kind, then the search', async () => {
+  it('walks Tab in the drawn order: tabs, Start all, Clear completed, Pause all, kind, the search, then the chips once', async () => {
     live.downloads = [holiday, report, song, aDownload({ id: 'q1', status: DownloadStatus.Ready })];
     render(<App />);
     tab(/^All/).focus();
@@ -5557,6 +6038,7 @@ describe('a search and a kind over the list (#489)', () => {
       screen.getByRole('button', { name: 'Pause all' }),
       kindMenu(),
       screen.getByRole('button', { name: 'Search downloads' }),
+      screen.getByRole('button', { name: /^MEGA/ }),
     ];
     for (const stop of stops) {
       await userEvent.tab();
@@ -5641,7 +6123,7 @@ describe('a search and a kind over the list (#489)', () => {
     expect(tab(/^All/)).toHaveFocus();
   });
 
-  it('is reached by Tab after the tabs and their buttons, the menu first, then the list', async () => {
+  it('is reached by Tab after the tabs and their buttons, the menu first, then the chips and the list', async () => {
     render(<App />);
     tab(/^Completed/).focus();
     await userEvent.tab();
@@ -5652,6 +6134,10 @@ describe('a search and a kind over the list (#489)', () => {
     expect(kindMenu()).toHaveFocus();
     await userEvent.tab();
     expect(screen.getByRole('button', { name: 'Search downloads' })).toHaveFocus();
+    await userEvent.tab();
+    expect(screen.getByRole('group', { name: 'Filter by site' })).toContainElement(
+      document.activeElement as HTMLElement,
+    );
     await userEvent.tab();
     expect(screen.getByRole('treegrid', { name: 'Downloads' })).toContainElement(
       document.activeElement as HTMLElement,

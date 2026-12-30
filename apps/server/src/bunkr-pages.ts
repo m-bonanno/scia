@@ -3,33 +3,7 @@
 // gallery-dl's reader of Bunkr reads; the answers' are those Bunkr's own download page read on
 // 27 November 2026 (#398).
 
-// The domains Bunkr has used, the old ones among them: the one list (the owner, #228). A link of
-// one of them, or of one under `app.`, is Bunkr's; Bunkr on a new domain is a new entry here.
-export const BUNKR_DOMAINS: readonly string[] = [
-  'bunkr.ac',
-  'bunkr.ci',
-  'bunkr.cr',
-  'bunkr.fi',
-  'bunkr.ph',
-  'bunkr.pk',
-  'bunkr.ps',
-  'bunkr.si',
-  'bunkr.sk',
-  'bunkr.ws',
-  'bunkr.black',
-  'bunkr.red',
-  'bunkr.media',
-  'bunkr.site',
-  'bunkr.ax',
-  'bunkr.cat',
-  'bunkr.ru',
-  'bunkr.su',
-  'bunkr.la',
-  'bunkr.is',
-  'bunkr.to',
-  'bunkrr.ru',
-  'bunkrr.su',
-];
+import { BUNKR_DOMAINS } from '@scia/contracts';
 
 export type BunkrLink =
   | { readonly kind: 'album'; readonly origin: string; readonly id: string }

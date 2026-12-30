@@ -15,8 +15,8 @@ import { isWindowBlur } from '@/components/window-blur.ts';
 export interface SearchFieldHandle {
   // Ctrl/Cmd+F, and the empty list's "Clear search": open, focused, its text selected.
   open(): void;
-  // The focus leaves something in its line. The empty field folds once it is out of the line:
-  // folding moves what is beside it, which may be under a press (#545).
+  // The focus leaves something in its line, or in the chips under it. The empty field folds once it
+  // is out of both: folding moves what is beside it and under it, which may be under a press (#545).
   lineBlurred(event: FocusEvent<HTMLElement>): void;
   // The focus left the line with what held it, which React draws without a blur.
   fold(): void;
@@ -69,7 +69,7 @@ export function SearchField({ text, onText, flexible = false, ref }: SearchField
         // The window losing the activation moves no focus, and folds nothing. Nor does the menu of
         // kinds, opened from the line and drawn outside it: React says here how the focus leaves it.
         if (event.currentTarget.contains(event.relatedTarget) || isWindowBlur(event)) return;
-        if (event.relatedTarget?.closest('[role="menu"]')) return;
+        if (event.relatedTarget?.closest('[role="menu"], .filters-line, .site-chips')) return;
         setOpen(false);
       },
       fold: () => {

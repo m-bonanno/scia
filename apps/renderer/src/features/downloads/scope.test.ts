@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { aDownload } from '@/test/a-download.ts';
 import { entriesOf, type ListEntry } from './list-entries.ts';
 import { narrowEntry, narrowingOf } from './narrowing.ts';
-import { ALL_WORDS, MATCHING_WORDS, scopeActions, scopedCommand } from './scope.ts';
+import { ALL_WORDS, MATCHING_WORDS, scopeActions, scopedCommand, wordsOf } from './scope.ts';
 
 const { Completed, Downloading, Failed, Paused, Queued, Ready } = DownloadStatus;
 
@@ -132,6 +132,25 @@ describe('scopedCommand (#924)', () => {
 });
 
 describe('the words of the buttons (#924)', () => {
+  it.each([
+    [null, false, 'all', 'completed', 'Clear 3 completed'],
+    ['reddit', false, 'Reddit', 'Reddit', 'Clear 3 completed from Reddit'],
+    ['alldebrid', false, 'AllDebrid', 'AllDebrid', 'Clear 3 completed from AllDebrid'],
+    ['other', false, 'matching', 'matching', 'Clear 3 completed'],
+    ['reddit', true, 'matching', 'matching', 'Clear 3 completed'],
+    [null, true, 'matching', 'matching', 'Clear 3 completed'],
+  ] as const)(
+    'with the site %s, a kind or a search on %s, say "%s"',
+    (site, narrowed, what, cleared, asked) => {
+      const words = wordsOf({ site, narrowed });
+
+      expect(words.start).toBe(`Start ${what}`);
+      expect(words.commands).toEqual({ pause: `Pause ${what}`, resume: `Resume ${what}` });
+      expect(words.clear).toBe(`Clear ${cleared}`);
+      expect(words.question(3)).toBe(asked);
+    },
+  );
+
   it('say the whole list, or what matches', () => {
     expect(ALL_WORDS).toMatchObject({
       start: 'Start all',

@@ -17,6 +17,8 @@ export const SECONDS = {
   groups: 53,
   clipboard: 31,
   window: 29,
+  // An estimate, until ten runs have measured it (#900).
+  sites: 55,
   search: 27,
   paused: 26,
   bundles: 24,

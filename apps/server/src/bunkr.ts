@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
+import { BUNKR_DOMAINS } from '@scia/contracts';
 import { AlbumFailure, DownloadFailure, PageFailure } from '@scia/core';
 import {
-  BUNKR_DOMAINS,
   bunkrLinkOf,
   isBunkrHost,
   linkOfAnswer,

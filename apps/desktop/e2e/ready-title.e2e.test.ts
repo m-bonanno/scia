@@ -1,76 +1,18 @@
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdir, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { join } from 'node:path';
-import { DownloadStatus } from '@scia/core';
 import { startRangeServer } from '@scia/server/testing/range-server.ts';
 import type { Page } from 'playwright-core';
 import { describe, expect, it } from 'vitest';
-import {
-  atRest,
-  chooseKind,
-  downloadsOf,
-  paste,
-  type Profile,
-  rowOf,
-  until,
-  useRun,
-} from './scia.ts';
+import { keptRows } from './kept-rows.ts';
+import { atRest, chooseKind, downloadsOf, paste, rowOf, until, useRun } from './scia.ts';
 import { captureTo, viewportOf } from './under-notices.ts';
 
 const MIB = 1024 * 1024;
 // What a site may call its video: markup and all, which is text to the row (#285).
 const TITLE = 'Big Buck Bunny <b>4K</b> | Blender Open Movie';
 const WATCH = 'https://www.youtube.com/watch?v=aqz-KE-bpKQ';
-
-// Ready rows as the engine keeps them once a video's title was read (#285). The read itself asks a
-// site: the built app reads no page of a real site in a spec, and its title is read by the engine's
-// specs against a stand-in for yt-dlp. Nothing here is started, so no address here is asked.
-async function readyRows(
-  profile: Profile,
-  rows: readonly { url: string; fileName: string; title: string | null }[],
-): Promise<void> {
-  await mkdir(join(profile.path, 'engine'), { recursive: true });
-  await writeFile(
-    join(profile.path, 'engine', 'state.json'),
-    JSON.stringify({
-      version: 1,
-      settings: {
-        maxConcurrentDownloads: 3,
-        connectionsPerDownload: 8,
-        downloadDirectory: profile.downloads,
-      },
-      downloads: rows.map((row, index) => ({
-        id: `ready-${String(index)}`,
-        url: row.url,
-        referrer: null,
-        directory: profile.downloads,
-        fileName: row.fileName,
-        title: row.title,
-        named: false,
-        status: DownloadStatus.Ready,
-        totalBytes: null,
-        resumable: false,
-        validator: null,
-        segments: [],
-        downloadedBytes: 0,
-        failure: null,
-        failureStatus: null,
-        via: null,
-        unlockedUrl: null,
-        video: null,
-        fromPage: false,
-        timeline: null,
-        nameKept: false,
-        group: null,
-        createdAt: `2026-11-23T10:00:0${String(index)}.000Z`,
-        completedAt: null,
-      })),
-    }),
-  );
-}
 
 async function settled(page: Page, variant: 'dark' | 'light'): Promise<void> {
   await page.mouse.move(1, 1);
@@ -89,12 +31,14 @@ async function settled(page: Page, variant: 'dark' | 'light'): Promise<void> {
   );
 }
 
+// The read of a title asks a site: the built app reads no page of a real site in a spec, and its title
+// is read by the engine's specs against a stand-in for yt-dlp.
 describe('the ready row of a video’s page, in the real app (#285)', () => {
   const run = useRun();
 
   it('names it by the title its site gives, as text, and by its address while it has none', async () => {
     const profile = await run.profile();
-    await readyRows(profile, [
+    await keptRows(profile, [
       { url: WATCH, fileName: 'watch', title: TITLE },
       { url: 'https://www.youtube.com/watch?v=YE7VzlLtp-4', fileName: 'watch', title: null },
     ]);
@@ -115,7 +59,7 @@ describe('the ready row of a video’s page, in the real app (#285)', () => {
   it('says the whole of a name in a tooltip where it is cut, and nowhere else (#560)', async () => {
     const profile = await run.profile();
     const long = 'A talk whose title goes on and on, '.repeat(5).trim();
-    await readyRows(profile, [
+    await keptRows(profile, [
       { url: WATCH, fileName: 'watch', title: long },
       { url: WATCH, fileName: 'watch', title: 'A short one' },
     ]);
@@ -143,7 +87,7 @@ describe('the ready row of a video’s page, in the real app (#285)', () => {
     const file = run.keep(
       await startRangeServer({ body: randomBytes(64 * 1024), fileName: 'notes.pdf' }),
     );
-    await readyRows(profile, [
+    await keptRows(profile, [
       { url: file.url.replace(/[^/]+$/, 'later.pdf'), fileName: 'later.pdf', title: null },
     ]);
     const { page } = await run.launch(profile);
@@ -291,7 +235,7 @@ describe('the ready row of a video’s page, in the real app (#285)', () => {
     // Local addresses: nothing is started, and a Start would ask this computer alone. The list
     // shows the newest first: the video's page, copied last, under the download pasted now.
     const at = (name: string) => film.url.replace(/[^/]+$/, name);
-    await readyRows(profile, [
+    await keptRows(profile, [
       { url: at('Report%202026.pdf'), fileName: 'Report 2026.pdf', title: null },
       { url: at('setup-2.4.1.exe'), fileName: 'setup-2.4.1.exe', title: null },
       {

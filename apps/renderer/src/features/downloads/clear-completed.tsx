@@ -55,17 +55,19 @@ export function ClearCompleted({
     };
   }, []);
   return (
-    <span ref={holder} className="contents clear-completed">
-      <span ref={keptInLine} className="contents asks-over">
-        <ConfirmButton
-          shape="word"
-          icon={{ drawn: <X aria-hidden="true" />, tooltip: word }}
-          about={about}
-          confirmLabel={question}
-          onConfirm={onClear}
-        >
-          {word}
-        </ConfirmButton>
+    <span ref={holder} className="contents clears">
+      <span className="contents clear-completed">
+        <span ref={keptInLine} className="contents asks-over">
+          <ConfirmButton
+            shape="word"
+            icon={{ drawn: <X aria-hidden="true" />, tooltip: word }}
+            about={about}
+            confirmLabel={question}
+            onConfirm={onClear}
+          >
+            {word}
+          </ConfirmButton>
+        </span>
       </span>
     </span>
   );
