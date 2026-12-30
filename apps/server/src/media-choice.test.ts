@@ -199,6 +199,7 @@ describe('chooseMedia', () => {
         height: 1080,
         streamQueries: { pieces: 'Signature=s', key: 'Signature=k' },
         videoSeconds: 895,
+        formatId: 'hls-1080',
       }),
       file({ url: 'https://cdn.example/dash', protocol: 'http_dash_segments', height: 2160 }),
     ]);
@@ -209,6 +210,7 @@ describe('chooseMedia', () => {
       requestBytes: null,
       streamQueries: { pieces: 'Signature=s', key: 'Signature=k' },
       videoSeconds: 895,
+      formatId: 'hls-1080',
       kind: 'hls',
       info: { ext: 'mp4', height: 1080 },
     });
@@ -458,11 +460,12 @@ describe('chooseMedia', () => {
       const queries = { pieces: 'Signature=s', key: '' };
       const chosen = chooseMedia([
         streamSound('sound', { streamQueries: queries }),
-        streamPicture(1080),
+        streamPicture(1080, { formatId: 'hls-1080' }),
       ]);
 
       expect(chosen).toMatchObject({
         kind: 'hls',
+        formatId: 'hls-1080',
         url: 'https://cdn.example/1080.m3u8',
         info: { ext: 'mp4', height: 1080 },
         videoSeconds: 60,

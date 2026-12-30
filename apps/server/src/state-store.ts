@@ -77,6 +77,8 @@ export const recordSchema = z.object({
           // What a stream's pieces and key are asked with (#872): none in a state written before.
           streamQueries,
           videoSeconds: z.number().nullable().catch(null).default(null),
+          // Which of its page's versions a stream is (#899): none in a state written before.
+          formatId: z.string().nullable().catch(null).default(null),
           // The sound of a pair, or of a stream that gives it in a playlist of its own (#877); none
           // for the others. A state written before pairs has none.
           sound: z

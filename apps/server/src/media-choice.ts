@@ -77,7 +77,7 @@ export interface MediaSource {
   readonly requestBytes: number | null;
   // Of a stream alone.
   readonly streamQueries?: StreamQueries | null;
-  // Of a stream's sound: which of the page's it is, however its address changes.
+  // Of a stream, and of its sound: which of the page's it is, however its address changes.
   readonly formatId?: string | null;
 }
 
@@ -235,6 +235,7 @@ function asChosen(format: PageFormat): ChosenMedia {
     ...(kind === 'hls' && {
       streamQueries: format.streamQueries ?? null,
       videoSeconds: format.videoSeconds ?? null,
+      formatId: format.formatId ?? null,
     }),
     kind,
     // A container of a video: isOneVideo took no other.
@@ -289,6 +290,7 @@ function pairOf(formats: readonly PageFormat[], join: Join): ChosenMedia | undef
           requestBytes: null,
           streamQueries: picture.streamQueries ?? null,
           videoSeconds: picture.videoSeconds ?? null,
+          formatId: picture.formatId ?? null,
           sound: {
             url: sound.url,
             headers: sound.headers,
