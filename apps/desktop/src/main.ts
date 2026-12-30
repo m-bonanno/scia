@@ -44,9 +44,10 @@ import {
 } from './engine/download-folder.ts';
 import {
   completedDownloadPath,
-  fileToOpen,
   groupFolderPath,
   isFile,
+  isFolder,
+  openIfThere,
   downloadOf,
 } from './engine/download-location.ts';
 import { trashDownloads } from './engine/trash.ts';
@@ -749,23 +750,39 @@ async function boot(): Promise<void> {
   });
 
   window.answer(BridgeChannel.RevealDownload, async (id) => {
-    shell.showItemInFolder(await completedDownloadPath(id, engine(), ENGINE_ANSWER_LIMIT_MS));
+    return openIfThere(
+      await completedDownloadPath(id, engine(), ENGINE_ANSWER_LIMIT_MS),
+      isFile,
+      (path) => {
+        shell.showItemInFolder(path);
+        return Promise.resolve('');
+      },
+      log,
+    );
   });
   window.answer(BridgeChannel.OpenDownload, async (id) => {
-    const failure = await shell.openPath(
-      await fileToOpen(id, engine(), ENGINE_ANSWER_LIMIT_MS, isFile),
+    return openIfThere(
+      await completedDownloadPath(id, engine(), ENGINE_ANSWER_LIMIT_MS),
+      isFile,
+      (path) => shell.openPath(path),
+      log,
     );
-    if (failure !== '') throw new Error(failure);
   });
   // The page names downloads by id; main moves only the files the engine names (#491).
-  window.answer(BridgeChannel.TrashDownloads, (ids) =>
-    trashDownloads(ids, engine(), ENGINE_ANSWER_LIMIT_MS, (path) => shell.trashItem(path)),
-  );
-  window.answer(BridgeChannel.OpenGroupFolder, async (id) => {
-    const failure = await shell.openPath(
-      await groupFolderPath(id, engine(), ENGINE_ANSWER_LIMIT_MS),
+  window.answer(BridgeChannel.TrashDownloads, async (ids) => {
+    const answer = await trashDownloads(ids, engine(), ENGINE_ANSWER_LIMIT_MS, (path) =>
+      shell.trashItem(path),
     );
-    if (failure !== '') throw new Error(failure);
+    if (answer.refused > 0) log.warn('files_not_trashed', { refused: answer.refused });
+    return answer;
+  });
+  window.answer(BridgeChannel.OpenGroupFolder, async (id) => {
+    return openIfThere(
+      await groupFolderPath(id, engine(), ENGINE_ANSWER_LIMIT_MS),
+      isFolder,
+      (path) => shell.openPath(path),
+      log,
+    );
   });
 
   const oneFolderDialog = oneAtATime<FolderForLinks>();
