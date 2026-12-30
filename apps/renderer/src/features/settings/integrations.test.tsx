@@ -492,6 +492,39 @@ describe('IntegrationsSection', () => {
       ).toHaveAccessibleDescription(NOT_READ);
     });
 
+    it('no longer says so once the new key is not kept either: the engine keeps none', async () => {
+      listing([{ ...notConnected, keyNotRead: true }], [notConnected]);
+      vi.spyOn(api, 'connectIntegration').mockRejectedValue(
+        new ApiError(500, ApiErrorCode.KeyNotKept, 'no'),
+      );
+      render(<Section open onError={ignore} />);
+      const service = await typeAKey();
+
+      await userEvent.keyboard('{Enter}');
+
+      expect(await service.findByRole('alert')).toHaveTextContent(
+        'Scia could not keep the key safely on this computer. Nothing was connected.',
+      );
+      expect(service.queryByText(NOT_READ)).not.toBeInTheDocument();
+      expect(service.getByLabelText('AllDebrid API key')).toHaveValue(KEY);
+    });
+
+    it('says why the new key was not kept also when the services cannot be read again', async () => {
+      vi.spyOn(api, 'integrations')
+        .mockResolvedValueOnce([{ ...notConnected, keyNotRead: true }])
+        .mockRejectedValue(new TypeError('Failed to fetch'));
+      vi.spyOn(api, 'connectIntegration').mockRejectedValue(
+        new ApiError(500, ApiErrorCode.KeyNotKept, 'no'),
+      );
+      render(<Section open onError={ignore} />);
+      const service = await typeAKey();
+
+      await userEvent.keyboard('{Enter}');
+
+      expect(await service.findByRole('alert')).toBeInTheDocument();
+      expect(service.getByText(NOT_READ)).toBeInTheDocument();
+    });
+
     it('offers no Disconnect while the key form is open, and keeps saying the key was not read', async () => {
       listing([{ ...notConnected, keyNotRead: true }]);
       render(<Section open onError={ignore} />);
@@ -1083,6 +1116,34 @@ describe('IntegrationsSection', () => {
         'Scia could not keep the key safely on this computer. Nothing was connected.',
       );
     });
+
+    it.each([
+      ['connected', { status: 'connected' }, connected],
+      [
+        'connected nothing, and nothing is kept',
+        { status: 'failed', failure: 'KEY_NOT_KEPT' },
+        notConnected,
+      ],
+    ] as const)(
+      'no longer says the kept key was not read once a confirmed code %s (#247)',
+      async (_what, became, service) => {
+        const user = setUp();
+        listing([{ ...notConnected, keyNotRead: true }], [service]);
+        vi.spyOn(api, 'startIntegrationCode').mockResolvedValue(given);
+        vi.spyOn(api, 'integrationCode').mockResolvedValue({ ...given, ...became });
+        render(<Section open onError={ignore} />);
+        const row = await theService();
+        expect(row.getByText(/^Scia could not read back the key/)).toBeInTheDocument();
+        await user.click(row.getByRole('button', { name: 'Connect with a code' }));
+        await row.findByText('ABCD', { selector: 'p' });
+
+        await nextReading();
+
+        await vi.waitFor(() => {
+          expect(row.queryByText(/^Scia could not read back the key/)).not.toBeInTheDocument();
+        });
+      },
+    );
 
     it('says why no code was given, and offers the press again', async () => {
       listing([notConnected]);

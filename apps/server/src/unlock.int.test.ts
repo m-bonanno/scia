@@ -18,7 +18,7 @@ import { DownloadManager, PART_SUFFIX } from './download-manager.ts';
 import { DownloadTask } from './download-task.ts';
 import { HttpSource } from './http-source.ts';
 import { Integrations } from './integrations.ts';
-import { MemoryVault } from './key-vault.ts';
+import { type KeyVault, MemoryVault } from './key-vault.ts';
 import type { Logger } from './logger.ts';
 import { JsonStateStore, type PersistedState } from './state-store.ts';
 import {
@@ -171,8 +171,10 @@ describe('a link that goes through a service', () => {
   describe('while the kept key cannot be read (#69)', () => {
     const never = new AbortController().signal;
     // Main answers that it could not read the key: the system no longer has what opens it.
-    async function keyNotRead(to: AllDebridServer): Promise<Integrations> {
-      const vault = new MemoryVault();
+    async function keyNotRead(
+      to: AllDebridServer,
+      vault: Pick<KeyVault, 'write' | 'remove'> = new MemoryVault(),
+    ): Promise<Integrations> {
       return Integrations.open({
         vault: {
           read: () => Promise.reject(new Error('Main did not read the key of alldebrid.')),
@@ -245,6 +247,20 @@ describe('a link that goes through a service', () => {
 
       expect(done.via).toBeNull();
       expect(Buffer.compare(await readFile(inDownloads('direct.bin')), body)).toBe(0);
+    });
+
+    it('forgets the list with the key once a new key is not kept and nothing is (#831)', async () => {
+      await keptList();
+      const alldebrid = await serviceWith({ hosts: {}, links: {} });
+      const integrations = await keyNotRead(alldebrid, {
+        write: () => Promise.reject(new Error('The system said no.')),
+        remove: () => Promise.resolve(),
+      });
+
+      await expect(integrations.connect(IntegrationId.AllDebrid, KEY)).rejects.toThrow();
+
+      expect(existsSync(hostsFile())).toBe(false);
+      expect(await integrations.serviceFor(LINK, never)).toBeUndefined();
     });
 
     it('goes through the service once a key is connected again', async () => {

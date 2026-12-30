@@ -181,7 +181,7 @@ export class Integrations implements LinkResolver, MagnetService {
   #codeConnectFailed: CodeConnectFailed | null = null;
 
   // A key was kept and could not be read back at this start (docs/adr/0023): said in Settings
-  // until a key is connected again or the service disconnected.
+  // until a key is connected again, or nothing is kept.
   #keyNotRead: boolean;
 
   constructor(
@@ -406,8 +406,12 @@ export class Integrations implements LinkResolver, MagnetService {
   // never a key the person was told was not kept.
   async #putBack(id: IntegrationId, before: string | undefined): Promise<void> {
     try {
-      if (before === undefined) await this.#deps.vault.remove(id);
-      else await this.#deps.vault.write(id, before);
+      if (before === undefined) {
+        await this.#deps.vault.remove(id);
+        // A kept key nobody could read went with it (#247).
+        this.#keyNotRead = false;
+        await this.#forgetHosts();
+      } else await this.#deps.vault.write(id, before);
     } catch (error) {
       this.#deps.logger.error('key_not_put_back', { service: id, error: describeFailure(error) });
     }
