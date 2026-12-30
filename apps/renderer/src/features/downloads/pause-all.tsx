@@ -5,17 +5,16 @@ import { type ReactNode, useState } from 'react';
 import { useOnePress } from '@/components/one-press.ts';
 import { useSpins } from '@/components/press-spins.ts';
 
-const DRAWN: Readonly<Record<AllCommand, { readonly word: string; readonly Icon: LucideIcon }>> = {
-  pause: { word: 'Pause all', Icon: Pause },
-  resume: { word: 'Resume all', Icon: Play },
-};
+const ICONS: Readonly<Record<AllCommand, LucideIcon>> = { pause: Pause, resume: Play };
 
 // One element whichever of the two it is, as a row's Pause: the focus stays on it, and the second
 // click of a double click does not take back the first.
 export function PauseAll({
+  words,
   command,
   onPress,
 }: {
+  readonly words: Readonly<Record<AllCommand, string>>;
   readonly command: AllCommand;
   // Settles once the engine has answered, whatever it answered.
   readonly onPress: () => Promise<void>;
@@ -23,7 +22,8 @@ export function PauseAll({
   const press = useOnePress();
   const [asking, setAsking] = useState(false);
   const spins = useSpins(asking);
-  const { word, Icon } = DRAWN[command];
+  const word = words[command];
+  const Icon = ICONS[command];
   return (
     <Button
       size="s"
@@ -44,13 +44,9 @@ export function PauseAll({
       }}
     >
       {/* Both, one hidden: the button is as wide as the longer, and nothing moves at a press. */}
-      {Object.values(DRAWN).map((each) => (
-        <span
-          key={each.word}
-          aria-hidden={each.word !== word || undefined}
-          className="word beside-icon"
-        >
-          {each.word}
+      {Object.values(words).map((each) => (
+        <span key={each} aria-hidden={each !== word || undefined} className="word beside-icon">
+          {each}
         </span>
       ))}
     </Button>

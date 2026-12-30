@@ -17,6 +17,8 @@ interface Shared {
   // The word the button turns into while it waits for the second press. Undefined: there is
   // nothing to ask, and the first press does it.
   readonly confirmLabel: string | undefined;
+  // What the question is about: a change of it takes the question back, and the next press asks again.
+  readonly about?: string;
   readonly onConfirm: () => void;
   readonly children: ReactNode;
   readonly ref?: Ref<ConfirmButtonHandle>;
@@ -76,6 +78,11 @@ export function ConfirmButton(props: ConfirmButtonProps): ReactNode {
       ? `${props.children} (${props.shortcut})`
       : (label ?? icon?.tooltip);
   const [armed, setArmed] = useState(false);
+  const [about, setAbout] = useState(props.about);
+  if (about !== props.about) {
+    setAbout(props.about);
+    setArmed(false);
+  }
   // Nothing left to ask — the download finished under an armed "Delete": the question goes.
   if (armed && confirmLabel === undefined) setArmed(false);
   const asking = armed && confirmLabel !== undefined;

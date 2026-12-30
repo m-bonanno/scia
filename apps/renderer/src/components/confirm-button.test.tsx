@@ -225,6 +225,32 @@ describe('ConfirmButton', () => {
     expect(onConfirm).toHaveBeenCalledTimes(2);
   });
 
+  it('drops a question whose subject changed, keeps the focus, and asks again at the next press (#924)', async () => {
+    const onConfirm = vi.fn();
+    const about = (subject: string, confirmLabel = 'Clear 3 completed') => (
+      <ConfirmButton shape="word" about={subject} confirmLabel={confirmLabel} onConfirm={onConfirm}>
+        Clear matching
+      </ConfirmButton>
+    );
+    const { rerender } = render(about('video'));
+    const button = screen.getByRole('button', { name: 'Clear matching' });
+    await userEvent.click(button);
+
+    // What it counts may change under it: the question is the same.
+    rerender(about('video', 'Clear 4 completed'));
+    expect(button).toHaveAccessibleName('Clear 4 completed');
+
+    rerender(about('image', 'Clear 4 completed'));
+    expect(button).toHaveAccessibleName('Clear matching');
+    expect(button).toHaveFocus();
+
+    await userEvent.click(button);
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(button).toHaveAccessibleName('Clear 4 completed');
+    await userEvent.click(button);
+    expect(onConfirm).toHaveBeenCalledOnce();
+  });
+
   it('as a word beside other text buttons, is named by its word and asks in place (#215)', async () => {
     const onConfirm = vi.fn();
     render(
