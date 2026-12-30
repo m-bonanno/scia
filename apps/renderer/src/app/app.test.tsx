@@ -2134,7 +2134,8 @@ describe('App', () => {
       aDownload({ id, status, url: `https://${host}/${id}`, fileName: `${id}.mkv`, ...more });
     const reddit = (id: string, status: DownloadStatus = Completed, more: Partial<Download> = {}) =>
       of('www.reddit.com', id, status, more);
-    const vimeo = (id: string, status: DownloadStatus = Completed) => of('vimeo.com', id, status);
+    const vimeo = (id: string, status: DownloadStatus = Completed, more: Partial<Download> = {}) =>
+      of('vimeo.com', id, status, more);
     const row = () => screen.queryByRole('group', { name: 'Filter by site' });
     const chips = () => {
       const group = row();
@@ -2148,10 +2149,13 @@ describe('App', () => {
     const button = (name: string | RegExp) => screen.getByRole('button', { name });
     const rows = () =>
       [...document.querySelectorAll<HTMLElement>('[data-row]')].map(({ dataset }) => dataset.row);
-    const said = async (sentence: string) => {
-      await vi.waitFor(() => {
-        expect(screen.getByRole('status')).toHaveTextContent(sentence);
-      });
+    const said = async (sentence: string, timeout = 1000) => {
+      await vi.waitFor(
+        () => {
+          expect(screen.getByRole('status')).toHaveTextContent(sentence);
+        },
+        { timeout },
+      );
     };
     const search = async (words: string) => {
       await userEvent.click(button(/^Search downloads/));
@@ -2344,6 +2348,24 @@ describe('App', () => {
 
         expect(rows()).toEqual(['download:b']);
         expect(area.scrollTop).toBe(0);
+      });
+
+      it('still says how many rows match the kind that turned it off', async () => {
+        live.downloads = [
+          reddit('a'),
+          reddit('b'),
+          vimeo('c', Completed, { kind: FileKind.Audio }),
+        ];
+        render(<App />);
+        await userEvent.click(chip(/^Reddit/));
+        await said('2 downloads match.');
+
+        await chooseKind('Video');
+
+        expect(row()).toBeNull();
+        await said('Site filter turned off.');
+        // It waits behind the sentence before it (`HOLD_MS`).
+        await said('2 downloads match.', 3000);
       });
 
       it('says nothing when the person turns it off', async () => {

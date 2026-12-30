@@ -871,7 +871,6 @@ export function App(): ReactNode {
     if (saidOff.current !== wentOff) {
       saidOff.current = wentOff;
       follow(SITE_OFF);
-      return undefined;
     }
     if (!scoped) return undefined;
     const pause = setTimeout(() => {
