@@ -88,7 +88,7 @@ function theReadOf(result) {
 }
 
 describe('checkMerge', () => {
-  it(`merges two branches that both add an entry to ${DECISIONS} without a conflict, and keeps the verdict`, () => {
+  it(`merges two branches that both add an entry to ${DECISIONS} without a conflict, and leaves nothing to read again`, () => {
     onBothSides(
       () => {
         edit(DECISIONS, '- #2: two.\n', '- #2: two.\n- #3: the branch’s.\n');
@@ -233,7 +233,7 @@ describe('checkMerge', () => {
     expect(result.renames).toEqual({});
   });
 
-  it(`leaves ${GOTCHAS} to conflict, and sends the conflict resolved by hand to the tech lead`, () => {
+  it(`leaves ${GOTCHAS} to conflict, and sends the conflict resolved by hand to a read`, () => {
     onBothSides(
       () => edit(GOTCHAS, '- → Second.\n', '- → Second.\n- → The branch’s own.\n'),
       () => edit(GOTCHAS, '- → Second.\n', '- → Second.\n- → Develop’s own.\n'),
@@ -250,7 +250,7 @@ describe('checkMerge', () => {
     expect(checkMerge(repo)).toMatchObject({ outcome: 'by-hand' });
   });
 
-  it("sends to the tech lead a conflict resolved by hand, even one that keeps the branch's own diff", () => {
+  it("sends to a read a conflict resolved by hand, even one that keeps the branch's own diff", () => {
     onBothSides(
       () => edit(CODE, 'a = 1', 'a = 2'),
       () => edit(CODE, 'b = 1', 'b = 2'),
@@ -267,7 +267,7 @@ describe('checkMerge', () => {
     expect(git('show', '--remerge-diff', '--format=', result.merge)).toContain('<<<<<<<');
   });
 
-  it('sends to the tech lead a merge edited after git made it, even by spaces a diff’s id does not see', () => {
+  it('sends to a read a merge edited after git made it, even by spaces a diff’s id does not see', () => {
     onBothSides(
       () => edit(CODE, 'a = 1', 'a = 2'),
       () => edit(GOTCHAS, '- → Third.\n', '- → Third.\n- → Develop’s own.\n'),

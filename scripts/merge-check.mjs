@@ -1,8 +1,8 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-// Whether the team's verdict on a branch holds across a merge of develop into it
-// (docs/development/review-flow.md, "Rules"): `npm run check:merge [-- <merge>]`, HEAD by default.
+// Whether what was read of a branch holds across a merge of develop into it
+// (docs/development/git-flow.md): `npm run check:merge [-- <merge>]`, HEAD by default.
 
 // A dependency's upgrade writes a lockfile diff past the default megabyte of output.
 const maxBuffer = 256 * 1024 * 1024;
@@ -90,10 +90,9 @@ const short = (sha) => sha.slice(0, 7);
 const literal = (file) => `'${`:(literal)${file}`.replaceAll("'", "'\\''")}'`;
 
 export function messageOf({ outcome, merge, head, develop, files, renames = {} }) {
-  const rule = '(docs/development/review-flow.md, "Rules")';
-  const after = `after an approval, the tech lead does ${rule}.`;
+  const when = 'before the push (docs/development/git-flow.md)';
   if (outcome === 'carries') {
-    return `${short(merge)} brought in ${short(develop)} and changed nothing of the branch's own diff: the verdict on ${short(head)} holds for ${short(merge)}, and CI on it decides ${rule}.`;
+    return `${short(merge)} brought in ${short(develop)} and changed nothing of the branch's own diff: what was read at ${short(head)} holds for ${short(merge)}, and CI on it decides.`;
   }
   if (outcome === 'changed') {
     const named = files
@@ -103,9 +102,9 @@ export function messageOf({ outcome, merge, head, develop, files, renames = {} }
       .flatMap((file) => [file, renames[file]].filter(Boolean))
       .map(literal)
       .join(' ');
-    return `${short(merge)} changed the branch's own diff in ${named}. Read what the merge brought there for a line left twice or put back, \`git diff ${short(head)} ${short(merge)} -- ${paths}\`; ${after}`;
+    return `${short(merge)} changed the branch's own diff in ${named}. Read what the merge brought there for a line left twice or put back, \`git diff ${short(head)} ${short(merge)} -- ${paths}\`, ${when}.`;
   }
-  return `${short(merge)} is not the merge git makes by itself: a conflict resolved by hand, or a merge edited. Read the hand's work, \`git show --remerge-diff ${short(merge)}\`; ${after}`;
+  return `${short(merge)} is not the merge git makes by itself: a conflict resolved by hand, or a merge edited. Read the hand's work, \`git show --remerge-diff ${short(merge)}\`, ${when}.`;
 }
 
 export function exitCodeOf({ outcome }) {

@@ -407,7 +407,7 @@ describe('tags and releases', () => {
 });
 
 describe('merging a pull request', () => {
-  it('merges only the head the team approved', () => {
+  it('merges only the head that was approved', () => {
     expectDeny('merge-head', 'gh pr merge 375 --squash --admin --body "Closes #373"');
     expectAllow(
       'gh pr merge 375 --repo m-bonanno/scia --squash --admin --match-head-commit 1f3849a --body "Closes #373"',

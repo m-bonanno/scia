@@ -9,7 +9,7 @@ describe('isRuntime', () => {
     },
   );
 
-  it.each(['.claude/agents/tech-lead.md', '.claude/gotchas/tooling.md', '.claude/settings.json'])(
+  it.each(['.claude/skills/README.md', '.claude/gotchas/tooling.md', '.claude/settings.json'])(
     'calls a file under .claude/ not runtime: %s',
     (file) => {
       expect(isRuntime(file)).toBe(false);

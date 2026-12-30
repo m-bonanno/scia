@@ -8,10 +8,10 @@ const shas = {
 };
 
 describe('messageOf', () => {
-  it('says the verdict on the head holds for the merge, and that CI decides, only when it carries', () => {
+  it('says there is nothing to read again, and that CI decides, only when it carries', () => {
     expect(messageOf({ ...shas, outcome: 'carries', files: [] })).toBe(
-      "a54e8b3 brought in 8ba7ced and changed nothing of the branch's own diff: the verdict on " +
-        '946f90f holds for a54e8b3, and CI on it decides (docs/development/review-flow.md, "Rules").',
+      "a54e8b3 brought in 8ba7ced and changed nothing of the branch's own diff: what was " +
+        'read at 946f90f holds for a54e8b3, and CI on it decides.',
     );
   });
 
@@ -20,8 +20,8 @@ describe('messageOf', () => {
 
     expect(line).toBe(
       "a54e8b3 changed the branch's own diff in docs/product/decisions.md. Read what the merge " +
-        "brought there for a line left twice or put back, `git diff 946f90f a54e8b3 -- ':(literal)docs/product/decisions.md'`; " +
-        'after an approval, the tech lead does (docs/development/review-flow.md, "Rules").',
+        "brought there for a line left twice or put back, `git diff 946f90f a54e8b3 -- ':(literal)docs/product/decisions.md'`, " +
+        'before the push (docs/development/git-flow.md).',
     );
     expect(line).not.toContain('holds');
   });
@@ -50,15 +50,15 @@ describe('messageOf', () => {
 
     expect(line).toBe(
       'a54e8b3 is not the merge git makes by itself: a conflict resolved by hand, or a merge ' +
-        "edited. Read the hand's work, `git show --remerge-diff a54e8b3`; after an approval, the " +
-        'tech lead does (docs/development/review-flow.md, "Rules").',
+        "edited. Read the hand's work, `git show --remerge-diff a54e8b3`, before the " +
+        'push (docs/development/git-flow.md).',
     );
     expect(line).not.toContain('holds');
   });
 });
 
 describe('exitCodeOf', () => {
-  it('exits 0 only for a merge that keeps the verdict', () => {
+  it('exits 0 only for a merge that leaves nothing to read again', () => {
     expect(exitCodeOf({ ...shas, outcome: 'carries' })).toBe(0);
     expect(exitCodeOf({ ...shas, outcome: 'changed' })).toBe(1);
     expect(exitCodeOf({ ...shas, outcome: 'by-hand' })).toBe(1);
