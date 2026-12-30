@@ -559,6 +559,12 @@ describe('YtDlp against a process that answers as yt-dlp does', () => {
     );
   });
 
+  it('never gives a picture for a silent video when its sound is one it cannot take (#875)', async () => {
+    expect(await failureOf(reader().read('https://site.example/sound-elsewhere', never))).toBe(
+      PageFailure.FormatUnsupported,
+    );
+  });
+
   it('says the title of a page it refuses, when it had read one', async () => {
     const titleOf = (url: string) =>
       reader()

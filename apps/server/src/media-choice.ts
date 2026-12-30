@@ -121,16 +121,19 @@ export function oneFileOf(
 }
 
 const kindOf = (format: PageFormat): MediaKind => (HLS.has(format.protocol) ? 'hls' : 'file');
+// Its site says it has no sound; one that says nothing may have one.
+export const isMute = ({ acodec }: { readonly acodec?: string | null | undefined }): boolean =>
+  acodec === 'none';
+
 // A stream becomes an mp4 whatever its pieces are.
 const containerOf = (format: PageFormat) => (kindOf(format) === 'hls' ? 'mp4' : format.ext);
 
-function isOneVideoWithSound(format: PageFormat): boolean {
+function isOneVideo(format: PageFormat): boolean {
   return (
     (ONE_FILE.has(format.protocol) || HLS.has(format.protocol)) &&
     VIDEO.has(format.ext) &&
     !format.hasDrm &&
-    format.vcodec !== 'none' &&
-    format.acodec !== 'none'
+    format.vcodec !== 'none'
   );
 }
 
@@ -198,7 +201,7 @@ function asChosen(format: PageFormat): ChosenMedia {
     // A stream's pieces are each a request of their own.
     requestBytes: kind === 'file' ? format.requestBytes : null,
     kind,
-    // A container of a video: isOneVideoWithSound took no other.
+    // A container of a video: isOneVideo took no other.
     info: { ext: containerOf(format) as VideoContainer, height: format.height },
   };
 }
@@ -240,7 +243,8 @@ function pairOf(formats: readonly PageFormat[], ext: JoinedContainer): ChosenMed
 }
 
 // The best the site offers that Scia can fetch, not protected: one file or a stream with picture
-// and sound, or a picture and a sound offered apart, which Scia joins (docs/adr/0021, 0040). A
+// and sound, or a picture and a sound offered apart, which Scia joins (docs/adr/0021, 0040), or a
+// picture alone where the page has no sound at all. A
 // webm is taken over an mp4 only for more lines of picture (the owner, #239). Between equals the
 // later one the site lists, which its reader orders from worst to best. Throws a PageError that
 // says why there is none.
@@ -252,8 +256,12 @@ export function chooseMedia(
   container?: string,
   { joins = JOINED_CONTAINERS }: { readonly joins?: readonly JoinedContainer[] } = {},
 ): ChosenMedia {
+  // A picture with no sound is half of a video, unless the page has no sound to offer.
+  const isSilent = formats.every(isMute);
   const offered = [
-    ...formats.filter(isOneVideoWithSound).map(asChosen),
+    ...formats
+      .filter((format) => isOneVideo(format) && (isSilent || !isMute(format)))
+      .map(asChosen),
     ...joins.map((ext) => pairOf(formats, ext)).filter((pair) => pair !== undefined),
   ].filter(({ info }) => container === undefined || info.ext === container);
   const best = bestOf(offered, rank);

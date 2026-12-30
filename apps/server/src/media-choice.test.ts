@@ -172,6 +172,28 @@ describe('chooseMedia', () => {
     ).toBe('https://cdn.example/second.mp4');
   });
 
+  it('takes the best picture of a video with no sound at all, and none beside a sound (#875)', () => {
+    const silent = [
+      file({ url: 'https://cdn.example/unnamed.mp4', acodec: 'none', height: null }),
+      picture({ url: 'https://cdn.example/640.mp4', height: 640 }),
+      picture({ url: 'https://cdn.example/360.mp4', height: 360 }),
+    ];
+
+    expect(chooseMedia(silent)).toMatchObject({
+      url: 'https://cdn.example/640.mp4',
+      kind: 'file',
+      info: { ext: 'mp4', height: 640 },
+    });
+    // The other half is there, in a form Scia does not take.
+    for (const other of [
+      sound({ protocol: 'http_dash_segments' }),
+      file({ protocol: 'http_dash_segments', acodec: undefined }),
+    ])
+      expect(() => chooseMedia([...silent, other])).toThrow(
+        expect.objectContaining({ failure: PageFailure.FormatUnsupported }),
+      );
+  });
+
   it('takes an HLS stream, which it makes into an mp4, when it has more lines than any file', () => {
     const chosen = chooseMedia([
       file({ url: 'https://cdn.example/480.mp4', height: 480 }),

@@ -331,6 +331,17 @@ else if (url.includes('/one-url')) {
       downloader_options: { http_chunk_size: 2097152 },
     }),
   );
+} else if (url.includes('/sound-elsewhere')) {
+  // A picture, and its sound in a container Scia does not list.
+  process.stdout.write(
+    JSON.stringify({
+      ...video,
+      formats: [
+        format({ url: 'https://cdn.example/picture.mp4', acodec: 'none' }),
+        format({ url: 'https://cdn.example/sound.ac3', ext: 'ac3', vcodec: 'none' }),
+      ],
+    }),
+  );
 } else if (url.includes('/odd')) {
   // What a site may say that no format of a video is.
   process.stdout.write(

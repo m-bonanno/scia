@@ -13,7 +13,7 @@ import {
 import { mediaSchema, type SessionCookie } from '@scia/contracts';
 import { z } from 'zod';
 import { describeFailure, type Logger } from './logger.ts';
-import { oneFileOf, PageError, type PageFormat, requestBytesOf } from './media-choice.ts';
+import { isMute, oneFileOf, PageError, type PageFormat, requestBytesOf } from './media-choice.ts';
 import type { PageMedia, PagePost, PageReader, PostItem } from './page-reader.ts';
 import { isPostReader, isPostSite, isVideoPost } from './post-sites.ts';
 
@@ -189,7 +189,8 @@ function mediaOf(info: Info, url: string, title: string | undefined): PageMedia 
   // container it does not list is not a page with no video.
   if (given.every(isSoundAlone)) return undefined;
   const formats = given.map(toFormat).filter((format) => format !== undefined);
-  if (formats.length === 0) {
+  // A picture whose sound was left out is not a silent video, which `chooseMedia` would take it for.
+  if (formats.length === 0 || (formats.every(isMute) && !given.every(isMute))) {
     throw new PageError(PageFailure.FormatUnsupported, 'No format is in a container Scia knows.');
   }
   return { title, formats };
