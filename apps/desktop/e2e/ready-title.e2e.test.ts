@@ -180,7 +180,7 @@ describe('the ready row of a video’s page, in the real app (#285)', () => {
     const search = page.getByRole('searchbox', { name: 'Search downloads' });
     // Every button there under a kind or a search too, and the question of "Clear" inside the line,
     // over the point that was pressed (#924).
-    const matching = async (when: string, line: typeof one) => {
+    const matching = async (when: string, line: typeof one, fits = true) => {
       for (const word of ['Start matching', 'Clear matching', 'Pause matching']) {
         await page.getByRole('button', { name: word }).waitFor();
       }
@@ -199,6 +199,7 @@ describe('the ready row of a video’s page, in the real app (#285)', () => {
       const room = await page.locator('.filters-line').boundingBox();
       if (asked === null || room === null) throw new Error('Not drawn');
       expect(asked.width, `${when}, the question's`).toBeGreaterThan(icon.width);
+      expect(icon.x + asked.width <= room.x + room.width, `${when}, fits where it is`).toBe(fits);
       expect(asked.x + asked.width, when).toBeLessThanOrEqual(room.x + room.width + 0.5);
       expect(asked.x, when).toBeLessThan(x);
       expect(asked.x + asked.width, when).toBeGreaterThan(x);
@@ -223,6 +224,13 @@ describe('the ready row of a video’s page, in the real app (#285)', () => {
       await search.press('Escape');
       await search.waitFor({ state: 'detached' });
     }
+
+    // The smallest window with the page enlarged by a third: the line folds, and the question would go
+    // past its end.
+    await viewportOf(page, 480, 720);
+    await chooseKind(page, 'Document');
+    await matching('A kind, enlarged', { ...one, height: 72 }, false);
+    await chooseKind(page, 'All kinds');
 
     // The words come back as the empty search folds, which waits for the focus to leave the line:
     // the second click of a double click would land on "Start all".
