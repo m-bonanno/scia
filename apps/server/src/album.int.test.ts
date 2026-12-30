@@ -827,10 +827,9 @@ describe('a Bunkr album', () => {
 
   it('reads a page or an answer up to its bound, and none past it', async () => {
     const KIB = 1024;
-    const page = (padding: number) =>
-      `${filePageOf({ id: '102', name: 'notes.txt' })}${' '.repeat(padding)}`;
+    const page = (bytes: number) => filePageOf({ id: '102', name: 'notes.txt' }).padEnd(bytes);
     const on = await bunkr({
-      pages: { '/f/within': page(2 * MIB - 4 * KIB), '/f/past': page(2 * MIB + KIB) },
+      pages: { '/f/within': page(2 * MIB), '/f/past': page(2 * MIB + 1) },
     });
     const downloads = await open(on);
     const [within, past] = downloads.add({ urls: [`${on.url}/f/within`, `${on.url}/f/past`] });
@@ -841,17 +840,17 @@ describe('a Bunkr album', () => {
 
     // The API's answer and the signing service's, each 64 KiB at most; the file on a server that
     // takes any signature, the spec's made-up one too.
-    for (const [answered, padding, completes] of [
-      ['api', 60 * KIB, true],
-      ['api', 65 * KIB, false],
-      ['sign', 60 * KIB, true],
-      ['sign', 65 * KIB, false],
+    for (const [answered, bytes, completes] of [
+      ['api', 64 * KIB, true],
+      ['api', 64 * KIB + 1, false],
+      ['sign', 64 * KIB, true],
+      ['sign', 64 * KIB + 1, false],
     ] as const) {
       await site?.close();
       const link = new URL(await host(notes));
       const where = { mediafiles: link.origin, path: link.pathname };
       const padded = (answer: object, by: 'api' | 'sign') =>
-        `${JSON.stringify(answer)}${' '.repeat(answered === by ? padding : 0)}`;
+        JSON.stringify(answer).padEnd(answered === by ? bytes : 0);
       const api = await bunkr({
         apiAnswer: padded(where, 'api'),
         signAnswer: padded({ ex: 1_795_766_400, token: 'a-token' }, 'sign'),
@@ -861,7 +860,7 @@ describe('a Bunkr album', () => {
       if (completes) {
         await until(() => again.find(file!.id).status === DownloadStatus.Completed);
       } else {
-        expect(await failureOf(again, file!.id), `${answered} ${String(padding)}`).toBe(
+        expect(await failureOf(again, file!.id), `${answered} ${String(bytes)}`).toBe(
           AlbumFailure.Unrecognised,
         );
       }

@@ -13,6 +13,7 @@ const INCLUDE = join(import.meta.dirname, 'installer.nsh');
 const BUILDER_CONFIG = join(import.meta.dirname, '..', 'electron-builder.yml');
 // Windows' ERROR_PRODUCT_VERSION, which a refused install ends with.
 const REFUSED = 1638;
+const EVERY_CHARACTER = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-';
 
 interface MakeNsis {
   readonly path: string;
@@ -370,6 +371,9 @@ describe.runIf(process.platform === 'win32')('the installer, before it installs'
       ['1.0.0-x-y.0', '1.0.0-x-y', '1'],
       // The ASCII order of words reaches the characters the System plug-in is handed.
       ['1.0.0-ZZ', '1.0.0-aa', '-1'],
+      // Every character an identifier may hold (#191).
+      [`1.0.0-${EVERY_CHARACTER}`, '1.0.0', '-1'],
+      [`1.0.0+${EVERY_CHARACTER}`, '1.0.0', '0'],
     ])('%s against %s: %s', async (a, b, order) => {
       expect(await orderOf(a, b)).toBe(order);
     });

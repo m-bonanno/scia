@@ -1,3 +1,5 @@
+import { drawnCharactersOf } from './text.ts';
+
 // The most of what a site calls a video that a row shows (#285), in UTF-16 units: the contract
 // holds an answer to it, and a name longer than a row is a name nobody reads to its end.
 export const TITLE_MOST_CHARS = 200;
@@ -25,11 +27,9 @@ export function titleOfVideo(raw: string): string | undefined {
   if (line.replace(UNSEEN, '') === '') return undefined;
   if (line.length <= TITLE_MOST_CHARS) return line;
   let kept = '';
-  for (const { segment } of new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(
-    line,
-  )) {
-    if (kept.length + segment.length > TITLE_MOST_CHARS - ELLIPSIS.length) break;
-    kept += segment;
+  for (const character of drawnCharactersOf(line)) {
+    if (kept.length + character.length > TITLE_MOST_CHARS - ELLIPSIS.length) break;
+    kept += character;
   }
   // Its first character alone is longer than a title.
   if (kept === '') return undefined;

@@ -2,7 +2,7 @@
 
 ## Reporting a problem
 
-Report a security problem privately, through this repository's [private reporting](https://github.com/m-bonanno/scia/security/advisories/new) (Security → Report a vulnerability). **Never in an issue, a discussion or a pull request**: those are public.
+Report a security problem privately, through this repository's [private reporting](https://github.com/m-bonanno/scia/security/advisories/new) (Security and quality → Report a vulnerability). **Never in an issue, a discussion or a pull request**: those are public.
 
 Say what you found, which version of Scia (at the bottom of Settings), and how to see it again. Do not send a real key of a service, a token or a private link: one made up shows the problem as well.
 
