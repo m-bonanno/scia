@@ -48,7 +48,8 @@ function isAboutAFile(address: string): boolean {
   } catch {
     // Read as written.
   }
-  return /^[^\d:]*:/.test(read);
+  // A title with a colon of its own, "Dune: Part Two.mkv", has a space after it.
+  return /^[^\d:]*:(?![\s_+])/.test(read);
 }
 
 function kindOf(address: string): LinkedKind | undefined {

@@ -55,6 +55,8 @@ describe('the files a page links to (#767)', () => {
     ['https://a.test/clip.WEBM', 'video'],
     ['http://a.test/song.mp3', 'audio'],
     ['https://a.test/cam/2026-12-30T12:30:45.jpg', 'image'],
+    ['https://a.test/films/Dune%3A%20Part%20Two.mkv', 'video'],
+    ['https://a.test/films/Dune:_Part_Two.mkv', 'video'],
   ])('are those whose address says so: %s', (address, kind) => {
     expect(listed(link(address))).toEqual([expect.objectContaining({ url: address, kind })]);
   });
