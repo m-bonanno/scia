@@ -437,6 +437,33 @@ describe('HlsTask against a real HTTP host', () => {
     expect(Buffer.compare(await output(), lasting(Buffer.concat(plain), 3))).toBe(0);
   });
 
+  it('opens pieces with a key the playlist holds itself, and asks nobody for it (#821)', async () => {
+    const site = join(folder.path, 'site');
+    await cp(join(FIXTURES, 'aes'), site, { recursive: true });
+    const key = await readFile(join(site, 'key.bin'));
+    const playlist = await readFile(join(site, 'index.m3u8'), 'utf8');
+    const held = `data:application/octet-stream;base64,${key.toString('base64')}`;
+    await writeFile(join(site, 'held.m3u8'), playlist.replace('key.bin', held));
+    server = await startFolderServer({ root: site });
+
+    await task(`${server.url}/held.m3u8`).run(new AbortController().signal);
+
+    expectAnMp4Of(await output(), 3);
+    expect(server.asked).not.toContain('/key.bin');
+  });
+
+  it('says that a key the playlist holds is no key, when it is not one (#821)', async () => {
+    const site = join(folder.path, 'site');
+    await cp(join(FIXTURES, 'aes'), site, { recursive: true });
+    const playlist = await readFile(join(site, 'index.m3u8'), 'utf8');
+    await writeFile(join(site, 'held.m3u8'), playlist.replace('key.bin', 'data:,short'));
+    server = await startFolderServer({ root: site });
+
+    await expect(
+      task(`${server.url}/held.m3u8`).run(new AbortController().signal),
+    ).rejects.toMatchObject({ failure: PageFailure.Unreadable });
+  });
+
   it('says the failure of the piece that failed, not the end of a wait to ask again', async () => {
     const site = join(folder.path, 'site');
     await cp(join(FIXTURES, 'ts'), site, { recursive: true });

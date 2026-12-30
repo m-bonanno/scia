@@ -2002,9 +2002,10 @@ export class DownloadManager {
   }
 
   #recordBytes(record: DownloadRecord, running: Running, count: number): void {
-    running.heardAt = performance.now();
+    // Never the system's clock: set back, it would keep every byte since in the speed (#821).
+    const now = performance.now();
+    running.heardAt = now;
     this.#answered(hostKey(record));
-    const now = this.#now();
     running.meter.record(count, now);
     running.smoothed.record(count, now);
   }
@@ -2029,7 +2030,7 @@ export class DownloadManager {
   #view(record: DownloadRecord): Download {
     const running = this.#running.get(record.id);
     const progress = progressOf(running?.task) ?? record;
-    const now = this.#now();
+    const now = performance.now();
     const bytesPerSecond = running?.meter.bytesPerSecond(now) ?? 0;
     const left = bytesLeft(
       record.totalBytes,
