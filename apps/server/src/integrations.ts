@@ -410,6 +410,7 @@ export class Integrations implements LinkResolver, MagnetService {
         await this.#deps.vault.remove(id);
         // A kept key nobody could read went with it (#247).
         this.#keyNotRead = false;
+        await this.#forgetHosts();
       } else await this.#deps.vault.write(id, before);
     } catch (error) {
       this.#deps.logger.error('key_not_put_back', { service: id, error: describeFailure(error) });

@@ -38,4 +38,4 @@ What explains both runs: Chromium makes its sealing key at the first use of `saf
 
 ## Amendment, 30 December 2026 (#831)
 
-Point 4 said the sentence stays until a key is connected again or the service is disconnected. It also goes when a new key was accepted by the service and the system did not keep it: Scia then removes what was kept, the unreadable key with it, and nothing is kept any longer. A removal that is refused too leaves the sentence. The page reads the services again after such a refusal, by a key or by a code, since only the engine knows which it was.
+Point 4 said the sentence stays until a key is connected again or the service is disconnected. It also goes when a new key was accepted by the service and the system did not keep it: Scia then removes what was kept, the unreadable key with it, and nothing is kept any longer. The list of hosts that key's account gave goes too, as at a disconnection, and no longer decides which links wait for a service (point 5). A removal that is refused too leaves both. The page reads the services again after such a refusal, by a key or by a code, since only the engine knows which it was.
