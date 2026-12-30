@@ -1,5 +1,6 @@
 import { FacebookReader } from './sites/facebook.ts';
 import { InstagramReader } from './sites/instagram.ts';
+import { LinkedInReader } from './sites/linkedin.ts';
 import type { PageOwn, PagePost, PostReader } from './sites/post-reader.ts';
 import { RedditReader } from './sites/reddit.ts';
 import { TikTokReader } from './sites/tiktok.ts';
@@ -12,6 +13,7 @@ export const READERS: readonly PostReader[] = [
   new FacebookReader(),
   new XReader(),
   new RedditReader(),
+  new LinkedInReader(),
 ];
 
 export function readerOf(address: string | undefined): PostReader | undefined {
@@ -85,7 +87,3 @@ export function believed(said: unknown): PagePost[] {
     return [{ link, title, video: video === true, picture: isPicture ? picture : undefined }];
   });
 }
-
-// What the extension's own parts ask the page's script.
-export const WHICH_POST = 'which-post';
-export const POSTS_HERE = 'posts-here';

@@ -489,3 +489,4 @@ The roadmap gave these without a date; the issue holds it.
   - the look: on, "Colore del tema (Recommended)"; off, "Lo decidi sul foglio (Recommended)", then, on the sheet, "Look A, plain".
   - the keyboard: "Un solo Tab, poi le frecce (Recommended)"; what a screen reader hears as one turns on, or off by itself: "Sì, come per ricerca e tipo (Recommended)".
   - the buttons with a site on: "Solo il sito acceso"; "Ferma solo quelli di Reddit (Recommended)"; "Sì, come gli altri (Recommended)", for "Start all"; with "Other": ""Pause matching" (Recommended)"; their words, which do not all fit: "Clear solo icona (Recommended)", over icons alone for all.
+- #929, LinkedIn, whose feed the owner found without Scia: "Sì, aggiungilo". Its feed names no post in the page: the permission `scripting`, to read their numbers among the page's own scripts as the person presses, "Sì, usalo", over the page of a single post alone with no permission.

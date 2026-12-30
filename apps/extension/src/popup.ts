@@ -1,9 +1,10 @@
 import { LOCALE } from '@scia/contracts/locale';
 import { SessionIntent, SITE_NAME, type SiteId, siteOfLink } from '@scia/contracts/site-sessions';
 import { matchesWords, searchWords } from '@scia/core';
+import { askPage, POSTS_HERE } from './ask-page.ts';
 import type { MediaItem } from './media.ts';
 import { askScia, sciaAnswers, showPresence } from './presence.ts';
-import { believed, listsFiles, ownOf, POSTS_HERE, readerOf } from './posts.ts';
+import { believed, listsFiles, ownOf, readerOf } from './posts.ts';
 import {
   needsPairing,
   OUTCOME_TEXT,
@@ -276,7 +277,7 @@ function postEntries(posts: readonly PagePost[], tab: chrome.tabs.Tab | undefine
 async function postsOf(tab: chrome.tabs.Tab | undefined): Promise<PagePost[]> {
   if (tab?.id === undefined) return [];
   try {
-    return believed(await chrome.tabs.sendMessage(tab.id, POSTS_HERE, { frameId: 0 }));
+    return believed(await askPage({ id: tab.id, url: tab.url }, POSTS_HERE));
   } catch {
     return [];
   }

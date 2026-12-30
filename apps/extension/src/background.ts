@@ -1,7 +1,8 @@
 import manifest from '../static/manifest.json' with { type: 'json' };
+import { askPage, WHICH_POST } from './ask-page.ts';
 import { isOfSites } from './kept-sites.ts';
 import { mediaOf } from './media.ts';
-import { ownOf, readerOf, WHICH_POST } from './posts.ts';
+import { ownOf, readerOf } from './posts.ts';
 import { lookForScia, showPresence } from './presence.ts';
 import {
   isHttp,
@@ -89,7 +90,7 @@ async function postClicked(
   const page = tab?.url ?? info.pageUrl;
   if (tab?.id === undefined || readerOf(page) === undefined) return undefined;
   try {
-    const said: unknown = await chrome.tabs.sendMessage(tab.id, WHICH_POST, { frameId: 0 });
+    const said = await askPage({ id: tab.id, url: page }, WHICH_POST);
     return ownOf(typeof said === 'string' ? said : undefined)?.link;
   } catch {
     return ownOf(page)?.link;
