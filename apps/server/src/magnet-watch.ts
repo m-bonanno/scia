@@ -156,11 +156,12 @@ export class MagnetWatch {
 
   // A step of a turn, told only when it changed something: the service is asked every few seconds,
   // and mostly says what it said before (#832).
-  async #recorded(step: () => Promise<void>): Promise<void> {
+  async #recorded<T>(step: () => Promise<T>): Promise<T> {
     const drawn = () => JSON.stringify([this.#deps.records(), [...this.#speeds]]);
     const before = drawn();
-    await step();
+    const answered = await step();
     if (drawn() !== before) this.#deps.changed();
+    return answered;
   }
 
   async #send(service: MagnetService): Promise<void> {
@@ -200,8 +201,7 @@ export class MagnetWatch {
     const next = () => this.#torrentsToSend().find((record) => !sent.has(record));
     for (let record = next(); record !== undefined; record = next()) {
       sent.add(record);
-      const answers = await this.#sendTorrent(service, record);
-      this.#deps.changed();
+      const answers = await this.#recorded(() => this.#sendTorrent(service, record));
       if (!answers) return;
     }
     // Those the service took are asked about now, not a whole pace later.

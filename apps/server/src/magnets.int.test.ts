@@ -454,13 +454,21 @@ describe('a magnet that goes through a service', () => {
       expect(scia.snapshot().magnets).toMatchObject([{ status: MagnetStatus.Sending }]);
     });
 
-    it('waits, however long, for a service that answers nothing', async () => {
+    it('waits, however long, for a service that answers nothing, and records it once (#832)', async () => {
       const alldebrid = await serviceWith({ magnets: { [TORRENT_HASH]: holiday() } });
       alldebrid.misbehave({ status: 503 });
       const scia = await open(await connected(alldebrid));
       await scia.addTorrent(TORRENT);
 
-      await until(() => sentFiles(alldebrid).length > 5);
+      await until(() => only(scia)?.failure === MagnetFailure.Unavailable);
+      const before = sentFiles(alldebrid).length;
+      await until(() => sentFiles(alldebrid).length > before);
+      let changed = false;
+      void scia.nextChange(await scia.nextChange(-1)).then(() => {
+        changed = true;
+      });
+      await until(() => sentFiles(alldebrid).length > before + 5);
+      expect(changed).toBe(false);
       expect(only(scia)).toMatchObject({
         status: MagnetStatus.Sending,
         failure: MagnetFailure.Unavailable,
