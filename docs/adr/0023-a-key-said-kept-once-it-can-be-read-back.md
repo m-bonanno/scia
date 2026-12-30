@@ -1,6 +1,6 @@
 # ADR 0023 — A key is said kept once what opens it is on disk, and a key that cannot be read back is said
 
-- **Status**: accepted
+- **Status**: accepted; amended on 30 December 2026 (#831), below
 - **Date**: 2026-11-23
 
 ## Context
@@ -35,3 +35,7 @@ What explains both runs: Chromium makes its sealing key at the first use of `saf
 - A profile whose `Local State` holds a sealing key the system cannot open — copied from another account — has a key on disk, and the write does not wait. Whether Chromium then makes a new key, and when it writes it, is not measured: such a profile can still lose a key connected and killed within seconds. It starts with `keyNotRead`, said, and connects again.
 - The first seconds of a new profile: a connection waits until Chromium has written the file — about 9 s for one made at once in CI, 10 s from the launch to the key on disk. `KEY_SEAL_LIMIT_MS` is twice that. The E2E suite prints both at every run.
 - Linux is untried, as the rest of Scia there.
+
+## Amendment, 30 December 2026 (#831)
+
+Point 4 said the sentence stays until a key is connected again or the service is disconnected. It also goes when a new key was accepted by the service and the system did not keep it: Scia then removes what was kept, the unreadable key with it, and nothing is kept any longer. A removal that is refused too leaves the sentence. The page reads the services again after such a refusal, by a key or by a code, since only the engine knows which it was.

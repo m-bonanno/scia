@@ -392,6 +392,11 @@ const SERVICE_TROUBLE: Readonly<Record<ServiceFailure, (service: string) => stri
     `Scia could not ask ${service} about this account just now.`,
 };
 
+// Said of a service whose key was kept and could not be read back at this start (docs/adr/0023).
+export function keyNotReadMessage(id: IntegrationId): string {
+  return `Scia could not read back the key it kept for ${SERVICE_NAME[id]}. Connect it again.`;
+}
+
 export function serviceTroubleMessage(failure: ServiceFailure, id: IntegrationId): string {
   return SERVICE_TROUBLE[failure](SERVICE_NAME[id]);
 }

@@ -1,4 +1,5 @@
 import {
+  ApiErrorCode,
   type Integration,
   type IntegrationCode,
   IntegrationCodeFailure,
@@ -25,6 +26,7 @@ import {
   codeNotGivenMessage,
   connectFailureMessage,
   errorMessage,
+  keyNotReadMessage,
   SERVICE_NAME,
   serviceTroubleMessage,
 } from '@/lib/messages.ts';
@@ -100,6 +102,12 @@ function placeOf(code: IntegrationCode): string {
 // Asked of two ids as text: with one service known, their type alone would say yes.
 function isSameService(one: { readonly id: string }, other: { readonly id: string }): boolean {
   return one.id === other.id;
+}
+
+// A connection the system kept no key for leaves nothing kept, the key it could not read back
+// included (#247): only the engine knows, for the removal can be refused too.
+async function readService(id: Integration['id']): Promise<Integration | undefined> {
+  return (await api.integrations()).find((other) => isSameService(other, { id }));
 }
 
 function accountLine(integration: Integration): string {
@@ -196,17 +204,20 @@ function IntegrationRow({
   };
 
   // What a reading of the code says, with what the row knows now, not when the wait began.
-  const learnCode = useEffectEvent((now: IntegrationCode, connected: Integration | undefined) => {
+  const learnCode = useEffectEvent((now: IntegrationCode, service: Integration | undefined) => {
     if (now.status === IntegrationCodeStatus.Connected) {
       holdsCode.current = false;
       handFocusTo('disconnect');
       setMode('idle');
       setCode(null);
-      if (connected !== undefined) onChange(connected);
+      if (service !== undefined) onChange(service);
       return;
     }
-    // A sentence about the page not opened is not true of a code that no longer connects.
-    if (now.status === IntegrationCodeStatus.Failed) setRefusal(null);
+    if (now.status === IntegrationCodeStatus.Failed) {
+      // A sentence about the page not opened is not true of a code that no longer connects.
+      setRefusal(null);
+      if (service !== undefined) onChange(service);
+    }
     setCode(now);
   });
   // An engine that no longer knows the code — it was started again — has none to wait for.
@@ -248,11 +259,13 @@ function IntegrationRow({
     const gone = () => !current;
     const read = async () => {
       const now = await api.integrationCode(id);
-      const connected =
+      const service =
         now.status === IntegrationCodeStatus.Connected
-          ? (await api.integrations()).find((other) => isSameService(other, { id }))
-          : undefined;
-      if (!gone()) learnCode(now, connected);
+          ? await readService(id)
+          : now.failure === IntegrationCodeFailure.KeyNotKept
+            ? await readService(id).catch(() => undefined)
+            : undefined;
+      if (!gone()) learnCode(now, service);
     };
     const readNow = () => {
       read().catch((error: unknown) => {
@@ -342,7 +355,11 @@ function IntegrationRow({
         setApiKey('');
         onChange(connected);
       })
-      .catch((error: unknown) => {
+      .catch(async (error: unknown) => {
+        if (error instanceof ApiError && error.code === ApiErrorCode.KeyNotKept) {
+          const service = await readService(id).catch(() => undefined);
+          if (service !== undefined) onChange(service);
+        }
         setRefusal(connectFailureMessage(error, id));
       })
       .finally(() => {
@@ -452,7 +469,7 @@ function IntegrationRow({
       {integration.keyNotRead && (
         <Stack direction="row" wrap hAlign="space-between" vAlign="center" columnGap="m" rowGap="s">
           <Text size="s" tone="danger" className="row-words" render={<p id={notReadId} />}>
-            Scia could not read back the key it kept for {name}. Connect it again.
+            {keyNotReadMessage(id)}
           </Text>
           {mode === 'idle' && !asking && (
             <ConfirmButton

@@ -409,6 +409,31 @@ describe('Integrations', () => {
     expect((await integrations.list())[0]?.keyNotRead).toBe(true);
   });
 
+  describe('when the system does not keep the key to connect again with', () => {
+    // Nothing is read back; the new key is refused, and so is the removal where `refused` says it.
+    async function connectAgain(refused: readonly (keyof KeyVault)[]): Promise<Integrations> {
+      const no = () => Promise.reject(new Error('The system said no.'));
+      const integrations = await open({
+        ...refusing('read'),
+        ...Object.fromEntries(refused.map((action) => [action, no])),
+      });
+      await expect(integrations.connect(IntegrationId.AllDebrid, KEY)).rejects.toThrow(
+        KeyNotKeptError,
+      );
+      return integrations;
+    }
+
+    it('no longer says the kept key was not read: it was removed, and nothing is kept', async () => {
+      expect(await (await connectAgain(['write'])).list()).toEqual([notConnected]);
+    });
+
+    it('still says it when the kept key could not be removed either', async () => {
+      const integrations = await connectAgain(['write', 'remove']);
+
+      expect(await integrations.list()).toEqual([{ ...notConnected, keyNotRead: true }]);
+    });
+  });
+
   it('removes the key from the vault when it is disconnected', async () => {
     const vault = new MemoryVault();
     const integrations = await open(vault);
